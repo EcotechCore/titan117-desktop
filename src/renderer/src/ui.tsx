@@ -1,4 +1,7 @@
 // Small shared pieces: icons and Titan's eyes.
+import { useEffect, useRef, useState } from 'react'
+
+import './bot.js'
 const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -55,9 +58,21 @@ export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element 
   )
 }
 
-export type EyesState = 'idle' | 'working' | 'needs-you'
+/** `awake`: tomato and looking around (welcome screens); `working`: the engine's thinking dots. */
+export type EyesState = 'idle' | 'awake' | 'working' | 'needs-you'
 
-/** Titan's eyes: gray at rest, tomato (Titan's own colour) while working or waiting (design.md §2.4). */
+const EYES_INK = '#1f1f1f'
+const EYES_TITAN = '#ff6347'
+const BOT_STATE: Record<EyesState, string> = {
+  idle: 'idle',
+  awake: 'idle',
+  working: 'thinking',
+  'needs-you': 'notify'
+}
+
+/** Titan's eyes, the website's (the bloub engine in bot.js, angry): ink at rest, looking around on their
+ * own, tomato (Titan's own colour) on hover, while working and while waiting for you (design.md §7).
+ * Large ones follow the pointer. Still under reduced motion. */
 export function Eyes({
   state,
   size = 'small'
@@ -65,10 +80,40 @@ export function Eyes({
   state: EyesState
   size?: 'small' | 'large'
 }): React.JSX.Element {
+  const ref = useRef<SVGSVGElement>(null)
+  const bot = useRef<TitanBotHandle | null>(null)
+  const [hover, setHover] = useState(false)
+
+  useEffect(() => {
+    if (!ref.current) return
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const b = window.TitanBot.mount(ref.current, {
+      expression: 'colere',
+      color: EYES_INK,
+      follow: size === 'large' && !still,
+      still
+    })
+    bot.current = b
+    return () => {
+      b.destroy()
+      bot.current = null
+    }
+  }, [size])
+
+  useEffect(() => {
+    const b = bot.current
+    if (!b) return
+    b.setColor(state === 'idle' && !hover ? EYES_INK : EYES_TITAN)
+    b.setState(BOT_STATE[state])
+  }, [state, hover, size])
+
   return (
-    <svg className={`eyes eyes-${size} eyes-${state}`} viewBox="0 0 40 20" aria-hidden="true">
-      <path d="M3 5l13 4v5a6 6 0 0 1-13 0z" />
-      <path d="M37 5L24 9v5a6 6 0 0 0 13 0z" />
-    </svg>
+    <svg
+      ref={ref}
+      className={`eyes eyes-${size} eyes-${state}`}
+      aria-hidden="true"
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => setHover(false)}
+    />
   )
 }

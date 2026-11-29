@@ -122,36 +122,17 @@ kbd {
 }
 
 /* ---------- eyes ---------- */
+/* Titan's eyes are the website's (bot.js draws and animates them in a square; design.md §7). */
 .eyes {
-  width: 20px;
-  height: 10px;
+  width: 22px;
+  height: 22px;
   flex: none;
-  fill: #b4b4bb;
-  transition: fill 0.3s var(--ease);
+  display: block;
+  overflow: visible;
 }
 .eyes-large {
   width: 64px;
-  height: 32px;
-}
-.eyes-working,
-.eyes-needs-you {
-  fill: var(--titan);
-}
-.eyes-working {
-  animation: think 1.6s var(--ease) infinite;
-}
-.eyes-needs-you {
-  animation: notify 0.9s var(--ease) infinite;
-}
-@keyframes think {
-  50% {
-    transform: translateX(2px);
-  }
-}
-@keyframes notify {
-  50% {
-    transform: translateY(-1.5px);
-  }
+  height: 64px;
 }
 
 /* ---------- window (layout v2): toolbar, then sidebar · chat sheet · right sheet ---------- */
@@ -188,9 +169,6 @@ kbd {
   width: 30px;
   height: 28px;
   margin-right: 4px;
-}
-.brand .eyes-idle {
-  fill: var(--ink);
 }
 .crumb {
   padding-left: 18px;
@@ -596,9 +574,6 @@ kbd {
   text-align: center;
   padding-top: 8vh;
 }
-.start .eyes {
-  fill: var(--titan);
-}
 .start h1 {
   font-size: 22px;
   line-height: 1.3;
@@ -698,8 +673,8 @@ kbd {
   border-radius: 8px;
 }
 .agent-tile .eyes {
-  animation: none;
   width: 16px;
+  height: 16px;
 }
 .reply-text {
   white-space: pre-wrap;

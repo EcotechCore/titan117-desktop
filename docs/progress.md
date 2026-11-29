@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Nov 2026 · Titan's eyes are the website's
+
+design.md §7. The app's `Eyes` now runs the website's bloub build (`src/renderer/src/bot.js`, MIT, already in the sources list) instead of two static paths: the angry eyes, ink at rest and looking around, tomato on hover; the "thinking" dots while working and "notify" while waiting; a new `awake` state (tomato, looking around) for the start screen and the setup welcome; the large ones follow the pointer; still under reduced motion. Our copy adds `destroy()` so a React unmount stops its frame loop, and skips detached SVGs. Shared docs synced from titan117-web (design.md §7, and decisions §69: the website takes the Azure accent).
+
+- **Seen** in the built app (a throwaway `--user-data-dir`, web and API addresses empty): the sign-in screen, the setup welcome, the start screen and the toolbar with its hover, no console errors. **Checks:** typecheck, lint, licences, tests 716. **Not seen:** the toolbar's thinking and notify states during a real run.
+
 ### 27 Nov 2026 · Phase 17: shared apps, viewers' read-only copy, audit notes, the sync routes fixed
 
 Decisions §68.13–16. **Send the app** on the Team screen seals a sidebar app's source (no packages, builds, git or secrets; 4 MB at most; `engine/lib/apps/team-share.ts`); the other laptops copy it into a new folder they pick inside an allowed folder, then add it from Apps with the usual review. A viewer's copy of a shared app refuses changes in the engine (`readOnlyFor`), the team's still arrive. Owners and admins see what was shared, opened from the audit log's sealed notes. **Fixed:** the engine's `/v1/sync/...` routes answered "Not found" (the local API read `apps` as an id), so phase 15's sync between laptops couldn't reach the engine.
