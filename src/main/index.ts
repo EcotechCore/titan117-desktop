@@ -668,6 +668,14 @@ function createWindow(): void {
     show: false,
     autoHideMenuBar: true,
     title: 'Titan117',
+    // No system title bar: our toolbar is the title bar (design.md §1). The system's own
+    // window buttons sit in its top-right corner (Windows, Linux) or top-left (macOS),
+    // see-through so the toolbar's grey (or a white start screen) shows behind them, and as
+    // tall as the toolbar (44px, `.win` in main.css).
+    titleBarStyle: 'hidden',
+    ...(process.platform === 'darwin'
+      ? { trafficLightPosition: { x: 16, y: 15 } }
+      : { titleBarOverlay: { color: '#00000000', symbolColor: '#5f6368', height: 44 } }),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: windowWebPreferences(join(__dirname, '../preload/index.js'))
   })
