@@ -68,7 +68,9 @@ export default defineConfig(
       '**/out',
       'mockup/**',
       // Starting files for apps the builder makes: their own project, checked by their own scripts.
-      'src/engine/lib/apps/templates/**'
+      'src/engine/lib/apps/templates/**',
+      // Titan's eyes: the website's bundled bloub build (MIT), copied from titan117-web.
+      'src/renderer/src/bot.js'
     ]
   },
   tseslint.configs.recommended,

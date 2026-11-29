@@ -859,7 +859,7 @@ function App(): React.JSX.Element {
             {view.kind === 'models' && <MediaModelsView client={api} onProblem={fail} />}
             {view.kind === 'start' && (
               <div className="start">
-                <Eyes state="working" size="large" />
+                <Eyes state="awake" size="large" />
                 <h1>What should {agentName} do?</h1>
                 <p className="muted">
                   {draftAgent && agentName !== 'Titan'

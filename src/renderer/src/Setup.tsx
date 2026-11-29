@@ -260,7 +260,7 @@ export function SetupWizard({
     <div className="modal-back">
       <div className="modal wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
         <div className="modal-body">
-          <Eyes state="working" size="large" />
+          <Eyes state="awake" size="large" />
           {step === 0 && (
             <>
               <h2 id="wizard-title">Welcome to Titan117</h2>
