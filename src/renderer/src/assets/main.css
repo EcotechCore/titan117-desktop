@@ -151,17 +151,44 @@ kbd {
   background: var(--side);
 }
 
+/* The toolbar is the window's title bar (titleBarStyle 'hidden' in src/main/index.ts):
+   drag it to move the window, double-click it to maximise. The system's window buttons
+   are drawn over its right end on Windows and Linux; titlebar-area-* says how much room
+   they take. On macOS they sit on the left instead. */
 .toolbar {
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr) auto;
   align-items: center;
   min-width: 0;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.toolbar button,
+.toolbar a,
+.toolbar input,
+.toolbar select,
+.toolbar [role='button'] {
+  -webkit-app-region: no-drag;
 }
 .toolbar-left {
   display: flex;
   align-items: center;
   gap: 2px;
   padding: 0 10px;
+}
+.mac .toolbar-left {
+  padding-left: 80px;
+}
+.mac .toolbar {
+  grid-template-columns: calc(var(--side-w) + 70px) minmax(0, 1fr) auto;
+}
+/* The start and lock screens have no toolbar; a strip along the top still moves the window. */
+.boot::before {
+  content: '';
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 44px;
+  -webkit-app-region: drag;
 }
 .brand {
   display: grid;
@@ -187,7 +214,8 @@ kbd {
   display: flex;
   align-items: center;
   gap: 6px;
-  padding-right: 10px;
+  /* Clear of the system's window buttons (about 138px on Windows), then our usual 10px. */
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 10px);
 }
 .bar-btn,
 .icon-btn {
