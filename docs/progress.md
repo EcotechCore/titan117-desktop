@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Nov 2026 · The toolbar is the window's title bar
+
+The system title bar is gone (`titleBarStyle: 'hidden'` in `src/main/index.ts`), so the app has one top bar, like other desktop apps: Windows' own minimise, maximise and close buttons are drawn into the right end of our 44px toolbar (`titleBarOverlay`, see-through so the toolbar's grey or a white start screen shows behind them), and macOS's buttons sit top-left with the toolbar moved over for them. The toolbar moves the window (drag, double-click to maximise) and its buttons still click; the start and sign-in screens have a drag strip along the top. `.toolbar-right` keeps clear of the window buttons with the `titlebar-area-*` CSS values.
+
+- **Seen** in a throwaway-profile copy from source on Windows: the start, sign-in and main screens, the window buttons on the toolbar's grey. **Checks:** typecheck, the window tests, lint. **Not seen:** macOS (the button position is a guess), and dragging the window by hand.
+
 ### 29 Nov 2026 · Titan's eyes are the website's
 
 design.md §7. The app's `Eyes` now runs the website's bloub build (`src/renderer/src/bot.js`, MIT, already in the sources list) instead of two static paths: the angry eyes, ink at rest and looking around, tomato on hover; the "thinking" dots while working and "notify" while waiting; a new `awake` state (tomato, looking around) for the start screen and the setup welcome; the large ones follow the pointer; still under reduced motion. Our copy adds `destroy()` so a React unmount stops its frame loop, and skips detached SVGs. Shared docs synced from titan117-web (design.md §7, and decisions §69: the website takes the Azure accent).

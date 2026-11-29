@@ -4,6 +4,9 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 
+// macOS puts its window buttons top-left, so the toolbar leaves room for them (main.css).
+if (/Mac/.test(navigator.userAgent)) document.documentElement.classList.add('mac')
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
