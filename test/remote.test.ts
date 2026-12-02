@@ -234,6 +234,37 @@ describe('remote commands on the engine', () => {
     ).toMatchObject({ ok: false })
   })
 
+  it('a remote task can choose an agent and a model the laptop offers, and no other', async () => {
+    const or = scripted([{ text: 'Hello.' }])
+    engine = await testEngine({ fetch: or.fetch, folder: tempFolder() })
+    const commands = new RemoteCommands({
+      engine: engineCall(engine),
+      inboxFolder: () => null,
+      notify: () => undefined,
+      alertOthers: () => undefined
+    })
+    const got = await commands.run({ type: 'choices.get' }, 'Phone')
+    const choices = got.ok ? got.choices! : null
+    expect(choices?.defaultModel).toBeNull()
+    expect(choices?.models).toContainEqual({ id: MODEL, name: 'Test model', source: 'cloud' })
+    const agent = choices!.agents.find((a) => a.id !== 'titan')!
+    // Agents' instructions and files stay on the laptop.
+    expect(Object.keys(agent).sort()).toEqual(['id', 'name', 'ownModel'])
+
+    const start = { type: 'task.start' as const, text: 'hi', agent: agent.id }
+    expect(await commands.run(start, 'Phone')).toMatchObject({ ok: false }) // no default model yet
+    for (const model of ['openrouter:other/model', 'local:not-downloaded'])
+      expect(await commands.run({ ...start, model }, 'Phone')).toMatchObject({ ok: false })
+    expect(await commands.run({ ...start, agent: 'removed', model: MODEL }, 'Phone')).toMatchObject(
+      { ok: false }
+    )
+    expect(engine.parts.store.listTasks()).toHaveLength(0)
+
+    const started = await commands.run({ ...start, model: MODEL }, 'Phone')
+    const task = engine.parts.store.getTask(started.ok ? started.taskId! : '')
+    expect(task).toMatchObject({ agent: agent.name, model: MODEL })
+  })
+
   it('saves a sent file only inside an allowed inbox folder, never over another file', async () => {
     const folder = tempFolder()
     engine = await testEngine({ folder })

@@ -447,6 +447,8 @@ export class Remote {
       const id = c.type === 'task.start' ? starts || '' : c.taskId
       this.watched.set(id, { until: this.now() + WAKE_WINDOW_MS, last: '' })
     }
+    if (result.ok && result.choices)
+      return this.queue(device.publicKey, { type: 'choices', ...result.choices })
     // The asker gets the current state next, even if nothing changed.
     if (c.type !== 'task.get') this.lastState = ''
     await this.queue(

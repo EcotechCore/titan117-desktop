@@ -13,11 +13,13 @@ import { extname, join, basename, resolve, sep } from 'node:path'
 import {
   safeFileName,
   type RemoteApproval,
+  type RemoteChoices,
   type RemoteCommand,
   type RemoteLine,
   type RemoteStep,
   type RemoteTask
 } from '../../shared/remote-protocol'
+import { CLOUD_MODEL_PREFIX, LOCAL_MODEL_PREFIX } from '../../shared/protocol'
 
 export type EngineCall = <T>(
   method: 'GET' | 'POST' | 'PUT',
@@ -46,7 +48,8 @@ export interface RemoteState {
 }
 
 export type CommandResult =
-  { ok: true; taskId?: string; text?: string } | { ok: false; error: string }
+  | { ok: true; taskId?: string; text?: string; choices?: RemoteChoices }
+  | { ok: false; error: string }
 
 /** Telegram allows 20 MB downloads (core.telegram.org/bots/faq); our own sealed files are smaller. */
 export const CHANNEL_MAX_FILE_BYTES = 20 * 1024 * 1024
@@ -84,14 +87,29 @@ export class RemoteCommands {
       switch (command.type) {
         case 'task.start': {
           // The laptop's default model (Models screen), as for a task typed on the laptop.
-          const { defaultModel } = await this.deps.engine<{ defaultModel: string | null }>(
-            'GET',
-            '/v1/state'
-          )
-          if (!defaultModel)
-            return { ok: false, error: 'Choose a default model on the laptop first.' }
-          const body: Record<string, unknown> = { text: command.text, model: defaultModel }
-          if (command.agent) body['agent'] = command.agent
+          const body: Record<string, unknown> = { text: command.text }
+          let ownModel: string | null = null
+          if (command.agent) {
+            const agent = (await this.agents()).find((a) => a.id === command.agent)
+            if (!agent) return { ok: false, error: 'That agent is no longer on the laptop.' }
+            body['agent'] = agent.name
+            ownModel = agent.model
+          }
+          if (ownModel) body['model'] = ownModel
+          else if (command.model) {
+            // Only what the laptop itself offers, asked again now (decisions §70.3).
+            if (!(await this.models()).some((m) => m.id === command.model))
+              return { ok: false, error: 'That model isn’t available on the laptop now.' }
+            body['model'] = command.model
+          } else {
+            const { defaultModel } = await this.deps.engine<{ defaultModel: string | null }>(
+              'GET',
+              '/v1/state'
+            )
+            if (!defaultModel)
+              return { ok: false, error: 'Choose a default model on the laptop first.' }
+            body['model'] = defaultModel
+          }
           const { task } = await this.deps.engine<{ task: EngineTask }>('POST', '/v1/tasks', body)
           this.startedFrom.set(task.id, source)
           const text = `Task started from ${source}: ${task.title}`
@@ -110,6 +128,8 @@ export class RemoteCommands {
           this.deps.alertOthers(text, source)
           return { ok: true, taskId: task.id }
         }
+        case 'choices.get':
+          return { ok: true, choices: await this.choices() }
         case 'task.list':
         case 'task.get':
           return { ok: true }
@@ -157,6 +177,47 @@ export class RemoteCommands {
     if (!resolve(target).startsWith(root + sep)) throw new Error('Not a file name.')
     writeFileSync(target, bytes, { flag: 'wx' })
     return basename(target)
+  }
+
+  private async agents(): Promise<{ id: string; name: string; model: string | null }[]> {
+    const { agents } = await this.deps.engine<{
+      agents: { id: string; name: string; model: string | null }[]
+    }>('GET', '/v1/agents')
+    return agents
+  }
+
+  /** The models ready to use here: downloaded, on the user's own keys, and cloud ones when signed in for them. */
+  private async models(): Promise<RemoteChoices['models']> {
+    const m = await this.deps.engine<{
+      local: { id: string; name: string; state: string }[]
+      own: { id: string; name: string }[]
+      cloud: { id: string; name: string }[]
+      cloudKey: boolean
+    }>('GET', '/v1/models')
+    return [
+      ...m.local
+        .filter((l) => l.state === 'ready')
+        .map((l) => ({ id: LOCAL_MODEL_PREFIX + l.id, name: l.name, source: 'local' as const })),
+      ...m.own.map((o) => ({ id: o.id, name: o.name, source: 'own' as const })),
+      ...(m.cloudKey ? m.cloud : []).map((c) => ({
+        id: CLOUD_MODEL_PREFIX + c.id,
+        name: c.name,
+        source: 'cloud' as const
+      }))
+    ]
+  }
+
+  private async choices(): Promise<RemoteChoices> {
+    const [agents, models, state] = await Promise.all([
+      this.agents(),
+      this.models(),
+      this.deps.engine<{ defaultModel: string | null }>('GET', '/v1/state')
+    ])
+    return {
+      agents: agents.map((a) => ({ id: a.id, name: a.name, ownModel: a.model !== null })),
+      models,
+      defaultModel: state.defaultModel
+    }
   }
 
   /** Whether a task is a schedule's run (Automations, decisions §61), and the schedule's name. */

@@ -65,11 +65,13 @@ export const REMOTE_COMMAND_TYPES = [
   "approval.answer",
   "task.cancel",
   "file.add",
+  "choices.get",
 ] as const;
 export type RemoteCommandType = (typeof REMOTE_COMMAND_TYPES)[number];
 
 export type RemoteCommand =
-  | { type: "task.start"; text: string; agent?: string }
+  /** `agent` is an agent's id; `model` one of the laptop's own choices (decisions §70.3). */
+  | { type: "task.start"; text: string; agent?: string; model?: string }
   /** A follow-up in a task that isn't working (decisions §70.2). */
   | { type: "task.reply"; taskId: string; text: string }
   | { type: "task.list" }
@@ -82,7 +84,9 @@ export type RemoteCommand =
       proof?: string;
     }
   | { type: "task.cancel"; taskId: string }
-  | { type: "file.add"; name: string; data: string };
+  | { type: "file.add"; name: string; data: string }
+  /** Asks which agents and models a task can start with. */
+  | { type: "choices.get" };
 
 /** Every command travels in this envelope, inside the sealed part. */
 export interface RemoteCommandEnvelope {
@@ -97,6 +101,8 @@ export interface RemoteCommandEnvelope {
 
 const isStr = (x: unknown, max: number): x is string => typeof x === "string" && x.length > 0 && x.length <= max;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
+/** A model id with its source in front, e.g. `openrouter:vendor/name:free`. */
+const MODEL_ID = /^[a-z0-9-]{1,30}:[A-Za-z0-9._:/@+~-]{1,200}$/;
 /** A signed proof: base64url body, a dot, base64url signature. */
 const PROOF = /^[A-Za-z0-9_-]{10,1500}\.[A-Za-z0-9_-]{60,120}$/;
 
@@ -119,12 +125,20 @@ export function parseCommand(value: unknown): RemoteCommand | null {
     case "task.start":
       if (!isStr(c.text, 20_000)) return null;
       if (c.agent !== undefined && !(typeof c.agent === "string" && ID.test(c.agent))) return null;
-      return c.agent === undefined ? { type: "task.start", text: c.text } : { type: "task.start", text: c.text, agent: c.agent };
+      if (c.model !== undefined && !(typeof c.model === "string" && MODEL_ID.test(c.model))) return null;
+      return {
+        type: "task.start",
+        text: c.text,
+        ...(c.agent === undefined ? {} : { agent: c.agent }),
+        ...(c.model === undefined ? {} : { model: c.model }),
+      };
     case "task.reply":
       if (!(typeof c.taskId === "string" && ID.test(c.taskId)) || !isStr(c.text, 20_000)) return null;
       return { type: "task.reply", taskId: c.taskId, text: c.text };
     case "task.list":
       return { type: "task.list" };
+    case "choices.get":
+      return { type: "choices.get" };
     case "task.get":
     case "task.cancel":
       return typeof c.taskId === "string" && ID.test(c.taskId) ? { type: c.type, taskId: c.taskId } : null;
@@ -192,6 +206,15 @@ export interface RemoteStep {
   text: string;
 }
 
+/** What a task can start with on this laptop (decisions §70.3). */
+export interface RemoteChoices {
+  /** `ownModel`: the agent has its own model, so a chosen one isn't used. */
+  agents: { id: string; name: string; ownModel: boolean }[];
+  models: { id: string; name: string; source: "local" | "own" | "cloud" }[];
+  /** Used when no model is chosen; null when none is set on the laptop. */
+  defaultModel: string | null;
+}
+
 /** One message of a task's conversation, cut to a length a phone can read. */
 export interface RemoteLine {
   from: "you" | "agent";
@@ -213,6 +236,7 @@ export type RemoteEvent =
   | { type: "done"; commandId: string; ok: true; taskId?: string }
   | { type: "done"; commandId: string; ok: false; error: string }
   | { type: "alert"; text: string }
+  | ({ type: "choices" } & RemoteChoices)
   /** A ready post whose time has come, for the phone's share sheet (decisions §64.13, §62.5). */
   | {
       type: "share";
