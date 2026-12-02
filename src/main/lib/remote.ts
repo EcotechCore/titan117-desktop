@@ -441,8 +441,10 @@ export class Remote {
     const result = await this.deps.commands.run(c, device.name, {
       secondFactor: c.type === 'approval.answer' && !!c.proof
     })
-    if (c.type === 'task.get' || (c.type === 'task.start' && result.ok && result.taskId)) {
-      const id = c.type === 'task.get' ? c.taskId : result.ok ? result.taskId! : ''
+    // A refused reply still shows the task as it is now.
+    const starts = c.type === 'task.start' && result.ok && result.taskId
+    if (c.type === 'task.get' || c.type === 'task.reply' || starts) {
+      const id = c.type === 'task.start' ? starts || '' : c.taskId
       this.watched.set(id, { until: this.now() + WAKE_WINDOW_MS, last: '' })
     }
     // The asker gets the current state next, even if nothing changed.

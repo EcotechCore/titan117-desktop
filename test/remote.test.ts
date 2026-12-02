@@ -176,6 +176,64 @@ describe('remote commands on the engine', () => {
     expect(engine.parts.agents.get('Supplier chaser')).toBeNull()
   })
 
+  it('a remote reply continues the task and asks again, whatever the window always allowed', async () => {
+    const folder = tempFolder()
+    const write = (path: string): { toolCalls: { name: string; input: object }[] } => ({
+      toolCalls: [{ name: 'write_file', input: { path, content: 'x' } }]
+    })
+    const or = scripted([
+      write('one.txt'),
+      { text: 'First done.' },
+      write('two.txt'),
+      { text: 'Second done.' }
+    ] as Parameters<typeof scripted>[0])
+    engine = await testEngine({ fetch: or.fetch, folder })
+    await call(engine, 'PUT', '/v1/settings', { defaultModel: MODEL })
+    const notes: string[] = []
+    const commands = new RemoteCommands({
+      engine: engineCall(engine),
+      inboxFolder: () => null,
+      notify: (title, body) => notes.push(`${title}: ${body}`),
+      alertOthers: () => undefined
+    })
+    const started = await commands.run({ type: 'task.start', text: 'write one' }, 'Phone')
+    const taskId = started.ok ? started.taskId! : ''
+    const asked = async (): Promise<string> =>
+      (
+        await until(async () => {
+          const s = await commands.state()
+          return s.approvals.length ? s : null
+        })
+      ).approvals[0]!.id
+    const first = await asked()
+
+    // Waiting for an answer: no reply yet.
+    const reply = { type: 'task.reply' as const, taskId, text: 'now two' }
+    expect(await commands.run(reply, 'Phone')).toMatchObject({ ok: false })
+    expect(
+      (await call(engine, 'POST', `/v1/approvals/${first}`, { answer: 'always' })).status
+    ).toBe(200)
+    await until(async () => (await commands.task(taskId)).task.status === 'done')
+    expect(engine.parts.store.isAlwaysAllowed(taskId, 'write_file')).toBe(true)
+
+    expect(await commands.run(reply, 'Phone')).toMatchObject({ ok: true, taskId })
+    expect(notes.at(-1)).toMatch(/Reply from Phone/)
+    const second = await asked()
+    expect(existsSync(join(folder, 'two.txt'))).toBe(false)
+    await commands.run({ type: 'approval.answer', approvalId: second, answer: 'approve' }, 'Phone')
+    await until(async () => (await commands.task(taskId)).task.status === 'done')
+    expect(existsSync(join(folder, 'two.txt'))).toBe(true)
+    expect((await commands.task(taskId)).talk).toEqual([
+      { from: 'you', text: 'write one' },
+      { from: 'agent', text: 'First done.' },
+      { from: 'you', text: 'now two' },
+      { from: 'agent', text: 'Second done.' }
+    ])
+    expect(
+      await commands.run({ type: 'task.reply', taskId: 'nope', text: 'x' }, 'Phone')
+    ).toMatchObject({ ok: false })
+  })
+
   it('saves a sent file only inside an allowed inbox folder, never over another file', async () => {
     const folder = tempFolder()
     engine = await testEngine({ folder })

@@ -59,6 +59,7 @@ export interface SecondFactorProof {
  */
 export const REMOTE_COMMAND_TYPES = [
   "task.start",
+  "task.reply",
   "task.list",
   "task.get",
   "approval.answer",
@@ -69,6 +70,8 @@ export type RemoteCommandType = (typeof REMOTE_COMMAND_TYPES)[number];
 
 export type RemoteCommand =
   | { type: "task.start"; text: string; agent?: string }
+  /** A follow-up in a task that isn't working (decisions §70.2). */
+  | { type: "task.reply"; taskId: string; text: string }
   | { type: "task.list" }
   | { type: "task.get"; taskId: string }
   | {
@@ -117,6 +120,9 @@ export function parseCommand(value: unknown): RemoteCommand | null {
       if (!isStr(c.text, 20_000)) return null;
       if (c.agent !== undefined && !(typeof c.agent === "string" && ID.test(c.agent))) return null;
       return c.agent === undefined ? { type: "task.start", text: c.text } : { type: "task.start", text: c.text, agent: c.agent };
+    case "task.reply":
+      if (!(typeof c.taskId === "string" && ID.test(c.taskId)) || !isStr(c.text, 20_000)) return null;
+      return { type: "task.reply", taskId: c.taskId, text: c.text };
     case "task.list":
       return { type: "task.list" };
     case "task.get":
@@ -186,10 +192,24 @@ export interface RemoteStep {
   text: string;
 }
 
+/** One message of a task's conversation, cut to a length a phone can read. */
+export interface RemoteLine {
+  from: "you" | "agent";
+  text: string;
+}
+
 /** What a laptop sends back, sealed to each paired device. */
 export type RemoteEvent =
   | { type: "state"; laptop: string; tasks: RemoteTask[]; approvals: RemoteApproval[] }
-  | { type: "task"; task: RemoteTask; steps: RemoteStep[]; result: string | null; approvals: RemoteApproval[] }
+  | {
+      type: "task";
+      task: RemoteTask;
+      steps: RemoteStep[];
+      result: string | null;
+      approvals: RemoteApproval[];
+      /** The last messages. Absent from a laptop that doesn't take replies yet (decisions §70.2). */
+      talk?: RemoteLine[];
+    }
   | { type: "done"; commandId: string; ok: true; taskId?: string }
   | { type: "done"; commandId: string; ok: false; error: string }
   | { type: "alert"; text: string }

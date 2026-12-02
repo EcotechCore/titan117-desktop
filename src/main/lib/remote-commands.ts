@@ -14,6 +14,7 @@ import {
   safeFileName,
   type RemoteApproval,
   type RemoteCommand,
+  type RemoteLine,
   type RemoteStep,
   type RemoteTask
 } from '../../shared/remote-protocol'
@@ -95,6 +96,17 @@ export class RemoteCommands {
           this.startedFrom.set(task.id, source)
           const text = `Task started from ${source}: ${task.title}`
           this.deps.notify('Remote task started', text)
+          this.deps.alertOthers(text, source)
+          return { ok: true, taskId: task.id }
+        }
+        case 'task.reply': {
+          const { task } = await this.deps.engine<{ task: EngineTask }>(
+            'POST',
+            `/v1/remote-messages/${encodeURIComponent(command.taskId)}`,
+            { text: command.text }
+          )
+          const text = `Reply from ${source}: ${task.title}`
+          this.deps.notify('Remote reply', text)
           this.deps.alertOthers(text, source)
           return { ok: true, taskId: task.id }
         }
@@ -193,6 +205,7 @@ export class RemoteCommands {
     steps: RemoteStep[]
     result: string | null
     approvals: RemoteApproval[]
+    talk: RemoteLine[]
   }> {
     const detail = await this.deps.engine<EngineTaskDetail>(
       'GET',
@@ -205,7 +218,8 @@ export class RemoteCommands {
         .slice(-30)
         .map((a) => ({ at: a.at, kind: a.kind, text: a.summary.slice(0, 300) })),
       result: lastAnswer(detail),
-      approvals: approvals.filter((a) => a.taskId === taskId)
+      approvals: approvals.filter((a) => a.taskId === taskId),
+      talk: lastLines(detail)
     }
   }
 
@@ -224,6 +238,17 @@ export class RemoteCommands {
           ?.slice(0, 300) ?? null
     }
   }
+}
+
+/** What you and the agent last wrote, without tool calls and results. */
+export function lastLines(detail: EngineTaskDetail): RemoteLine[] {
+  const lines: RemoteLine[] = []
+  for (const { message } of detail.messages) {
+    const text = message.text?.trim()
+    if (text && (message.role === 'user' || message.role === 'assistant'))
+      lines.push({ from: message.role === 'user' ? 'you' : 'agent', text: text.slice(0, 4000) })
+  }
+  return lines.slice(-12)
 }
 
 /** The agent's last answer in a task, in text. */
