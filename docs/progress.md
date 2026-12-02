@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 2 Dec 2026 · Vulnerable dependencies (CI audit)
+
+New advisories failed `pnpm audit --audit-level high` (guardrails §11): overrides in `pnpm-workspace.yaml` to cross-spawn 7.1.2 and tar 8.0.5. Two moderate minimatch advisories remain, below CI's limit.
+
+- **Checks:** audit, lint, 718 tests, licences, the unpacked Windows build and its contents. **Not checked:** a macOS or Linux build with tar 8.
+
 ### 2 Dec 2026 · Phase 15: remote replies, and the agent and model
 
 Decisions §70 (details to be confirmed). `task.reply` through the engine's `POST /v1/remote-messages/:id`, which forgets the task's "always" answers (`store.clearAllows`); the last 12 messages in a watched task; `choices.get` answers with the agents and the models ready here, and `task.start` takes one of them and refuses any other.
