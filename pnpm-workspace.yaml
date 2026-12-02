@@ -10,6 +10,8 @@ allowBuilds:
   tesseract.js: false
 # Fixed versions of packages inside our dependencies, for known advisories
 # (CI fails on high ones, guardrails §11):
+minimumReleaseAgeExclude:
+  - tar@8.0.5
 overrides:
   # GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr (high), inside PptxGenJS; only used for images in slides.
   image-size: 2.0.3
@@ -17,5 +19,9 @@ overrides:
   uuid: 11.1.1
   # GHSA-w74x-v6f9-j3xg and three more (moderate and low), inside the MCP SDK's ajv.
   fast-uri: 3.1.9
+  # GHSA-ghv9-86vm-4v8m (critical), inside ESLint and other tools.
+  cross-spawn: 7.1.2
+  # GHSA-7c32-79xj-j3jp and about twenty more (high), inside electron-builder, node-gyp and cmake-js.
+  tar: 8.0.5
 patchedDependencies:
   tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch

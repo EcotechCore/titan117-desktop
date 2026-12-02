@@ -1349,6 +1349,20 @@ export function createApi(deps: {
           }))
         }
 
+      // A follow-up from a paired device (decisions §70.2). The task's "always" answers,
+      // given on the laptop, don't carry over: otherwise a reply could use a laptop-only
+      // tool the window had allowed for this task.
+      case 'POST remote-messages/:id': {
+        const target = store.getTask(id)
+        if (!target) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
+        if (target.parentId)
+          throw new ApiError(400, 'BAD_REQUEST', 'Reply in the task this part belongs to.')
+        const task = runtime.send(id, field(body, 'text') as string)
+        // `send` refuses a running task, and its first step can't reach a tool before this.
+        store.clearAllows(id)
+        return { task }
+      }
+
       // The laptop's own switches for those categories; only the window changes them.
       case 'GET remote-settings':
         return { secondFactor: need(deps.remoteSecondFactor).get() }

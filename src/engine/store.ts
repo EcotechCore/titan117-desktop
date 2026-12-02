@@ -120,6 +120,8 @@ export interface Store {
   listApprovals(filter: { taskId?: string; status?: ApprovalStatus }): Approval[]
   allowAlways(taskId: string, tool: string): void
   isAlwaysAllowed(taskId: string, tool: string): boolean
+  /** Forgets a task's "always in this task" answers: a remote reply asks again (decisions §70.2). */
+  clearAllows(taskId: string): void
   /** Sites a task may reach (security.md A3). */
   sites: {
     has(taskId: string, host: string): boolean
@@ -443,6 +445,10 @@ export function createStore(db: Db, emit: Emit): Store {
         taskId,
         tool
       )
+    },
+
+    clearAllows(taskId) {
+      db.prepare('delete from task_allows where task_id = ?').run(taskId)
     },
 
     isAlwaysAllowed(taskId, tool) {
