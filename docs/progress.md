@@ -32,6 +32,13 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Free actions, and AI takes over (decisions §73)
+
+Simple requests run without AI and use no credits (`src/engine/actions/`); AI carries on in the same task when one fails, within its own limit, unless the user chose ask or never, and never after a refusal. The window shows "Free, no AI" while typing and "Use AI instead" after. Remote tasks match too. Finding files ignores accents. A message to a task that Titan117 stopped in the middle now answers its open tool calls first.
+
+- **Checks:** typecheck, lint, 815 tests (`test/actions.test.ts`: 78). Built app tried: the hint, "Free actions" with no model, and the Setup choice. **Not tried in the built app:** starting real apps, AI taking over with a paid model (tested with a fake one).
+- `test/team-engine.test.ts`'s worker crashed once (exit 3221226505) in a full run; it passed in the next four runs. Cause unknown.
+
 ### 3 Dec 2026 · Cheaper steps, cost limits, keep computer awake (desktop)
 
 - **Fewer tools (`tool-choice.ts`):** Titan's tool text on a plain step went from 67,048 to 16,035 characters (106 tools to 28 with `tools_find`); 8,846 on a local model. Characters, not tokens or money.
