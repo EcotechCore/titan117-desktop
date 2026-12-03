@@ -16,6 +16,8 @@ export interface TurnRequest {
   /** The model's own id at its source, without our `local:` or `openrouter:` prefix. */
   model: string
   system: string
+  /** How many of the system text's first characters stay the same between tasks (prompt caching). */
+  stableSystem?: number
   messages: ChatMessage[]
   tools: ToolSpec[]
   signal: AbortSignal
@@ -25,7 +27,13 @@ export interface TurnRequest {
 export interface TurnResult {
   text: string
   toolCalls: ToolCall[]
-  usage: { inputTokens: number; outputTokens: number; costUsd: number }
+  usage: {
+    inputTokens: number
+    outputTokens: number
+    costUsd: number
+    /** Of the input, how many the provider read from its cache (much cheaper). */
+    cachedTokens?: number
+  }
   /**
    * How this step was paid, for the activity log: "via credits", "via your
    * OpenRouter key", "via your Anthropic key", "via the development key".
@@ -33,7 +41,7 @@ export interface TurnResult {
    */
   via?: string
   /** The provider's own content blocks, kept with the message (see ChatMessage). */
-  raw?: { source: 'anthropic'; content: unknown[] }
+  raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
 }
 
 export interface ModelProvider {

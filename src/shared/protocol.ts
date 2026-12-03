@@ -54,7 +54,7 @@ export type ChatMessage =
        * The provider's own content blocks for this turn, sent back unchanged on
        * the next turn (Anthropic's thinking blocks must be). Only that provider reads it.
        */
-      raw?: { source: 'anthropic'; content: unknown[] }
+      raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
     }
   | { role: 'tool'; callId: string; name: string; output: string; isError?: boolean }
 

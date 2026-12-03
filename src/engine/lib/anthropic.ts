@@ -8,6 +8,8 @@
  * layer, and the turn's content blocks (thinking blocks included) are kept so
  * the next turn sends them back unchanged.
  */
+import { createHash } from 'crypto'
+
 import Anthropic from '@anthropic-ai/sdk'
 
 import type { ChatMessage, OwnKeyModel, ToolCall } from '../../shared/protocol'
@@ -17,15 +19,43 @@ import type { Fetch } from './net'
 /** Room to answer; streaming keeps a long answer from timing out. */
 const MAX_TOKENS = 64_000
 
-/** Our conversation in the Messages API's shape. Tool results ride in a user turn. */
-export function toAnthropic(messages: ChatMessage[]): Anthropic.MessageParam[] {
+/** The instructions and tools a turn was made under, as a short fingerprint. */
+export function prefixOf(system: string, tools: { name: string }[]): string {
+  const sorted = [...tools].sort((a, b) => (a.name < b.name ? -1 : 1))
+  return createHash('sha256')
+    .update(system)
+    .update(JSON.stringify(sorted))
+    .digest('hex')
+    .slice(0, 16)
+}
+
+/**
+ * Our conversation in the Messages API's shape. Tool results ride in a user turn.
+ *
+ * Current Claude models accept a thinking block only under the instructions
+ * and tools it was made with (preserved thinking). When those changed since
+ * (tools found, memories, folders), thinking is left out up to the last turn
+ * made under others: leaving out the oldest is allowed, the middle isn't.
+ */
+export function toAnthropic(messages: ChatMessage[], prefix?: string): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = []
-  for (const m of messages) {
+  let dropUpTo = -1
+  if (prefix !== undefined)
+    messages.forEach((m, i) => {
+      if (m.role === 'assistant' && m.raw?.source === 'anthropic' && m.raw.prefix !== prefix)
+        dropUpTo = i
+    })
+  for (const [i, m] of messages.entries()) {
     if (m.role === 'user') {
       out.push({ role: 'user', content: m.text })
     } else if (m.role === 'assistant') {
       if (m.raw?.source === 'anthropic') {
-        out.push({ role: 'assistant', content: m.raw.content as Anthropic.ContentBlockParam[] })
+        const blocks = m.raw.content as Anthropic.ContentBlockParam[]
+        const content =
+          i > dropUpTo
+            ? blocks
+            : blocks.filter((b) => b.type !== 'thinking' && b.type !== 'redacted_thinking')
+        if (content.length) out.push({ role: 'assistant', content })
         continue
       }
       // A turn from another source (a local model, OpenRouter): rebuilt from its text and calls.
@@ -53,6 +83,32 @@ export function toAnthropic(messages: ChatMessage[]): Anthropic.MessageParam[] {
     }
   }
   return out
+}
+
+const CACHE: Anthropic.CacheControlEphemeral = { type: 'ephemeral' }
+
+/**
+ * Prompt caching (decisions §72): the tools and the fixed instructions, then
+ * what is particular to this task, then the conversation so far. Anthropic
+ * reads a start it saw in the last five minutes at a tenth of the price.
+ */
+export function cachedSystem(system: string, stable = 0): Anthropic.TextBlockParam[] {
+  const cut = stable > 0 && stable < system.length ? stable : system.length
+  return [system.slice(0, cut), system.slice(cut)]
+    .filter((text) => text.trim())
+    .map((text) => ({ type: 'text', text, cache_control: CACHE }))
+}
+
+/** Marks the end of the conversation so far; the marked message is a copy. */
+export function cachedMessages(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const last = messages[messages.length - 1]
+  if (last?.role !== 'user') return messages
+  const blocks: Anthropic.ContentBlockParam[] =
+    typeof last.content === 'string' ? [{ type: 'text', text: last.content }] : [...last.content]
+  const end = blocks[blocks.length - 1]
+  if (!end || (end.type !== 'text' && end.type !== 'tool_result')) return messages
+  blocks[blocks.length - 1] = { ...end, cache_control: CACHE }
+  return [...messages.slice(0, -1), { ...last, content: blocks }]
 }
 
 function explain(error: unknown): ModelError {
@@ -95,12 +151,18 @@ export function createAnthropic(deps: {
           // Inputs stream as they're written; the permission layer checks each against its schema.
           eager_input_streaming: true
         }))
+        const prefix = prefixOf(request.system, tools)
         const stream = anthropic.messages.stream(
           {
             model: request.model,
             max_tokens: MAX_TOKENS,
-            system: request.system,
-            messages: toAnthropic(request.messages),
+            // A one-off question without tools isn't worth the price of writing a cache.
+            system: tools.length
+              ? cachedSystem(request.system, request.stableSystem)
+              : request.system,
+            messages: tools.length
+              ? cachedMessages(toAnthropic(request.messages, prefix))
+              : toAnthropic(request.messages, prefix),
             ...(tools.length ? { tools } : {})
           },
           { signal: request.signal }
@@ -131,12 +193,17 @@ export function createAnthropic(deps: {
           toolCalls,
           // Billed by Anthropic to the user's key; no credits.
           usage: {
-            inputTokens: message.usage.input_tokens,
+            // Anthropic counts tokens read from and written to the cache apart.
+            inputTokens:
+              message.usage.input_tokens +
+              (message.usage.cache_read_input_tokens ?? 0) +
+              (message.usage.cache_creation_input_tokens ?? 0),
+            cachedTokens: message.usage.cache_read_input_tokens ?? 0,
             outputTokens: message.usage.output_tokens,
             costUsd: 0
           },
           via: 'via your Anthropic key',
-          raw: { source: 'anthropic', content: message.content as unknown[] }
+          raw: { source: 'anthropic', content: message.content as unknown[], prefix }
         }
       } catch (error) {
         if (request.signal.aborted) throw error

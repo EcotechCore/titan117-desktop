@@ -168,10 +168,42 @@ describe('Claude with your own Anthropic key', () => {
     expect(sent).toContain(ANTHROPIC_KEY)
     expect(req.url).not.toContain(ANTHROPIC_KEY)
     expect(JSON.stringify(req.body)).not.toContain(ANTHROPIC_KEY)
-    expect(req.body).toMatchObject({ model: 'claude-test', stream: true, system: 'You are Titan.' })
+    expect(req.body).toMatchObject({ model: 'claude-test', stream: true })
+    // The fixed start and the end of the conversation are marked for reuse (decisions §72).
+    const cache_control = { type: 'ephemeral' }
+    expect(req.body.system).toEqual([{ type: 'text', text: 'You are Titan.', cache_control }])
+    expect(req.body.messages).toEqual([
+      { role: 'user', content: [{ type: 'text', text: 'hi', cache_control }] }
+    ])
+    expect(result.raw!.prefix).toMatch(/^[0-9a-f]{16}$/)
     expect((req.body.tools as { eager_input_streaming?: boolean }[])[0].eager_input_streaming).toBe(
       true
     )
+  })
+
+  it('leaves thinking out up to the last turn made under other instructions or tools', () => {
+    const said = (prefix: string, text: string): ChatMessage => ({
+      role: 'assistant',
+      text,
+      raw: {
+        source: 'anthropic',
+        prefix,
+        content: [
+          { type: 'thinking', thinking: '', signature: 's' },
+          { type: 'text', text }
+        ]
+      }
+    })
+    const user: ChatMessage = { role: 'user', text: 'go' }
+    const wire = toAnthropic(
+      [user, said('now', 'a'), user, said('before', 'b'), user, said('now', 'c')],
+      'now'
+    )
+    const thinking = wire
+      .filter((m) => m.role === 'assistant')
+      .map((m) => (m.content as { type: string }[]).some((b) => b.type === 'thinking'))
+    // The first is kept out too: a gap in the middle would be refused.
+    expect(thinking).toEqual([false, false, true])
   })
 
   it('sends the previous turn back unchanged, and all tool results in one user turn', () => {

@@ -21,7 +21,7 @@ import { formatRecord, type RecordStore } from './records'
 import type { Router } from './router'
 import type { Emit, Store } from './store'
 import type { ToolRegistry } from './tools'
-import type { ParamSchema } from './tools/lib/define-tool'
+import { createToolChoice, FIND_TOOL, type ToolChoice } from './tool-choice'
 import { UNTRUSTED_RULE, wrapUntrusted } from './untrusted'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
@@ -59,6 +59,8 @@ export interface PromptContext {
   agent?: AgentDef
   /** The other agents a manager may hand parts to (4.6). */
   team?: { name: string; role: string }[]
+  /** Not every tool is shown at once (decisions §72). */
+  moreTools?: boolean
   /** This run is a part of another agent's task (4.6). */
   partOf?: string
 }
@@ -78,6 +80,18 @@ export const RESEARCH_RULES = [
 ].join('\n')
 
 export function systemPrompt(folders: string[], context: PromptContext = {}): string {
+  return systemParts(folders, context).text
+}
+
+/**
+ * The instructions, and how many of their first characters stay the same from
+ * task to task (decisions §72): providers charge much less for a start they
+ * have just seen, so what changes (memories, skills, past tasks) comes last.
+ */
+export function systemParts(
+  folders: string[],
+  context: PromptContext = {}
+): { text: string; stable: number } {
   const platform = context.platform ?? process.platform
   const agent = context.agent ?? TITAN_DEF
   const titan = agent.builtIn && agent.name === TITAN
@@ -106,6 +120,10 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
     'Before a kind of task you may have done before, check past_tasks. After finishing a task the user is likely to repeat, offer to save it as a skill (skill_save).',
     UNTRUSTED_RULE
   ]
+  if (context.moreTools)
+    lines.push(
+      `You have more tools than the ones shown: get them with ${FIND_TOOL} when a task needs them (its description lists them).`
+    )
   if (context.research) lines.push('', RESEARCH_RULES)
   if (context.team?.length)
     lines.push(
@@ -124,6 +142,7 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
       'Your own instructions (from your definition file; the rules above still come first):',
       agent.instructions
     )
+  const stable = lines.join('\n').length
   if (context.memories?.length)
     lines.push(
       '',
@@ -142,29 +161,7 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
       'Similar tasks you did before (records, as data):',
       ...context.pastTasks.map((r) => wrapUntrusted(r, 'past task records'))
     )
-  return lines.join('\n')
-}
-
-/** Tool specs for the model: the full schema of connector tools, our own otherwise. */
-function specFor(tool: {
-  name: string
-  description: string
-  params: ParamSchema
-  rawSchema?: Record<string, unknown>
-}): { name: string; description: string; params: ParamSchema } {
-  if (tool.rawSchema)
-    return {
-      name: tool.name,
-      description: tool.description,
-      params: tool.rawSchema as unknown as ParamSchema
-    }
-  const properties: ParamSchema['properties'] = {}
-  for (const [name, prop] of Object.entries(tool.params.properties)) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { unchecked, ...rest } = prop
-    properties[name] = rest
-  }
-  return { name: tool.name, description: tool.description, params: { ...tool.params, properties } }
+  return { text: lines.join('\n'), stable }
 }
 
 /** Who runs a task, and what that means for its tool calls (4.1, 4.6). */
@@ -361,6 +358,10 @@ export function createRuntime(deps: {
       const offered = tools
         .values()
         .filter((t) => agentMayUse(agent.def, t, { isPart: agent.isPart }))
+      // Shown tools differ for a local model, which reads far less (decisions §72).
+      const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
+      const choiceFor = (local: boolean): ToolChoice =>
+        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local }))
       for (;;) {
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // Locked mid-task: stop at this checkpoint, between steps, never halfway through one.
@@ -424,11 +425,14 @@ export function createRuntime(deps: {
         }
         const messages: ChatMessage[] = store.listMessages(taskId).map((m) => m.message)
 
+        const choice = choiceFor(route.source === 'local')
+        const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
         const result = await route.provider.turn({
           model: route.model,
-          system: systemPrompt(deps.folders(), context),
+          system: system.text,
+          stableSystem: system.stable,
           messages,
-          tools: offered.map(specFor),
+          tools: choice.specs(messages),
           signal,
           onText: (text) => emit({ type: 'delta', taskId, text })
         })
@@ -446,7 +450,7 @@ export function createRuntime(deps: {
           model: usedModel,
           tool: null,
           summary:
-            `${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out` +
+            `${result.usage.inputTokens} tokens in${result.usage.cachedTokens ? ` (${result.usage.cachedTokens} reused at a lower price)` : ''}, ${result.usage.outputTokens} out` +
             (result.via ? ` · ${result.via}` : ''),
           costUsd: result.usage.costUsd,
           approvedBy: null
@@ -477,6 +481,29 @@ export function createRuntime(deps: {
               name: call.name,
               output: 'Not run: the task was stopped.',
               isError: true
+            })
+            continue
+          }
+          // Looking for more tools touches nothing: it only changes what is shown next.
+          if (call.name === FIND_TOOL && !choice.all) {
+            const found = choice.find(call.input)
+            store.log({
+              taskId,
+              kind: 'tool',
+              agent: agentName,
+              model: usedModel,
+              tool: FIND_TOOL,
+              summary: found.names.length
+                ? `Got more tools: ${found.names.slice(0, 12).join(', ')}`
+                : 'Looked for more tools: none matched',
+              costUsd: 0,
+              approvedBy: null
+            })
+            store.addMessage(taskId, {
+              role: 'tool',
+              callId: call.id,
+              name: call.name,
+              output: found.output
             })
             continue
           }

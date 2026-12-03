@@ -35,9 +35,15 @@ export const DIRECT_BASES = {
 const LABEL = { openrouter: 'OpenRouter', openai: 'OpenAI', google: 'Google' } as const
 type Label = keyof typeof LABEL
 
+interface TextPart {
+  type: 'text'
+  text: string
+  cache_control?: { type: 'ephemeral' }
+}
+
 interface WireMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
-  content: string | null
+  content: string | TextPart[] | null
   tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   tool_call_id?: string
 }
@@ -63,6 +69,44 @@ export function toWire(system: string, messages: ChatMessage[]): WireMessage[] {
     else out.push({ role: 'tool', tool_call_id: m.callId, content: m.output })
   }
   return out
+}
+
+/**
+ * Models on OpenRouter that cache only what is marked (decisions §72); the
+ * others cache by themselves or not at all. Checked on 3 Dec 2026 against
+ * openrouter.ai/docs/guides/best-practices/prompt-caching and openapi.json
+ * (text parts with cache_control, also in tool messages).
+ */
+export function cachesWhenMarked(model: string): boolean {
+  return (
+    /^~?anthropic\//.test(model) ||
+    /^qwen\/(qwen3-max|qwen-plus|qwen3\.6-plus|qwen3-coder-plus|qwen3-coder-flash)$/.test(model)
+  )
+}
+
+/** Marks the fixed instructions, this task's own, and the conversation so far (5 minutes each). */
+export function markCache(messages: WireMessage[], stable = 0): WireMessage[] {
+  const part = (text: string): TextPart => ({
+    type: 'text',
+    text,
+    cache_control: { type: 'ephemeral' }
+  })
+  const last = messages.length - 1
+  return messages.map((m, i) => {
+    if (typeof m.content !== 'string' || !m.content) return m
+    if (i === 0 && m.role === 'system') {
+      const cut = stable > 0 && stable < m.content.length ? stable : m.content.length
+      return {
+        ...m,
+        content: [m.content.slice(0, cut), m.content.slice(cut)]
+          .filter((text) => text.trim())
+          .map(part)
+      }
+    }
+    return i === last && (m.role === 'user' || m.role === 'tool')
+      ? { ...m, content: [part(m.content)] }
+      : m
+  })
 }
 
 function parseArguments(raw: string): Record<string, unknown> {
@@ -132,6 +176,10 @@ export function createOpenRouter(deps: {
             : `Add your ${LABEL[provider]} API key in Models to use it directly.`
         )
 
+      const wire = toWire(request.system, request.messages)
+      const mark =
+        provider === 'openrouter' && request.tools.length > 0 && cachesWhenMarked(request.model)
+
       const response = await deps.fetch(`${access.base}/chat/completions`, {
         method: 'POST',
         signal: request.signal,
@@ -143,7 +191,7 @@ export function createOpenRouter(deps: {
         body: JSON.stringify({
           model: request.model,
           stream: true,
-          messages: toWire(request.system, request.messages),
+          messages: mark ? markCache(wire, request.stableSystem) : wire,
           // OpenAI and Google send token counts only when asked; OpenRouter always does.
           ...(provider === 'openrouter' ? {} : { stream_options: { include_usage: true } }),
           ...(request.tools.length
@@ -161,7 +209,7 @@ export function createOpenRouter(deps: {
       let text = ''
       let cutOff = false
       const calls = new Map<number, { id: string; name: string; args: string }>()
-      const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
+      const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, cachedTokens: 0 }
 
       const reader = response.body.getReader()
       const decoder = new TextDecoder()
@@ -190,7 +238,12 @@ export function createOpenRouter(deps: {
                 }[]
               }
             }[]
-            usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number }
+            usage?: {
+              prompt_tokens?: number
+              completion_tokens?: number
+              cost?: number
+              prompt_tokens_details?: { cached_tokens?: number } | null
+            }
           }
           try {
             chunk = JSON.parse(data)
@@ -216,6 +269,7 @@ export function createOpenRouter(deps: {
             usage.inputTokens = chunk.usage.prompt_tokens ?? 0
             usage.outputTokens = chunk.usage.completion_tokens ?? 0
             usage.costUsd = chunk.usage.cost ?? 0
+            usage.cachedTokens = chunk.usage.prompt_tokens_details?.cached_tokens ?? 0
           }
         }
       }
