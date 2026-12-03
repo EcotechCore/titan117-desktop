@@ -32,6 +32,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Cheaper steps, cost limits, keep computer awake (desktop)
+
+- **Fewer tools (`tool-choice.ts`):** Titan's tool text on a plain step went from 67,048 to 16,035 characters (106 tools to 28 with `tools_find`); 8,846 on a local model. Characters, not tokens or money.
+- **Caching:** marks for Claude and five Qwen models, changing parts of the instructions last, and thinking left out when instructions or tools changed (also fixes follow-up messages after a memory changed, on accounts where Anthropic enforces it).
+- **Limits (`lib/limits.ts`) and keep awake (`shared/awake.ts`)** in Setup.
+- **Seen working in the built app** (throwaway profile, the sign-in screen hidden by the test script): limits saved, "While it's plugged in" held off sleep, "Never" released it. This run caught that the engine's first message had to be "ready"; the shell now waits for it. On battery and a real sleep were not tried.
+- **Not run:** the live evals, so no real model has used `tools_find` or the cache marks yet.
+- `test/sync-transport.test.ts` failed once: it looks for "crm" in random base64, so it fails now and then by chance. Not changed.
+
 ### 3 Dec 2026 · Phase 2: nobody spends more than they bought (desktop)
 
 Decisions §71 (numbers to be confirmed; the rules are in the web repo). Through credits, a step that doesn't fit says how many credits it needs and how many are free, and the task can be carried on with a reply; a model without a known price says why; a tool call cut off by the answer's limit is never run. The Models screen says plus 50%.

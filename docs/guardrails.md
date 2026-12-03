@@ -63,6 +63,7 @@ Enforced by: CI (1, 2), the pull request checklist (§15) and review (3 to 7).
 - **Files only inside allowed folders.** Paths are resolved and checked after following links, so `../` and symlinks can't escape. *Enforced by:* tests with escape attempts.
 - **Shell commands run sandboxed**, in their own process, with a timeout, in an allowed folder; risky commands (delete, install, network, system changes) need approval. *Enforced by:* tests.
 - **Budgets and limits on every task**: credits, steps, time and loop detection. *Enforced by:* tests.
+- **The user's own cost limits** (a task, a scheduled run, a day; decisions §72) are checked before every paid call. What tools a model is shown never changes what it may run. *Enforced by:* `test/cost.test.ts`.
 - **Every action is logged** in the activity timeline (1.8): what, which agent, which model, what it cost, who approved it.
 - **The core is off-limits** (decisions §21): no agent, tool, add-on or sidebar app may write to the app's install folder, its permission, credit or licence settings, or the update channel. The app grows only through add-ons with manifests. *Enforced by:* the app folder and core settings are never inside an allowed folder; a denial test tries to write each of them from an agent, a shell command and an add-on; commands and scripts that name the app's folders are refused before asking (decisions §66.15); the app checks its own signature at start and goes to safe mode if it fails (phase 18).
 
