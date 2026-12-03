@@ -1,7 +1,12 @@
 /** Cost limits and keeping the computer awake, on the Setup page (decisions §72). */
 import { useState } from 'react'
 
-import { CREDITS_PER_USD, type CostLimits, type SetupState } from '../../shared/protocol'
+import {
+  CREDITS_PER_USD,
+  type CostLimits,
+  type SetupState,
+  type TakeoverMode
+} from '../../shared/protocol'
 import type { AwakeMode } from '../../shared/awake'
 import type { EngineClient } from './engine'
 
@@ -16,6 +21,12 @@ const FIELDS: { key: keyof CostLimits; label: string; note: string; empty: strin
     key: 'scheduled',
     label: 'One scheduled run',
     note: 'For tasks that start by themselves. Never more than the limit for one task.',
+    empty: 'as for one task'
+  },
+  {
+    key: 'takeover',
+    label: 'AI carrying on after a free action',
+    note: 'When something that runs without AI doesn’t work. Never more than the limit for one task.',
     empty: 'as for one task'
   },
   {
@@ -49,17 +60,19 @@ type Props = {
 }
 
 export function CostLimitsSection({ client, state, onState, onProblem }: Props): React.JSX.Element {
-  const saved = state.limits ?? { task: null, scheduled: null, day: null }
+  const saved = state.limits ?? { task: null, scheduled: null, day: null, takeover: null }
   const [values, setValues] = useState({
     task: saved.task?.toString() ?? '',
     scheduled: saved.scheduled?.toString() ?? '',
-    day: saved.day?.toString() ?? ''
+    day: saved.day?.toString() ?? '',
+    takeover: saved.takeover?.toString() ?? ''
   })
   const number = (text: string): number | null => (text.trim() ? Number(text) : null)
   const next: CostLimits = {
     task: number(values.task),
     scheduled: number(values.scheduled),
-    day: number(values.day)
+    day: number(values.day),
+    takeover: number(values.takeover)
   }
   const changed = FIELDS.some((f) => next[f.key] !== saved[f.key])
 
@@ -106,6 +119,49 @@ export function CostLimitsSection({ client, state, onState, onProblem }: Props):
           Save limits
         </button>
       </div>
+    </>
+  )
+}
+
+const TAKEOVER: { mode: TakeoverMode; label: string; note: string }[] = [
+  {
+    mode: 'auto',
+    label: 'AI carries on',
+    note: 'In the same task, within its cost limit, and never around something you refused.'
+  },
+  { mode: 'ask', label: 'Ask me first', note: 'The task stops and you choose.' },
+  { mode: 'never', label: 'Never by itself', note: 'The task stops and says what went wrong.' }
+]
+
+export function TakeoverSection({ client, state, onState, onProblem }: Props): React.JSX.Element {
+  return (
+    <>
+      <h2 className="section">When a free action doesn’t work</h2>
+      <p className="muted">
+        Simple requests such as “start all my apps” or “find the file offer.pdf” run without AI and
+        use no credits. Type “free actions” to see them all.
+      </p>
+      {TAKEOVER.map((m) => (
+        <label key={m.mode} className="row choice">
+          <input
+            type="radio"
+            name="takeover"
+            checked={(state.takeover ?? 'auto') === m.mode}
+            onChange={async () => {
+              try {
+                await client.send('PUT', '/v1/takeover', { mode: m.mode })
+                onState({ takeover: m.mode })
+              } catch (error) {
+                onProblem(error)
+              }
+            }}
+          />
+          <span className="row-main">
+            <span className="row-title">{m.label}</span>
+            <span className="muted">{m.note}</span>
+          </span>
+        </label>
+      ))}
     </>
   )
 }

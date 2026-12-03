@@ -2,7 +2,13 @@
 // cards and the answer (design.md §6, layout v2, decisions §67).
 import { useEffect, useRef, useState } from 'react'
 
-import type { Approval, ApprovalAnswer, TaskDetail, ToolCall } from '../../shared/protocol'
+import {
+  FREE_MODEL,
+  type Approval,
+  type ApprovalAnswer,
+  type TaskDetail,
+  type ToolCall
+} from '../../shared/protocol'
 import { diffCounts } from './code-lib'
 import { Diff } from './Diff'
 import { Linked } from './Linked'
@@ -259,7 +265,7 @@ function Reply({
     ? `${task.agent} is working${calls.length ? ` · step ${calls.length}` : ''}`
     : `${task.agent} ${calls.length ? 'worked for' : 'answered in'} ${duration(summary.seconds)}${
         calls.length ? ` · ${calls.length} step${calls.length === 1 ? '' : 's'}` : ''
-      } · ${smallUsd(summary.costUsd)}`
+      } · ${task.model === FREE_MODEL ? 'free, no AI used' : smallUsd(summary.costUsd)}`
   if (!turn.replies.length && !active) return null
 
   return (
