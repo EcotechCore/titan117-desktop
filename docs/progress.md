@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Learned tasks, and the trial of ways to learn (decisions §74)
+
+`src/engine/learn/`: recipes, learning from a finished task (same steps, written by AI, smaller model), repeated requests, and the trial's numbers. Run by button, sentence, schedule or remotely. The window offers it under a finished task and lists it on Automations.
+
+- **Checks:** typecheck, lint, 853 tests (`test/learn.test.ts` 25, `test/learn-trial.test.ts` 13: 160 runs on changed data). Built app tried with a made-up task: learn with the same steps, run up to its approval, the list. **Not run:** the paid trial `test/live/learning.live.ts`, so how well a model writes recipes and the saving in money are unknown.
+
 ### 3 Dec 2026 · Free actions, and AI takes over (decisions §73)
 
 Simple requests run without AI and use no credits (`src/engine/actions/`); AI carries on in the same task when one fails, within its own limit, unless the user chose ask or never, and never after a refusal. The window shows "Free, no AI" while typing and "Use AI instead" after. Remote tasks match too. Finding files ignores accents. A message to a task that Titan117 stopped in the middle now answers its open tool calls first.

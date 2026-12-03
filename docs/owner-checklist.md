@@ -21,6 +21,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Decisions §71** (to be confirmed): margin × 1.5, packs of 1,000, 2,500 and 5,000 credits at 0.01 each, the limits on answers, and the models refused because their price can't be known first.
 - [ ] **Decisions §72** (to be confirmed): the core tools and the 30,000-character line, what the three cost limits cover, and the keep-awake wording.
 - [ ] **Decisions §73** (to be confirmed): the first list of free actions, and that AI carries on by itself unless the user chooses otherwise. Try some of your own sentences, in English and Romanian, and note any that should be free but went to AI.
+- [ ] **Decisions §74** (to be confirmed): the rules for learned tasks. **Run the paid learning trial** (`pnpm eval:learning`, at most about $5 of OpenRouter) or say it may be run; then decide which way is offered first. Have someone who doesn't code learn and run one task.
 - [ ] **Run `pnpm eval:titan`** (titan117-desktop; costs money on the development key) to check that Titan finds its tools and that the cost per step fell, with a Claude model, and one task with a local model.
 - [ ] **Stripe, test mode:** run `node scripts/stripe-setup.mjs`; the two new packs can't be bought until then. Archive the old 2,750 and 6,000 packs in Stripe.
 - [ ] **Deploy Convex and the web app together:** the proxy's calls changed on both sides. After it, run one cheap call, one image and one stopped answer, and check each charge on the account page.
