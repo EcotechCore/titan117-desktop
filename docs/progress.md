@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Phase 2: nobody spends more than they bought (desktop)
+
+Decisions §71 (numbers to be confirmed; the rules are in the web repo). Through credits, a step that doesn't fit says how many credits it needs and how many are free, and the task can be carried on with a reply; a model without a known price says why; a tool call cut off by the answer's limit is never run. The Models screen says plus 50%.
+
+- **Checks:** typecheck, lint, 721 tests. **Not seen:** the messages in the running app.
+
 ### 2 Dec 2026 · Vulnerable dependencies (CI audit)
 
 New advisories failed `pnpm audit --audit-level high` (guardrails §11): overrides in `pnpm-workspace.yaml` to cross-spawn 7.1.2 and tar 8.0.5. Two moderate minimatch advisories remain, below CI's limit.

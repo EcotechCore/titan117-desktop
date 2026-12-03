@@ -49,7 +49,7 @@ Enforced by: CI (1, 2), the pull request checklist (§15) and review (3 to 7).
 - **Deductions are atomic and never go below zero.** A task that would overspend stops and asks (4.8 in the feature map). *Enforced by:* tests, including two deductions at the same moment.
 - **Usage from OpenRouter is reconciled** with our ledger daily; differences raise an alert.
 - **Prices and plan limits live in one place**, never copied into the clients.
-- **The credit proxy** checks the session and the balance before forwarding every call, has per-user rate limits, and never logs prompts or answers ([security.md](security.md) B1). *Enforced by:* denial tests (no session, no plan, empty balance); a test that the proxy's logs hold no request bodies.
+- **The credit proxy** checks the session, sets the call's worst case aside from the credits before forwarding it (decisions §71), has per-user rate limits, and never logs prompts or answers ([security.md](security.md) B1). *Enforced by:* denial tests (no session, no plan, empty balance); tests that one credit can't start a dearer call, that calls together can't share credits, and that a hang-up is charged; a test that the proxy's logs hold no request bodies.
 - **Hard spending caps** on our OpenRouter account and every paid provider, with alerts at 50% and 80% (B4). *Enforced by:* the launch checklist; the daily reconciliation alerts.
 - **Paid features are checked on the server on every call** (credits, remote control, sync, sharing, publishing, web search); device limits are enforced when pairing; the offline licence lease is signed with our private key and the app holds only the public key (B2). *Enforced by:* denial tests; a test that a lease with a changed date fails.
 

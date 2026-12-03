@@ -77,6 +77,13 @@ function parseArguments(raw: string): Record<string, unknown> {
   }
 }
 
+/** The credits proxy's 402 for the user: what the step needs, what is there, and what to do. */
+export function creditsMessage(code: string, detail: string): string {
+  return code === 'INSUFFICIENT_CREDITS' && detail
+    ? `${detail} Top up on your account page, choose a cheaper or local model, or use your own key. Then reply to carry on.`
+    : 'No credits left, or no active plan. Top up on your account page, or use a local model.'
+}
+
 async function problem(
   response: Response,
   via: CloudAccess['via'] = 'dev',
@@ -84,19 +91,21 @@ async function problem(
 ): Promise<ModelError> {
   const name = LABEL[provider]
   let detail = ''
+  let code = ''
   try {
-    const body = (await response.json()) as { error?: { message?: string } }
+    const body = (await response.json()) as { error?: { message?: string; code?: unknown } }
     detail = body.error?.message ?? ''
+    code = String(body.error?.code ?? '')
   } catch {
     // No readable body.
   }
   if (via === 'credits') {
     if (response.status === 401)
       return new ModelError('Your sign-in has ended. Sign in again to use cloud models.')
-    if (response.status === 402)
-      return new ModelError(
-        'No credits left, or no active plan. Top up on your account page, or use a local model.'
-      )
+    if (response.status === 402) return new ModelError(creditsMessage(code, detail))
+    // A model without a known price, or something our proxy can't price (decisions §71).
+    if (code === 'NO_PRICE')
+      return new ModelError(`${detail} Choose another model, or use your own key.`)
     if (response.status === 429)
       return new ModelError('Too many cloud calls at once. Wait for one to finish, then try again.')
   }
@@ -150,6 +159,7 @@ export function createOpenRouter(deps: {
       if (!response.ok || !response.body) throw await problem(response, access.via, provider)
 
       let text = ''
+      let cutOff = false
       const calls = new Map<number, { id: string; name: string; args: string }>()
       const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0 }
 
@@ -170,6 +180,7 @@ export function createOpenRouter(deps: {
           let chunk: {
             error?: { message?: string }
             choices?: {
+              finish_reason?: string | null
               delta?: {
                 content?: string | null
                 tool_calls?: {
@@ -188,6 +199,7 @@ export function createOpenRouter(deps: {
           }
           if (chunk.error)
             throw new ModelError(`${LABEL[provider]}: ${chunk.error.message ?? 'error'}.`)
+          if (chunk.choices?.[0]?.finish_reason === 'length') cutOff = true
           const delta = chunk.choices?.[0]?.delta
           if (delta?.content) {
             text += delta.content
@@ -207,6 +219,14 @@ export function createOpenRouter(deps: {
           }
         }
       }
+
+      // A tool call cut in half must not run, and asking again would cost the same again.
+      if (cutOff && calls.size)
+        throw new ModelError(
+          access.via === 'credits'
+            ? 'The answer was cut off before it was complete: it was too long, or your credits paid for no more. Ask for smaller steps or top up, then reply to carry on.'
+            : 'The answer was cut off because it was too long. Ask for smaller steps, then reply to carry on.'
+        )
 
       const toolCalls: ToolCall[] = [...calls.entries()]
         .sort(([a], [b]) => a - b)

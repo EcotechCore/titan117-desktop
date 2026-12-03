@@ -16,6 +16,15 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Try it on a real task:** an approval card and a running step in the new look weren't seen (they need a real model run). Run a task that writes a file and check the card, the folded steps, the file tab and the drawer.
 - [ ] **Review and merge** the three pull requests (web docs, desktop, pop docs copy).
 
+## Credits: nobody spends more than they bought (3 Dec 2026)
+
+- [ ] **Decisions §71** (to be confirmed): margin × 1.5, packs of 1,000, 2,500 and 5,000 credits at 0.01 each, the limits on answers, and the models refused because their price can't be known first.
+- [ ] **Stripe, test mode:** run `node scripts/stripe-setup.mjs`; the two new packs can't be bought until then. Archive the old 2,750 and 6,000 packs in Stripe.
+- [ ] **Deploy Convex and the web app together:** the proxy's calls changed on both sides. After it, run one cheap call, one image and one stopped answer, and check each charge on the account page.
+- [ ] **OpenRouter:** set a spending limit on our key and a low-balance alert. Keep automatic refilling on only with a maximum.
+- [ ] **VAT:** turn Stripe Tax on (registrations, origin address, `STRIPE_AUTOMATIC_TAX`) before selling; confirm with your accountant what else is owed.
+- [ ] **Lawyer:** the terms' new sentence about an overrun being taken from the next credits.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

@@ -6,22 +6,22 @@
 
 Lovable Pro is **$25/month for 100 credits plus 5 daily bonus credits (up to 150 a month)**. A credit is roughly one message: plan mode costs 1 credit, agent edits about 0.5–2 credits depending on the task. Top-ups are about **$0.30 per credit**. So $25 buys **about 100–150 AI edits** a month. Lovable doesn't publish how much of that $25 is model cost.
 
-Our credits pay real provider cost plus 25%, so what they buy depends on the model. Estimates for one typical build edit (about 30,000 tokens in, 3,000 out):
+Our credits pay real provider cost plus 50% (decisions §71; 25% before 3 Dec 2026), so what they buy depends on the model. Estimates for one typical build edit (about 30,000 tokens in, 3,000 out):
 
 | Model used for the edit | Provider cost per edit | Our credits per edit | Edits from 1,500 credits (Pro) |
 |---|---|---|---|
-| Cheap open coder (DeepSeek, Qwen Coder) | about $0.015 | about 2 | **about 750** |
-| Strongest models (Claude Sonnet class) | about $0.14 | about 17 | **about 90** |
+| Cheap open coder (DeepSeek, Qwen Coder) | about $0.015 | about 3 | **about 500** |
+| Strongest models (Claude Sonnet class) | about $0.14 | about 21 | **about 70** |
 | Local model | €0 | 0 | **unlimited** |
 
 With smart routing (a strong planner, a cheap coder, local quick edits), a Pro user gets **several times Lovable's edits for the same price**, and previews, tests, documents and local models are free. These are estimates from public token prices; we'll replace them with measured numbers from our own test set (phase 8).
 
 ## What a credit is (decided)
 
-- **1 credit = €0.01 (or $0.01) of cloud usage at our price.** A task's credits = provider cost × **1.25**, rounded up.
+- **1 credit = €0.01 (or $0.01) of cloud usage at our price.** A task's credits = provider cost × **1.5**, rounded up (decisions §71).
 - Every task shows its estimate first and can be capped.
 - **Included in every plan, without credits:** local models, previews, tests, documents, and anything run with your own API key.
-- Cloud calls go through our proxy, which checks the balance before a request and deducts credits after it (decisions §12).
+- Cloud calls go through our proxy, which sets a call's worst case aside before it and charges the real cost after it (decisions §12, §71).
 
 ## Plans
 
@@ -64,8 +64,8 @@ Titan117 works only with an active subscription (decisions §13). There is no fr
 | Pack | Price | Per credit |
 |---|---|---|
 | 1,000 credits | €10 / $10 | 0.010 |
-| 2,750 credits | €25 / $25 | 0.009 |
-| 6,000 credits | €50 / $50 | 0.0083 |
+| 2,500 credits | €25 / $25 | 0.010 |
+| 5,000 credits | €50 / $50 | 0.010 |
 
 For comparison, Lovable top-ups are about $0.30 per credit (one edit); our 1,000-credit pack buys about 500 cheap-model edits.
 
@@ -87,9 +87,9 @@ For comparison, Lovable top-ups are about $0.30 per credit (one edit); our 1,000
 | | Starter | Pro | Max |
 |---|---|---|---|
 | Price | 15.00 | 25.00 | 50.00 |
-| Credits at cost (credits ÷ 1.25 ÷ 100) | −5.60 | −12.00 | −28.00 |
+| Credits at cost (credits ÷ 1.5 ÷ 100), with OpenRouter's 5.5% | −4.92 | −10.55 | −24.62 |
 | Stripe fees (about) | −0.50 | −0.65 | −1.00 |
 | Our cloud per user (estimate) | −0.50 | −0.50 | −0.50 |
-| **Left** | **about 8.40** | **about 11.85** | **about 20.50** |
+| **Left** | **about 9.10** | **about 13.30** | **about 23.90** |
 
-Most users won't use every credit; top-ups carry the 25% margin. The OpenRouter account Ecotechcore funds (about €1,000) is the float; an alert fires when it runs low.
+Most users won't use every credit; top-ups carry the 50% margin, about a fifth to a quarter of the price after fees. The OpenRouter account Ecotechcore funds (about €1,000) is the float; an alert fires when it runs low.
