@@ -154,6 +154,10 @@ export class RemoteCommands {
         case 'task.cancel':
           await this.deps.engine('POST', `/v1/tasks/${encodeURIComponent(command.taskId)}/cancel`)
           return { ok: true }
+        case 'file.find':
+        case 'file.get':
+          // Only remote.ts answers these, for a paired device with a proof (decisions §75): never a chat.
+          return { ok: false, error: 'Files can’t be fetched from here.' }
         case 'file.add': {
           const bytes = Buffer.from(command.data, 'base64')
           const saved = await this.saveFile(command.name, bytes)

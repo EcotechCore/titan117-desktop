@@ -33,7 +33,7 @@ const DENIED_SEGMENTS = new Set([
   '.git-credentials'
 ])
 
-function isCredentialPath(realPath: string): boolean {
+export function isCredentialPath(realPath: string): boolean {
   const segments = realPath.split(/[\\/]+/).map((s) => s.toLowerCase())
   return segments.some(
     (segment, i) =>

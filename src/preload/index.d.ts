@@ -1,4 +1,5 @@
 import type {
+  RemoteFilesSettings,
   RemoteView,
   SlackView,
   SyncView,
@@ -132,6 +133,9 @@ declare global {
         revokeAll(): Promise<RemoteView>
         setInbox(folder: string | null): Promise<RemoteView>
         setScheduleResults(on: boolean): Promise<RemoteView>
+        /** Getting files (decisions §75). Switching on asks in the system's own dialog. */
+        files(next: Partial<RemoteFilesSettings>): Promise<RemoteView>
+        filesPick(list: 'folders' | 'leaveOut'): Promise<RemoteView>
         /** The laptop-only categories answered remotely after a second factor (decisions §65.7). */
         secondFactor(next?: ('external' | 'commands')[]): Promise<('external' | 'commands')[]>
         onChange(listener: (view: RemoteView) => void): void

@@ -80,6 +80,8 @@ contextBridge.exposeInMainWorld('titan117', {
     revokeAll: () => ipcRenderer.invoke('remote:revokeAll'),
     setInbox: (folder: string | null) => ipcRenderer.invoke('remote:setInbox', folder),
     setScheduleResults: (on: boolean) => ipcRenderer.invoke('remote:setScheduleResults', on),
+    files: (next: unknown) => ipcRenderer.invoke('remote:files', next),
+    filesPick: (list: 'folders' | 'leaveOut') => ipcRenderer.invoke('remote:filesPick', list),
     secondFactor: (next?: string[]) => ipcRenderer.invoke('remote:secondFactor', next),
     onChange: (listener: (view: unknown) => void) => {
       ipcRenderer.on('remote:changed', (_event, view) => listener(view))

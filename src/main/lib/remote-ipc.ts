@@ -3,13 +3,16 @@
  * the engine client they use, and what the window may ask. Bot tokens go in
  * from the window and never come back out.
  */
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { hostname } from 'node:os'
 
-import { verifySecondFactorProof } from '../lease'
+import { realFolder } from '../../engine/lib/folders'
+import type { RemoteFilesSettings } from '../../shared/remote-views'
+import { verifyFilesProof, verifySecondFactorProof } from '../lease'
 import { LaptopSync } from './laptop-sync'
 import { TeamSync } from './team-sync'
 import { Remote } from './remote'
+import { RemoteFiles } from './remote-files'
 import { RemoteCommands, type EngineCall } from './remote-commands'
 import { Slack } from './slack'
 import { Telegram } from './telegram'
@@ -30,6 +33,8 @@ export interface RemoteWiring {
   /** A quiet notification on the laptop, even with the window in front. */
   notify(title: string, body: string): void
   fromOurPage(event: IpcMainInvokeEvent): boolean
+  /** The user folder, the usual folders in it, and Titan117's own folders (decisions §75). */
+  places: { home: string; usual(): string[]; own: string[] }
 }
 
 export interface RemoteHooks {
@@ -77,7 +82,21 @@ export function startRemote(w: RemoteWiring): RemoteHooks {
       remote?.broadcast({ type: 'alert', text }, except)
     }
   })
+  const files = new RemoteFiles({
+    dataDir: w.dataDir,
+    ...w.places,
+    checkProof: (proof, deviceKey) => {
+      const account = w.accountId()
+      return account
+        ? verifyFilesProof(proof, { account, deviceKey, now: Date.now() }, w.serverKeys)
+        : null
+    },
+    notify: w.notify,
+    alertOthers: (text, except) => remote?.broadcast({ type: 'alert', text }, except),
+    onChange: (settings) => remote?.filesChanged(settings)
+  })
   remote = new Remote({
+    files,
     dataDir: w.dataDir,
     laptopName: hostname().slice(0, 60) || 'Laptop',
     keychain: w.keychain,
@@ -171,6 +190,77 @@ export function startRemote(w: RemoteWiring): RemoteHooks {
   ipcMain.handle('remote:setInbox', (e, folder: unknown) => {
     guard(e)
     r.setInboxFolder(typeof folder === 'string' && folder ? folder : null)
+    return r.view()
+  })
+  // Getting files (decisions §75): only from our window, and each switch on asked in the system's own dialog.
+  const ask = async (
+    e: IpcMainInvokeEvent,
+    message: string,
+    detail: string,
+    yes: string
+  ): Promise<boolean> => {
+    const window = BrowserWindow.fromWebContents(e.sender)
+    if (!window) return false
+    const { response } = await dialog.showMessageBox(window, {
+      type: 'warning',
+      message,
+      detail,
+      buttons: ['Cancel', yes],
+      defaultId: 0,
+      cancelId: 0
+    })
+    return response === 1
+  }
+  ipcMain.handle('remote:files', async (e, next: unknown) => {
+    guard(e)
+    const n = (next && typeof next === 'object' ? next : {}) as Record<string, unknown>
+    const was = files.view()
+    const change: Partial<RemoteFilesSettings> = {}
+    const strings = (x: unknown): string[] | null =>
+      Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string') : null
+    if (n['where'] === 'usual' || n['where'] === 'all' || n['where'] === 'chosen')
+      change.where = n['where']
+    const drives = strings(n['drives'])
+    if (drives) change.drives = drives
+    // Folders are added only through the dialog below; here they can only be taken away.
+    const keep = strings(n['folders'])
+    if (keep) change.folders = was.folders.filter((f) => keep.includes(f))
+    const out = strings(n['leaveOut'])
+    if (out) change.leaveOut = was.leaveOut.filter((f) => out.includes(f))
+    if (n['on'] === false) change.on = false
+    if (n['on'] === true && !was.on) {
+      const yes = await ask(
+        e,
+        'Let your paired devices get files from this laptop?',
+        'You can search these places and open files from your phone or browser, after your second factor. Files are encrypted on the way; what you open is then on that device too.',
+        'Switch on'
+      )
+      if (yes) change.on = true
+    }
+    if (n['secrets'] === false) change.secrets = false
+    if (n['secrets'] === true && was.on && !was.secrets) {
+      const yes = await ask(
+        e,
+        'Let your paired devices get passwords, keys and .env files too?',
+        'Anyone who sees such a file may get into your accounts, spend your money or act as you. Someone with your unlocked phone and your second factor could take them. Each asks for your second factor again, one file at a time. Agents and AI models still never see them.',
+        'Allow secret files'
+      )
+      if (yes) change.secrets = true
+    }
+    if (Object.keys(change).length) files.set(change)
+    return r.view()
+  })
+  ipcMain.handle('remote:filesPick', async (e, list: unknown) => {
+    guard(e)
+    const window = BrowserWindow.fromWebContents(e.sender)
+    if (!window || (list !== 'folders' && list !== 'leaveOut')) return r.view()
+    const picked = await dialog.showOpenDialog(window, {
+      title:
+        list === 'folders' ? 'Choose a folder to get files from' : 'Choose a folder to leave out',
+      properties: ['openDirectory']
+    })
+    const path = picked.canceled ? null : picked.filePaths[0]
+    if (path) files.set({ [list]: [...files.view()[list], realFolder(path)] })
     return r.view()
   })
   ipcMain.handle('remote:secondFactor', async (e, next: unknown) => {

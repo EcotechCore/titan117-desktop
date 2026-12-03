@@ -16,7 +16,7 @@ import {
   type IpcMainInvokeEvent,
   type UtilityProcess
 } from 'electron'
-import { join, normalize, sep } from 'path'
+import { dirname, join, normalize, sep } from 'path'
 import { DEFAULT_AWAKE, isAwakeMode, shouldStayAwake, type AwakeMode } from '../shared/awake'
 import { allowedFolder, findEditors, openInEditor } from './lib/editors'
 import { GitHubSignIn } from './lib/github'
@@ -822,7 +822,18 @@ function start(): void {
     serverKeys: account?.serverKeys(),
     openExternal: (url) => shell.openExternal(url),
     notify: quietNotice,
-    fromOurPage
+    fromOurPage,
+    places: {
+      home: app.getPath('home'),
+      usual: () =>
+        (['documents', 'desktop', 'downloads', 'pictures'] as const).map((n) => app.getPath(n)),
+      own: [
+        app.getPath('userData'),
+        app.getAppPath(),
+        process.resourcesPath,
+        dirname(app.getPath('exe'))
+      ]
+    }
   })
   createWindow()
 

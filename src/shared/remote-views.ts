@@ -8,7 +8,36 @@ export interface TrustedDevice {
   pairedAt: number
 }
 
+/** Where the user's own files can be fetched from (decisions §75). Set on this laptop only. */
+export interface RemoteFilesSettings {
+  on: boolean
+  where: 'usual' | 'all' | 'chosen'
+  /** Drives added to "everything in my user folder". */
+  drives: string[]
+  folders: string[]
+  leaveOut: string[]
+  /** Passwords, keys and .env files too, each with its own second factor. */
+  secrets: boolean
+}
+
+export interface FetchedFile {
+  at: number
+  device: string
+  name: string
+  size: number
+  secret: boolean
+}
+
+export interface RemoteFilesView extends RemoteFilesSettings {
+  drivesHere: string[]
+  /** The places this comes to, as they are now. */
+  places: string[]
+  /** The last files sent, newest first. */
+  log: FetchedFile[]
+}
+
 export interface RemoteView {
+  files: RemoteFilesView | null
   /** The laptop's own setting. */
   on: boolean
   /** Convex confirmed it after the second factor. */

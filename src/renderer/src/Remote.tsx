@@ -5,6 +5,7 @@
 import { useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
 
+import { GetFiles } from './RemoteFiles'
 import type { RemoteView, SlackView, SyncView, TelegramView } from '../../preload/index.d'
 
 type Category = 'external' | 'commands'
@@ -221,6 +222,14 @@ export function RemoteView({
             />{' '}
             Commands that always ask (deleting files, installing)
           </label>
+
+          {remote.files && (
+            <GetFiles
+              files={remote.files}
+              change={(next) => void act(() => r.files(next), setRemote)}
+              pick={(list) => void act(() => r.filesPick(list), setRemote)}
+            />
+          )}
 
           <h2 className="section">Files sent from your phone or chat</h2>
           <label className="field">
