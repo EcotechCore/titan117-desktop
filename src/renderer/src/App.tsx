@@ -38,6 +38,7 @@ import { CodeView } from './Code'
 import { AppsView } from './Apps'
 import { SidebarAppView, type SidebarAppInfo } from './SidebarApp'
 import { AgentsView } from './Agents'
+import { TaskLearn } from './Learned'
 import { CompareView } from './Compare'
 import { AutomationsView } from './Automations'
 import { MarketingView } from './Marketing'
@@ -96,7 +97,7 @@ function App(): React.JSX.Element {
   const [text, setText] = useState('')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   // What the text would do without AI (decisions §73), and whether the user wants AI anyway.
-  const [free, setFree] = useState<{ text: string; title: string } | null>(null)
+  const [free, setFree] = useState<{ text: string; title: string; ai?: boolean } | null>(null)
   const [withAi, setWithAi] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -255,8 +256,8 @@ function App(): React.JSX.Element {
     if (!mayBeFree || !text.trim() || state.status !== 'ready') return
     const timer = setTimeout(() => {
       client.current
-        ?.send<{ action: { title: string } | null }>('POST', '/v1/actions', { text })
-        .then(({ action }) => setFree(action ? { text, title: action.title } : null))
+        ?.send<{ action: { title: string; ai?: boolean } | null }>('POST', '/v1/actions', { text })
+        .then(({ action }) => setFree(action ? { text, title: action.title, ai: action.ai } : null))
         .catch(() => setFree(null))
     }, 200)
     return () => clearTimeout(timer)
@@ -935,6 +936,18 @@ function App(): React.JSX.Element {
                   onStop={stopReading}
                 />
               )}
+              {task && !busy && task.status === 'done' && api && (
+                <TaskLearn
+                  key={task.id}
+                  client={api}
+                  taskId={task.id}
+                  changed={`${task.updatedAt} ${state.changed.automations ?? 0}`}
+                  model={model}
+                  cloud={state.cloud}
+                  onProblem={fail}
+                  onOpenTask={openTask}
+                />
+              )}
               {task?.model === FREE_MODEL && !busy && (
                 <div className="note offline-switch">
                   <span>{task.note ?? 'This ran without AI and used no credits.'}</span>
@@ -1134,11 +1147,13 @@ function App(): React.JSX.Element {
                       title={
                         withAi
                           ? `"${freeNow.title}" can run without AI. Click to run it free.`
-                          : `${freeNow.title}: runs without AI and uses no credits. Click to use AI instead.`
+                          : freeNow.ai
+                            ? `${freeNow.title}: a learned task. Its last step uses AI and credits.`
+                            : `${freeNow.title}: runs without AI and uses no credits. Click to use AI instead.`
                       }
                       onClick={() => setWithAi(!withAi)}
                     >
-                      {withAi ? 'With AI' : 'Free, no AI'}
+                      {withAi ? 'With AI' : freeNow.ai ? 'Learned, ends with AI' : 'Free, no AI'}
                     </button>
                   ) : null}
                   <span className="cost mono">

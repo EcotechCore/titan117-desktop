@@ -3055,3 +3055,20 @@ ol.rec-steps {
   border-radius: 50%;
   flex: none;
 }
+
+/* Learned tasks (decisions §74): the trial's numbers. */
+.learned-model {
+  width: 170px;
+  flex: none;
+}
+.learned-trial {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.learned-trial th,
+.learned-trial td {
+  padding: 5px 8px 5px 0;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}

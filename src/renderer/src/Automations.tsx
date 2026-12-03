@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { EngineClient } from './engine'
+import { LearnedSection } from './Learned'
 import { Icon } from './ui'
 
 interface ScheduleRow {
@@ -47,6 +48,8 @@ interface Listing {
   recordings: RecordingRow[]
   session: { url: string; startedAt: number; events: number } | null
   agents: string[]
+  /** Learned tasks that are ready to schedule. */
+  recipes: string[]
   /** The folders the user allowed (a folder trigger looks inside one). */
   folders: string[]
 }
@@ -196,6 +199,12 @@ export function AutomationsView({
       <Schedules data={data} post={post} onOpenTask={onOpenTask} agent={agent ?? null} />
       <Watches data={data} post={post} onOpenTask={onOpenTask} />
       <Recordings data={data} post={post} onOpenTask={onOpenTask} />
+      <LearnedSection
+        client={client}
+        changed={changed}
+        onProblem={onProblem}
+        onOpenTask={onOpenTask}
+      />
       <Logins onProblem={onProblem} changed={changed} />
     </div>
   )
@@ -215,7 +224,7 @@ function Schedules({
   agent: string | null
 }): React.JSX.Element {
   const [name, setName] = useState('')
-  const [what, setWhat] = useState<'task' | 'recording' | 'watch'>('task')
+  const [what, setWhat] = useState<'task' | 'recording' | 'watch' | 'recipe'>('task')
   const [agent, setAgent] = useState(preset ?? 'Titan')
   const [folder, setFolder] = useState('')
   const [match, setMatch] = useState('')
@@ -250,9 +259,15 @@ function Schedules({
       ? { kind: 'task', agent, prompt }
       : what === 'recording'
         ? { kind: 'recording', recording: target }
-        : { kind: 'watch', watch: target }
+        : what === 'recipe'
+          ? { kind: 'recipe', recipe: target }
+          : { kind: 'watch', watch: target }
   const options =
-    what === 'recording' ? data.recordings.map((r) => r.name) : data.watches.map((w) => w.name)
+    what === 'recording'
+      ? data.recordings.map((r) => r.name)
+      : what === 'recipe'
+        ? data.recipes
+        : data.watches.map((w) => w.name)
   const ready =
     name.trim() &&
     (what === 'task' ? prompt.trim() : target) &&
@@ -370,6 +385,7 @@ function Schedules({
           >
             <option value="task">A task for an agent</option>
             <option value="recording">A recording</option>
+            <option value="recipe">A learned task</option>
             <option value="watch">A web watch</option>
           </select>
           {what === 'task' ? (
