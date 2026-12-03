@@ -165,6 +165,12 @@ export interface EngineOptions {
    * Something the user should hear about when the window isn't in front (1.9).
    * `taskId` is the task a click opens, or `view:marketing` for a post that is due.
    */
+  /** Open a connector's sign-in page in the user's own browser (decisions §76). */
+  onOpenUrl?: (url: string) => void
+  /** Keep a connector's sign-in in the keychain. */
+  onConnectorSignIn?: (id: string, value: string) => void
+  /** The mailbox reader; the tests give a fake one. */
+  openMail?: import('./sources/mail').OpenMail
   onNotify?: (note: { title: string; body: string; taskId: string }) => void
   /** Search by meaning (7.4); tests pass a fake or null, the app the local model. */
   embedder?: Embedder | null
@@ -408,7 +414,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     }
   }
   // A healthy minute after starting clears the start mark (decisions §66.8).
-  setTimeout(() => addonStore.markHealthy(), HEALTHY_AFTER_MS).unref()
+  const timers = [setTimeout(() => addonStore.markHealthy(), HEALTHY_AFTER_MS)]
   /** Installed add-ons we took down later are switched off (decisions §66.11), like the kill switches. */
   async function checkTakedowns(): Promise<void> {
     for (const a of addonStore.list()) {
@@ -523,7 +529,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     db,
     log,
     onChange: changed('connectors'),
-    cwd: () => folders()[0]
+    cwd: () => folders()[0],
+    ...(options.onOpenUrl ? { openBrowser: options.onOpenUrl } : {}),
+    ...(options.onConnectorSignIn ? { saveSignIn: options.onConnectorSignIn } : {}),
+    ...(options.openMail ? { openMail: options.openMail } : {}),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    onSecret: registerSecret,
+    github: { fetch: engineFetch(options.fetch), token: () => githubToken }
   })
   const scratchRoot = join(options.dataDir ?? tmpdir(), 'scratch')
   const browser =
@@ -567,9 +579,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       // Offline: the last list stays.
     }
   }
-  setInterval(() => void checkKillSwitches(), 60 * 60_000).unref()
-  setTimeout(() => void checkTakedowns(), 30_000).unref()
-  setInterval(() => void checkTakedowns(), 60 * 60_000).unref()
+  timers.push(
+    setInterval(() => void checkKillSwitches(), 60 * 60_000),
+    setTimeout(() => void checkTakedowns(), 30_000),
+    setInterval(() => void checkTakedowns(), 60 * 60_000)
+  )
+  for (const timer of timers) timer.unref()
   const ownTools = createOwnTools({
     approvals: toolApprovals,
     scratch: join(options.dataDir ?? tmpdir(), 'scratch', 'own-tools'),
@@ -632,6 +647,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     agents,
     defaultModel: () => getMeta<string | null>(db, 'defaultModel', null),
     folders: () => ({ allowed: folders(), core }),
+    events: { check: (s) => connectors.check(s), poll: (s, seen) => connectors.poll(s, seen) },
+    notify: (note) => {
+      if (options.onNotify && getMeta<boolean>(db, 'notifications', true))
+        options.onNotify({ ...note, taskId: 'view:automations' })
+    },
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'automations' }),
     onError: (error, context) => void log.capture('automation', error, context)
@@ -1533,6 +1553,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         })),
         session: browser.recording?.() ?? null,
         agents: agents.list().map((a) => a.name),
+        // Where events can come from (decisions §76): never a secret, only names and reading tools.
+        sources: connectors.list().map((c) => ({
+          name: c.name,
+          kind: c.kind,
+          status: c.status,
+          tools: c.tools.filter((t) => t.risk === 'read').map((t) => t.name)
+        })),
         recipes: learn.list().flatMap((r) => (r.state === 'ready' ? [r.name] : [])),
         folders: folders()
       }
@@ -2032,6 +2059,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       emit({ type: 'settings', defaultModel: getMeta<string | null>(db, 'defaultModel', null) })
     },
     async close() {
+      // Nothing may look at the database once it is closed.
+      for (const timer of timers) clearTimeout(timer)
       automation.stop()
       marketing.stop()
       reports.close()

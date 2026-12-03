@@ -390,14 +390,17 @@ export interface TaskRecord {
 export interface Connector {
   id: string
   name: string
-  kind: 'stdio' | 'http'
+  /** A program, an MCP server's address, the user's mailbox or a calendar (decisions §76). */
+  kind: 'stdio' | 'http' | 'mail' | 'calendar'
   command: string | null
   args: string[]
   url: string | null
   enabled: boolean
   /** The names of the secrets it uses (never the values). */
   secretNames: string[]
-  status: 'off' | 'connecting' | 'ready' | 'error'
+  /** Signed in through the service's own page. */
+  signedIn: boolean
+  status: 'off' | 'connecting' | 'signin' | 'ready' | 'error'
   error: string | null
   tools: { name: string; description: string; risk: Risk }[]
   createdAt: number

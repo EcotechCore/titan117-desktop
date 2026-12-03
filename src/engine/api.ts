@@ -12,6 +12,7 @@ import {
   LOCAL_MODEL_PREFIX,
   type ApiErrorCode,
   type ApprovalAnswer,
+  type Connector,
   type EngineState,
   type TaskDetail,
   type KeyProvider,
@@ -737,13 +738,16 @@ export function createApi(deps: {
         return {
           connector: need(deps.connectors).add({
             name: field(body, 'name') as string,
-            kind: field(body, 'kind') as 'stdio' | 'http',
+            kind: field(body, 'kind') as Connector['kind'],
             command: field(body, 'command') as string | undefined,
             args: Array.isArray(args) ? (args as string[]) : [],
             url: field(body, 'url') as string | undefined
           })
         }
       }
+      case 'POST connectors/:id/signin':
+        await need(deps.connectors).signIn(id!)
+        return { ok: true }
       case 'POST connectors/:id/enable':
         return {
           connector: await need(deps.connectors).setEnabled(id!, field(body, 'enabled') === true)

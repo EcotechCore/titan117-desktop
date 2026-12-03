@@ -35,7 +35,7 @@ import { Account, type AccountView } from './lib/account'
 import { startUpdates, type UpdateState } from './lib/updates'
 import { isSidebarNavigation, sidebarAppOf, sidebarResponse } from './lib/sidebar-files'
 import { Keys } from './lib/keys'
-import { ConnectorSecrets } from './lib/connector-secrets'
+import { ConnectorSecrets, isSignInUrl } from './lib/connector-secrets'
 import { SiteLogins } from './lib/site-logins'
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
 import {
@@ -274,6 +274,9 @@ function startEngine(): void {
       running?: number
       mode?: unknown
       note?: { title: string; body: string; taskId: string }
+      url?: unknown
+      id?: unknown
+      value?: unknown
     }) => {
       if (message?.type === 'online') renewLease()
       else if (message?.type === 'busy') {
@@ -285,6 +288,11 @@ function startEngine(): void {
       } else if (message?.type === 'notify' && message.note) {
         notify(message.note)
         remoteHooks?.notice(message.note)
+      } else if (message?.type === 'openUrl' && isSignInUrl(message.url)) {
+        // A connector's sign-in page (decisions §76), in the user's own browser.
+        void shell.openExternal(message.url)
+      } else if (message?.type === 'connectorSignIn') {
+        connectorSecrets?.setSignIn(message.id, message.value)
       }
     }
   )

@@ -13,6 +13,20 @@ import type { Keychain } from './keys'
 const ID = /^[0-9a-f-]{36}$/
 const NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 
+/** A sign-in page the shell may open: encrypted, or on this laptop. */
+export function isSignInUrl(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 8000) return false
+  try {
+    const url = new URL(value)
+    return (
+      url.protocol === 'https:' ||
+      (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))
+    )
+  } catch {
+    return false
+  }
+}
+
 export type SecretsResult = { ok: true } | { ok: false; problem: string }
 
 export class ConnectorSecrets {
@@ -31,7 +45,14 @@ export class ConnectorSecrets {
       return { ok: false, problem: 'Secrets must be names and values.' }
     const clean: Record<string, string> = {}
     for (const [name, value] of Object.entries(secrets as Record<string, unknown>)) {
-      if (!NAME.test(name) || typeof value !== 'string' || !value || value.length > 4000)
+      // The sign-in is kept by the engine's sign-in only, never typed in the window.
+      if (
+        name === 'OAUTH' ||
+        !NAME.test(name) ||
+        typeof value !== 'string' ||
+        !value ||
+        value.length > 4000
+      )
         return { ok: false, problem: `"${name}" isn't a valid secret.` }
       clean[name] = value
     }
@@ -40,9 +61,27 @@ export class ConnectorSecrets {
         ok: false,
         problem: 'This computer has no keychain Titan117 can use to keep secrets safe.'
       }
-    mkdirSync(this.dir, { recursive: true })
-    writeFileSync(join(this.dir, `${id}.bin`), this.keychain.encrypt(JSON.stringify(clean)))
+    this.write(id, clean)
     return { ok: true }
+  }
+
+  /** A connector's sign-in (decisions §76), next to its other secrets. */
+  setSignIn(id: unknown, value: unknown): SecretsResult {
+    if (typeof id !== 'string' || !ID.test(id)) return { ok: false, problem: 'Unknown connector.' }
+    if (typeof value !== 'string' || !value || value.length > 100_000)
+      return { ok: false, problem: "That isn't a sign-in." }
+    if (!this.keychain)
+      return {
+        ok: false,
+        problem: 'This computer has no keychain Titan117 can use to keep secrets safe.'
+      }
+    this.write(id, { ...(this.all()[id] ?? {}), OAUTH: value })
+    return { ok: true }
+  }
+
+  private write(id: string, secrets: Record<string, string>): void {
+    mkdirSync(this.dir, { recursive: true })
+    writeFileSync(join(this.dir, `${id}.bin`), this.keychain!.encrypt(JSON.stringify(secrets)))
   }
 
   remove(id: unknown): void {
