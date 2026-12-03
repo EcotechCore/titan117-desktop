@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Getting your own files from your phone or browser (decisions §75)
+
+`src/main/lib/remote-files.ts`: where files may come from, search, reading in parts, secret files, limits and the log. Remote control's settings have the choice, the secret switch and what was sent.
+
+- **Checks:** typecheck, lint, 872 tests (`test/remote-files.test.ts` 19). Built app: the switches ask in the system's dialog, Cancel leaves them off, the page can't add a folder itself. **Not run:** a real phone against the real server.
+
 ### 3 Dec 2026 · Learned tasks, and the trial of ways to learn (decisions §74)
 
 `src/engine/learn/`: recipes, learning from a finished task (same steps, written by AI, smaller model), repeated requests, and the trial's numbers. Run by button, sentence, schedule or remotely. The window offers it under a finished task and lists it on Automations.

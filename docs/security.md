@@ -20,6 +20,7 @@ Remote control means a task started on the web, the phone or in chat runs on the
 | **Two-factor sign-in is required to switch it on** (Clerk MFA) | The toggle opens Clerk's setup right there; a **passkey** (fingerprint, face or phone) is suggested first, an authenticator app second. Done once |
 | **Pairing is confirmed on the laptop's screen** | Scan the QR in the web or phone app; the laptop shows the same 6-character code and "Allow this device?" |
 | **A few approvals are laptop-only**: deleting files, payments and purchases, sending files or data out of the laptop, installing add-ons or marketplace items, changing allowed folders or permissions, pairing devices | Everything else can be approved anywhere. A laptop-only approval waits with a notification; the user can also switch a category to "approve remotely after a second factor" (Clerk re-verification, one tap with a passkey) |
+| **Getting your own files** (decisions §75): off by default; places and the secret-files switch set only on the laptop; a second factor, and one for each secret file; alerts; never agents or chats | One choice of where, not folder by folder; search, open, save |
 | **Alerts on every remote task**: a notification on the laptop and the user's other devices ("Task started from Chrome on Windows") | Quiet, not a modal; grouped when several run |
 | **Revoke all devices** in one click, from the web app, the desktop app, or the link in the alert email | Signs out every web and phone session and unpairs every device; the laptop keeps working locally |
 
