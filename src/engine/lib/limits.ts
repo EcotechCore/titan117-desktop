@@ -10,7 +10,7 @@ import type { Budget } from '../budgets'
 import { CREDITS_PER_USD, type CostLimits } from '../../shared/protocol'
 import { getMeta, setMeta, type Db } from './db'
 
-export const NO_LIMITS: CostLimits = { task: null, scheduled: null, day: null }
+export const NO_LIMITS: CostLimits = { task: null, scheduled: null, day: null, takeover: null }
 /** A limit this big is no limit; smaller than one credit would stop everything. */
 const MAX_LIMIT = 1_000_000
 
@@ -30,7 +30,12 @@ export function checkLimits(input: unknown): CostLimits {
       throw new LimitError('A limit is a whole number of credits, at least 1, or empty.')
     return value
   }
-  return { task: one('task'), scheduled: one('scheduled'), day: one('day') }
+  return {
+    task: one('task'),
+    scheduled: one('scheduled'),
+    day: one('day'),
+    takeover: one('takeover')
+  }
 }
 
 export interface LimitService {
@@ -42,7 +47,7 @@ export interface LimitService {
   /** Why nothing more may be spent today, or null. */
   over(): string | null
   /** The budget for a run, with the user's own limit instead of ours. */
-  budget(base: Budget, scheduled: boolean): Budget
+  budget(base: Budget, run: 'task' | 'scheduled' | 'takeover'): Budget
 }
 
 export function createLimits(deps: { db: Db; now?: () => number }): LimitService {
@@ -73,10 +78,11 @@ export function createLimits(deps: { db: Db; now?: () => number }): LimitService
       if (day === null || spentToday() * CREDITS_PER_USD < day) return null
       return `Your daily limit of ${day} credits on this laptop is reached. Raise it in Setup, use a local model, or carry on tomorrow.`
     },
-    budget(base, scheduled) {
-      const { task, scheduled: run } = get()
-      // A scheduled run follows its own limit, and never more than a task's.
-      const credits = scheduled ? Math.min(run ?? Infinity, task ?? Infinity) : (task ?? Infinity)
+    budget(base, run) {
+      const { task, scheduled, takeover } = get()
+      // A scheduled run and an AI takeover follow their own limit, and never more than a task's.
+      const own = run === 'scheduled' ? scheduled : run === 'takeover' ? takeover : null
+      const credits = Math.min(own ?? Infinity, task ?? Infinity)
       return Number.isFinite(credits) ? { ...base, maxCostUsd: credits / CREDITS_PER_USD } : base
     }
   }

@@ -328,7 +328,9 @@ export function createFileAccess(
           }
           if (!entry.isFile()) continue
           seen++
-          if (!test.test(entry.name)) continue
+          // "factura" finds "Factură" too.
+          const plainName = entry.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          if (!test.test(entry.name) && !test.test(plainName)) continue
           const shown = relative(root, full) || entry.name
           if (!needle) {
             hits.push({ path: shown, lines: [] })

@@ -20,6 +20,8 @@ import {
 import type { CostLimits } from '../shared/protocol'
 import { isAwakeMode, type AwakeMode } from '../shared/awake'
 import { checkLimits, LimitError } from './lib/limits'
+import type { Match } from './actions'
+import type { TakeoverMode, Task } from '../shared/protocol'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
 import { ModelError } from './models/types'
@@ -28,13 +30,13 @@ import { AddonError } from './lib/addons/store'
 import { SourceError } from './lib/addons/source'
 import { SandboxError } from './lib/addons/sandbox'
 import { SkillError } from './lib/skills'
-import { AgentError, checkAgent, parseAgent, type AgentStore } from './lib/agents'
+import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './lib/agents'
 import { CompareError, type CompareResult } from './compare'
 import { TOOL_GROUPS } from '../shared/protocol'
 import { MemoryError } from './memory'
 import { ApprovalError, type PermissionLayer } from './permissions'
 import type { Router } from './router'
-import { RuntimeError, systemPrompt, type Runtime } from './runtime'
+import { forModel, RuntimeError, systemPrompt, type Runtime } from './runtime'
 import type { Store, SyncedTask } from './store'
 import type { ConnectorHub } from './lib/mcp'
 import type { SkillStore } from './lib/skills'
@@ -139,6 +141,12 @@ export function createApi(deps: {
   shares?: ShareService
   search?: { get(): SearchSettings; set(next: SearchSettings): void }
   reports?: ReportService
+  /** Free actions (decisions §73). */
+  actions?: {
+    match(text: string): Match | null
+    run(match: Match, text: string, model: string | null): Task
+  }
+  takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
@@ -1019,7 +1027,8 @@ export function createApi(deps: {
           notifications: deps.notifications?.get() ?? true,
           limits: deps.limits?.get(),
           creditsToday: deps.limits?.creditsToday(),
-          awake: deps.awake?.get()
+          awake: deps.awake?.get(),
+          takeover: deps.takeover?.get()
         }
       case 'PUT limits':
         try {
@@ -1029,6 +1038,19 @@ export function createApi(deps: {
           throw error
         }
         return { limits: need(deps.limits).get() }
+      case 'PUT takeover': {
+        const mode = field(body, 'mode')
+        if (mode !== 'auto' && mode !== 'ask' && mode !== 'never')
+          throw new ApiError(400, 'BAD_REQUEST', '"mode" is auto, ask or never.')
+        need(deps.takeover).set(mode)
+        return { mode }
+      }
+      // What would run without AI, while the user types; nothing runs here.
+      case 'POST actions': {
+        const text = field(body, 'text')
+        const match = typeof text === 'string' ? (deps.actions?.match(text) ?? null) : null
+        return { action: match ? { id: match.id, title: match.title } : null }
+      }
       case 'PUT awake': {
         const mode = field(body, 'mode')
         if (!isAwakeMode(mode))
@@ -1305,7 +1327,23 @@ export function createApi(deps: {
         return state
       }
 
-      case 'POST tasks':
+      case 'POST tasks': {
+        // A simple request to Titan runs free, unless the user wants AI (decisions §73).
+        const text = field(body, 'text')
+        const agent = field(body, 'agent')
+        const forTitan = agent === undefined || agent === TITAN
+        if (
+          typeof text === 'string' &&
+          forTitan &&
+          field(body, 'mode') !== 'research' &&
+          field(body, 'free') !== false
+        ) {
+          const match = deps.actions?.match(text)
+          if (match) {
+            const model = field(body, 'model')
+            return { task: deps.actions!.run(match, text, model ? modelId(model) : null) }
+          }
+        }
         return {
           task: runtime.start(
             field(body, 'text') as string,
@@ -1314,6 +1352,7 @@ export function createApi(deps: {
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined
           )
         }
+      }
 
       case 'GET tasks/:id': {
         const task = store.getTask(id)
@@ -1516,7 +1555,7 @@ export function createApi(deps: {
           typeof taskId === 'string' ? store.listMessages(taskId).map((m) => m.message) : []
         return router.estimate(
           model,
-          [...history, { role: 'user', text: typeof text === 'string' ? text : '' }],
+          [...forModel(history), { role: 'user', text: typeof text === 'string' ? text : '' }],
           systemPrompt(settings.folders())
         )
       }

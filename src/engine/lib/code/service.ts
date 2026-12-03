@@ -93,7 +93,7 @@ export function createCodeService(deps: {
       const policy = deps.folders()
       const localOnlyRepo = (policy.localOnly ?? []).some((f) => isInsideFolder(repo, f))
       const meter = createBudgetMeter(
-        deps.limits?.budget(deps.budget ?? CODE_BUDGET, false) ?? deps.budget ?? CODE_BUDGET
+        deps.limits?.budget(deps.budget ?? CODE_BUDGET, 'task') ?? deps.budget ?? CODE_BUDGET
       )
       // Project memory (13.8): the conventions and decisions the user keeps for this repository.
       const root = await projectRootOf(repo)

@@ -57,6 +57,11 @@ export type ChatMessage =
        * the next turn (Anthropic's thinking blocks must be). Only that provider reads it.
        */
       raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
+      /**
+       * A free action's answer, which repeats tool results without their
+       * untrusted frame: shown to the user, never sent to a model (decisions §73).
+       */
+      free?: true
     }
   | { role: 'tool'; callId: string; name: string; output: string; isError?: boolean }
 
@@ -545,6 +550,7 @@ export interface SetupState {
   /** Cost limits the user sets, and what today cost so far (decisions §72). */
   limits?: CostLimits
   creditsToday?: number
+  takeover?: TakeoverMode
   /** When the computer is kept awake (1.5, decisions §72). */
   awake?: AwakeMode
 }
@@ -552,10 +558,17 @@ export interface SetupState {
 /** Credits for one US dollar of provider cost: cost plus 50%, one credit per cent (decisions §71). */
 export const CREDITS_PER_USD = 150
 
+/** When a free action fails (decisions §73): AI carries on within its limit, asks first, or never. */
+export type TakeoverMode = 'auto' | 'ask' | 'never'
+/** The "model" of a task that ran without AI. */
+export const FREE_MODEL = 'none'
+
 /** Cost limits in credits; null leaves ours (a task) or none (a day). */
 export interface CostLimits {
   task: number | null
   scheduled: number | null
+  /** AI carrying on after a free action failed (decisions §73). */
+  takeover: number | null
   /** Everything on this laptop in one day. */
   day: number | null
 }

@@ -8,10 +8,11 @@
  * its definition file, with only its tools; parts of a task handed to other
  * agents; and smart routing between a main and a fast model.
  */
-import type { AgentDef, ChatMessage, Task } from '../shared/protocol'
+import { FREE_MODEL, type AgentDef, type ChatMessage, type Task } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
 import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from './budgets'
 import type { LimitService } from './lib/limits'
+import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
@@ -194,6 +195,18 @@ export interface Runtime {
      */
     followUp?: () => { text: string; model: string } | null
   }): Task
+  /**
+   * A free action (decisions §73): its tool calls run as a task without a model,
+   * each through the permission layer. A failed call doesn't stop the others; a
+   * refused one does, and is never handed to AI. `failed` says who carries on
+   * when something didn't work: a model in the same task, or nobody (the user
+   * is told why).
+   */
+  runActions(input: {
+    match: Match
+    text: string
+    failed(why: string): { model: string } | { note: string }
+  }): Task
   /** A part of a task, handed to another agent (4.6): its own task, linked to the first. */
   startPart(input: { parentId: string; agent: string; text: string; model: string }): Task
   /** The agent of a task, or null when it was removed. */
@@ -219,8 +232,27 @@ export interface Runtime {
 export const SCHEDULED_TITLE = 'Scheduled run of "'
 export const SCHEDULED_SUFFIX = ' (scheduled)'
 
+/** What the agent reads when a free action didn't finish (decisions §73). */
+export function takeoverText(asked: string, finished: number, why: string): string {
+  return [
+    `I asked: "${asked}". A free action tried it first, in the steps above; ${finished} of them finished.`,
+    'What did not work, as data:',
+    wrapUntrusted(why, 'the failed steps'),
+    'Do only what is left. Do not repeat what finished, and do not try another way around anything that was refused.'
+  ].join('\n')
+}
+
+/** What a model is given: a free action's answer stays out, the framed results it came from stay in. */
+export function forModel(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((m) =>
+    m.role === 'assistant' && m.free
+      ? { role: 'assistant', text: '(The user was shown the results above.)' }
+      : m
+  )
+}
+
 /** The "model" of a task that ran without one (a scheduled replay). */
-export const NO_MODEL = 'none'
+export const NO_MODEL = FREE_MODEL
 
 export const LOCAL_ONLY_NOTE =
   'This task read files from a folder kept for local models only, so a cloud model may not continue it. Continue with a local model.'
@@ -265,6 +297,8 @@ export function createRuntime(deps: {
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
+  /** Tasks AI took over from a free action, until that run ends: their own cost limit. */
+  const rescued = new Set<string>()
   const running = new Map<string, { abort: AbortController; done: Promise<void> }>()
 
   function agentOf(taskId: string): TaskAgent | null {
@@ -328,7 +362,10 @@ export function createRuntime(deps: {
     const research = store.getTask(taskId)?.mode === 'research'
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const meter = createBudgetMeter(
-      deps.limits?.budget(base, isScheduled(taskId)) ?? base,
+      deps.limits?.budget(
+        base,
+        rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
+      ) ?? base,
       deps.now
     )
     const startCost = store.getTask(taskId)?.costUsd ?? 0
@@ -453,7 +490,7 @@ export function createRuntime(deps: {
           })
           return finish('stopped', daily)
         }
-        const messages: ChatMessage[] = store.listMessages(taskId).map((m) => m.message)
+        const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
 
         const choice = choiceFor(route.source === 'local')
         const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
@@ -672,6 +709,23 @@ export function createRuntime(deps: {
     return text.trim()
   }
 
+  /** Tool calls that never got an answer (Titan117 stopped in the middle) get one now. */
+  function answerOpenCalls(taskId: string): void {
+    const messages = store.listMessages(taskId).map((m) => m.message)
+    const answered = new Set(messages.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])))
+    const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.toolCalls?.length)
+    if (last?.role === 'assistant')
+      for (const call of last.toolCalls ?? [])
+        if (!answered.has(call.id))
+          store.addMessage(taskId, {
+            role: 'tool',
+            callId: call.id,
+            name: call.name,
+            output: NOT_FINISHED,
+            isError: true
+          })
+  }
+
   return {
     start(text, chosen, mode = 'normal', agentName) {
       const lock = deps.locked?.()
@@ -712,6 +766,7 @@ export function createRuntime(deps: {
       if (running.has(taskId))
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
       if (model) router.route(model)
+      answerOpenCalls(taskId)
       store.addMessage(taskId, { role: 'user', text: message })
       permissions.userSaid(taskId, message)
       const updated = store.updateTask(taskId, {
@@ -816,6 +871,145 @@ export function createRuntime(deps: {
       return task
     },
 
+    runActions({ match, text, failed }) {
+      const lock = deps.locked?.()
+      if (lock) throw new RuntimeError('LOCKED', lock)
+      const message = clean(text)
+      const def = findAgent(TITAN)
+      const task = store.createTask({
+        title: message.split('\n')[0].slice(0, 80),
+        agent: def.name,
+        model: NO_MODEL
+      })
+      const taskId = task.id
+      const note = (kind: 'task' | 'budget', summary: string): void => {
+        store.log({
+          taskId,
+          kind,
+          agent: def.name,
+          model: null,
+          tool: null,
+          summary,
+          costUsd: 0,
+          approvedBy: null
+        })
+      }
+      note('task', `Free action, no AI: ${match.title}`)
+      store.addMessage(taskId, { role: 'user', text: message })
+      permissions.userSaid(taskId, message)
+      const abort = new AbortController()
+      const calls = match.calls.map((c, i) => ({
+        id: `free-${taskId.slice(0, 8)}-${i}`,
+        name: c.name,
+        input: c.input
+      }))
+      if (calls.length) store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: calls })
+
+      const work = async (): Promise<boolean> => {
+        const good: CallResult[] = []
+        const problems: string[] = []
+        let refused: string | null = null
+        for (const [i, call] of calls.entries()) {
+          const halted = abort.signal.aborted || refused !== null
+          const tool = tools.get(call.name)
+          const outcome = halted
+            ? ({ status: 'refused', output: 'Not run.' } as const)
+            : !tool || !agentMayUse(def, tool, { isPart: false })
+              ? refuseForAgent(taskId, def.name, call.name, false)
+              : await permissions.execute(call, {
+                  taskId,
+                  agent: def.name,
+                  model: NO_MODEL,
+                  signal: abort.signal,
+                  alwaysAsk: def.alwaysAsk,
+                  ownMemory: def.memory === 'own'
+                })
+          store.addMessage(taskId, {
+            role: 'tool',
+            callId: call.id,
+            name: call.name,
+            output: outcome.output,
+            ...(outcome.status === 'done' ? {} : { isError: true })
+          })
+          if (outcome.status === 'done') good.push({ call: match.calls[i], output: outcome.output })
+          else if (outcome.status === 'refused') refused ??= outcome.output
+          else
+            problems.push(`${match.calls[i].label || call.name}: ${outcome.output.slice(0, 300)}`)
+        }
+        const end = (status: Task['status'], why: string | null): false => {
+          store.updateTask(taskId, { status, note: why, steps: calls.length })
+          void permissions.release(taskId)
+          return false
+        }
+        if (abort.signal.aborted) return end('stopped', 'You stopped this task.')
+        const answer = !calls.length || good.length ? match.answer(good) : null
+        // A "no" is final: nothing looks for another way around it.
+        if (refused !== null) {
+          if (answer)
+            store.addMessage(taskId, {
+              role: 'assistant',
+              text: answer,
+              ...(calls.length ? { free: true } : {})
+            })
+          return end('stopped', refused.slice(0, 300))
+        }
+        if (answer && !problems.length) {
+          store.addMessage(taskId, {
+            role: 'assistant',
+            text: answer,
+            ...(calls.length ? { free: true } : {})
+          })
+          return end('done', null)
+        }
+        const why = problems.length ? problems.join('; ') : 'Nothing was found.'
+        if (answer)
+          store.addMessage(taskId, {
+            role: 'assistant',
+            text: answer,
+            ...(calls.length ? { free: true } : {})
+          })
+        if (deps.locked?.()) return end('stopped', deps.locked()!)
+        const next = match.takeover
+          ? failed(why)
+          : { note: `It didn’t finish, and may have done part of it: ${why}` }
+        if ('note' in next) {
+          note('task', next.note)
+          return end('stopped', next.note)
+        }
+        router.route(next.model)
+        note('task', `AI takes over: ${why}`.slice(0, 300))
+        store.addMessage(taskId, {
+          role: 'user',
+          text: takeoverText(message, good.length, why)
+        })
+        rescued.add(taskId)
+        store.updateTask(taskId, { model: next.model, steps: calls.length })
+        return true
+      }
+
+      const done = work()
+        .catch((error) => {
+          const id = log.capture('runtime', error, { taskId })
+          store.updateTask(taskId, {
+            status: 'error',
+            note:
+              error instanceof ModelError
+                ? error.message
+                : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
+          })
+          void permissions.release(taskId)
+          return false
+        })
+        .then((carryOn) => {
+          if (running.get(taskId)?.abort === abort) running.delete(taskId)
+          if (carryOn) launch(taskId)
+        })
+      running.set(taskId, { abort, done })
+      deps.onBusy?.(running.size)
+      void done.finally(() => deps.onBusy?.(running.size))
+      return task
+    },
+
     startPart({ parentId, agent: agentName, text, model: chosen }) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
@@ -878,22 +1072,11 @@ export function createRuntime(deps: {
       const task = store.getTask(taskId)
       if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
       if (running.has(taskId)) throw new RuntimeError('CONFLICT', 'This task is already working.')
+      if (task.model === NO_MODEL)
+        throw new RuntimeError('BAD_REQUEST', 'This ran without AI. Send a message to carry on.')
       if (task.status !== 'stopped' && task.status !== 'error')
         throw new RuntimeError('CONFLICT', 'Only a stopped task can be resumed.')
-      // Tool calls that never got an answer get one now.
-      const messages = store.listMessages(taskId).map((m) => m.message)
-      const answered = new Set(messages.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])))
-      const last = [...messages].reverse().find((m) => m.role === 'assistant')
-      if (last?.role === 'assistant')
-        for (const call of last.toolCalls ?? [])
-          if (!answered.has(call.id))
-            store.addMessage(taskId, {
-              role: 'tool',
-              callId: call.id,
-              name: call.name,
-              output: NOT_FINISHED,
-              isError: true
-            })
+      answerOpenCalls(taskId)
       // A conversation that ends with the model's own answer needs a nudge to go on.
       const end = store.listMessages(taskId).at(-1)?.message
       if (end?.role === 'assistant' && !end.toolCalls?.length)

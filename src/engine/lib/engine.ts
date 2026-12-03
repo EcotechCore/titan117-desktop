@@ -23,7 +23,7 @@ import {
 } from '../permissions'
 import { registerSecret } from '../redact'
 import { createRouter } from '../router'
-import { createRuntime, type Runtime } from '../runtime'
+import { createRuntime, NO_MODEL, type Runtime } from '../runtime'
 import { createMemoryStore, type MemoryStore } from '../memory'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
@@ -90,8 +90,9 @@ import { createComponents } from './code/components'
 import { createOpencodeEngine } from './code/opencode'
 import { ModelError } from '../models/types'
 import { createLimits } from './limits'
+import { matchAction, type ActionFacts, type Match } from '../actions'
 import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
-import { CREDITS_PER_USD } from '../../shared/protocol'
+import { CREDITS_PER_USD, type TakeoverMode, type Task } from '../../shared/protocol'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -1048,12 +1049,51 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   runtimeRef = runtime
 
+  // Free actions (decisions §73): what the sentence can be about is read only when it may match.
+  const takeoverMode = (): TakeoverMode => {
+    const saved = getMeta<unknown>(db, 'takeover', 'auto')
+    return saved === 'ask' || saved === 'never' ? saved : 'auto'
+  }
+  const actionFacts: ActionFacts = {
+    apps: () => apps.list(policy().allowed),
+    folders: () => policy().allowed,
+    schedules: () => automation.schedules.list(),
+    watches: () => automation.watches.list(),
+    recordings: () => automation.recordings.list(),
+    tasks: () => store.listTasks().filter((t) => !t.parentId),
+    documents: () => documents.status().some((f) => f.indexed)
+  }
+  const freeActions = {
+    match: (text: string) => matchAction(text, actionFacts),
+    run(match: Match, text: string, model: string | null): Task {
+      return runtime.runActions({
+        match,
+        text,
+        failed(why) {
+          const mode = takeoverMode()
+          const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
+          if (mode === 'auto' && chosen) return { model: chosen }
+          return {
+            note:
+              mode === 'never'
+                ? `${why} (You chose that AI never takes over.)`
+                : mode === 'ask'
+                  ? `${why} AI can carry on; it uses credits.`
+                  : `${why} Choose a model and AI can carry on.`
+          }
+        }
+      })
+    }
+  }
+
   /** Resume recent stopped tasks by themselves, a limited number of times each (1.6). */
   function autoResume(ids: string[], why: string): void {
     const counts = getMeta<Record<string, number>>(db, 'autoResumed', {})
     for (const id of ids) {
       const task = store.getTask(id)
-      if (!task || Date.now() - task.updatedAt > AUTO_RESUME_WITHIN_MS) continue
+      // A free action has no model to resume with; its steps are never done again by themselves.
+      if (!task || task.model === NO_MODEL || Date.now() - task.updatedAt > AUTO_RESUME_WITHIN_MS)
+        continue
       if ((counts[id] ?? 0) >= AUTO_RESUME_LIMIT) continue
       try {
         runtime.resume(id, why)
@@ -1722,6 +1762,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       setEnabled: (name, enabled) => addonService.setEnabled(name, enabled),
       remove: (name) => addonService.remove(name),
       leaveSafeMode: () => addonStore.leaveSafeMode()
+    },
+    actions: freeActions,
+    takeover: {
+      get: takeoverMode,
+      set: (mode) => setMeta(db, 'takeover', mode)
     },
     limits: {
       get: limits.get,

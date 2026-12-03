@@ -60,7 +60,9 @@ export function createRecordStore(deps: {
       }
       const messages = store.listMessages(taskId).map((m) => m.message)
       const goal = messages.find((m) => m.role === 'user')
-      const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.text.trim())
+      const last = [...messages]
+        .reverse()
+        .find((m) => m.role === 'assistant' && m.text.trim() && !m.free)
       const failed = activity.filter(
         (a) => a.kind === 'refused' || a.kind === 'error' || a.kind === 'budget'
       )

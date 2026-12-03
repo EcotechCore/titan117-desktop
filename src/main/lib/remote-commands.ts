@@ -106,9 +106,17 @@ export class RemoteCommands {
               'GET',
               '/v1/state'
             )
-            if (!defaultModel)
-              return { ok: false, error: 'Choose a default model on the laptop first.' }
-            body['model'] = defaultModel
+            // A simple request runs without AI, so it needs no model (decisions §73).
+            if (defaultModel) body['model'] = defaultModel
+            else {
+              const { action } = await this.deps.engine<{ action: unknown }>(
+                'POST',
+                '/v1/actions',
+                { text: command.text }
+              )
+              if (!action)
+                return { ok: false, error: 'Choose a default model on the laptop first.' }
+            }
           }
           const { task } = await this.deps.engine<{ task: EngineTask }>('POST', '/v1/tasks', body)
           this.startedFrom.set(task.id, source)
