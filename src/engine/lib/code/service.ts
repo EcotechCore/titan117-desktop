@@ -12,6 +12,7 @@ import {
   isInsideFolder,
   PermissionError,
   resolveAllowed,
+  touchesLocalOnly,
   type FolderPolicy
 } from '../folders'
 import { OFFLINE_NOTE } from '../online'
@@ -91,7 +92,7 @@ export function createCodeService(deps: {
     async run(ctx, job, onEvent) {
       const repo = await projectFolder(job.folder)
       const policy = deps.folders()
-      const localOnlyRepo = (policy.localOnly ?? []).some((f) => isInsideFolder(repo, f))
+      const localOnlyRepo = touchesLocalOnly(policy, repo)
       const meter = createBudgetMeter(
         deps.limits?.budget(deps.budget ?? CODE_BUDGET, 'task') ?? deps.budget ?? CODE_BUDGET
       )
@@ -130,7 +131,11 @@ export function createCodeService(deps: {
 
       // The user's own coding tool (13.14), on their own plan; our engine is the fallback.
       let note: string | undefined
-      if (job.tool && deps.ownTools) {
+      if (job.tool && deps.ownTools && (localOnlyRepo || permissions.isLocalOnly(ctx.taskId)))
+        // The user's own tool sends what it reads to its maker's cloud (7.7).
+        note =
+          'That coding tool uses a cloud model, and this folder or task is for local models only. Titan117’s own coding engine did the job instead.'
+      else if (job.tool && deps.ownTools) {
         const own = await deps.ownTools.run({
           tool: job.tool,
           repo,

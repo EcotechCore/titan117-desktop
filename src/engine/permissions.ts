@@ -315,6 +315,14 @@ export function createPermissionLayer(deps: {
     return state
   }
 
+  /** A task and the parts it handed over share what they read, so they share this too (7.7). */
+  function localOnlyTask(taskId: string): boolean {
+    const marked = services.localOnlyTasks
+    if (!marked) return false
+    const root = store.getTask(taskId)?.parentId ?? taskId
+    return [taskId, root, ...store.listParts(root).map((p) => p.id)].some((id) => marked.has(id))
+  }
+
   function activity(
     ctx: CallContext,
     kind: 'refused' | 'approval' | 'tool' | 'error',
@@ -503,7 +511,7 @@ export function createPermissionLayer(deps: {
 
     const shell: ShellAccess = p.shell
       ? createShell({
-          policy: deps.folders,
+          policy: () => ({ ...deps.folders(), onLocalOnly: markLocalOnly }),
           scratchRoot: needService(services.scratchRoot, 'The shell'),
           taskId: ctx.taskId,
           signal: ctx.signal,
@@ -1387,6 +1395,12 @@ export function createPermissionLayer(deps: {
       if (problem) return refuse(call, ctx, problem)
 
       if (tool.permissions.media) {
+        if (localOnlyTask(ctx.taskId))
+          return refuse(
+            call,
+            ctx,
+            'this task read files from a folder kept for local models only, and images and videos are made by a cloud model. Do not try again; tell the user.'
+          )
         const daily = services.limits?.over()
         if (daily) return refuse(call, ctx, daily)
       }
@@ -1550,7 +1564,7 @@ export function createPermissionLayer(deps: {
       Object.assign(services, more)
     },
 
-    isLocalOnly: (taskId) => services.localOnlyTasks?.has(taskId) ?? false,
+    isLocalOnly: localOnlyTask,
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.

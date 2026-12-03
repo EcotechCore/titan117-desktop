@@ -11,6 +11,7 @@ import PptxGenJS from 'pptxgenjs'
 
 import type { Engine } from '../src/engine/lib/engine'
 import type { Embedder } from '../src/engine/lib/doc-index'
+import { createFileAccess } from '../src/engine/lib/folders'
 import { chunkPages, parseDocument } from '../src/engine/lib/documents'
 import { querySheet } from '../src/engine/lib/sheets'
 import { LOCAL_ONLY_NOTE } from '../src/engine/runtime'
@@ -344,6 +345,34 @@ describe('the folder agent at work', () => {
     await call(engine, 'POST', `/v1/tasks/${body.task.id}/messages`, { text: 'And the deposit?' })
     await until(() => !engine!.parts.runtime.isRunning(body.task.id), 20_000)
     expect(or.requests.filter((r) => r.url.endsWith('/chat/completions'))).toHaveLength(1)
+  })
+
+  it('a local-only folder is noticed from the folder above, and shared with the parts (7.7)', async () => {
+    const dir = tempFolder()
+    const secret = join(dir, 'salaries')
+    mkdirSync(secret)
+    writeFileSync(join(secret, 'a.txt'), 'Ana earns 9000')
+    writeFileSync(join(dir, 'b.txt'), 'nothing here')
+    let marked = 0
+    const files = createFileAccess(
+      { allowed: [dir], core: [], localOnly: [secret], onLocalOnly: () => marked++ },
+      'read'
+    )
+    await files.search('.', 'b.txt', 'nothing')
+    expect(marked).toBe(0)
+    await files.search('.', '*.txt', 'earns')
+    expect(marked).toBe(1)
+    engine = await testEngine()
+    const { store, permissions } = engine.parts
+    const parent = store.createTask({ title: 'p', agent: 'Titan', model: MODEL })
+    const part = store.createTask({ title: 'c', agent: 'Titan', model: MODEL, parentId: parent.id })
+    const other = store.createTask({ title: 'o', agent: 'Titan', model: MODEL })
+    expect(permissions.isLocalOnly(part.id)).toBe(false)
+    permissions.useServices({
+      localOnlyTasks: { has: (id) => id === part.id, add: () => undefined }
+    })
+    expect(permissions.isLocalOnly(parent.id)).toBe(true)
+    expect(permissions.isLocalOnly(other.id)).toBe(false)
   })
 
   it('only allowed folders can be document folders; turning one off empties its index', async () => {

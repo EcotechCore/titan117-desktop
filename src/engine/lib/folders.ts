@@ -123,6 +123,11 @@ function folderRules(policy: FolderPolicy, real: string, write: boolean): void {
   if ((policy.localOnly ?? []).some((f) => isInside(cmp, comparable(f)))) policy.onLocalOnly?.()
 }
 
+/** A folder (a command's, a project's) that is in, or holds, a local-models-only folder. */
+export function touchesLocalOnly(policy: FolderPolicy, real: string): boolean {
+  return (policy.localOnly ?? []).some((f) => isInsideFolder(real, f) || isInsideFolder(f, real))
+}
+
 export function realFolder(path: string): string {
   return realpathSync.native(resolve(path))
 }
@@ -333,6 +338,7 @@ export function createFileAccess(
           if (!test.test(entry.name) && !test.test(plainName)) continue
           const shown = relative(root, full) || entry.name
           if (!needle) {
+            folderRules(policy, full, false)
             hits.push({ path: shown, lines: [] })
             continue
           }
@@ -348,7 +354,11 @@ export function createFileAccess(
               .filter(({ line }) => line.toLowerCase().includes(needle))
               .slice(0, 5)
               .map(({ line, i }) => `${i + 1}: ${line.trim().slice(0, 200)}`)
-            if (lines.length) hits.push({ path: shown, lines })
+            if (lines.length) {
+              // A search from a folder above sees into a local-models-only folder too.
+              folderRules(policy, full, false)
+              hits.push({ path: shown, lines })
+            }
           } catch {
             // Unreadable: skipped.
           }

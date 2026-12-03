@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Rules as settings, first part: local-models-only folders (7.7)
+
+Closed the ways a cloud model could still see a local-models-only folder: a search from the folder above, a command run in or above it, the parts a task hands over (shared both ways), images and videos, and the user's own coding tools (they use a cloud model, so our engine takes the job). Enforced by `test/documents.test.ts` (search and parts); the command, media and coding-tool checks have no test of their own yet. Known limits: a command that reads the folder by its full path from elsewhere, and notes or files written outside it from what was read. Next: who may be written to, the money limit, the settings screen with the warning, measuring, decisions §77.
+
 ### 3 Dec 2026 · Events, free conditions and guided connectors (decisions §76)
 
 Events in the scheduler (`automation/events.ts`, `event_read`, the "notify" action), mailboxes, calendars and repositories (`lib/sources/`), sign-in for connectors (`lib/mcp-oauth.ts`), the catalogue (`shared/connector-catalogue.ts`) and their screens. New libraries: imapflow (MIT), node-ical (Apache 2.0).
