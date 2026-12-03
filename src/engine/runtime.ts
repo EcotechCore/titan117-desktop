@@ -11,6 +11,7 @@
 import type { AgentDef, ChatMessage, Task } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
 import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from './budgets'
+import type { LimitService } from './lib/limits'
 import type { Logger } from './lib/log'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
@@ -214,6 +215,10 @@ export interface Runtime {
   resume(taskId: string, why: string): Task
 }
 
+/** How the titles of scheduled runs start and end (automation/service.ts). */
+export const SCHEDULED_TITLE = 'Scheduled run of "'
+export const SCHEDULED_SUFFIX = ' (scheduled)'
+
 /** The "model" of a task that ran without one (a scheduled replay). */
 export const NO_MODEL = 'none'
 
@@ -255,6 +260,8 @@ export function createRuntime(deps: {
   /** The task read from a local-models-only folder (7.7): cloud models may not see it. */
   localOnly?: (taskId: string) => boolean
   budget?: Budget
+  /** Cost limits the user set (decisions §72). */
+  limits?: LimitService
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
@@ -310,10 +317,18 @@ export function createRuntime(deps: {
     return context
   }
 
+  /** Started by a schedule, or a part of a task that was. */
+  function isScheduled(taskId: string): boolean {
+    const task = store.getTask(taskId)
+    const title = (task?.parentId ? store.getTask(task.parentId)?.title : task?.title) ?? ''
+    return title.startsWith(SCHEDULED_TITLE) || title.endsWith(SCHEDULED_SUFFIX)
+  }
+
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
+    const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const meter = createBudgetMeter(
-      deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET),
+      deps.limits?.budget(base, isScheduled(taskId)) ?? base,
       deps.now
     )
     const startCost = store.getTask(taskId)?.costUsd ?? 0
@@ -422,6 +437,21 @@ export function createRuntime(deps: {
             approvedBy: null
           })
           return finish('stopped', OFFLINE_NOTE)
+        }
+        // Today's limit for this laptop (decisions §72): stop between steps, before paying for one.
+        const daily = route.source === 'openrouter' ? deps.limits?.over() : null
+        if (daily) {
+          store.log({
+            taskId,
+            kind: 'budget',
+            agent: agentName,
+            model: task.model,
+            tool: null,
+            summary: daily,
+            costUsd: 0,
+            approvedBy: null
+          })
+          return finish('stopped', daily)
         }
         const messages: ChatMessage[] = store.listMessages(taskId).map((m) => m.message)
 

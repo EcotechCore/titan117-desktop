@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 
 import type { SetupCheck, SetupInterest, SetupState } from '../../shared/protocol'
 import type { EngineClient } from './engine'
+import { AwakeSection, CostLimitsSection } from './SetupLimits'
 import { Eyes } from './ui'
 
 const GB = 1024 ** 3
@@ -122,7 +123,8 @@ export function SetupView({
   async function health(): Promise<void> {
     setBusy(true)
     try {
-      setState(await client!.send<SetupState>('POST', '/v1/setup/health'))
+      const next = await client!.send<SetupState>('POST', '/v1/setup/health')
+      setState((s) => ({ ...s, ...next }))
     } catch (error) {
       onProblem(error)
     } finally {
@@ -136,7 +138,8 @@ export function SetupView({
       ? state.interests.filter((i) => i !== id)
       : [...state.interests, id]
     try {
-      setState(await client!.send<SetupState>('PUT', '/v1/setup', { interests }))
+      const next = await client!.send<SetupState>('PUT', '/v1/setup', { interests })
+      setState((s) => ({ ...s, ...next }))
     } catch (error) {
       onProblem(error)
     }
@@ -186,6 +189,23 @@ export function SetupView({
           </span>
         </span>
       </label>
+
+      {client && (
+        <>
+          <CostLimitsSection
+            client={client}
+            state={state}
+            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+            onProblem={onProblem}
+          />
+          <AwakeSection
+            client={client}
+            state={state}
+            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+            onProblem={onProblem}
+          />
+        </>
+      )}
 
       <h2 className="section">What you use Titan117 for</h2>
       <div className="interests">

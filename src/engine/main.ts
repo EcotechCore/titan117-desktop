@@ -37,6 +37,7 @@ async function main(): Promise<void> {
     onOnline: () => process.parentPort.postMessage({ type: 'online' }),
     // Keep the laptop awake while tasks run (1.5); tell the user what happened (1.9).
     onBusy: (running) => process.parentPort.postMessage({ type: 'busy', running }),
+    onAwake: (mode) => process.parentPort.postMessage({ type: 'awake', mode }),
     onNotify: (note) => process.parentPort.postMessage({ type: 'notify', note })
   })
 

@@ -173,6 +173,8 @@ export interface Services {
   /** Ports of the engine's own servers: never reachable by a tool. */
   enginePorts?: () => number[]
   /** Remembered answers (sites that forbid automation). */
+  /** Cost limits the user set (decisions §72): images and videos stop at the daily one. */
+  limits?: import('./lib/limits').LimitService
   answers?: { get(key: string): boolean | null; set(key: string, value: boolean): void }
   /** The network for tools (tests pass a fake). */
   fetch?: typeof fetch
@@ -1383,6 +1385,11 @@ export function createPermissionLayer(deps: {
       const problem = checkInput(tool.params, call.input)
       if (problem) return refuse(call, ctx, problem)
 
+      if (tool.permissions.media) {
+        const daily = services.limits?.over()
+        if (daily) return refuse(call, ctx, daily)
+      }
+
       const state = stateOf(ctx.taskId)
       let assessment: Assessment
       try {
@@ -1423,6 +1430,9 @@ export function createPermissionLayer(deps: {
         const result = await tool.run(call.input, toolContext(tool, ctx, call.id))
         const costUsd = result.costUsd && result.costUsd > 0 ? result.costUsd : 0
         activity(ctx, 'tool', tool.name, result.summary, approvedBy, costUsd)
+        // Model steps are counted where they are made; these are paid for by the tool itself.
+        const p = tool.permissions
+        if (p.media || p.search || p.sites) services.limits?.spent(costUsd)
         if (tool.privateOutput) state.privacy.saw(result.output, tool.name)
         if (tool.untrustedOutput) state.untrusted = true
         return {

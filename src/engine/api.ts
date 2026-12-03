@@ -17,6 +17,9 @@ import {
   type KeyProvider,
   OWN_KEY_PREFIXES
 } from '../shared/protocol'
+import type { CostLimits } from '../shared/protocol'
+import { isAwakeMode, type AwakeMode } from '../shared/awake'
+import { checkLimits, LimitError } from './lib/limits'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
 import { ModelError } from './models/types'
@@ -136,6 +139,8 @@ export function createApi(deps: {
   shares?: ShareService
   search?: { get(): SearchSettings; set(next: SearchSettings): void }
   reports?: ReportService
+  limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
+  awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
   documents?: import('./lib/doc-index').DocIndex
   /** The code builder's view of a project folder (§13): its git state and changes, for the user. */
@@ -1011,8 +1016,26 @@ export function createApi(deps: {
       case 'GET setup':
         return {
           ...(await need(deps.setup).state()),
-          notifications: deps.notifications?.get() ?? true
+          notifications: deps.notifications?.get() ?? true,
+          limits: deps.limits?.get(),
+          creditsToday: deps.limits?.creditsToday(),
+          awake: deps.awake?.get()
         }
+      case 'PUT limits':
+        try {
+          need(deps.limits).set(checkLimits(body))
+        } catch (error) {
+          if (error instanceof LimitError) throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
+        return { limits: need(deps.limits).get() }
+      case 'PUT awake': {
+        const mode = field(body, 'mode')
+        if (!isAwakeMode(mode))
+          throw new ApiError(400, 'BAD_REQUEST', '"mode" is off, tasks, plugged or always.')
+        need(deps.awake).set(mode)
+        return { mode }
+      }
       case 'PUT notifications': {
         const on = field(body, 'on')
         if (typeof on !== 'boolean')

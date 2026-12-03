@@ -7,6 +7,9 @@ import { join } from 'path'
 
 import type { ChatMessage } from '../src/shared/protocol'
 import type { Engine } from '../src/engine/lib/engine'
+import { openDb } from '../src/engine/lib/db'
+import { createLimits } from '../src/engine/lib/limits'
+import { shouldStayAwake } from '../src/shared/awake'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN } from '../src/engine/lib/agents'
 import { cachesWhenMarked, markCache, toWire } from '../src/engine/lib/openrouter'
 import { systemParts } from '../src/engine/runtime'
@@ -145,5 +148,98 @@ describe('prompt caching', () => {
     ])
     expect(wire[1].content).toBe('hi')
     expect(wire[3].content).toEqual([{ type: 'text', text: 'result', cache_control }])
+  })
+})
+
+describe('cost limits the user sets', () => {
+  const setLimits = (limits: Record<string, number | null>): Promise<{ status: number }> =>
+    call(engine!, 'PUT', '/v1/limits', limits)
+  const run = async (text: string): Promise<{ status: string; note: string | null }> => {
+    const { body } = await call(engine!, 'POST', '/v1/tasks', { text, model: MODEL })
+    await until(() => !engine!.parts.runtime.isRunning(body.task.id), 8000)
+    return (await call(engine!, 'GET', `/v1/tasks/${body.task.id}`)).body.task
+  }
+  // Every turn costs $0.10 (15 credits) and lists another folder, so it never ends by itself.
+  const endless = (): ReturnType<typeof scripted> =>
+    scripted((_body, n) => ({
+      toolCalls: [{ name: 'list_folder', input: { path: n % 2 ? '.' : './' } }],
+      cost: 0.1
+    }))
+
+  it('stops a task at the user’s own limit', async () => {
+    const or = endless()
+    engine = await testEngine({ fetch: or.fetch, folder: tempFolder() })
+    await setLimits({ task: 30, scheduled: null, day: null })
+    const task = await run('Go')
+    expect(task.status).toBe('stopped')
+    expect(task.note).toMatch(/30 credits/)
+    expect(or.requests).toHaveLength(2)
+  })
+
+  it('a scheduled run stops at its own, smaller limit', async () => {
+    const or = endless()
+    engine = await testEngine({ fetch: or.fetch, folder: tempFolder() })
+    await setLimits({ task: 60, scheduled: 15, day: null })
+    await run('Scheduled run of "Invoices" (every day).')
+    expect(or.requests).toHaveLength(1)
+    await run('Go')
+    expect(or.requests).toHaveLength(5)
+  })
+
+  it('stops everything at the daily limit, before the next call is made', async () => {
+    const or = endless()
+    engine = await testEngine({ fetch: or.fetch, folder: tempFolder() })
+    await setLimits({ task: null, scheduled: null, day: 30 })
+    expect((await run('Go')).note).toMatch(/daily limit of 30 credits/)
+    const made = or.requests.length
+    expect(made).toBe(2)
+    expect((await run('Go again')).status).toBe('stopped')
+    // Nothing more was asked of the provider.
+    expect(or.requests).toHaveLength(made)
+    const setup = (await call(engine, 'GET', '/v1/setup')).body
+    expect(setup.creditsToday).toBe(30)
+    expect(setup.limits.day).toBe(30)
+    // Raised: work goes on.
+    await setLimits({ task: 15, scheduled: null, day: 300 })
+    await run('Once more')
+    expect(or.requests.length).toBe(made + 1)
+  })
+
+  it('refuses limits that make no sense, and comes back from a new day', async () => {
+    engine = await testEngine({ fetch: scripted([{ text: 'ok' }]).fetch })
+    for (const day of [0, -5, 1.5])
+      expect((await setLimits({ task: null, scheduled: null, day })).status).toBe(400)
+    let now = new Date(2026, 11, 3, 23, 0).getTime()
+    const limits = createLimits({ db: openDb(':memory:'), now: () => now })
+    limits.set({ task: null, scheduled: null, day: 10 })
+    limits.spent(1)
+    expect(limits.over()).toMatch(/daily limit/)
+    now += 2 * 60 * 60 * 1000
+    expect(limits.over()).toBeNull()
+  })
+})
+
+describe('keep computer awake', () => {
+  it('follows the setting, the tasks and the battery', () => {
+    expect(shouldStayAwake('off', 3, false)).toBe(false)
+    expect(shouldStayAwake('tasks', 0, false)).toBe(false)
+    expect(shouldStayAwake('tasks', 1, true)).toBe(true)
+    expect(shouldStayAwake('plugged', 0, false)).toBe(true)
+    expect(shouldStayAwake('plugged', 0, true)).toBe(false)
+    expect(shouldStayAwake('plugged', 1, true)).toBe(true)
+    expect(shouldStayAwake('always', 0, true)).toBe(true)
+  })
+
+  it('tells the shell at start and when it changes, and refuses anything else', async () => {
+    const told: string[] = []
+    engine = await testEngine({
+      fetch: scripted([{ text: 'ok' }]).fetch,
+      onAwake: (mode) => told.push(mode)
+    })
+    expect(told).toEqual(['tasks'])
+    expect((await call(engine, 'PUT', '/v1/awake', { mode: 'plugged' })).status).toBe(200)
+    expect((await call(engine, 'PUT', '/v1/awake', { mode: 'forever' })).status).toBe(400)
+    expect(told).toEqual(['tasks', 'plugged'])
+    expect((await call(engine, 'GET', '/v1/setup')).body.awake).toBe('plugged')
   })
 })

@@ -15,6 +15,7 @@ import {
   type FolderPolicy
 } from '../folders'
 import { OFFLINE_NOTE } from '../online'
+import type { LimitService } from '../limits'
 import type { Logger } from '../log'
 import type { CallContext, PermissionLayer } from '../../permissions'
 import type { Router } from '../../router'
@@ -67,6 +68,8 @@ export function createCodeService(deps: {
   permissions: PermissionLayer
   folders(): FolderPolicy
   online?(): boolean
+  /** Cost limits the user set (decisions §72). */
+  limits?: LimitService
   log: Logger
   /** Project memory (13.8). */
   memory?: MemoryStore
@@ -89,7 +92,9 @@ export function createCodeService(deps: {
       const repo = await projectFolder(job.folder)
       const policy = deps.folders()
       const localOnlyRepo = (policy.localOnly ?? []).some((f) => isInsideFolder(repo, f))
-      const meter = createBudgetMeter(deps.budget ?? CODE_BUDGET)
+      const meter = createBudgetMeter(
+        deps.limits?.budget(deps.budget ?? CODE_BUDGET, false) ?? deps.budget ?? CODE_BUDGET
+      )
       // Project memory (13.8): the conventions and decisions the user keeps for this repository.
       const root = await projectRootOf(repo)
       const notes = deps.memory?.list({ scopes: [projectScope(root)], limit: 50 }) ?? []
@@ -191,6 +196,8 @@ export function createCodeService(deps: {
             return { refused: CODE_LOCAL_ONLY_NOTE }
           if (route.source !== 'local' && deps.online && !deps.online())
             return { refused: OFFLINE_NOTE }
+          const daily = route.source === 'openrouter' ? deps.limits?.over() : null
+          if (daily) return { refused: daily }
 
           // What the engine read (files, command output) is private: it may not leave in a web request.
           const toolMessages = messages.filter((m) => m.role === 'tool')

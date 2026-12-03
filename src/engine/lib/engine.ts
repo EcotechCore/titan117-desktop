@@ -88,6 +88,10 @@ import { stopOcr } from './ocr'
 import { startModelBridge } from './code/bridge'
 import { createComponents } from './code/components'
 import { createOpencodeEngine } from './code/opencode'
+import { ModelError } from '../models/types'
+import { createLimits } from './limits'
+import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
+import { CREDITS_PER_USD } from '../../shared/protocol'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -152,6 +156,8 @@ export interface EngineOptions {
   onOnline?: () => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
+  /** When the user wants the computer kept awake: at start, and whenever they change it. */
+  onAwake?: (mode: AwakeMode) => void
   /**
    * Something the user should hear about when the window isn't in front (1.9).
    * `taskId` is the task a click opens, or `view:marketing` for a post that is due.
@@ -231,6 +237,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     reason: null
   }
   let ownKeys: OwnKeys = {}
+  const limits = createLimits({ db })
+  const awakeMode = (): AwakeMode => {
+    const saved = getMeta<unknown>(db, 'awake', DEFAULT_AWAKE)
+    return isAwakeMode(saved) ? saved : DEFAULT_AWAKE
+  }
+  options.onAwake?.(awakeMode())
   const cloud = (): CloudAccess | null => {
     // The user's own OpenRouter key goes straight to OpenRouter: no proxy, no credits.
     if (ownKeys.openrouter) return { base: OPENROUTER_BASE, key: ownKeys.openrouter, via: 'own' }
@@ -735,6 +747,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       scratchRoot,
       fetch: connectivity.track(options.toolFetch ?? fetch),
       enginePorts: () => [serverPort, codeBridge.port, toolApprovals.port],
+      limits,
       gitCoAuthor: () => getMeta<boolean>(db, 'gitCoAuthor', true),
       servers: () => getMeta<Server[]>(db, 'servers', []),
       githubToken: () => githubToken,
@@ -777,7 +790,19 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const fetchOut = connectivity.track(
     engineFetch(options.fetch, () => (account.proxyUrl ? [new URL(account.proxyUrl).origin] : []))
   )
-  const openrouter = createOpenRouter({ fetch: fetchOut, access: cloud })
+  const rawOpenrouter = createOpenRouter({ fetch: fetchOut, access: cloud })
+  // Every paid model call on this laptop goes through here (tasks, coding, sidebar apps,
+  // comparing models): counted, and stopped at the day's limit (decisions §72).
+  const openrouter: typeof rawOpenrouter = {
+    listModels: () => rawOpenrouter.listModels(),
+    async turn(request) {
+      const over = limits.over()
+      if (over) throw new ModelError(over)
+      const result = await rawOpenrouter.turn(request)
+      limits.spent(result.usage.costUsd)
+      return result
+    }
+  }
   const direct = (
     provider: 'openai' | 'google'
   ): Pick<ReturnType<typeof createOpenRouter>, 'turn'> & {
@@ -874,6 +899,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     permissions,
     folders: policy,
     online: () => connectivity.online(),
+    limits,
     log,
     memory,
     ownTools
@@ -1014,6 +1040,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     localOnly: (taskId) => permissions.isLocalOnly(taskId),
     onBusy: options.onBusy,
     budget: options.budget,
+    limits,
     memory,
     skills,
     records,
@@ -1695,6 +1722,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       setEnabled: (name, enabled) => addonService.setEnabled(name, enabled),
       remove: (name) => addonService.remove(name),
       leaveSafeMode: () => addonStore.leaveSafeMode()
+    },
+    limits: {
+      get: limits.get,
+      set: limits.set,
+      creditsToday: () => Math.ceil(limits.spentToday() * CREDITS_PER_USD)
+    },
+    awake: {
+      get: awakeMode,
+      set(mode) {
+        setMeta(db, 'awake', mode)
+        options.onAwake?.(mode)
+      }
     },
     notifications: {
       get: () => getMeta<boolean>(db, 'notifications', true),

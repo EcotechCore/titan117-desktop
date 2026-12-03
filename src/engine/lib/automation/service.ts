@@ -14,7 +14,7 @@ import { readdirSync, statSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, resolve } from 'node:path'
 
 import type { Db } from '../db'
-import type { Runtime } from '../../runtime'
+import { SCHEDULED_SUFFIX, SCHEDULED_TITLE, type Runtime } from '../../runtime'
 import type { AgentStore } from '../agents'
 import { isInsideFolder, realFolder } from '../folders'
 import type { Task } from '../../../shared/protocol'
@@ -332,8 +332,8 @@ export function createAutomation(deps: {
     const runtime = deps.runtime()
     if (schedule.lastTaskId && runtime.isRunning(schedule.lastTaskId))
       return { taskId: schedule.lastTaskId, note: 'Skipped: the last run was still going.' }
-    const title = `${schedule.name} (scheduled)`
-    const head = `Scheduled run of "${schedule.name}" (${describeWhen(schedule.when)}).`
+    const title = `${schedule.name.slice(0, 60)}${SCHEDULED_SUFFIX}`
+    const head = `${SCHEDULED_TITLE}${schedule.name}" (${describeWhen(schedule.when)}).`
     const caught = late ? ' Caught up after the app was closed or asleep.' : ''
     const { action } = schedule
     try {

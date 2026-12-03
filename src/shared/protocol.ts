@@ -3,6 +3,8 @@
  * §3). Types only: nothing here may import from the engine or from Node.
  */
 
+import type { AwakeMode } from './awake'
+
 export const LOCAL_API_VERSION = 1
 
 /** How risky a tool is (guardrails §4). */
@@ -540,6 +542,22 @@ export interface SetupState {
   checkedAt: number | null
   /** Desktop notifications on (1.9). */
   notifications?: boolean
+  /** Cost limits the user sets, and what today cost so far (decisions §72). */
+  limits?: CostLimits
+  creditsToday?: number
+  /** When the computer is kept awake (1.5, decisions §72). */
+  awake?: AwakeMode
+}
+
+/** Credits for one US dollar of provider cost: cost plus 50%, one credit per cent (decisions §71). */
+export const CREDITS_PER_USD = 150
+
+/** Cost limits in credits; null leaves ours (a task) or none (a day). */
+export interface CostLimits {
+  task: number | null
+  scheduled: number | null
+  /** Everything on this laptop in one day. */
+  day: number | null
 }
 
 /** A document folder (features 7.1, 7.7, 7.8; decisions §51): an allowed folder the folder agent reads. */

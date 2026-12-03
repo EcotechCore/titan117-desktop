@@ -53,7 +53,12 @@ describe('OpenRouter', () => {
     expect(result.toolCalls).toEqual([
       { id: expect.any(String), name: 'read_file', input: { path: 'a b.txt' } }
     ])
-    expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 5, costUsd: 0.01, cachedTokens: 0 })
+    expect(result.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 0.01,
+      cachedTokens: 0
+    })
   })
 
   it('sends the conversation in the wire format', () => {
