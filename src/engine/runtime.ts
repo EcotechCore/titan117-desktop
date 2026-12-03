@@ -206,6 +206,8 @@ export interface Runtime {
      * null to end there. The task never shows as finished in between.
      */
     followUp?: () => { text: string; model: string } | null
+    /** The app's own reading call, whatever tools the agent was given (an event's contents). */
+    anyAgent?: boolean
   }): Task
   /**
    * A free action (decisions §73): its tool calls run as a task without a model,
@@ -965,12 +967,15 @@ export function createRuntime(deps: {
       return updated
     },
 
-    runDirect({ title, agent: agentName, text, call, allow = [], followUp }) {
+    runDirect({ title, agent: agentName, text, call, allow = [], followUp, anyAgent }) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
       const def = findAgent(agentName)
       const tool = tools.get(call.name)
-      if (!tool || !agentMayUse(def, tool, { isPart: false }))
+      if (
+        !tool ||
+        !(agentMayUse(def, tool, { isPart: false }) || (anyAgent && tool.risk === 'read'))
+      )
         throw new RuntimeError('BAD_REQUEST', `${def.name} wasn't given ${call.name}.`)
       const task = store.createTask({
         title: title.slice(0, 80),

@@ -624,6 +624,7 @@ export function createPermissionLayer(deps: {
             if (action === 'run_now') return auto().schedules.runNow(name)
             return auto().schedules.setEnabled(name, action === 'resume')
           },
+          arrived: (id) => auto().arrived(id),
           watches: () => auto().watches.list(),
           watchChanges: (name) => auto().watches.changes(name),
           saveWatch(input) {

@@ -23,6 +23,7 @@ import {
   describeWhen,
   type Schedule
 } from '../lib/automation/schedule'
+import { itemsText } from '../lib/automation/events'
 import { checkText, checkUrls, MAX_WATCH_PAGES } from '../lib/automation/watch'
 import { FINAL_STEP, siteRule } from './browser'
 import { defineTool, type ToolContext } from './lib/define-tool'
@@ -62,18 +63,40 @@ interface ScheduleInput {
   recording?: string
   values?: Record<string, unknown>
   watch?: string
+  notify?: boolean
 }
 
 function actionOf(input: ScheduleInput): Record<string, unknown> {
   if (input.recording)
     return { kind: 'recording', recording: input.recording, values: input.values }
   if (input.watch) return { kind: 'watch', watch: input.watch }
+  if (input.notify) return { kind: 'notify' }
   return { kind: 'task', agent: input.agent ?? 'Titan', prompt: input.prompt }
 }
 
+export const eventRead = defineTool<{ event: string }>({
+  name: 'event_read',
+  description: 'Read what an event started this task for. The app calls it itself.',
+  params: {
+    type: 'object',
+    properties: { event: { type: 'string', description: "The event's id" } },
+    required: ['event']
+  },
+  risk: 'read',
+  permissions: { automation: 'read' },
+  untrustedOutput: true,
+  privateOutput: true,
+  describe: () => 'Read what arrived',
+  async run(input, ctx) {
+    const items = ctx.automation.arrived(String(input.event))
+    if (!items) throw new Error('That event is no longer here.')
+    return { output: itemsText(items), summary: `Read ${items.length} new item(s)` }
+  }
+})
+
 export const scheduleCreate = defineTool<ScheduleInput>({
   name: 'schedule_create',
-  description: `Make a schedule from the user's words (8.10), e.g. "every weekday at 8, brief me on …". It runs by itself while Titan117 is open and catches up once after the laptop was off; times are the laptop's local time. "when" is one of: {"kind":"daily","time":"08:00","days":[1,2,3,4,5]} (days 0 = Sunday … 6 = Saturday; leave days out for every day), {"kind":"monthly","day":1,"time":"09:00"}, {"kind":"interval","minutes":120} (at least 15), {"kind":"once","at":"2026-12-01T09:00"}, or a trigger: {"kind":"folder","folder":"Invoices","match":["pdf"]} runs a task whenever new files arrive in a folder inside the allowed folders (the task is told their names; "match" is optional). What runs is ONE of: "prompt" (a task for "agent", Titan by default; write the prompt as a complete instruction, since the run sees only that), "recording" (a saved recording's name, replayed without AI) or "watch" (a web watch's name, checked and summed up). The user approves every new schedule.`,
+  description: `Make a schedule from the user's words (8.10), e.g. "every weekday at 8, brief me on …". It runs by itself while Titan117 is open and catches up once after the laptop was off; times are the laptop's local time. "when" is one of: {"kind":"daily","time":"08:00","days":[1,2,3,4,5]} (days 0 = Sunday … 6 = Saturday; leave days out for every day), {"kind":"monthly","day":1,"time":"09:00"}, {"kind":"interval","minutes":120} (at least 15), {"kind":"once","at":"2026-12-01T09:00"}, or a trigger: {"kind":"folder","folder":"Invoices","match":["pdf"]} runs a task whenever new files arrive in a folder inside the allowed folders (the task is told their names; "match" is optional), or an event, read every few minutes without AI: {"kind":"event","source":S,"if":[…],"every":5} where S is {"type":"mail","connector":"Gmail"}, {"type":"calendar","connector":"Google Calendar","what":"new"} or "what":"starting" with "minutes", {"type":"connector","connector":"Notion","tool":"notion_search","input":{…}} (one of its reading tools) or {"type":"repository","repo":"owner/name","what":"commits"|"issues"|"pulls"|"releases"}. "if" is optional and free: every condition must hold, e.g. {"field":"from","op":"contains","value":"@bank.ro"}, {"field":"title","op":"not","value":"newsletter"}, {"field":"amount","op":"over","value":"500 EUR"} (fields from, title, text, amount). Use conditions whenever the user names a sender, a word or an amount, so nothing runs for the rest. What runs is ONE of: "prompt" (a task for "agent", Titan by default; write the prompt as a complete instruction, since the run sees only that), "recording" (a saved recording's name, replayed without AI) or "watch" (a web watch's name, checked and summed up), or for an event or a folder "notify": true (only a notification, no AI; use it when the user just wants to know). The user approves every new schedule.`,
   params: {
     type: 'object',
     properties: {
@@ -83,7 +106,8 @@ export const scheduleCreate = defineTool<ScheduleInput>({
       prompt: { type: 'string', description: 'What the scheduled task should do' },
       recording: { type: 'string', description: 'A recording to replay instead of a prompt' },
       values: { type: 'object', description: "Values for the recording's variables" },
-      watch: { type: 'string', description: 'A web watch to check instead of a prompt' }
+      watch: { type: 'string', description: 'A web watch to check instead of a prompt' },
+      notify: { type: 'boolean', description: 'Only notify, without AI (events and folders)' }
     },
     required: ['name', 'when']
   },
@@ -99,7 +123,9 @@ export const scheduleCreate = defineTool<ScheduleInput>({
         ? `replay the recording "${String(input.recording).slice(0, 60)}" without asking each time (its final steps, like send or pay, still ask)`
         : input.watch
           ? `check the watch "${String(input.watch).slice(0, 60)}" and say what changed`
-          : `${String(input.agent ?? 'Titan').slice(0, 40)} does this: "${String(input.prompt ?? '').slice(0, 400)}"`
+          : input.notify
+            ? 'only notify you, without AI'
+            : `${String(input.agent ?? 'Titan').slice(0, 40)} does this: "${String(input.prompt ?? '').slice(0, 400)}"`
       return {
         risk: 'write',
         // A standing instruction: asked every time, never "always".
@@ -503,6 +529,7 @@ export const recordingRun = defineTool<{ name: string; values?: Record<string, u
 })
 
 export const automationTools = [
+  eventRead,
   scheduleList,
   scheduleCreate,
   scheduleChange,

@@ -7,12 +7,17 @@
  * them and starts the runs.
  */
 
-export class AutomationError extends Error {
-  constructor(message: string) {
-    super(message)
-    this.name = 'AutomationError'
-  }
-}
+import { AutomationError } from './error'
+import {
+  checkConditions,
+  checkSource,
+  describeCondition,
+  describeSource,
+  type Condition,
+  type EventSource
+} from './events'
+
+export { AutomationError }
 
 /** When a schedule runs. Days are 0 (Sunday) to 6 (Saturday). */
 export type When =
@@ -24,7 +29,12 @@ export type When =
    * A trigger (feature 4.1): when a new or changed file arrives in a folder
    * inside the allowed folders. `match` lists file endings, without the dot.
    */
-  | { kind: 'folder'; folder: string; match?: string[] }
+  | { kind: 'folder'; folder: string; match?: string[]; if?: Condition[] }
+  /**
+   * An event (decisions §76): the source is read every few minutes without AI,
+   * and only what is new and meets every condition starts anything.
+   */
+  | { kind: 'event'; source: EventSource; if?: Condition[]; every: number }
 
 /** What a schedule runs. */
 export type Action =
@@ -36,6 +46,8 @@ export type Action =
   | { kind: 'recipe'; recipe: string }
   /** A web watch checked, then the agent says what matters (5.5). */
   | { kind: 'watch'; watch: string }
+  /** Only a notification on this laptop, without AI (decisions §76). */
+  | { kind: 'notify' }
 
 export interface Schedule {
   id: string
@@ -57,6 +69,8 @@ export interface Schedule {
 
 export const MIN_INTERVAL_MINUTES = 15
 export const MAX_SCHEDULES = 100
+/** How often an event source is looked at, in minutes. */
+export const MIN_LOOK_MINUTES = 5
 const TIME = /^([01]?\d|2[0-3]):([0-5]\d)$/
 const NAME = /^[\p{L}\p{N}][\p{L}\p{N} ,.'()&/+:_-]{0,79}$/u
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
@@ -128,10 +142,28 @@ export function checkWhen(input: unknown, now: number): When {
       ].filter(Boolean)
       if (match.length > 10 || match.some((m) => !/^[a-z0-9]{1,8}$/.test(m)))
         throw new AutomationError('File kinds are endings like pdf, xlsx (10 at most).')
-      return { kind: 'folder', folder, ...(match.length ? { match } : {}) }
+      const conditions = checkConditions(w.if)
+      if (conditions.some((c) => c.field !== 'title'))
+        throw new AutomationError('For files, a condition looks at the name ("title").')
+      return {
+        kind: 'folder',
+        folder,
+        ...(match.length ? { match } : {}),
+        ...(conditions.length ? { if: conditions } : {})
+      }
+    }
+    case 'event': {
+      const source = checkSource(w.source)
+      const conditions = checkConditions(w.if)
+      const every = Math.round(Number(w.every ?? MIN_LOOK_MINUTES))
+      if (!(every >= MIN_LOOK_MINUTES && every <= 1440))
+        throw new AutomationError(`It looks every ${MIN_LOOK_MINUTES} to 1440 minutes.`)
+      return { kind: 'event', source, every, ...(conditions.length ? { if: conditions } : {}) }
     }
     default:
-      throw new AutomationError('A schedule is "interval", "daily", "monthly", "once" or "folder".')
+      throw new AutomationError(
+        'A schedule is "interval", "daily", "monthly", "once", "folder" or "event".'
+      )
   }
 }
 
@@ -154,6 +186,9 @@ export function nextRun(when: When, after: number): number | null {
       return after + when.minutes * 60_000
     case 'once':
       return when.at > after ? when.at : null
+    case 'event':
+      // The next look, not a run.
+      return after + when.every * 60_000
     case 'folder':
       // No clock time: the scheduler looks in the folder.
       return null
@@ -183,6 +218,9 @@ export function nextRun(when: When, after: number): number | null {
   }
 }
 
+const ifText = (conditions?: Condition[]): string =>
+  conditions?.length ? `, if ${conditions.map(describeCondition).join(' and ')}` : ''
+
 /** "Every weekday at 08:00", for the list and the approval card. */
 export function describeWhen(when: When): string {
   switch (when.kind) {
@@ -197,7 +235,9 @@ export function describeWhen(when: When): string {
     case 'monthly':
       return `On day ${when.day} of every month at ${when.time}`
     case 'folder':
-      return `When a new ${when.match ? `${when.match.join(', ')} ` : ''}file arrives in ${when.folder}`
+      return `When a new ${when.match ? `${when.match.join(', ')} ` : ''}file arrives in ${when.folder}${ifText(when.if)}`
+    case 'event':
+      return `When ${describeSource(when.source)}${ifText(when.if)}`
     case 'daily': {
       const days = when.days
       if (!days) return `Every day at ${when.time}`
@@ -212,5 +252,6 @@ export function describeAction(action: Action): string {
   if (action.kind === 'task') return `${action.agent}: ${action.prompt.slice(0, 160)}`
   if (action.kind === 'recording') return `Replay the recording "${action.recording}"`
   if (action.kind === 'recipe') return `Run the learned task "${action.recipe}"`
+  if (action.kind === 'notify') return 'Notify me, without AI'
   return `Check the watch "${action.watch}"`
 }
