@@ -319,7 +319,7 @@ describe('triggers: a new file in a folder (4.1)', () => {
     expect(started).toHaveLength(1)
   })
 
-  it('refuses a folder outside the allowed ones, and anything but a task', () => {
+  it('refuses a folder outside the allowed ones, and a web watch', () => {
     const allowed = tempFolder('titan117-trigger-')
     const outside = tempFolder('titan117-outside-')
     const { auto } = scheduler({ allowed: [allowed] })
@@ -329,7 +329,9 @@ describe('triggers: a new file in a folder (4.1)', () => {
     expect(() => make('Out', outside)).toThrow(/isn't inside/)
     expect(() => make('Up', '..')).toThrow()
     auto.watches.save({ name: 'W', urls: ['https://a.example'], source: 'you' })
-    expect(() => make('Watch', allowed, { kind: 'watch', watch: 'W' })).toThrow(/starts a task/)
+    expect(() => make('Watch', allowed, { kind: 'watch', watch: 'W' })).toThrow(
+      /web watch runs at a time/
+    )
     // No folder allowed at all.
     expect(() =>
       scheduler().auto.schedules.create({
@@ -579,6 +581,7 @@ describe('agents and tools', () => {
   it('gives the automation tools to the Web watcher, the Recorder and Titan only', () => {
     const tools = builtInTools.filter((t) => t.permissions.automation)
     expect(tools.map((t) => t.name).sort()).toEqual([
+      'event_read',
       'recording_list',
       'recording_run',
       'recording_save',

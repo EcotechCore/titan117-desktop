@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 3 Dec 2026 · Events, free conditions and guided connectors (decisions §76)
+
+Events in the scheduler (`automation/events.ts`, `event_read`, the "notify" action), mailboxes, calendars and repositories (`lib/sources/`), sign-in for connectors (`lib/mcp-oauth.ts`), the catalogue (`shared/connector-catalogue.ts`) and their screens. New libraries: imapflow (MIT), node-ical (Apache 2.0).
+
+- **Checks:** typecheck, lint, licences, 898 tests (`test/events.test.ts`). Also fixed: the engine's timers outlived a closed engine. Built app: Connect opens Google's page and refuses a made-up calendar with the reason; an event with a condition saves and lists. **Not run:** any real mailbox, calendar or service sign-in; a live model.
+
 ### 3 Dec 2026 · Getting your own files from your phone or browser (decisions §75)
 
 `src/main/lib/remote-files.ts`: where files may come from, search, reading in parts, secret files, limits and the log. Remote control's settings have the choice, the secret switch and what was sent.
