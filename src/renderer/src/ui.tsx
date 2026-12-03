@@ -39,6 +39,7 @@ const PATHS: Record<string, string> = {
     'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 7M18 14a6 6 0 0 1 4 7',
   box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h4',
+  mail: 'M3 6h18v12H3zM3 7l9 6 9-6',
   calendar: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5',
   chart: 'M4 20V4M4 20h16M8 16v-5M12 16V8M16 16v-8',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',

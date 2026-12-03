@@ -202,7 +202,12 @@ function App(): React.JSX.Element {
     window.titan117.onOpenTask((id) =>
       dispatch({
         type: 'view',
-        view: id === 'view:marketing' ? { kind: 'marketing' } : { kind: 'task', id }
+        view:
+          id === 'view:marketing'
+            ? { kind: 'marketing' }
+            : id === 'view:automations'
+              ? { kind: 'automations' }
+              : { kind: 'task', id }
       })
     )
     const onUpdate = (s: { state: string; version?: string }): void =>

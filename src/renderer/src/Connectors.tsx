@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { Connector } from '../../shared/protocol'
+import { ConnectorCatalogue } from './ConnectorCatalogue'
 import type { EngineClient } from './engine'
 import { Icon } from './ui'
 
@@ -80,9 +81,9 @@ export function ConnectorsView({
     <div className="list-view">
       <h1 className="view-title">Connectors</h1>
       <p className="muted">
-        Connect your own services (mail, calendar, CRM, GitHub, Notion…) through their MCP server,
-        signed in as you. Tokens stay in this laptop&apos;s keychain. Reading runs at once; sending,
-        posting and deleting always ask.
+        Connect your own services, signed in as you and straight from this laptop: no middleman, and
+        nothing passes our servers. What you sign in with stays in this laptop&apos;s keychain.
+        Reading runs at once; sending, posting and deleting always ask.
       </p>
       {items.length === 0 && !adding && <p className="empty">No connectors yet.</p>}
       {items.map((c) => (
@@ -96,18 +97,42 @@ export function ConnectorsView({
                 {c.name}
                 <span className={`tag tag-${c.status}`}>
                   {
-                    { off: 'Off', connecting: 'Connecting', ready: 'Connected', error: 'Error' }[
-                      c.status
-                    ]
+                    {
+                      off: 'Off',
+                      connecting: 'Connecting',
+                      signin: 'Sign in',
+                      ready: 'Connected',
+                      error: 'Error'
+                    }[c.status]
                   }
                 </span>
               </p>
               <p className="muted mono">
-                {c.kind === 'stdio' ? [c.command, ...c.args].join(' ') : c.url}
+                {c.kind === 'stdio'
+                  ? [c.command, ...c.args].join(' ')
+                  : c.kind === 'mail'
+                    ? decodeURIComponent((c.url ?? '').replace(/^imaps:\/\/|:993$/g, ''))
+                    : c.kind === 'calendar'
+                      ? 'Private address'
+                      : c.url}
+                {c.signedIn && ' · signed in'}
                 {c.secretNames.length > 0 && ` · keychain: ${c.secretNames.join(', ')}`}
               </p>
               {c.error && <p className="note note-error">{c.error}</p>}
             </div>
+            {c.kind === 'http' && c.enabled && (c.status === 'signin' || c.signedIn) && (
+              <button
+                className={c.status === 'signin' ? 'btn btn-primary' : 'btn'}
+                onClick={() =>
+                  client
+                    ?.send('POST', `/v1/connectors/${c.id}/signin`, {})
+                    .then(load)
+                    .catch(onProblem)
+                }
+              >
+                {c.signedIn ? 'Sign in again' : 'Sign in'}
+              </button>
+            )}
             <button
               className="btn"
               onClick={() =>
@@ -135,18 +160,23 @@ export function ConnectorsView({
             </button>
           </div>
           {c.tools.length > 0 && (
-            <ul className="tool-list">
-              {c.tools.map((t) => (
-                <li key={t.name}>
-                  <span className="mono">{t.name}</span>{' '}
-                  <span className={`tag tag-risk-${t.risk}`}>{RISK_LABEL[t.risk]}</span>
-                </li>
-              ))}
-            </ul>
+            <details className="fold">
+              <summary>{c.tools.length} tools</summary>
+              <ul className="tool-list">
+                {c.tools.map((t) => (
+                  <li key={t.name}>
+                    <span className="mono">{t.name}</span>{' '}
+                    <span className={`tag tag-risk-${t.risk}`}>{RISK_LABEL[t.risk]}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
           )}
         </div>
       ))}
 
+      <ConnectorCatalogue client={client} items={items} onDone={load} onProblem={onProblem} />
+      <h2 className="section">Another service</h2>
       {adding ? (
         <div className="row row-stack form">
           <label>
@@ -231,7 +261,7 @@ export function ConnectorsView({
         </div>
       ) : (
         <button className="btn" onClick={() => setAdding(true)}>
-          <Icon name="plus" /> Add a connector
+          <Icon name="plus" /> Add an MCP server
         </button>
       )}
     </div>

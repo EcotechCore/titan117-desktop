@@ -1612,6 +1612,7 @@ progress::-webkit-progress-value {
 }
 .add-row {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   align-items: center;
 }
@@ -1672,6 +1673,7 @@ textarea.edit {
   color: #0f7a3d;
 }
 .tag-error,
+.tag-signin,
 .tag-risk-external {
   color: var(--accent-deep);
 }
@@ -3071,4 +3073,17 @@ ol.rec-steps {
   padding: 5px 8px 5px 0;
   text-align: left;
   border-bottom: 1px solid var(--line);
+}
+.guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.guide a {
+  color: var(--accent-deep);
+}
+.steps-plain {
+  margin: 0;
+  padding-left: 20px;
+  list-style: decimal;
 }
