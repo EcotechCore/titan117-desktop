@@ -8,6 +8,18 @@
  * its definition file, with only its tools; parts of a task handed to other
  * agents; and smart routing between a main and a fast model.
  */
+import { bodyOf } from './actions'
+import {
+  callInput,
+  fill,
+  holds,
+  keep,
+  MAX_CALLS,
+  startValues,
+  type Value,
+  type Values
+} from './learn/recipe'
+import type { Recipe, ToolCall } from '../shared/protocol'
 import { FREE_MODEL, type AgentDef, type ChatMessage, type Task } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
 import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from './budgets'
@@ -207,6 +219,20 @@ export interface Runtime {
     text: string
     failed(why: string): { model: string } | { note: string }
   }): Task
+  /** Run a learned task (decisions §74): its steps without a model, through the permission layer. */
+  runRecipe(input: {
+    recipe: Recipe
+    values: Record<string, string>
+    text: string
+    title?: string
+    failed(why: string): { model: string } | { note: string }
+    /** The model for its AI step, when it has one. */
+    finishModel: string | null
+    onStart?(taskId: string): void
+    onEnd?(taskId: string, result: 'ok' | 'failed' | 'rescued' | 'refused'): void
+  }): Task
+  /** Ask a model once about a finished task, with no tools; the task pays. */
+  once(input: { taskId: string; model: string; system: string; text: string }): Promise<string>
   /** A part of a task, handed to another agent (4.6): its own task, linked to the first. */
   startPart(input: { parentId: string; agent: string; text: string; model: string }): Task
   /** The agent of a task, or null when it was removed. */
@@ -238,11 +264,14 @@ export function takeoverText(asked: string, finished: number, why: string): stri
     `I asked: "${asked}". A free action tried it first, in the steps above; ${finished} of them finished.`,
     'What did not work, as data:',
     wrapUntrusted(why, 'the failed steps'),
-    'Do only what is left. Do not repeat what finished, and do not try another way around anything that was refused.'
+    'A step that failed may have done part of its work: look before doing it again. Do only what is left. Do not repeat what finished, and do not try another way around anything that was refused.'
   ].join('\n')
 }
 
 /** What a model is given: a free action's answer stays out, the framed results it came from stay in. */
+/** How one call of a free run ended. */
+type FreeOutcome = { status: 'done' | 'refused' | 'failed'; output: string }
+
 export function forModel(messages: ChatMessage[]): ChatMessage[] {
   return messages.map((m) =>
     m.role === 'assistant' && m.free
@@ -709,6 +738,164 @@ export function createRuntime(deps: {
     return text.trim()
   }
 
+  /** A run without AI: `drive` makes the calls one by one; AI may carry on after it (decisions §73, §74). */
+  function runFree(input: {
+    head: string
+    text: string
+    title?: string
+    drive(run: (name: string, input: Record<string, unknown>) => Promise<FreeOutcome>): Promise<{
+      answer: string | null
+      problems: string[]
+      takeover: boolean
+      finish?: { text: string; model: string }
+    }>
+    failed(why: string): { model: string } | { note: string }
+    onStart?(taskId: string): void
+    onEnd?(taskId: string, result: 'ok' | 'failed' | 'rescued' | 'refused'): void
+  }): Task {
+    const lock = deps.locked?.()
+    if (lock) throw new RuntimeError('LOCKED', lock)
+    const message = clean(input.text)
+    const def = findAgent(TITAN)
+    const task = store.createTask({
+      title: input.title ?? message.split('\n')[0].slice(0, 80),
+      agent: def.name,
+      model: NO_MODEL
+    })
+    const taskId = task.id
+    const note = (summary: string): void => {
+      store.log({
+        taskId,
+        kind: 'task',
+        agent: def.name,
+        model: null,
+        tool: null,
+        summary: summary.slice(0, 300),
+        costUsd: 0,
+        approvedBy: null
+      })
+    }
+    note(input.head)
+    store.addMessage(taskId, { role: 'user', text: message })
+    permissions.userSaid(taskId, message)
+    input.onStart?.(taskId)
+    const abort = new AbortController()
+    let ran = 0
+    let finished = 0
+    let refused: string | null = null
+    let locked: string | null = null
+
+    async function run(name: string, callInput: Record<string, unknown>): Promise<FreeOutcome> {
+      if (abort.signal.aborted || refused !== null || locked)
+        return { status: 'refused', output: 'Not run.' }
+      locked = deps.locked?.() ?? null
+      if (locked) return { status: 'refused', output: locked }
+      const call: ToolCall = { id: `free-${taskId.slice(0, 8)}-${ran++}`, name, input: callInput }
+      store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [call] })
+      const tool = tools.get(name)
+      const outcome: FreeOutcome =
+        !tool || !agentMayUse(def, tool, { isPart: false })
+          ? refuseForAgent(taskId, def.name, name, false)
+          : await permissions.execute(call, {
+              taskId,
+              agent: def.name,
+              model: NO_MODEL,
+              signal: abort.signal,
+              alwaysAsk: def.alwaysAsk,
+              ownMemory: def.memory === 'own'
+            })
+      store.addMessage(taskId, {
+        role: 'tool',
+        callId: call.id,
+        name,
+        output: outcome.output,
+        ...(outcome.status === 'done' ? {} : { isError: true })
+      })
+      store.updateTask(taskId, { steps: ran })
+      if (outcome.status === 'done') finished++
+      else if (outcome.status === 'refused') refused ??= outcome.output
+      return outcome
+    }
+
+    type Ended = 'ok' | 'failed' | 'rescued' | 'refused'
+    /** How it ended, and whether a model carries on now. */
+    const work = async (): Promise<{ result: Ended; carryOn: boolean }> => {
+      const { answer, problems, takeover, finish } = await input.drive(run)
+      const end = (
+        status: Task['status'],
+        why: string | null,
+        result: Ended
+      ): { result: Ended; carryOn: false } => {
+        store.updateTask(taskId, { status, note: why, steps: ran })
+        void permissions.release(taskId)
+        return { result, carryOn: false }
+      }
+      const handOver = (text: string, model: string, why: string): void => {
+        router.route(model)
+        note(why)
+        store.addMessage(taskId, { role: 'user', text })
+        rescued.add(taskId)
+        store.updateTask(taskId, { model, steps: ran })
+      }
+      if (abort.signal.aborted) return end('stopped', 'You stopped this task.', 'refused')
+      if (answer)
+        store.addMessage(taskId, {
+          role: 'assistant',
+          text: answer,
+          ...(ran ? { free: true as const } : {})
+        })
+      // A "no" is final: nothing looks for another way around it.
+      if (refused !== null) return end('stopped', String(refused).slice(0, 300), 'refused')
+      const lockedNow = locked ?? deps.locked?.()
+      if (lockedNow && (locked || problems.length || finish))
+        return end('stopped', lockedNow, 'refused')
+      if (!problems.length) {
+        if (!finish) return end('done', null, 'ok')
+        handOver(finish.text, finish.model, 'AI does the last step')
+        return { result: 'ok', carryOn: true }
+      }
+      const why = problems.join('; ')
+      const next = takeover
+        ? input.failed(why)
+        : { note: `It didn’t finish, and may have done part of it: ${why}` }
+      if ('note' in next) {
+        note(next.note)
+        return end('stopped', next.note, 'failed')
+      }
+      handOver(takeoverText(message, finished, why), next.model, `AI takes over: ${why}`)
+      return { result: 'rescued', carryOn: true }
+    }
+
+    const done = work()
+      .catch((error) => {
+        const id = log.capture('runtime', error, { taskId })
+        store.updateTask(taskId, {
+          status: 'error',
+          note:
+            error instanceof ModelError
+              ? error.message
+              : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
+        })
+        void permissions.release(taskId)
+        return { result: 'failed' as Ended, carryOn: false }
+      })
+      .then(({ result, carryOn }) => {
+        if (running.get(taskId)?.abort === abort) running.delete(taskId)
+        if (!carryOn) return input.onEnd?.(taskId, result)
+        launch(taskId)
+        // With AI in it, it worked only when AI finished.
+        void running.get(taskId)?.done.then(() => {
+          const good = store.getTask(taskId)?.status === 'done'
+          input.onEnd?.(taskId, good ? result : 'failed')
+        })
+      })
+      .catch((error) => void log.capture('runtime', error, { taskId }))
+    running.set(taskId, { abort, done })
+    deps.onBusy?.(running.size)
+    void done.finally(() => deps.onBusy?.(running.size))
+    return task
+  }
+
   /** Tool calls that never got an answer (Titan117 stopped in the middle) get one now. */
   function answerOpenCalls(taskId: string): void {
     const messages = store.listMessages(taskId).map((m) => m.message)
@@ -872,142 +1059,126 @@ export function createRuntime(deps: {
     },
 
     runActions({ match, text, failed }) {
+      return runFree({
+        head: `Free action, no AI: ${match.title}`,
+        text,
+        async drive(run) {
+          const good: CallResult[] = []
+          const problems: string[] = []
+          for (const call of match.calls) {
+            const outcome = await run(call.name, call.input)
+            if (outcome.status === 'done') good.push({ call, output: outcome.output })
+            else if (outcome.status === 'refused') break
+            else problems.push(`${call.label || call.name}: ${outcome.output.slice(0, 300)}`)
+          }
+          const answer = !match.calls.length || good.length ? match.answer(good) : null
+          if (!answer && !problems.length) problems.push('Nothing was found.')
+          return { answer, problems, takeover: match.takeover }
+        },
+        failed
+      })
+    },
+
+    runRecipe({ recipe, values, text, title, failed, finishModel, onStart, onEnd }) {
+      const start = startValues(recipe, values, new Date((deps.now ?? Date.now)()))
+      // A model that can't be reached is said before anything runs.
+      if (recipe.finish) {
+        if (!finishModel) throw new RuntimeError('BAD_REQUEST', 'Choose a model first.')
+        router.route(finishModel)
+      }
+      return runFree({
+        head: `Learned task: ${recipe.name}`,
+        text,
+        title,
+        onStart,
+        onEnd,
+        failed,
+        async drive(run) {
+          const known: Values = { ...start }
+          const problems: string[] = []
+          let takeover = true
+          let calls = 0
+          let last = ''
+          steps: for (const [n, step] of recipe.steps.entries()) {
+            const list = step.each === undefined ? [null] : [known[step.each] ?? []].flat()
+            const kept: Value[] = []
+            for (const item of list) {
+              const here = item === null ? known : { ...known, item }
+              if (step.when && !holds(step.when, here)) continue
+              if (++calls > MAX_CALLS) {
+                problems.push(`It stopped after ${MAX_CALLS} calls.`)
+                break steps
+              }
+              const outcome = await run(step.tool, callInput(step, here))
+              if (outcome.status === 'refused') break steps
+              if (outcome.status !== 'done') {
+                problems.push(`Step ${n + 1} (${step.tool}): ${outcome.output.slice(0, 300)}`)
+                // It may have clicked already: AI never repeats it by itself.
+                if (step.tool === 'recording_run') takeover = false
+                break steps
+              }
+              last = outcome.output
+              if (step.save) kept.push(keep(outcome.output, step.save.kind))
+            }
+            if (step.save)
+              known[step.save.as] =
+                step.save.kind === 'lines' ? kept.flat() : kept.map(String).join('\n\n')
+          }
+          if (!problems.length)
+            for (const check of recipe.checks)
+              if (!holds(check, known))
+                problems.push(
+                  `The result did not pass its check (${check.value} ${check.is} ${check.text ?? ''}`.trim() +
+                    ').'
+                )
+          const said = recipe.answer ? fill(recipe.answer, known) : bodyOf(last)
+          return {
+            answer: recipe.finish || problems.length ? null : said.slice(0, 4000) || 'Done.',
+            problems,
+            takeover,
+            finish:
+              recipe.finish && finishModel
+                ? { text: fill(recipe.finish.instruction, start), model: finishModel }
+                : undefined
+          }
+        }
+      })
+    },
+
+    async once({ taskId, model, system, text }) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
-      const message = clean(text)
-      const def = findAgent(TITAN)
-      const task = store.createTask({
-        title: message.split('\n')[0].slice(0, 80),
-        agent: def.name,
-        model: NO_MODEL
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      const route = router.route(model)
+      if (route.source !== 'local') {
+        if (deps.localOnly?.(taskId)) throw new RuntimeError('BAD_REQUEST', LOCAL_ONLY_NOTE)
+        if (deps.online && !deps.online()) throw new RuntimeError('BAD_REQUEST', OFFLINE_NOTE)
+      }
+      const daily = route.source === 'openrouter' ? deps.limits?.over() : null
+      if (daily) throw new RuntimeError('BAD_REQUEST', daily)
+      const result = await route.provider.turn({
+        model: route.model,
+        system,
+        messages: [{ role: 'user', text }],
+        tools: [],
+        signal: AbortSignal.timeout(120_000),
+        onText: () => undefined
       })
-      const taskId = task.id
-      const note = (kind: 'task' | 'budget', summary: string): void => {
-        store.log({
-          taskId,
-          kind,
-          agent: def.name,
-          model: null,
-          tool: null,
-          summary,
-          costUsd: 0,
-          approvedBy: null
-        })
-      }
-      note('task', `Free action, no AI: ${match.title}`)
-      store.addMessage(taskId, { role: 'user', text: message })
-      permissions.userSaid(taskId, message)
-      const abort = new AbortController()
-      const calls = match.calls.map((c, i) => ({
-        id: `free-${taskId.slice(0, 8)}-${i}`,
-        name: c.name,
-        input: c.input
-      }))
-      if (calls.length) store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: calls })
-
-      const work = async (): Promise<boolean> => {
-        const good: CallResult[] = []
-        const problems: string[] = []
-        let refused: string | null = null
-        for (const [i, call] of calls.entries()) {
-          const halted = abort.signal.aborted || refused !== null
-          const tool = tools.get(call.name)
-          const outcome = halted
-            ? ({ status: 'refused', output: 'Not run.' } as const)
-            : !tool || !agentMayUse(def, tool, { isPart: false })
-              ? refuseForAgent(taskId, def.name, call.name, false)
-              : await permissions.execute(call, {
-                  taskId,
-                  agent: def.name,
-                  model: NO_MODEL,
-                  signal: abort.signal,
-                  alwaysAsk: def.alwaysAsk,
-                  ownMemory: def.memory === 'own'
-                })
-          store.addMessage(taskId, {
-            role: 'tool',
-            callId: call.id,
-            name: call.name,
-            output: outcome.output,
-            ...(outcome.status === 'done' ? {} : { isError: true })
-          })
-          if (outcome.status === 'done') good.push({ call: match.calls[i], output: outcome.output })
-          else if (outcome.status === 'refused') refused ??= outcome.output
-          else
-            problems.push(`${match.calls[i].label || call.name}: ${outcome.output.slice(0, 300)}`)
-        }
-        const end = (status: Task['status'], why: string | null): false => {
-          store.updateTask(taskId, { status, note: why, steps: calls.length })
-          void permissions.release(taskId)
-          return false
-        }
-        if (abort.signal.aborted) return end('stopped', 'You stopped this task.')
-        const answer = !calls.length || good.length ? match.answer(good) : null
-        // A "no" is final: nothing looks for another way around it.
-        if (refused !== null) {
-          if (answer)
-            store.addMessage(taskId, {
-              role: 'assistant',
-              text: answer,
-              ...(calls.length ? { free: true } : {})
-            })
-          return end('stopped', refused.slice(0, 300))
-        }
-        if (answer && !problems.length) {
-          store.addMessage(taskId, {
-            role: 'assistant',
-            text: answer,
-            ...(calls.length ? { free: true } : {})
-          })
-          return end('done', null)
-        }
-        const why = problems.length ? problems.join('; ') : 'Nothing was found.'
-        if (answer)
-          store.addMessage(taskId, {
-            role: 'assistant',
-            text: answer,
-            ...(calls.length ? { free: true } : {})
-          })
-        if (deps.locked?.()) return end('stopped', deps.locked()!)
-        const next = match.takeover
-          ? failed(why)
-          : { note: `It didn’t finish, and may have done part of it: ${why}` }
-        if ('note' in next) {
-          note('task', next.note)
-          return end('stopped', next.note)
-        }
-        router.route(next.model)
-        note('task', `AI takes over: ${why}`.slice(0, 300))
-        store.addMessage(taskId, {
-          role: 'user',
-          text: takeoverText(message, good.length, why)
-        })
-        rescued.add(taskId)
-        store.updateTask(taskId, { model: next.model, steps: calls.length })
-        return true
-      }
-
-      const done = work()
-        .catch((error) => {
-          const id = log.capture('runtime', error, { taskId })
-          store.updateTask(taskId, {
-            status: 'error',
-            note:
-              error instanceof ModelError
-                ? error.message
-                : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
-          })
-          void permissions.release(taskId)
-          return false
-        })
-        .then((carryOn) => {
-          if (running.get(taskId)?.abort === abort) running.delete(taskId)
-          if (carryOn) launch(taskId)
-        })
-      running.set(taskId, { abort, done })
-      deps.onBusy?.(running.size)
-      void done.finally(() => deps.onBusy?.(running.size))
-      return task
+      store.updateTask(taskId, {
+        costUsd: (store.getTask(taskId)?.costUsd ?? 0) + result.usage.costUsd
+      })
+      store.log({
+        taskId,
+        kind: 'model',
+        agent: task.agent,
+        model,
+        tool: null,
+        summary: `Learned from this task: ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out`,
+        costUsd: result.usage.costUsd,
+        approvedBy: null
+      })
+      return result.text
     },
 
     startPart({ parentId, agent: agentName, text, model: chosen }) {

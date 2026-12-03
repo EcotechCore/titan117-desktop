@@ -609,3 +609,89 @@ export interface DocHit {
   text: string
   score: number
 }
+
+/** Learned tasks (decisions §74): how a recipe was made. */
+export type RecipeWay = 'steps' | 'ai' | 'small'
+
+export interface RecipeInput {
+  name: string
+  label: string
+  default: string
+}
+
+export interface RecipeTest {
+  value: string
+  is: 'empty' | 'notEmpty' | 'contains' | 'equals'
+  text?: string
+}
+
+export interface RecipeStep {
+  tool: string
+  input: Record<string, unknown>
+  label?: string
+  /** Once for each of a kept list, as {{item}}. */
+  each?: string
+  when?: RecipeTest
+  save?: { as: string; kind: 'text' | 'lines' }
+}
+
+export interface Recipe {
+  id: string
+  name: string
+  /** A sentence that runs it, with {input} for a value; empty for none. */
+  phrase: string
+  way: RecipeWay
+  state: 'draft' | 'ready' | 'paused'
+  takeover: TakeoverMode
+  inputs: RecipeInput[]
+  steps: RecipeStep[]
+  checks: RecipeTest[]
+  answer: string | null
+  /** The one step that uses AI, at the end. */
+  finish: { instruction: string; model: string | null } | null
+  stepsText: string[]
+  fromTask: string | null
+  /** What AI cost for the task it was learned from, and what learning it cost. */
+  aiCostUsd: number
+  learnCostUsd: number
+  createdAt: number
+}
+
+export interface RecipeRun {
+  recipeId: string
+  taskId: string
+  result: 'running' | 'ok' | 'failed' | 'rescued' | 'refused'
+  verdict: 'right' | 'wrong' | null
+  at: number
+}
+
+/** A request the user keeps making. */
+export interface Repeat {
+  taskId: string
+  text: string
+  count: number
+  costUsd: number
+}
+
+/** What the window offers on a task. */
+export interface TaskLearning {
+  canLearn: boolean
+  learned: Recipe | null
+  run: (RecipeRun & { recipe: Recipe }) | null
+  repeat: Repeat | null
+}
+
+/** One way to learn, as measured on this laptop. */
+export interface TrialRow {
+  way: RecipeWay
+  recipes: number
+  runs: number
+  right: number
+  wrong: number
+  failed: number
+  rescued: number
+  refused: number
+  costUsd: number
+  aiCostUsd: number
+  learnCostUsd: number
+}

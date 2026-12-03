@@ -9,6 +9,7 @@
  */
 import { join } from 'node:path'
 
+import type { Task } from '../../shared/protocol'
 import { unwrapUntrusted } from '../untrusted'
 import { only, plain, request, simpleName } from './text'
 
@@ -36,6 +37,15 @@ export interface Match {
    * may have had an effect that must not be done twice.
    */
   takeover: boolean
+}
+
+/** A sentence that runs without AI: a free action, or a learned task (decisions §74). */
+export interface FreeMatch {
+  id: string
+  title: string
+  /** It ends with an AI step. */
+  ai: boolean
+  start(model: string | null): Task
 }
 
 /** What is on this laptop, read only when a sentence needs it. */

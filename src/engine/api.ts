@@ -20,7 +20,9 @@ import {
 import type { CostLimits } from '../shared/protocol'
 import { isAwakeMode, type AwakeMode } from '../shared/awake'
 import { checkLimits, LimitError } from './lib/limits'
-import type { Match } from './actions'
+import type { FreeMatch } from './actions'
+import type { LearnService } from './learn/service'
+import { RecipeError } from './learn/recipe'
 import type { TakeoverMode, Task } from '../shared/protocol'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
@@ -143,8 +145,12 @@ export function createApi(deps: {
   reports?: ReportService
   /** Free actions (decisions §73). */
   actions?: {
-    match(text: string): Match | null
-    run(match: Match, text: string, model: string | null): Task
+    match(text: string): FreeMatch | null
+  }
+  /** Learned tasks (decisions §74). */
+  recipes?: {
+    service: LearnService
+    run(id: string, values: Record<string, string>, model: string | null): Task
   }
   takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
@@ -531,6 +537,64 @@ export function createApi(deps: {
         throw new ApiError(404, 'NOT_FOUND', 'Not found.')
     }
     return m.list()
+  }
+
+  /** Learned tasks for the window (decisions §74). Null when the route isn't one of these. */
+  async function recipeRoutes(
+    key: string,
+    id: string | undefined,
+    body: unknown
+  ): Promise<unknown | null> {
+    if (!/^[A-Z]+ recipes(?:\/|$)/.test(key)) return null
+    const r = need(deps.recipes)
+    const all = (): unknown => ({
+      recipes: r.service.list(),
+      trial: r.service.trial(),
+      repeats: r.service.repeats()
+    })
+    const model = (): string | null => {
+      const value = field(body, 'model')
+      return value ? modelId(value) : null
+    }
+    switch (key) {
+      case 'GET recipes':
+        return all()
+      // What a task can teach; `:id` is the task's.
+      case 'GET recipes/:id/task':
+        return r.service.forTask(id!)
+      case 'POST recipes/:id/learn':
+        return {
+          recipe: await r.service.learn({
+            taskId: id!,
+            way: field(body, 'way'),
+            model: model() ?? settings.defaultModel()
+          })
+        }
+      case 'POST recipes/:id/verdict': {
+        const right = field(body, 'right')
+        if (typeof right !== 'boolean')
+          throw new ApiError(400, 'BAD_REQUEST', '"right" is true or false.')
+        return { recipe: r.service.verdict(id!, right) }
+      }
+      case 'POST recipes/:id/dismiss':
+        r.service.dismissRepeat(id!)
+        return { ok: true }
+      case 'POST recipes/:id/run': {
+        const raw = field(body, 'values')
+        const values: Record<string, string> = {}
+        if (raw && typeof raw === 'object')
+          for (const [k, v] of Object.entries(raw as Record<string, unknown>))
+            if (typeof v === 'string') values[k] = v
+        return { task: r.run(id!, values, model()) }
+      }
+      case 'PUT recipes/:id':
+        return { recipe: r.service.change(id!, (body ?? {}) as Record<string, unknown>) }
+      case 'DELETE recipes/:id':
+        r.service.remove(id!)
+        return all()
+      default:
+        throw new ApiError(404, 'NOT_FOUND', 'Not found.')
+    }
   }
 
   /** Schedules, web watches and recordings for the window. Null when the route isn't one of these. */
@@ -1049,7 +1113,7 @@ export function createApi(deps: {
       case 'POST actions': {
         const text = field(body, 'text')
         const match = typeof text === 'string' ? (deps.actions?.match(text) ?? null) : null
-        return { action: match ? { id: match.id, title: match.title } : null }
+        return { action: match ? { id: match.id, title: match.title, ai: match.ai } : null }
       }
       case 'PUT awake': {
         const mode = field(body, 'mode')
@@ -1300,6 +1364,8 @@ export function createApi(deps: {
     const team = await agentRoutes(key, id, body, query)
     if (team !== null) return team
 
+    const learned = await recipeRoutes(key, id, body)
+    if (learned) return learned
     const auto = await automationRoutes(key, id, body)
     if (auto !== null) return auto
 
@@ -1341,7 +1407,7 @@ export function createApi(deps: {
           const match = deps.actions?.match(text)
           if (match) {
             const model = field(body, 'model')
-            return { task: deps.actions!.run(match, text, model ? modelId(model) : null) }
+            return { task: match.start(model ? modelId(model) : null) }
           }
         }
         return {
@@ -1596,6 +1662,7 @@ export function createApi(deps: {
         error instanceof AgentError ||
         error instanceof CompareError ||
         error instanceof AutomationError ||
+        error instanceof RecipeError ||
         error instanceof MarketingError ||
         error instanceof AddonError ||
         error instanceof SourceError ||

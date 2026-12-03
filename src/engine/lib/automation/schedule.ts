@@ -32,6 +32,8 @@ export type Action =
   | { kind: 'task'; agent: string; prompt: string }
   /** A recording replayed without AI (8.2). */
   | { kind: 'recording'; recording: string; values?: Record<string, string> }
+  /** A learned task, without AI (decisions §74). */
+  | { kind: 'recipe'; recipe: string }
   /** A web watch checked, then the agent says what matters (5.5). */
   | { kind: 'watch'; watch: string }
 
@@ -209,5 +211,6 @@ export function describeWhen(when: When): string {
 export function describeAction(action: Action): string {
   if (action.kind === 'task') return `${action.agent}: ${action.prompt.slice(0, 160)}`
   if (action.kind === 'recording') return `Replay the recording "${action.recording}"`
+  if (action.kind === 'recipe') return `Run the learned task "${action.recipe}"`
   return `Check the watch "${action.watch}"`
 }

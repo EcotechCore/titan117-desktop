@@ -160,6 +160,12 @@ export function createAutomation(deps: {
   defaultModel(): string | null
   /** The folders the user allowed, and the app's own; a folder trigger looks only inside the first. */
   folders?: () => { allowed: string[]; core: string[] }
+  /** Learned tasks (decisions §74). */
+  recipes?: {
+    get(
+      name: string
+    ): { name: string; ready: boolean; run(text: string, title: string): Task } | null
+  }
   /** Why the app is locked, or null. Nothing runs while it is. */
   locked(): string | null
   onChange(): void
@@ -236,6 +242,18 @@ export function createAutomation(deps: {
         ...(Object.keys(values).length ? { values } : {})
       }
     }
+    if (a.kind === 'recipe') {
+      const recipe = deps.recipes?.get(String(a.recipe ?? ''))
+      if (!recipe)
+        throw new AutomationError(
+          `There is no learned task called "${String(a.recipe ?? '').slice(0, 80)}".`
+        )
+      if (!recipe.ready)
+        throw new AutomationError(
+          'Run the learned task once and say it was right, then schedule it.'
+        )
+      return { kind: 'recipe', recipe: recipe.name }
+    }
     if (a.kind === 'watch') {
       const watch = watches.get(String(a.watch ?? ''))
       if (!watch)
@@ -253,7 +271,9 @@ export function createAutomation(deps: {
       if (prompt.length > 4000) throw new AutomationError('That is too long for a schedule.')
       return { kind: 'task', agent: agent.name, prompt }
     }
-    throw new AutomationError('A schedule runs a "task", a "recording" or a "watch".')
+    throw new AutomationError(
+      'A schedule runs a "task", a "recording", a "recipe" (a learned task) or a "watch".'
+    )
   }
 
   /** A folder trigger's folder as a real path inside the allowed folders, or throws. */
@@ -349,6 +369,13 @@ export function createAutomation(deps: {
           // The user agreed to this replay when they approved the schedule; final steps still ask.
           allow: ['recording_run']
         })
+        return { taskId: task.id, note: `Started.${caught}` }
+      }
+      if (action.kind === 'recipe') {
+        const recipe = deps.recipes?.get(action.recipe)
+        if (!recipe) return { taskId: null, note: 'Not run: the learned task was removed.' }
+        if (!recipe.ready) return { taskId: null, note: 'Not run: the learned task is paused.' }
+        const task = recipe.run(`${head} Run the learned task "${recipe.name}".`, title)
         return { taskId: task.id, note: `Started.${caught}` }
       }
       if (action.kind === 'watch') {

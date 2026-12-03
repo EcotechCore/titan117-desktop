@@ -90,9 +90,11 @@ import { createComponents } from './code/components'
 import { createOpencodeEngine } from './code/opencode'
 import { ModelError } from '../models/types'
 import { createLimits } from './limits'
-import { matchAction, type ActionFacts, type Match } from '../actions'
+import { matchAction, type ActionFacts, type FreeMatch, type Match } from '../actions'
+import { createLearn, type LearnService } from '../learn/service'
+import { RecipeError } from '../learn/recipe'
 import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
-import { CREDITS_PER_USD, type TakeoverMode, type Task } from '../../shared/protocol'
+import { CREDITS_PER_USD, type Recipe, type TakeoverMode, type Task } from '../../shared/protocol'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -211,6 +213,7 @@ export interface Engine {
     skills: SkillStore
     agents: AgentStore
     records: RecordStore
+    learn: LearnService
     connectors: ConnectorHub
     artifacts: ArtifactStore
     reports: ReportService
@@ -609,6 +612,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // Automation (phase 13; decisions §61): schedules, web watches, recordings and saved logins.
   const automation = createAutomation({
     db,
+    recipes: {
+      get(name) {
+        const recipe = learn.get(name)
+        return (
+          recipe && {
+            name: recipe.name,
+            ready: recipe.state === 'ready',
+            run: (text, title) => runRecipe(recipe, {}, text, null, title)
+          }
+        )
+      }
+    },
     dataDir: options.dataDir,
     runtime: () => {
       if (!runtimeRef) throw new Error('The runtime is not ready.')
@@ -1063,27 +1078,89 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     tasks: () => store.listTasks().filter((t) => !t.parentId),
     documents: () => documents.status().some((f) => f.indexed)
   }
-  const freeActions = {
-    match: (text: string) => matchAction(text, actionFacts),
-    run(match: Match, text: string, model: string | null): Task {
-      return runtime.runActions({
-        match,
-        text,
-        failed(why) {
-          const mode = takeoverMode()
-          const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
-          if (mode === 'auto' && chosen) return { model: chosen }
-          return {
-            note:
-              mode === 'never'
-                ? `${why} (You chose that AI never takes over.)`
-                : mode === 'ask'
-                  ? `${why} AI can carry on; it uses credits.`
-                  : `${why} Choose a model and AI can carry on.`
-          }
-        }
-      })
+  const learn = createLearn({
+    db,
+    store,
+    records,
+    isRunning: (taskId) => runtime.isRunning(taskId),
+    ask: (input) => runtime.once(input),
+    onChange: () => emit({ type: 'changed', what: 'automations' })
+  })
+  /** Run a learned task; AI takes over as that task says. */
+  function runRecipe(
+    recipe: Recipe,
+    values: Record<string, string>,
+    text: string,
+    model: string | null,
+    title?: string
+  ): Task {
+    const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
+    return runtime.runRecipe({
+      recipe,
+      values,
+      text,
+      title,
+      failed: (why) => afterFailure(recipe.takeover, chosen, why),
+      finishModel: recipe.finish ? (recipe.finish.model ?? chosen) : null,
+      onStart: (taskId) => learn.started(recipe.id, taskId),
+      onEnd: (taskId, result) => learn.ended(taskId, result)
+    })
+  }
+  const recipes = {
+    service: learn,
+    run: (id: string, values: Record<string, string>, model: string | null): Task => {
+      const recipe = learn.get(id)
+      if (!recipe) throw new RecipeError('There is no such learned task.')
+      return runRecipe(recipe, values, `Run "${recipe.name}"`, model)
     }
+  }
+
+  /** What happens after a free run failed. */
+  function afterFailure(
+    mode: TakeoverMode,
+    chosen: string | null,
+    why: string
+  ): { model: string } | { note: string } {
+    if (mode === 'auto' && chosen) return { model: chosen }
+    return {
+      note:
+        mode === 'never'
+          ? `${why} (You chose that AI never takes over.)`
+          : mode === 'ask'
+            ? `${why} AI can carry on; it uses credits.`
+            : `${why} Choose a model and AI can carry on.`
+    }
+  }
+
+  const freeActions = {
+    match(text: string): FreeMatch | null {
+      // The user's own learned tasks come first.
+      const learned = learn.match(text)
+      if (learned)
+        return {
+          id: `learned.${learned.recipe.id}`,
+          title: learned.recipe.name,
+          ai: !!learned.recipe.finish,
+          start: (model) => runRecipe(learned.recipe, learned.values, text, model)
+        }
+      const match = matchAction(text, actionFacts)
+      return (
+        match && {
+          id: match.id,
+          title: match.title,
+          ai: false,
+          start: (model) => freeRun(match, text, model)
+        }
+      )
+    }
+  }
+  function freeRun(match: Match, text: string, model: string | null): Task {
+    const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
+    return runtime.runActions({
+      match,
+      text,
+      failed: (why) => afterFailure(takeoverMode(), chosen, why)
+    })
   }
 
   /** Resume recent stopped tasks by themselves, a limited number of times each (1.6). */
@@ -1456,6 +1533,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         })),
         session: browser.recording?.() ?? null,
         agents: agents.list().map((a) => a.name),
+        recipes: learn.list().flatMap((r) => (r.state === 'ready' ? [r.name] : [])),
         folders: folders()
       }
     },
@@ -1764,6 +1842,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       leaveSafeMode: () => addonStore.leaveSafeMode()
     },
     actions: freeActions,
+    recipes,
     takeover: {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)
@@ -1982,6 +2061,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       skills,
       agents,
       records,
+      learn,
       connectors,
       artifacts,
       reports,
