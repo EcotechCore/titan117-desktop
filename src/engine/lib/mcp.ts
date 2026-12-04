@@ -407,6 +407,7 @@ export function createConnectorHub(deps: {
               untrustedOutput: true,
               privateOutput: true,
               laptopOnly: risk === 'external',
+              connector: true,
               describe: (input) =>
                 `${connectorName}: ${tool.name} ${JSON.stringify(input).slice(0, 300)}`,
               async run(input, ctx) {

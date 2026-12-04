@@ -21,6 +21,7 @@ import {
 import type { CostLimits } from '../shared/protocol'
 import { isAwakeMode, type AwakeMode } from '../shared/awake'
 import { checkLimits, LimitError } from './lib/limits'
+import { checkRules, RuleError } from './lib/rules'
 import type { FreeMatch } from './actions'
 import type { LearnService } from './learn/service'
 import { RecipeError } from './learn/recipe'
@@ -155,6 +156,8 @@ export function createApi(deps: {
   }
   takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
+  /** The user's own rules (decisions §77): changed only from the window. */
+  rules?: import('./lib/rules').RuleService
   awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
   documents?: import('./lib/doc-index').DocIndex
@@ -1096,7 +1099,8 @@ export function createApi(deps: {
           limits: deps.limits?.get(),
           creditsToday: deps.limits?.creditsToday(),
           awake: deps.awake?.get(),
-          takeover: deps.takeover?.get()
+          takeover: deps.takeover?.get(),
+          rules: deps.rules?.get()
         }
       case 'PUT limits':
         try {
@@ -1106,6 +1110,14 @@ export function createApi(deps: {
           throw error
         }
         return { limits: need(deps.limits).get() }
+      case 'PUT rules':
+        try {
+          need(deps.rules).set(checkRules(body))
+        } catch (error) {
+          if (error instanceof RuleError) throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
+        return { rules: need(deps.rules).get() }
       case 'PUT takeover': {
         const mode = field(body, 'mode')
         if (mode !== 'auto' && mode !== 'ask' && mode !== 'never')

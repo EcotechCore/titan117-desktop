@@ -526,6 +526,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
   laptopOnly: boolean
   /** One line for the approval card: what will happen. */
   describe(input: Input): string
+  /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */
+  connector?: boolean
   /** The full JSON schema for the model, when richer than `params` (connector tools). */
   rawSchema?: Record<string, unknown>
   /** Optional: a risk for this call that depends on its input. */

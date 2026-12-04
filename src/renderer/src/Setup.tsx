@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import type { SetupCheck, SetupInterest, SetupState } from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { AwakeSection, CostLimitsSection, TakeoverSection } from './SetupLimits'
+import { RulesSection } from './SetupRules'
 import { Eyes } from './ui'
 
 const GB = 1024 ** 3
@@ -205,6 +206,12 @@ export function SetupView({
             onProblem={onProblem}
           />
           <AwakeSection
+            client={client}
+            state={state}
+            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+            onProblem={onProblem}
+          />
+          <RulesSection
             client={client}
             state={state}
             onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}

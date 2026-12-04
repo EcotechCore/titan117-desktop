@@ -556,6 +556,19 @@ export interface SetupState {
   takeover?: TakeoverMode
   /** When the computer is kept awake (1.5, decisions §72). */
   awake?: AwakeMode
+  /** The user's own rules (decisions §77). */
+  rules?: Rules
+}
+
+/** A rule: off, ask when it applies, or refuse a clear break (decisions §77). */
+export type RuleMode = 'off' | 'ask' | 'never'
+
+/** The user's own rules, set only in the window (decisions §77). */
+export interface Rules {
+  /** Who may be written to: mails, invites, messages, newsletters. */
+  people: { mode: RuleMode; allowed: string[] }
+  /** Payments, orders, refunds and invoices over an amount. */
+  money: { mode: RuleMode; limit: number | null; currency: string }
 }
 
 /** Credits for one US dollar of provider cost: cost plus 50%, one credit per cent (decisions §71). */

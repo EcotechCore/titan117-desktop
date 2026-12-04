@@ -90,6 +90,7 @@ import { createComponents } from './code/components'
 import { createOpencodeEngine } from './code/opencode'
 import { ModelError } from '../models/types'
 import { createLimits } from './limits'
+import { createRules } from './rules'
 import { matchAction, type ActionFacts, type FreeMatch, type Match } from '../actions'
 import { createLearn, type LearnService } from '../learn/service'
 import { RecipeError } from '../learn/recipe'
@@ -248,6 +249,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   }
   let ownKeys: OwnKeys = {}
   const limits = createLimits({ db })
+  const rules = createRules({ db })
   const awakeMode = (): AwakeMode => {
     const saved = getMeta<unknown>(db, 'awake', DEFAULT_AWAKE)
     return isAwakeMode(saved) ? saved : DEFAULT_AWAKE
@@ -1021,6 +1023,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     artifacts,
     documents,
     localOnlyTasks,
+    rules,
     code,
     apps,
     appModels,
@@ -1874,6 +1877,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)
     },
+    rules,
     limits: {
       get: limits.get,
       set: limits.set,

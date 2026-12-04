@@ -126,6 +126,13 @@ export function DocumentsView({
                     />{' '}
                     Local models only
                   </label>
+                  {f.localOnly && (
+                    <p className="muted">
+                      Answers about these files come from a local model: slower and simpler. Without
+                      one on the Models screen, Titan can’t read them. Finding and moving them still
+                      works, without AI.
+                    </p>
+                  )}
                 </div>
               )}
             </div>

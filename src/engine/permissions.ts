@@ -33,6 +33,7 @@ import type { Store } from './store'
 import { checkInput, type Assessment, type ToolContext } from './tools/lib/define-tool'
 import type { AnyTool, ToolRegistry } from './tools'
 import { wrapUntrusted } from './untrusted'
+import { judge, judgeLabel, stricter } from './lib/rules'
 import { ArtifactError, type ArtifactAccess, type ArtifactStore } from './artifacts'
 import { convert, ConvertError, type ExportFormat } from './lib/convert'
 import { ReadError, type PageReader } from './lib/read'
@@ -216,6 +217,8 @@ export interface Services {
   marketing?: MarketingService
   /** Installed add-ons and the marketplace (phase 16; decisions §66). */
   addons?: AddonService
+  /** The user's own rules: who may be written to, and money (decisions §77). */
+  rules?: import('./lib/rules').RuleService
 }
 
 /** The engine's side of the team tools; the layer hands each call its own task. */
@@ -401,12 +404,20 @@ export function createPermissionLayer(deps: {
     callId: string,
     name: string,
     input: Record<string, unknown>,
-    assessment: Assessment,
+    given: Assessment,
     laptopOnlyTool: boolean,
     /** The asking tool's own risk: a laptop-only tool that isn't external never gets a second-factor answer. */
     toolRisk?: Risk
   ): Promise<Decision> {
-    if (assessment.refuse) return { allowed: false, why: assessment.refuse }
+    if (given.refuse) return { allowed: false, why: given.refuse }
+    // The user's own rules only ever add a question or a stop (decisions §77).
+    let assessment = given
+    const rules = services.rules?.get()
+    const ruled = rules
+      ? judge(rules, { tool: name, input, assessment, connector: !!tools.get(name)?.connector })
+      : null
+    if (ruled?.refuse) return { allowed: false, why: ruled.refuse }
+    if (ruled?.ask) assessment = stricter(assessment, ruled.ask)
     // Private content on its way out is blocked before the user is even asked (security.md A3).
     const leak = assessment.outgoing ? stateOf(ctx.taskId).privacy.leak(assessment.outgoing) : null
     if (leak)
@@ -474,7 +485,12 @@ export function createPermissionLayer(deps: {
     const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
-    const ask = async (summary: string): Promise<boolean> => {
+    const ask = async (asked: string): Promise<boolean> => {
+      // A final step's label may show an amount: the money rule reads it (decisions §77).
+      const rules = services.rules?.get()
+      const ruled = rules ? judgeLabel(rules, asked) : null
+      if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
+      const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
       const answer = await waitFor(ctx, {
         callId,
         tool: tool.name,
