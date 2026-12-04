@@ -82,7 +82,7 @@ export function RulesSection({ client, state, onState, onProblem }: Props): Reac
         does, not what you do yourself.
       </p>
 
-      <h3 className="row-title">Who Titan may write to</h3>
+      <p className="row-title">Who Titan may write to</p>
       {PEOPLE.map((m) => (
         <label key={m.mode} className="row choice">
           <input
@@ -115,7 +115,7 @@ export function RulesSection({ client, state, onState, onProblem }: Props): Reac
         />
       </label>
 
-      <h3 className="row-title">Money</h3>
+      <p className="row-title">Money</p>
       {MONEY.map((m) => (
         <label key={m.mode} className="row choice">
           <input
@@ -169,7 +169,7 @@ export function RulesSection({ client, state, onState, onProblem }: Props): Reac
         </button>
       </div>
 
-      <h3 className="row-title">Folders that stay on this laptop</h3>
+      <p className="row-title">Folders that stay on this laptop</p>
       <p className="muted">
         Turn on “Local models only” for a folder in Documents (contracts, salaries). What is in it
         goes to local models only, so answers about it are slower and simpler. Without a local model
