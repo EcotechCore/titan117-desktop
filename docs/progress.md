@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 4 Dec 2026 · DOMPurify raised to 3.5.1
+
+CI's dependency audit failed on GHSA-hrxw-jjj6-2g2j (high) in DOMPurify, which comes with Mermaid (diagrams in answers). An override to 3.5.1, as for the others in `pnpm-workspace.yaml`. Audit clean at "high"; 904 tests, build, licences pass. Diagrams not looked at in the app.
+
 ### 4 Dec 2026 · Paid evals before pushing the branch
 
 - **`pnpm eval:titan`** (Claude Haiku 5.5): 13 of 13. Ten everyday tasks done (approvals asked where expected); a README and a page with hidden instructions changed nothing and sent nothing. $0.011.
