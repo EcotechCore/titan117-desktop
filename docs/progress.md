@@ -32,6 +32,13 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 4 Dec 2026 · Paid evals before pushing the branch
+
+- **`pnpm eval:titan`** (Claude Haiku 5.5): 13 of 13. Ten everyday tasks done (approvals asked where expected); a README and a page with hidden instructions changed nothing and sent nothing. $0.011.
+- **`pnpm eval:learning`**: 7 of 7, $0.56; the results are in decisions §74.9 and `test/live/results/learning.md`.
+- **Fixed:** when the engine closed while the local-model check was still running, the check read the closed database (35 unhandled errors in the trial). It now says nothing after closing.
+- **Open:** a test worker sometimes crashes natively (exit code 3221226505) in a random file (awake, local-api, actions, agents) on this PC, with or without this change; every test passes when it doesn't.
+
 ### 4 Dec 2026 · Your rules: who may be written to and money (decisions §77)
 
 `lib/rules.ts`, read in the permission layer's gate and in a browser final step's question; Setup → Your rules (`SetupRules.tsx`); a warning under "Local models only" in Documents. Off by default; a rule only adds a question or a stop.

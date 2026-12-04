@@ -27,6 +27,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Decisions §76** (to be confirmed): events, free conditions, guided connectors. Decide on **webhooks** (they need our server to receive other companies' data).
 - [ ] **Try with your own accounts:** a mailbox by app password, a calendar's private address, and Connect for the services you use. None was tried with a real account; the vendors' general terms need a lawyer's look.
 - [ ] **Accounts to open for more services:** a Microsoft app (Outlook mail), Google verification (Gmail without an app password), and HubSpot, Canva, Square and Slack app registrations.
+- [ ] **Decisions §74.9:** the paid learning trial is in. Confirm the order it suggests (same steps, then AI writes it, then the smaller model).
 - [ ] **Decisions §77** (to be confirmed): your rules as settings. Check the wording on Setup → Your rules, and that asking when unsure (also under "never") is what you want. Say in the help that rules cover what Titan117 does, not what a person does by hand, and list what isn't covered.
 - [ ] **Run `pnpm eval:titan`** (titan117-desktop; costs money on the development key) to check that Titan finds its tools and that the cost per step fell, with a Claude model, and one task with a local model.
 - [ ] **Stripe, test mode:** run `node scripts/stripe-setup.mjs`; the two new packs can't be bought until then. Archive the old 2,750 and 6,000 packs in Stripe.

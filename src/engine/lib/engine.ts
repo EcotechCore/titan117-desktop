@@ -806,19 +806,27 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
 
   const pages = createPageReader()
 
+  let closing = false
   const local = createLocalModels({
     db,
     modelsDir: join(options.dataDir ?? tmpdir(), 'components', 'models'),
     onChange: (model) => emit({ type: 'localModel', model }),
     onChecked: () => {
-      void local.list().then((localModels) =>
-        emit({
-          type: 'local',
-          hardware: local.hardware(),
-          localProblem: local.problem(),
-          localModels
+      // The check can end after the engine closed (a quick start and stop): nothing to say then.
+      if (closing) return
+      local
+        .list()
+        .then((localModels) =>
+          emit({
+            type: 'local',
+            hardware: local.hardware(),
+            localProblem: local.problem(),
+            localModels
+          })
+        )
+        .catch((error) => {
+          if (!closing) log.capture('local models', error)
         })
-      )
     },
     load: options.loadLlama,
     probe: options.probeLlama
@@ -2064,6 +2072,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     },
     async close() {
       // Nothing may look at the database once it is closed.
+      closing = true
       for (const timer of timers) clearTimeout(timer)
       automation.stop()
       marketing.stop()
