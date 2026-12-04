@@ -8,9 +8,23 @@
  * its definition file, with only its tools; parts of a task handed to other
  * agents; and smart routing between a main and a fast model.
  */
-import type { AgentDef, ChatMessage, Task } from '../shared/protocol'
+import { bodyOf } from './actions'
+import {
+  callInput,
+  fill,
+  holds,
+  keep,
+  MAX_CALLS,
+  startValues,
+  type Value,
+  type Values
+} from './learn/recipe'
+import type { Recipe, ToolCall } from '../shared/protocol'
+import { FREE_MODEL, type AgentDef, type ChatMessage, type Task } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
 import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from './budgets'
+import type { LimitService } from './lib/limits'
+import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
@@ -21,7 +35,7 @@ import { formatRecord, type RecordStore } from './records'
 import type { Router } from './router'
 import type { Emit, Store } from './store'
 import type { ToolRegistry } from './tools'
-import type { ParamSchema } from './tools/lib/define-tool'
+import { createToolChoice, FIND_TOOL, type ToolChoice } from './tool-choice'
 import { UNTRUSTED_RULE, wrapUntrusted } from './untrusted'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
@@ -59,6 +73,8 @@ export interface PromptContext {
   agent?: AgentDef
   /** The other agents a manager may hand parts to (4.6). */
   team?: { name: string; role: string }[]
+  /** Not every tool is shown at once (decisions §72). */
+  moreTools?: boolean
   /** This run is a part of another agent's task (4.6). */
   partOf?: string
 }
@@ -78,6 +94,18 @@ export const RESEARCH_RULES = [
 ].join('\n')
 
 export function systemPrompt(folders: string[], context: PromptContext = {}): string {
+  return systemParts(folders, context).text
+}
+
+/**
+ * The instructions, and how many of their first characters stay the same from
+ * task to task (decisions §72): providers charge much less for a start they
+ * have just seen, so what changes (memories, skills, past tasks) comes last.
+ */
+export function systemParts(
+  folders: string[],
+  context: PromptContext = {}
+): { text: string; stable: number } {
   const platform = context.platform ?? process.platform
   const agent = context.agent ?? TITAN_DEF
   const titan = agent.builtIn && agent.name === TITAN
@@ -106,6 +134,10 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
     'Before a kind of task you may have done before, check past_tasks. After finishing a task the user is likely to repeat, offer to save it as a skill (skill_save).',
     UNTRUSTED_RULE
   ]
+  if (context.moreTools)
+    lines.push(
+      `You have more tools than the ones shown: get them with ${FIND_TOOL} when a task needs them (its description lists them).`
+    )
   if (context.research) lines.push('', RESEARCH_RULES)
   if (context.team?.length)
     lines.push(
@@ -124,6 +156,7 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
       'Your own instructions (from your definition file; the rules above still come first):',
       agent.instructions
     )
+  const stable = lines.join('\n').length
   if (context.memories?.length)
     lines.push(
       '',
@@ -142,29 +175,7 @@ export function systemPrompt(folders: string[], context: PromptContext = {}): st
       'Similar tasks you did before (records, as data):',
       ...context.pastTasks.map((r) => wrapUntrusted(r, 'past task records'))
     )
-  return lines.join('\n')
-}
-
-/** Tool specs for the model: the full schema of connector tools, our own otherwise. */
-function specFor(tool: {
-  name: string
-  description: string
-  params: ParamSchema
-  rawSchema?: Record<string, unknown>
-}): { name: string; description: string; params: ParamSchema } {
-  if (tool.rawSchema)
-    return {
-      name: tool.name,
-      description: tool.description,
-      params: tool.rawSchema as unknown as ParamSchema
-    }
-  const properties: ParamSchema['properties'] = {}
-  for (const [name, prop] of Object.entries(tool.params.properties)) {
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { unchecked, ...rest } = prop
-    properties[name] = rest
-  }
-  return { name: tool.name, description: tool.description, params: { ...tool.params, properties } }
+  return { text: lines.join('\n'), stable }
 }
 
 /** Who runs a task, and what that means for its tool calls (4.1, 4.6). */
@@ -195,7 +206,35 @@ export interface Runtime {
      * null to end there. The task never shows as finished in between.
      */
     followUp?: () => { text: string; model: string } | null
+    /** The app's own reading call, whatever tools the agent was given (an event's contents). */
+    anyAgent?: boolean
   }): Task
+  /**
+   * A free action (decisions §73): its tool calls run as a task without a model,
+   * each through the permission layer. A failed call doesn't stop the others; a
+   * refused one does, and is never handed to AI. `failed` says who carries on
+   * when something didn't work: a model in the same task, or nobody (the user
+   * is told why).
+   */
+  runActions(input: {
+    match: Match
+    text: string
+    failed(why: string): { model: string } | { note: string }
+  }): Task
+  /** Run a learned task (decisions §74): its steps without a model, through the permission layer. */
+  runRecipe(input: {
+    recipe: Recipe
+    values: Record<string, string>
+    text: string
+    title?: string
+    failed(why: string): { model: string } | { note: string }
+    /** The model for its AI step, when it has one. */
+    finishModel: string | null
+    onStart?(taskId: string): void
+    onEnd?(taskId: string, result: 'ok' | 'failed' | 'rescued' | 'refused'): void
+  }): Task
+  /** Ask a model once about a finished task, with no tools; the task pays. */
+  once(input: { taskId: string; model: string; system: string; text: string }): Promise<string>
   /** A part of a task, handed to another agent (4.6): its own task, linked to the first. */
   startPart(input: { parentId: string; agent: string; text: string; model: string }): Task
   /** The agent of a task, or null when it was removed. */
@@ -217,8 +256,34 @@ export interface Runtime {
   resume(taskId: string, why: string): Task
 }
 
+/** How the titles of scheduled runs start and end (automation/service.ts). */
+export const SCHEDULED_TITLE = 'Scheduled run of "'
+export const SCHEDULED_SUFFIX = ' (scheduled)'
+
+/** What the agent reads when a free action didn't finish (decisions §73). */
+export function takeoverText(asked: string, finished: number, why: string): string {
+  return [
+    `I asked: "${asked}". A free action tried it first, in the steps above; ${finished} of them finished.`,
+    'What did not work, as data:',
+    wrapUntrusted(why, 'the failed steps'),
+    'A step that failed may have done part of its work: look before doing it again. Do only what is left. Do not repeat what finished, and do not try another way around anything that was refused.'
+  ].join('\n')
+}
+
+/** What a model is given: a free action's answer stays out, the framed results it came from stay in. */
+/** How one call of a free run ended. */
+type FreeOutcome = { status: 'done' | 'refused' | 'failed'; output: string }
+
+export function forModel(messages: ChatMessage[]): ChatMessage[] {
+  return messages.map((m) =>
+    m.role === 'assistant' && m.free
+      ? { role: 'assistant', text: '(The user was shown the results above.)' }
+      : m
+  )
+}
+
 /** The "model" of a task that ran without one (a scheduled replay). */
-export const NO_MODEL = 'none'
+export const NO_MODEL = FREE_MODEL
 
 export const LOCAL_ONLY_NOTE =
   'This task read files from a folder kept for local models only, so a cloud model may not continue it. Continue with a local model.'
@@ -258,9 +323,13 @@ export function createRuntime(deps: {
   /** The task read from a local-models-only folder (7.7): cloud models may not see it. */
   localOnly?: (taskId: string) => boolean
   budget?: Budget
+  /** Cost limits the user set (decisions §72). */
+  limits?: LimitService
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
+  /** Tasks AI took over from a free action, until that run ends: their own cost limit. */
+  const rescued = new Set<string>()
   const running = new Map<string, { abort: AbortController; done: Promise<void> }>()
 
   function agentOf(taskId: string): TaskAgent | null {
@@ -313,10 +382,21 @@ export function createRuntime(deps: {
     return context
   }
 
+  /** Started by a schedule, or a part of a task that was. */
+  function isScheduled(taskId: string): boolean {
+    const task = store.getTask(taskId)
+    const title = (task?.parentId ? store.getTask(task.parentId)?.title : task?.title) ?? ''
+    return title.startsWith(SCHEDULED_TITLE) || title.endsWith(SCHEDULED_SUFFIX)
+  }
+
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
+    const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const meter = createBudgetMeter(
-      deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET),
+      deps.limits?.budget(
+        base,
+        rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
+      ) ?? base,
       deps.now
     )
     const startCost = store.getTask(taskId)?.costUsd ?? 0
@@ -361,6 +441,10 @@ export function createRuntime(deps: {
       const offered = tools
         .values()
         .filter((t) => agentMayUse(agent.def, t, { isPart: agent.isPart }))
+      // Shown tools differ for a local model, which reads far less (decisions §72).
+      const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
+      const choiceFor = (local: boolean): ToolChoice =>
+        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local }))
       for (;;) {
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // Locked mid-task: stop at this checkpoint, between steps, never halfway through one.
@@ -422,13 +506,31 @@ export function createRuntime(deps: {
           })
           return finish('stopped', OFFLINE_NOTE)
         }
-        const messages: ChatMessage[] = store.listMessages(taskId).map((m) => m.message)
+        // Today's limit for this laptop (decisions §72): stop between steps, before paying for one.
+        const daily = route.source === 'openrouter' ? deps.limits?.over() : null
+        if (daily) {
+          store.log({
+            taskId,
+            kind: 'budget',
+            agent: agentName,
+            model: task.model,
+            tool: null,
+            summary: daily,
+            costUsd: 0,
+            approvedBy: null
+          })
+          return finish('stopped', daily)
+        }
+        const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
 
+        const choice = choiceFor(route.source === 'local')
+        const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
         const result = await route.provider.turn({
           model: route.model,
-          system: systemPrompt(deps.folders(), context),
+          system: system.text,
+          stableSystem: system.stable,
           messages,
-          tools: offered.map(specFor),
+          tools: choice.specs(messages),
           signal,
           onText: (text) => emit({ type: 'delta', taskId, text })
         })
@@ -446,7 +548,7 @@ export function createRuntime(deps: {
           model: usedModel,
           tool: null,
           summary:
-            `${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out` +
+            `${result.usage.inputTokens} tokens in${result.usage.cachedTokens ? ` (${result.usage.cachedTokens} reused at a lower price)` : ''}, ${result.usage.outputTokens} out` +
             (result.via ? ` · ${result.via}` : ''),
           costUsd: result.usage.costUsd,
           approvedBy: null
@@ -477,6 +579,29 @@ export function createRuntime(deps: {
               name: call.name,
               output: 'Not run: the task was stopped.',
               isError: true
+            })
+            continue
+          }
+          // Looking for more tools touches nothing: it only changes what is shown next.
+          if (call.name === FIND_TOOL && !choice.all) {
+            const found = choice.find(call.input)
+            store.log({
+              taskId,
+              kind: 'tool',
+              agent: agentName,
+              model: usedModel,
+              tool: FIND_TOOL,
+              summary: found.names.length
+                ? `Got more tools: ${found.names.slice(0, 12).join(', ')}`
+                : 'Looked for more tools: none matched',
+              costUsd: 0,
+              approvedBy: null
+            })
+            store.addMessage(taskId, {
+              role: 'tool',
+              callId: call.id,
+              name: call.name,
+              output: found.output
             })
             continue
           }
@@ -615,6 +740,181 @@ export function createRuntime(deps: {
     return text.trim()
   }
 
+  /** A run without AI: `drive` makes the calls one by one; AI may carry on after it (decisions §73, §74). */
+  function runFree(input: {
+    head: string
+    text: string
+    title?: string
+    drive(run: (name: string, input: Record<string, unknown>) => Promise<FreeOutcome>): Promise<{
+      answer: string | null
+      problems: string[]
+      takeover: boolean
+      finish?: { text: string; model: string }
+    }>
+    failed(why: string): { model: string } | { note: string }
+    onStart?(taskId: string): void
+    onEnd?(taskId: string, result: 'ok' | 'failed' | 'rescued' | 'refused'): void
+  }): Task {
+    const lock = deps.locked?.()
+    if (lock) throw new RuntimeError('LOCKED', lock)
+    const message = clean(input.text)
+    const def = findAgent(TITAN)
+    const task = store.createTask({
+      title: input.title ?? message.split('\n')[0].slice(0, 80),
+      agent: def.name,
+      model: NO_MODEL
+    })
+    const taskId = task.id
+    const note = (summary: string): void => {
+      store.log({
+        taskId,
+        kind: 'task',
+        agent: def.name,
+        model: null,
+        tool: null,
+        summary: summary.slice(0, 300),
+        costUsd: 0,
+        approvedBy: null
+      })
+    }
+    note(input.head)
+    store.addMessage(taskId, { role: 'user', text: message })
+    permissions.userSaid(taskId, message)
+    input.onStart?.(taskId)
+    const abort = new AbortController()
+    let ran = 0
+    let finished = 0
+    let refused: string | null = null
+    let locked: string | null = null
+
+    async function run(name: string, callInput: Record<string, unknown>): Promise<FreeOutcome> {
+      if (abort.signal.aborted || refused !== null || locked)
+        return { status: 'refused', output: 'Not run.' }
+      locked = deps.locked?.() ?? null
+      if (locked) return { status: 'refused', output: locked }
+      const call: ToolCall = { id: `free-${taskId.slice(0, 8)}-${ran++}`, name, input: callInput }
+      store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [call] })
+      const tool = tools.get(name)
+      const outcome: FreeOutcome =
+        !tool || !agentMayUse(def, tool, { isPart: false })
+          ? refuseForAgent(taskId, def.name, name, false)
+          : await permissions.execute(call, {
+              taskId,
+              agent: def.name,
+              model: NO_MODEL,
+              signal: abort.signal,
+              alwaysAsk: def.alwaysAsk,
+              ownMemory: def.memory === 'own'
+            })
+      store.addMessage(taskId, {
+        role: 'tool',
+        callId: call.id,
+        name,
+        output: outcome.output,
+        ...(outcome.status === 'done' ? {} : { isError: true })
+      })
+      store.updateTask(taskId, { steps: ran })
+      if (outcome.status === 'done') finished++
+      else if (outcome.status === 'refused') refused ??= outcome.output
+      return outcome
+    }
+
+    type Ended = 'ok' | 'failed' | 'rescued' | 'refused'
+    /** How it ended, and whether a model carries on now. */
+    const work = async (): Promise<{ result: Ended; carryOn: boolean }> => {
+      const { answer, problems, takeover, finish } = await input.drive(run)
+      const end = (
+        status: Task['status'],
+        why: string | null,
+        result: Ended
+      ): { result: Ended; carryOn: false } => {
+        store.updateTask(taskId, { status, note: why, steps: ran })
+        void permissions.release(taskId)
+        return { result, carryOn: false }
+      }
+      const handOver = (text: string, model: string, why: string): void => {
+        router.route(model)
+        note(why)
+        store.addMessage(taskId, { role: 'user', text })
+        rescued.add(taskId)
+        store.updateTask(taskId, { model, steps: ran })
+      }
+      if (abort.signal.aborted) return end('stopped', 'You stopped this task.', 'refused')
+      if (answer)
+        store.addMessage(taskId, {
+          role: 'assistant',
+          text: answer,
+          ...(ran ? { free: true as const } : {})
+        })
+      // A "no" is final: nothing looks for another way around it.
+      if (refused !== null) return end('stopped', String(refused).slice(0, 300), 'refused')
+      const lockedNow = locked ?? deps.locked?.()
+      if (lockedNow && (locked || problems.length || finish))
+        return end('stopped', lockedNow, 'refused')
+      if (!problems.length) {
+        if (!finish) return end('done', null, 'ok')
+        handOver(finish.text, finish.model, 'AI does the last step')
+        return { result: 'ok', carryOn: true }
+      }
+      const why = problems.join('; ')
+      const next = takeover
+        ? input.failed(why)
+        : { note: `It didn’t finish, and may have done part of it: ${why}` }
+      if ('note' in next) {
+        note(next.note)
+        return end('stopped', next.note, 'failed')
+      }
+      handOver(takeoverText(message, finished, why), next.model, `AI takes over: ${why}`)
+      return { result: 'rescued', carryOn: true }
+    }
+
+    const done = work()
+      .catch((error) => {
+        const id = log.capture('runtime', error, { taskId })
+        store.updateTask(taskId, {
+          status: 'error',
+          note:
+            error instanceof ModelError
+              ? error.message
+              : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
+        })
+        void permissions.release(taskId)
+        return { result: 'failed' as Ended, carryOn: false }
+      })
+      .then(({ result, carryOn }) => {
+        if (running.get(taskId)?.abort === abort) running.delete(taskId)
+        if (!carryOn) return input.onEnd?.(taskId, result)
+        launch(taskId)
+        // With AI in it, it worked only when AI finished.
+        void running.get(taskId)?.done.then(() => {
+          const good = store.getTask(taskId)?.status === 'done'
+          input.onEnd?.(taskId, good ? result : 'failed')
+        })
+      })
+      .catch((error) => void log.capture('runtime', error, { taskId }))
+    running.set(taskId, { abort, done })
+    deps.onBusy?.(running.size)
+    void done.finally(() => deps.onBusy?.(running.size))
+    return task
+  }
+
+  /** Tool calls that never got an answer (Titan117 stopped in the middle) get one now. */
+  function answerOpenCalls(taskId: string): void {
+    const messages = store.listMessages(taskId).map((m) => m.message)
+    const answered = new Set(messages.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])))
+    const last = [...messages].reverse().find((m) => m.role === 'assistant' && m.toolCalls?.length)
+    if (last?.role === 'assistant')
+      for (const call of last.toolCalls ?? [])
+        if (!answered.has(call.id))
+          store.addMessage(taskId, {
+            role: 'tool',
+            callId: call.id,
+            name: call.name,
+            output: NOT_FINISHED,
+            isError: true
+          })
+  }
+
   return {
     start(text, chosen, mode = 'normal', agentName) {
       const lock = deps.locked?.()
@@ -655,6 +955,7 @@ export function createRuntime(deps: {
       if (running.has(taskId))
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
       if (model) router.route(model)
+      answerOpenCalls(taskId)
       store.addMessage(taskId, { role: 'user', text: message })
       permissions.userSaid(taskId, message)
       const updated = store.updateTask(taskId, {
@@ -666,12 +967,15 @@ export function createRuntime(deps: {
       return updated
     },
 
-    runDirect({ title, agent: agentName, text, call, allow = [], followUp }) {
+    runDirect({ title, agent: agentName, text, call, allow = [], followUp, anyAgent }) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
       const def = findAgent(agentName)
       const tool = tools.get(call.name)
-      if (!tool || !agentMayUse(def, tool, { isPart: false }))
+      if (
+        !tool ||
+        !(agentMayUse(def, tool, { isPart: false }) || (anyAgent && tool.risk === 'read'))
+      )
         throw new RuntimeError('BAD_REQUEST', `${def.name} wasn't given ${call.name}.`)
       const task = store.createTask({
         title: title.slice(0, 80),
@@ -759,6 +1063,129 @@ export function createRuntime(deps: {
       return task
     },
 
+    runActions({ match, text, failed }) {
+      return runFree({
+        head: `Free action, no AI: ${match.title}`,
+        text,
+        async drive(run) {
+          const good: CallResult[] = []
+          const problems: string[] = []
+          for (const call of match.calls) {
+            const outcome = await run(call.name, call.input)
+            if (outcome.status === 'done') good.push({ call, output: outcome.output })
+            else if (outcome.status === 'refused') break
+            else problems.push(`${call.label || call.name}: ${outcome.output.slice(0, 300)}`)
+          }
+          const answer = !match.calls.length || good.length ? match.answer(good) : null
+          if (!answer && !problems.length) problems.push('Nothing was found.')
+          return { answer, problems, takeover: match.takeover }
+        },
+        failed
+      })
+    },
+
+    runRecipe({ recipe, values, text, title, failed, finishModel, onStart, onEnd }) {
+      const start = startValues(recipe, values, new Date((deps.now ?? Date.now)()))
+      // A model that can't be reached is said before anything runs.
+      if (recipe.finish) {
+        if (!finishModel) throw new RuntimeError('BAD_REQUEST', 'Choose a model first.')
+        router.route(finishModel)
+      }
+      return runFree({
+        head: `Learned task: ${recipe.name}`,
+        text,
+        title,
+        onStart,
+        onEnd,
+        failed,
+        async drive(run) {
+          const known: Values = { ...start }
+          const problems: string[] = []
+          let takeover = true
+          let calls = 0
+          let last = ''
+          steps: for (const [n, step] of recipe.steps.entries()) {
+            const list = step.each === undefined ? [null] : [known[step.each] ?? []].flat()
+            const kept: Value[] = []
+            for (const item of list) {
+              const here = item === null ? known : { ...known, item }
+              if (step.when && !holds(step.when, here)) continue
+              if (++calls > MAX_CALLS) {
+                problems.push(`It stopped after ${MAX_CALLS} calls.`)
+                break steps
+              }
+              const outcome = await run(step.tool, callInput(step, here))
+              if (outcome.status === 'refused') break steps
+              if (outcome.status !== 'done') {
+                problems.push(`Step ${n + 1} (${step.tool}): ${outcome.output.slice(0, 300)}`)
+                // It may have clicked already: AI never repeats it by itself.
+                if (step.tool === 'recording_run') takeover = false
+                break steps
+              }
+              last = outcome.output
+              if (step.save) kept.push(keep(outcome.output, step.save.kind))
+            }
+            if (step.save)
+              known[step.save.as] =
+                step.save.kind === 'lines' ? kept.flat() : kept.map(String).join('\n\n')
+          }
+          if (!problems.length)
+            for (const check of recipe.checks)
+              if (!holds(check, known))
+                problems.push(
+                  `The result did not pass its check (${check.value} ${check.is} ${check.text ?? ''}`.trim() +
+                    ').'
+                )
+          const said = recipe.answer ? fill(recipe.answer, known) : bodyOf(last)
+          return {
+            answer: recipe.finish || problems.length ? null : said.slice(0, 4000) || 'Done.',
+            problems,
+            takeover,
+            finish:
+              recipe.finish && finishModel
+                ? { text: fill(recipe.finish.instruction, start), model: finishModel }
+                : undefined
+          }
+        }
+      })
+    },
+
+    async once({ taskId, model, system, text }) {
+      const lock = deps.locked?.()
+      if (lock) throw new RuntimeError('LOCKED', lock)
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      const route = router.route(model)
+      if (route.source !== 'local') {
+        if (deps.localOnly?.(taskId)) throw new RuntimeError('BAD_REQUEST', LOCAL_ONLY_NOTE)
+        if (deps.online && !deps.online()) throw new RuntimeError('BAD_REQUEST', OFFLINE_NOTE)
+      }
+      const daily = route.source === 'openrouter' ? deps.limits?.over() : null
+      if (daily) throw new RuntimeError('BAD_REQUEST', daily)
+      const result = await route.provider.turn({
+        model: route.model,
+        system,
+        messages: [{ role: 'user', text }],
+        tools: [],
+        signal: AbortSignal.timeout(120_000),
+        onText: () => undefined
+      })
+      store.updateTask(taskId, {
+        costUsd: (store.getTask(taskId)?.costUsd ?? 0) + result.usage.costUsd
+      })
+      store.log({
+        taskId,
+        kind: 'model',
+        agent: task.agent,
+        model,
+        tool: null,
+        summary: `Learned from this task: ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out`,
+        costUsd: result.usage.costUsd,
+        approvedBy: null
+      })
+      return result.text
+    },
+
     startPart({ parentId, agent: agentName, text, model: chosen }) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
@@ -821,22 +1248,11 @@ export function createRuntime(deps: {
       const task = store.getTask(taskId)
       if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
       if (running.has(taskId)) throw new RuntimeError('CONFLICT', 'This task is already working.')
+      if (task.model === NO_MODEL)
+        throw new RuntimeError('BAD_REQUEST', 'This ran without AI. Send a message to carry on.')
       if (task.status !== 'stopped' && task.status !== 'error')
         throw new RuntimeError('CONFLICT', 'Only a stopped task can be resumed.')
-      // Tool calls that never got an answer get one now.
-      const messages = store.listMessages(taskId).map((m) => m.message)
-      const answered = new Set(messages.flatMap((m) => (m.role === 'tool' ? [m.callId] : [])))
-      const last = [...messages].reverse().find((m) => m.role === 'assistant')
-      if (last?.role === 'assistant')
-        for (const call of last.toolCalls ?? [])
-          if (!answered.has(call.id))
-            store.addMessage(taskId, {
-              role: 'tool',
-              callId: call.id,
-              name: call.name,
-              output: NOT_FINISHED,
-              isError: true
-            })
+      answerOpenCalls(taskId)
       // A conversation that ends with the model's own answer needs a nudge to go on.
       const end = store.listMessages(taskId).at(-1)?.message
       if (end?.role === 'assistant' && !end.toolCalls?.length)

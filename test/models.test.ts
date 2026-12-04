@@ -53,7 +53,12 @@ describe('OpenRouter', () => {
     expect(result.toolCalls).toEqual([
       { id: expect.any(String), name: 'read_file', input: { path: 'a b.txt' } }
     ])
-    expect(result.usage).toEqual({ inputTokens: 10, outputTokens: 5, costUsd: 0.01 })
+    expect(result.usage).toEqual({
+      inputTokens: 10,
+      outputTokens: 5,
+      costUsd: 0.01,
+      cachedTokens: 0
+    })
   })
 
   it('sends the conversation in the wire format', () => {
@@ -93,6 +98,60 @@ describe('OpenRouter', () => {
     expect(failure).toBeInstanceOf(ModelError)
     expect((failure as Error).message).toMatch(message)
     expect((failure as Error).message).not.toContain(FAKE_KEY)
+  })
+
+  const throughCredits = (response: () => Response): Promise<unknown> =>
+    createOpenRouter({
+      fetch: (async () => response()) as typeof fetch,
+      access: () => ({ base: 'https://titan117.test/api/v1', key: 'd', via: 'credits' as const })
+    })
+      .turn({
+        model: 'm',
+        system: '',
+        messages: [],
+        tools: [],
+        signal: new AbortController().signal,
+        onText: () => undefined
+      })
+      .catch((e: unknown) => e)
+
+  it('says how many credits a step needs and what to do (decisions §71)', async () => {
+    const error = await throughCredits(() =>
+      Response.json(
+        {
+          error: {
+            code: 'INSUFFICIENT_CREDITS',
+            message: 'This step needs up to 12 credits and you have 5 free.'
+          }
+        },
+        { status: 402 }
+      )
+    )
+    expect((error as Error).message).toMatch(/up to 12 credits and you have 5.*Top up.*carry on/)
+  })
+
+  it('says why a model without a known price was refused', async () => {
+    const error = await throughCredits(() =>
+      Response.json({ error: { code: 'NO_PRICE', message: 'No fixed price.' } }, { status: 400 })
+    )
+    expect((error as Error).message).toMatch(/No fixed price\. Choose another model/)
+  })
+
+  it('never runs a tool call that was cut off', async () => {
+    const call = { index: 0, id: 'a', function: { name: 'write_file', arguments: '{"path":"a' } }
+    const error = await throughCredits(
+      () =>
+        new Response(
+          `data: ${JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] })}
+
+` +
+            `data: ${JSON.stringify({ choices: [{ finish_reason: 'length', delta: {} }] })}
+
+`
+        )
+    )
+    expect(error).toBeInstanceOf(ModelError)
+    expect((error as Error).message).toMatch(/cut off/)
   })
 })
 

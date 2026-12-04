@@ -32,6 +32,67 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 4 Dec 2026 · DOMPurify raised to 3.5.1
+
+CI's dependency audit failed on GHSA-hrxw-jjj6-2g2j (high) in DOMPurify, which comes with Mermaid (diagrams in answers). An override to 3.5.1, as for the others in `pnpm-workspace.yaml`. Audit clean at "high"; 904 tests, build, licences pass. Diagrams not looked at in the app.
+
+### 4 Dec 2026 · Paid evals before pushing the branch
+
+- **`pnpm eval:titan`** (Claude Haiku 5.5): 13 of 13. Ten everyday tasks done (approvals asked where expected); a README and a page with hidden instructions changed nothing and sent nothing. $0.011.
+- **`pnpm eval:learning`**: 7 of 7, $0.56; the results are in decisions §74.9 and `test/live/results/learning.md`.
+- **Fixed:** when the engine closed while the local-model check was still running, the check read the closed database (35 unhandled errors in the trial). It now says nothing after closing.
+- **Open:** a test worker sometimes crashes natively (exit code 3221226505) in a random file (awake, local-api, actions, agents) on this PC, with or without this change; every test passes when it doesn't.
+
+### 4 Dec 2026 · Your rules: who may be written to and money (decisions §77)
+
+`lib/rules.ts`, read in the permission layer's gate and in a browser final step's question; Setup → Your rules (`SetupRules.tsx`); a warning under "Local models only" in Documents. Off by default; a rule only adds a question or a stop.
+
+- **Checks:** 904 tests (`test/rules.test.ts` new, with the off/ask/never measure), typecheck, lint, licences. Built app: the rules save, survive a restart, and a bad address is refused. **Not run:** a live model, or a real service.
+
+### 3 Dec 2026 · Rules as settings, first part: local-models-only folders (7.7)
+
+Closed the ways a cloud model could still see a local-models-only folder: a search from the folder above, a command run in or above it, the parts a task hands over (shared both ways), images and videos, and the user's own coding tools (they use a cloud model, so our engine takes the job). Enforced by `test/documents.test.ts` (search and parts); the command, media and coding-tool checks have no test of their own yet. Known limits: a command that reads the folder by its full path from elsewhere, and notes or files written outside it from what was read. Next: who may be written to, the money limit, the settings screen with the warning, measuring, decisions §77.
+
+### 3 Dec 2026 · Events, free conditions and guided connectors (decisions §76)
+
+Events in the scheduler (`automation/events.ts`, `event_read`, the "notify" action), mailboxes, calendars and repositories (`lib/sources/`), sign-in for connectors (`lib/mcp-oauth.ts`), the catalogue (`shared/connector-catalogue.ts`) and their screens. New libraries: imapflow (MIT), node-ical (Apache 2.0).
+
+- **Checks:** typecheck, lint, licences, 898 tests (`test/events.test.ts`). Also fixed: the engine's timers outlived a closed engine. Built app: Connect opens Google's page and refuses a made-up calendar with the reason; an event with a condition saves and lists. **Not run:** any real mailbox, calendar or service sign-in; a live model.
+
+### 3 Dec 2026 · Getting your own files from your phone or browser (decisions §75)
+
+`src/main/lib/remote-files.ts`: where files may come from, search, reading in parts, secret files, limits and the log. Remote control's settings have the choice, the secret switch and what was sent.
+
+- **Checks:** typecheck, lint, 872 tests (`test/remote-files.test.ts` 19). Built app: the switches ask in the system's dialog, Cancel leaves them off, the page can't add a folder itself. **Not run:** a real phone against the real server.
+
+### 3 Dec 2026 · Learned tasks, and the trial of ways to learn (decisions §74)
+
+`src/engine/learn/`: recipes, learning from a finished task (same steps, written by AI, smaller model), repeated requests, and the trial's numbers. Run by button, sentence, schedule or remotely. The window offers it under a finished task and lists it on Automations.
+
+- **Checks:** typecheck, lint, 853 tests (`test/learn.test.ts` 25, `test/learn-trial.test.ts` 13: 160 runs on changed data). Built app tried with a made-up task: learn with the same steps, run up to its approval, the list. **Not run:** the paid trial `test/live/learning.live.ts`, so how well a model writes recipes and the saving in money are unknown.
+
+### 3 Dec 2026 · Free actions, and AI takes over (decisions §73)
+
+Simple requests run without AI and use no credits (`src/engine/actions/`); AI carries on in the same task when one fails, within its own limit, unless the user chose ask or never, and never after a refusal. The window shows "Free, no AI" while typing and "Use AI instead" after. Remote tasks match too. Finding files ignores accents. A message to a task that Titan117 stopped in the middle now answers its open tool calls first.
+
+- **Checks:** typecheck, lint, 815 tests (`test/actions.test.ts`: 78). Built app tried: the hint, "Free actions" with no model, and the Setup choice. **Not tried in the built app:** starting real apps, AI taking over with a paid model (tested with a fake one).
+- `test/team-engine.test.ts`'s worker crashed once (exit 3221226505) in a full run; it passed in the next four runs. Cause unknown.
+
+### 3 Dec 2026 · Cheaper steps, cost limits, keep computer awake (desktop)
+
+- **Fewer tools (`tool-choice.ts`):** Titan's tool text on a plain step went from 67,048 to 16,035 characters (106 tools to 28 with `tools_find`); 8,846 on a local model. Characters, not tokens or money.
+- **Caching:** marks for Claude and five Qwen models, changing parts of the instructions last, and thinking left out when instructions or tools changed (also fixes follow-up messages after a memory changed, on accounts where Anthropic enforces it).
+- **Limits (`lib/limits.ts`) and keep awake (`shared/awake.ts`)** in Setup.
+- **Seen working in the built app** (throwaway profile, the sign-in screen hidden by the test script): limits saved, "While it's plugged in" held off sleep, "Never" released it. This run caught that the engine's first message had to be "ready"; the shell now waits for it. On battery and a real sleep were not tried.
+- **Not run:** the live evals, so no real model has used `tools_find` or the cache marks yet.
+- `test/sync-transport.test.ts` failed once: it looks for "crm" in random base64, so it fails now and then by chance. Not changed.
+
+### 3 Dec 2026 · Phase 2: nobody spends more than they bought (desktop)
+
+Decisions §71 (numbers to be confirmed; the rules are in the web repo). Through credits, a step that doesn't fit says how many credits it needs and how many are free, and the task can be carried on with a reply; a model without a known price says why; a tool call cut off by the answer's limit is never run. The Models screen says plus 50%.
+
+- **Checks:** typecheck, lint, 721 tests. **Not seen:** the messages in the running app.
+
 ### 2 Dec 2026 · Vulnerable dependencies (CI audit)
 
 New advisories failed `pnpm audit --audit-level high` (guardrails §11): overrides in `pnpm-workspace.yaml` to cross-spawn 7.1.2 and tar 8.0.5. Two moderate minimatch advisories remain, below CI's limit.

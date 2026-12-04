@@ -31,6 +31,18 @@ export const SECOND_FACTOR_PROOF_TTL_MS = 5 * 60 * 1000;
  * lease never for a proof (both are signed with the lease key).
  */
 export const SECOND_FACTOR_PROOF_PREFIX = "titan117 second-factor|";
+/** Signed before a files proof's body (decisions §75), so it can't pass for an answer's proof, or the reverse. */
+export const FILES_PROOF_PREFIX = "titan117 files|";
+/** A proof to look through files lives at most this long; one for a secret file, two minutes and once. */
+export const FILES_PROOF_TTL_MS = 10 * 60 * 1000;
+export const SECRET_PROOF_TTL_MS = 2 * 60 * 1000;
+/** Getting a file waits this long for the laptop, never a day (decisions §75). */
+export const FILE_MESSAGE_TTL_MS = 5 * 60 * 1000;
+/** One sealed part of a file, and how many parts one request brings. */
+export const FILE_PART_BYTES = 480 * 1024;
+export const FILE_PARTS_AT_ONCE = 4;
+export const FETCH_MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const FETCH_MAX_SECRET_BYTES = 1024 * 1024;
 /** Sync between laptops (decisions §65.6): one sealed package at most. */
 export const SYNC_MAX_PACKAGE_BYTES = 8_000_000;
 
@@ -46,6 +58,21 @@ export interface SecondFactorProof {
   /** The paired device's public key that may send this answer. */
   key: string;
   approval: string;
+  iat: number;
+  exp: number;
+}
+
+/**
+ * What Convex signs for getting files (decisions §75): one paired device may
+ * look through and read files ("read"), or get one named secret file once.
+ */
+export interface FilesProof {
+  v: 1;
+  kind: "files";
+  sub: string;
+  key: string;
+  /** "read", or "secret:" and the id of one secret file. */
+  scope: string;
   iat: number;
   exp: number;
 }
@@ -66,6 +93,8 @@ export const REMOTE_COMMAND_TYPES = [
   "task.cancel",
   "file.add",
   "choices.get",
+  "file.find",
+  "file.get",
 ] as const;
 export type RemoteCommandType = (typeof REMOTE_COMMAND_TYPES)[number];
 
@@ -86,7 +115,14 @@ export type RemoteCommand =
   | { type: "task.cancel"; taskId: string }
   | { type: "file.add"; name: string; data: string }
   /** Asks which agents and models a task can start with. */
-  | { type: "choices.get" };
+  | { type: "choices.get" }
+  /**
+   * The user's own files (decisions §75), from a paired browser or phone only:
+   * chats and agents never send these. `secret`: one secret file by its exact name.
+   */
+  | { type: "file.find"; query: string; proof: string; secret?: true }
+  /** Some parts of a file found before: its id, never a path. */
+  | { type: "file.get"; fileId: string; from: number; proof: string };
 
 /** Every command travels in this envelope, inside the sealed part. */
 export interface RemoteCommandEnvelope {
@@ -156,9 +192,29 @@ export function parseCommand(value: unknown): RemoteCommand | null {
       if (!name || c.data.length > Math.ceil(REMOTE_MAX_FILE_BYTES / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(c.data)) return null;
       return { type: "file.add", name, data: c.data };
     }
+    case "file.find": {
+      if (!isStr(c.query, 200) || typeof c.proof !== "string" || !PROOF.test(c.proof)) return null;
+      const query = c.query.trim();
+      if (query.length < 2 || (c.secret !== undefined && c.secret !== true)) return null;
+      return { type: "file.find", query, proof: c.proof, ...(c.secret ? { secret: true as const } : {}) };
+    }
+    case "file.get":
+      if (!(typeof c.fileId === "string" && ID.test(c.fileId)) || typeof c.proof !== "string" || !PROOF.test(c.proof)) return null;
+      if (!Number.isInteger(c.from) || (c.from as number) < 0 || (c.from as number) > 100) return null;
+      return { type: "file.get", fileId: c.fileId, from: c.from as number, proof: c.proof };
     default:
       return null;
   }
+}
+
+/** The id of a command this version doesn't know, so the laptop can say it needs an update. */
+export function unknownCommandId(value: unknown, now: number): string | null {
+  if (!value || typeof value !== "object") return null;
+  const e = value as Record<string, unknown>;
+  const c = e.command as { type?: unknown } | null | undefined;
+  if (e.v !== REMOTE_PROTOCOL_VERSION || typeof e.id !== "string" || !ID.test(e.id)) return null;
+  if (typeof e.expiresAt !== "number" || e.expiresAt <= now || typeof c?.type !== "string") return null;
+  return (REMOTE_COMMAND_TYPES as readonly string[]).includes(c.type) ? null : e.id;
 }
 
 export function parseCommandEnvelope(value: unknown, now: number): RemoteCommandEnvelope | null {
@@ -221,9 +277,25 @@ export interface RemoteLine {
   text: string;
 }
 
+/** A file the laptop found (decisions §75). The id works for ten minutes, on the device that asked. */
+export interface RemoteFile {
+  id: string;
+  name: string;
+  /** Where it is, in words for the user. */
+  folder: string;
+  size: number;
+  modifiedAt: number;
+}
+
 /** What a laptop sends back, sealed to each paired device. */
 export type RemoteEvent =
-  | { type: "state"; laptop: string; tasks: RemoteTask[]; approvals: RemoteApproval[] }
+  | { type: "state"; laptop: string; tasks: RemoteTask[]; approvals: RemoteApproval[];
+      /** Whether files can be fetched. Absent from a laptop that can't yet (decisions §75). */
+      files?: { on: boolean; secrets: boolean } }
+  /** The answer to `file.find`. `more`: not everything was looked through or shown. */
+  | { type: "files"; commandId: string; secret: boolean; files: RemoteFile[]; more: boolean }
+  /** One part of a file, base64. The hash is of the whole file. */
+  | { type: "filePart"; fileId: string; name: string; secret: boolean; part: number; parts: number; sha256: string; data: string }
   | {
       type: "task";
       task: RemoteTask;
@@ -446,6 +518,26 @@ export async function pairingCode(laptopPublicKey: string, devicePublicKey: stri
 /** A random message or command id. */
 export function randomId(): string {
   return toBase64Url(crypto.getRandomValues(new Uint8Array(16)));
+}
+
+/**
+ * The file its parts make, or null when one is missing or the whole isn't
+ * what the laptop said it would be. Used by the page that fetched it.
+ */
+export async function joinFileParts(
+  parts: Map<number, Extract<RemoteEvent, { type: "filePart" }>>,
+): Promise<Uint8Array | null> {
+  const first = parts.get(0);
+  if (!first || first.parts > 100) return null;
+  const pieces: Uint8Array[] = [];
+  for (let i = 0; i < first.parts; i++) {
+    const p = parts.get(i);
+    if (!p || p.fileId !== first.fileId || p.parts !== first.parts || p.sha256 !== first.sha256) return null;
+    pieces.push(Uint8Array.from(atob(p.data), (ch) => ch.charCodeAt(0)));
+  }
+  const whole = concat(...pieces);
+  const hash = toBase64Url(new Uint8Array(await crypto.subtle.digest("SHA-256", whole as BufferSource)));
+  return hash === first.sha256 ? whole : null;
 }
 
 export function sealedByteLength(sealed: string): number {

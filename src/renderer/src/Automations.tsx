@@ -5,6 +5,16 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { EngineClient } from './engine'
+import {
+  draftConditions,
+  draftSource,
+  EMPTY_EVENT,
+  type ConditionDraft,
+  type EventKind,
+  type SourceRow
+} from './event-draft'
+import { Conditions, EventFields } from './EventFields'
+import { LearnedSection } from './Learned'
 import { Icon } from './ui'
 
 interface ScheduleRow {
@@ -18,6 +28,7 @@ interface ScheduleRow {
   whenText: string
   actionText: string
   source: string
+  when: { kind: string }
 }
 
 interface WatchRow {
@@ -47,8 +58,12 @@ interface Listing {
   recordings: RecordingRow[]
   session: { url: string; startedAt: number; events: number } | null
   agents: string[]
+  /** Learned tasks that are ready to schedule. */
+  recipes: string[]
   /** The folders the user allowed (a folder trigger looks inside one). */
   folders: string[]
+  /** Connectors an event can come from. */
+  sources: SourceRow[]
 }
 
 /** Ready-made schedules (8.10): one click, then yours to pause, change or remove. */
@@ -196,6 +211,12 @@ export function AutomationsView({
       <Schedules data={data} post={post} onOpenTask={onOpenTask} agent={agent ?? null} />
       <Watches data={data} post={post} onOpenTask={onOpenTask} />
       <Recordings data={data} post={post} onOpenTask={onOpenTask} />
+      <LearnedSection
+        client={client}
+        changed={changed}
+        onProblem={onProblem}
+        onOpenTask={onOpenTask}
+      />
       <Logins onProblem={onProblem} changed={changed} />
     </div>
   )
@@ -215,23 +236,33 @@ function Schedules({
   agent: string | null
 }): React.JSX.Element {
   const [name, setName] = useState('')
-  const [what, setWhat] = useState<'task' | 'recording' | 'watch'>('task')
+  const [what, setWhat] = useState<'task' | 'recording' | 'watch' | 'recipe' | 'notify'>('task')
   const [agent, setAgent] = useState(preset ?? 'Titan')
   const [folder, setFolder] = useState('')
   const [match, setMatch] = useState('')
   const [asked, setAsked] = useState<Record<string, string>>({})
   const [prompt, setPrompt] = useState('')
   const [target, setTarget] = useState('')
-  const [every, setEvery] = useState<'day' | 'weekday' | 'week' | 'month' | 'hours' | 'folder'>(
-    'weekday'
-  )
+  const [every, setEvery] = useState<
+    'day' | 'weekday' | 'week' | 'month' | 'hours' | 'folder' | EventKind
+  >('weekday')
+  const [event, setEvent] = useState(EMPTY_EVENT)
+  const [conditions, setConditions] = useState<ConditionDraft[]>([])
   const [at, setAt] = useState('08:00')
   const [day, setDay] = useState(1)
   const [hours, setHours] = useState(2)
 
-  const when =
-    every === 'folder'
-      ? { kind: 'folder', folder: folder || data.folders[0] || '', match }
+  const kind: EventKind | null =
+    every === 'mail' || every === 'calendar' || every === 'connector' || every === 'repository'
+      ? every
+      : null
+  const trigger = every === 'folder' || kind !== null
+  const source = kind && draftSource(kind, event, data.sources)
+  const rules = draftConditions(conditions)
+  const when = kind
+    ? { kind: 'event', source, if: rules }
+    : every === 'folder'
+      ? { kind: 'folder', folder: folder || data.folders[0] || '', match, if: rules }
       : every === 'hours'
         ? { kind: 'interval', minutes: Math.max(1, hours) * 60 }
         : every === 'month'
@@ -250,13 +281,23 @@ function Schedules({
       ? { kind: 'task', agent, prompt }
       : what === 'recording'
         ? { kind: 'recording', recording: target }
-        : { kind: 'watch', watch: target }
+        : what === 'notify'
+          ? { kind: 'notify' }
+          : what === 'recipe'
+            ? { kind: 'recipe', recipe: target }
+            : { kind: 'watch', watch: target }
   const options =
-    what === 'recording' ? data.recordings.map((r) => r.name) : data.watches.map((w) => w.name)
+    what === 'recording'
+      ? data.recordings.map((r) => r.name)
+      : what === 'recipe'
+        ? data.recipes
+        : data.watches.map((w) => w.name)
   const ready =
     name.trim() &&
-    (what === 'task' ? prompt.trim() : target) &&
-    (every !== 'folder' || (what === 'task' && data.folders.length > 0))
+    (what === 'task' ? prompt.trim() : what === 'notify' ? trigger : target) &&
+    (!kind || source) &&
+    (!trigger || what !== 'watch') &&
+    (every !== 'folder' || data.folders.length > 0)
   const taken = new Set(data.schedules.map((s) => s.name.toLowerCase()))
 
   return (
@@ -276,11 +317,13 @@ function Schedules({
             <p className="muted">
               {s.enabled ? (
                 <>
-                  Next: <span className="mono">{time(s.nextAt)}</span>
+                  {s.when.kind === 'event' ? 'Next look' : 'Next'}:{' '}
+                  <span className="mono">{time(s.nextAt)}</span>
                 </>
               ) : (
                 'Paused'
               )}
+              {!s.lastAt && s.lastNote && <> · {s.lastNote}</>}
               {s.lastAt && (
                 <>
                   {' '}
@@ -295,7 +338,7 @@ function Schedules({
             </p>
           </div>
           <button className="btn" onClick={() => void post('schedule-run', { id: s.id })}>
-            Run now
+            {s.when.kind === 'event' || s.when.kind === 'folder' ? 'Check now' : 'Run now'}
           </button>
           <button
             className="btn"
@@ -370,9 +413,13 @@ function Schedules({
           >
             <option value="task">A task for an agent</option>
             <option value="recording">A recording</option>
-            <option value="watch">A web watch</option>
+            <option value="recipe">A learned task</option>
+            {!trigger && <option value="watch">A web watch</option>}
+            {(trigger || what === 'notify') && (
+              <option value="notify">Only notify me (no AI)</option>
+            )}
           </select>
-          {what === 'task' ? (
+          {what === 'notify' ? null : what === 'task' ? (
             <select aria-label="Agent" value={agent} onChange={(e) => setAgent(e.target.value)}>
               {data.agents.map((a) => (
                 <option key={a}>{a}</option>
@@ -406,7 +453,10 @@ function Schedules({
           <select
             aria-label="How often"
             value={every}
-            onChange={(e) => setEvery(e.target.value as typeof every)}
+            onChange={(e) => {
+              setEvery(e.target.value as typeof every)
+              setConditions([])
+            }}
           >
             <option value="weekday">Every weekday</option>
             <option value="day">Every day</option>
@@ -414,7 +464,14 @@ function Schedules({
             <option value="month">Every month</option>
             <option value="hours">Every few hours</option>
             <option value="folder">When a new file arrives in a folder</option>
+            <option value="mail">When a mail arrives</option>
+            <option value="calendar">When something is in the calendar</option>
+            <option value="connector">When a connected service has something new</option>
+            <option value="repository">When a GitHub repository changes</option>
           </select>
+          {kind && (
+            <EventFields kind={kind} draft={event} sources={data.sources} onChange={setEvent} />
+          )}
           {every === 'folder' && (
             <>
               <select
@@ -460,7 +517,7 @@ function Schedules({
               onChange={(e) => setDay(Number(e.target.value))}
             />
           )}
-          {every === 'folder' ? null : every === 'hours' ? (
+          {trigger ? null : every === 'hours' ? (
             <input
               className="search short"
               type="number"
@@ -488,12 +545,16 @@ function Schedules({
                 setName('')
                 setPrompt('')
                 setTarget('')
+                setConditions([])
               })
             }
           >
             Add
           </button>
         </div>
+        {trigger && (
+          <Conditions list={conditions} fileOnly={every === 'folder'} onChange={setConditions} />
+        )}
       </details>
     </>
   )

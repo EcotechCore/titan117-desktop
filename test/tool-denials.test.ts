@@ -419,6 +419,18 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.asked()).toBe(0)
   },
 
+  async event_read() {
+    const none = await bench({ noServices: true }).run({
+      name: 'event_read',
+      input: { event: 'x' }
+    })
+    expect(none.status).toBe('refused')
+    // Only an event's own run knows the id; a made-up one gives nothing.
+    const b = bench()
+    const made = await b.run({ name: 'event_read', input: { event: 'x' } })
+    expect(made.status).not.toBe('done')
+  },
+
   async schedule_create() {
     const b = bench()
     const input = {

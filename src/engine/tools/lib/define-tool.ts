@@ -155,6 +155,8 @@ export interface AutomationAccess {
     name: string,
     action: 'pause' | 'resume' | 'remove' | 'run_now'
   ): import('../../lib/automation/schedule').Schedule | null
+  /** What an event's run was started for (decisions §76). */
+  arrived(id: string): import('../../lib/automation/events').EventItem[] | null
   watches(): import('../../lib/automation/watch').Watch[]
   watchChanges(name: string): import('../../lib/automation/watch').StoredChange[]
   saveWatch(input: {
@@ -524,6 +526,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
   laptopOnly: boolean
   /** One line for the approval card: what will happen. */
   describe(input: Input): string
+  /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */
+  connector?: boolean
   /** The full JSON schema for the model, when richer than `params` (connector tools). */
   rawSchema?: Record<string, unknown>
   /** Optional: a risk for this call that depends on its input. */

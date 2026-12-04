@@ -33,6 +33,7 @@ import type { Store } from './store'
 import { checkInput, type Assessment, type ToolContext } from './tools/lib/define-tool'
 import type { AnyTool, ToolRegistry } from './tools'
 import { wrapUntrusted } from './untrusted'
+import { judge, judgeLabel, stricter } from './lib/rules'
 import { ArtifactError, type ArtifactAccess, type ArtifactStore } from './artifacts'
 import { convert, ConvertError, type ExportFormat } from './lib/convert'
 import { ReadError, type PageReader } from './lib/read'
@@ -173,6 +174,8 @@ export interface Services {
   /** Ports of the engine's own servers: never reachable by a tool. */
   enginePorts?: () => number[]
   /** Remembered answers (sites that forbid automation). */
+  /** Cost limits the user set (decisions §72): images and videos stop at the daily one. */
+  limits?: import('./lib/limits').LimitService
   answers?: { get(key: string): boolean | null; set(key: string, value: boolean): void }
   /** The network for tools (tests pass a fake). */
   fetch?: typeof fetch
@@ -214,6 +217,8 @@ export interface Services {
   marketing?: MarketingService
   /** Installed add-ons and the marketplace (phase 16; decisions §66). */
   addons?: AddonService
+  /** The user's own rules: who may be written to, and money (decisions §77). */
+  rules?: import('./lib/rules').RuleService
 }
 
 /** The engine's side of the team tools; the layer hands each call its own task. */
@@ -313,6 +318,14 @@ export function createPermissionLayer(deps: {
     return state
   }
 
+  /** A task and the parts it handed over share what they read, so they share this too (7.7). */
+  function localOnlyTask(taskId: string): boolean {
+    const marked = services.localOnlyTasks
+    if (!marked) return false
+    const root = store.getTask(taskId)?.parentId ?? taskId
+    return [taskId, root, ...store.listParts(root).map((p) => p.id)].some((id) => marked.has(id))
+  }
+
   function activity(
     ctx: CallContext,
     kind: 'refused' | 'approval' | 'tool' | 'error',
@@ -391,12 +404,20 @@ export function createPermissionLayer(deps: {
     callId: string,
     name: string,
     input: Record<string, unknown>,
-    assessment: Assessment,
+    given: Assessment,
     laptopOnlyTool: boolean,
     /** The asking tool's own risk: a laptop-only tool that isn't external never gets a second-factor answer. */
     toolRisk?: Risk
   ): Promise<Decision> {
-    if (assessment.refuse) return { allowed: false, why: assessment.refuse }
+    if (given.refuse) return { allowed: false, why: given.refuse }
+    // The user's own rules only ever add a question or a stop (decisions §77).
+    let assessment = given
+    const rules = services.rules?.get()
+    const ruled = rules
+      ? judge(rules, { tool: name, input, assessment, connector: !!tools.get(name)?.connector })
+      : null
+    if (ruled?.refuse) return { allowed: false, why: ruled.refuse }
+    if (ruled?.ask) assessment = stricter(assessment, ruled.ask)
     // Private content on its way out is blocked before the user is even asked (security.md A3).
     const leak = assessment.outgoing ? stateOf(ctx.taskId).privacy.leak(assessment.outgoing) : null
     if (leak)
@@ -464,7 +485,12 @@ export function createPermissionLayer(deps: {
     const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
-    const ask = async (summary: string): Promise<boolean> => {
+    const ask = async (asked: string): Promise<boolean> => {
+      // A final step's label may show an amount: the money rule reads it (decisions §77).
+      const rules = services.rules?.get()
+      const ruled = rules ? judgeLabel(rules, asked) : null
+      if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
+      const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
       const answer = await waitFor(ctx, {
         callId,
         tool: tool.name,
@@ -501,7 +527,7 @@ export function createPermissionLayer(deps: {
 
     const shell: ShellAccess = p.shell
       ? createShell({
-          policy: deps.folders,
+          policy: () => ({ ...deps.folders(), onLocalOnly: markLocalOnly }),
           scratchRoot: needService(services.scratchRoot, 'The shell'),
           taskId: ctx.taskId,
           signal: ctx.signal,
@@ -622,6 +648,7 @@ export function createPermissionLayer(deps: {
             if (action === 'run_now') return auto().schedules.runNow(name)
             return auto().schedules.setEnabled(name, action === 'resume')
           },
+          arrived: (id) => auto().arrived(id),
           watches: () => auto().watches.list(),
           watchChanges: (name) => auto().watches.changes(name),
           saveWatch(input) {
@@ -1383,6 +1410,17 @@ export function createPermissionLayer(deps: {
       const problem = checkInput(tool.params, call.input)
       if (problem) return refuse(call, ctx, problem)
 
+      if (tool.permissions.media) {
+        if (localOnlyTask(ctx.taskId))
+          return refuse(
+            call,
+            ctx,
+            'this task read files from a folder kept for local models only, and images and videos are made by a cloud model. Do not try again; tell the user.'
+          )
+        const daily = services.limits?.over()
+        if (daily) return refuse(call, ctx, daily)
+      }
+
       const state = stateOf(ctx.taskId)
       let assessment: Assessment
       try {
@@ -1423,6 +1461,9 @@ export function createPermissionLayer(deps: {
         const result = await tool.run(call.input, toolContext(tool, ctx, call.id))
         const costUsd = result.costUsd && result.costUsd > 0 ? result.costUsd : 0
         activity(ctx, 'tool', tool.name, result.summary, approvedBy, costUsd)
+        // Model steps are counted where they are made; these are paid for by the tool itself.
+        const p = tool.permissions
+        if (p.media || p.search || p.sites) services.limits?.spent(costUsd)
         if (tool.privateOutput) state.privacy.saw(result.output, tool.name)
         if (tool.untrustedOutput) state.untrusted = true
         return {
@@ -1539,7 +1580,7 @@ export function createPermissionLayer(deps: {
       Object.assign(services, more)
     },
 
-    isLocalOnly: (taskId) => services.localOnlyTasks?.has(taskId) ?? false,
+    isLocalOnly: localOnlyTask,
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.

@@ -20,6 +20,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path'
 
 import {
+  FILE_MESSAGE_TTL_MS,
   REMOTE_MESSAGE_TTL_MS,
   REMOTE_PROTOCOL_VERSION,
   exportPrivateKey,
@@ -31,11 +32,13 @@ import {
   publicKeyOf,
   randomId,
   seal,
+  unknownCommandId,
   type RemoteEvent,
   type SealHeader
 } from '../../shared/remote-protocol'
 import type { RemoteView, TrustedDevice } from '../../shared/remote-views'
 import type { RemoteCommands } from './remote-commands'
+import type { RemoteFiles } from './remote-files'
 
 interface Stored {
   on: boolean
@@ -78,6 +81,8 @@ export interface RemoteDeps {
   deviceId(): string | null
   openExternal(url: string): Promise<void>
   commands: RemoteCommands
+  /** The user's own files for a paired device (decisions §75). */
+  files?: RemoteFiles
   notify(title: string, body: string): void
   /**
    * Checks Convex's signed proof of a fresh second factor for one answer
@@ -96,6 +101,8 @@ export interface RemoteDeps {
 const FAST_MS = 3_000
 const SLOW_MS = 15_000
 const WAKE_WINDOW_MS = 10 * 60_000
+/** Sealed text sent in one call: a file comes in parts of up to 0.9 MB. */
+const MAX_SEND_CHARS = 5_000_000
 
 export class Remote {
   private stored: Stored
@@ -109,6 +116,8 @@ export class Remote {
     msgId: string
     sealed: string
     notify?: boolean
+    ttlMs?: number
+    file?: true
   }[] = []
   /** What the phone was last told about, to wake it only for something new. */
   private known = { approvals: new Set<string>(), finished: new Set<string>(), first: true }
@@ -140,6 +149,7 @@ export class Remote {
 
   view(): RemoteView {
     return {
+      files: this.deps.files?.view() ?? null,
       on: this.stored.on,
       confirmed: this.stored.on && this.confirmed,
       problem: this.problem,
@@ -191,6 +201,7 @@ export class Remote {
     this.pairing = null
     this.waiting = []
     this.sendOff = true
+    this.dropFiles()
     this.save()
     this.changed()
     this.schedule(0)
@@ -257,6 +268,20 @@ export class Remote {
     this.changed()
   }
 
+  /** The files settings or log changed (remote-files.ts): waiting parts go, and devices hear of it. */
+  filesChanged(settings: boolean): void {
+    if (settings) {
+      this.dropFiles()
+      this.lastState = ''
+    }
+    this.changed()
+  }
+
+  private dropFiles(): void {
+    this.outbox = this.outbox.filter((m) => !m.file)
+    this.deps.files?.forget()
+  }
+
   inboxFolder(): string | null {
     return this.stored.inboxFolder
   }
@@ -314,11 +339,20 @@ export class Remote {
     if (this.stored.on) await this.loadKey()
     if (this.stored.on) await this.pushUpdates()
 
-    const outgoing = this.outbox.splice(0, 50)
+    let count = 0
+    for (let chars = 0; count < Math.min(50, this.outbox.length); count++) {
+      chars += this.outbox[count]!.sealed.length
+      if (count && chars > MAX_SEND_CHARS) break
+    }
+    const outgoing = this.outbox.splice(0, count)
     const body = {
       on: this.stored.on,
       ...(this.key ? { laptopKey: this.key.publicKey } : {}),
-      outgoing,
+      outgoing: outgoing.map(({ to, kind, msgId, sealed, notify, ttlMs }) => ({
+        ...{ to, kind, msgId, sealed },
+        ...(notify ? { notify } : {}),
+        ...(ttlMs ? { ttlMs } : {})
+      })),
       ack: this.ack.splice(0, 200),
       ...(this.wantPairing ? { startPairing: true } : {}),
       ...(this.answers.length ? { answerPairing: this.answers[0] } : {}),
@@ -416,16 +450,41 @@ export class Remote {
       kind: 'command',
       id: m.msgId
     }
-    const envelope = parseCommandEnvelope(
-      await open(header, m.sealed, this.key.private),
-      this.now()
-    )
+    const opened = await open(header, m.sealed, this.key.private)
+    const envelope = parseCommandEnvelope(opened, this.now())
+    const unknown = envelope ? null : unknownCommandId(opened, this.now())
+    if (unknown && !this.stored.seen[unknown]) {
+      this.stored.seen[unknown] = this.now() + REMOTE_MESSAGE_TTL_MS
+      this.save()
+      return this.queue(device.publicKey, {
+        type: 'done',
+        commandId: unknown,
+        ok: false,
+        error: 'Update Titan117 on the laptop to do that.'
+      })
+    }
     if (!envelope || this.stored.seen[envelope.id]) return
     this.stored.seen[envelope.id] = envelope.expiresAt
     this.prune()
     this.save()
 
     const c = envelope.command
+    if (c.type === 'file.find' || c.type === 'file.get') {
+      const answer = (await this.deps.files?.answer(c, envelope.id, device)) ?? {
+        error: 'Files can’t be fetched from this laptop.'
+      }
+      if ('error' in answer)
+        return this.queue(device.publicKey, {
+          type: 'done',
+          commandId: envelope.id,
+          ok: false,
+          error: answer.error
+        })
+      // Switched off, or the device removed, while it was being read.
+      if (!this.deps.files?.offer().on || !this.stored.devices.includes(device)) return
+      for (const event of answer.events) await this.queue(device.publicKey, event)
+      return
+    }
     // A laptop-only answer with a second factor: the proof must name this device and this approval.
     if (
       c.type === 'approval.answer' &&
@@ -485,7 +544,12 @@ export class Remote {
       for (const d of this.stored.devices)
         await this.queue(
           d.publicKey,
-          { type: 'state', laptop: this.deps.laptopName, ...state },
+          {
+            type: 'state',
+            laptop: this.deps.laptopName,
+            ...state,
+            ...(this.deps.files ? { files: this.deps.files.offer() } : {})
+          },
           news
         )
     }
@@ -521,13 +585,20 @@ export class Remote {
       { v: REMOTE_PROTOCOL_VERSION, id: randomId(), sentAt: this.now(), event },
       this.key.private
     )
-    this.outbox.push({ to, kind: 'event', msgId: header.id, sealed, ...(notify ? { notify } : {}) })
+    const file = event.type === 'files' || event.type === 'filePart'
+    this.outbox.push({
+      ...{ to, kind: 'event', msgId: header.id, sealed },
+      ...(notify ? { notify } : {}),
+      ...(file ? { file, ttlMs: FILE_MESSAGE_TTL_MS } : {})
+    })
   }
 
   // ---------------------------------------------------------------- keys
 
   private async beginRotation(): Promise<void> {
     if (!this.key || this.rotating) return
+    // Not in front of the messages that carry the new key.
+    this.dropFiles()
     const next = await generateDeviceKey(true)
     const raw = await exportPrivateKey(next.privateKey)
     this.rotating = { privateRaw: raw, publicKey: next.publicKey }

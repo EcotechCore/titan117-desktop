@@ -1,5 +1,10 @@
 // How sizes, costs, times and model names are written in the window.
-import { CLOUD_MODEL_PREFIX, LOCAL_MODEL_PREFIX, type EngineState } from '../../shared/protocol'
+import {
+  CLOUD_MODEL_PREFIX,
+  FREE_MODEL,
+  LOCAL_MODEL_PREFIX,
+  type EngineState
+} from '../../shared/protocol'
 
 export function bytes(n: number): string {
   if (n >= 1024 ** 3) return `${(n / 1024 ** 3).toFixed(1)} GB`
@@ -18,6 +23,7 @@ export function clock(at: number): string {
 
 export function modelName(id: string | null, engine: EngineState | null): string {
   if (!id) return 'Choose a model'
+  if (id === FREE_MODEL) return 'No AI'
   if (id.startsWith(LOCAL_MODEL_PREFIX)) {
     const local = engine?.localModels.find((m) => LOCAL_MODEL_PREFIX + m.id === id)
     return local ? `${local.name} · local` : 'Local model'

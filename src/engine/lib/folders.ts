@@ -33,7 +33,7 @@ const DENIED_SEGMENTS = new Set([
   '.git-credentials'
 ])
 
-function isCredentialPath(realPath: string): boolean {
+export function isCredentialPath(realPath: string): boolean {
   const segments = realPath.split(/[\\/]+/).map((s) => s.toLowerCase())
   return segments.some(
     (segment, i) =>
@@ -121,6 +121,11 @@ function folderRules(policy: FolderPolicy, real: string, write: boolean): void {
       'That folder is read-only for agents. Change it in Documents if Titan should be able to write there.'
     )
   if ((policy.localOnly ?? []).some((f) => isInside(cmp, comparable(f)))) policy.onLocalOnly?.()
+}
+
+/** A folder (a command's, a project's) that is in, or holds, a local-models-only folder. */
+export function touchesLocalOnly(policy: FolderPolicy, real: string): boolean {
+  return (policy.localOnly ?? []).some((f) => isInsideFolder(real, f) || isInsideFolder(f, real))
 }
 
 export function realFolder(path: string): string {
@@ -328,9 +333,12 @@ export function createFileAccess(
           }
           if (!entry.isFile()) continue
           seen++
-          if (!test.test(entry.name)) continue
+          // "factura" finds "Factură" too.
+          const plainName = entry.name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+          if (!test.test(entry.name) && !test.test(plainName)) continue
           const shown = relative(root, full) || entry.name
           if (!needle) {
+            folderRules(policy, full, false)
             hits.push({ path: shown, lines: [] })
             continue
           }
@@ -346,7 +354,11 @@ export function createFileAccess(
               .filter(({ line }) => line.toLowerCase().includes(needle))
               .slice(0, 5)
               .map(({ line, i }) => `${i + 1}: ${line.trim().slice(0, 200)}`)
-            if (lines.length) hits.push({ path: shown, lines })
+            if (lines.length) {
+              // A search from a folder above sees into a local-models-only folder too.
+              folderRules(policy, full, false)
+              hits.push({ path: shown, lines })
+            }
           } catch {
             // Unreadable: skipped.
           }

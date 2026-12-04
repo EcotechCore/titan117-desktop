@@ -12,11 +12,20 @@ import {
   LOCAL_MODEL_PREFIX,
   type ApiErrorCode,
   type ApprovalAnswer,
+  type Connector,
   type EngineState,
   type TaskDetail,
   type KeyProvider,
   OWN_KEY_PREFIXES
 } from '../shared/protocol'
+import type { CostLimits } from '../shared/protocol'
+import { isAwakeMode, type AwakeMode } from '../shared/awake'
+import { checkLimits, LimitError } from './lib/limits'
+import { checkRules, RuleError } from './lib/rules'
+import type { FreeMatch } from './actions'
+import type { LearnService } from './learn/service'
+import { RecipeError } from './learn/recipe'
+import type { TakeoverMode, Task } from '../shared/protocol'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
 import { ModelError } from './models/types'
@@ -25,13 +34,13 @@ import { AddonError } from './lib/addons/store'
 import { SourceError } from './lib/addons/source'
 import { SandboxError } from './lib/addons/sandbox'
 import { SkillError } from './lib/skills'
-import { AgentError, checkAgent, parseAgent, type AgentStore } from './lib/agents'
+import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './lib/agents'
 import { CompareError, type CompareResult } from './compare'
 import { TOOL_GROUPS } from '../shared/protocol'
 import { MemoryError } from './memory'
 import { ApprovalError, type PermissionLayer } from './permissions'
 import type { Router } from './router'
-import { RuntimeError, systemPrompt, type Runtime } from './runtime'
+import { forModel, RuntimeError, systemPrompt, type Runtime } from './runtime'
 import type { Store, SyncedTask } from './store'
 import type { ConnectorHub } from './lib/mcp'
 import type { SkillStore } from './lib/skills'
@@ -136,6 +145,20 @@ export function createApi(deps: {
   shares?: ShareService
   search?: { get(): SearchSettings; set(next: SearchSettings): void }
   reports?: ReportService
+  /** Free actions (decisions §73). */
+  actions?: {
+    match(text: string): FreeMatch | null
+  }
+  /** Learned tasks (decisions §74). */
+  recipes?: {
+    service: LearnService
+    run(id: string, values: Record<string, string>, model: string | null): Task
+  }
+  takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
+  limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
+  /** The user's own rules (decisions §77): changed only from the window. */
+  rules?: import('./lib/rules').RuleService
+  awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
   documents?: import('./lib/doc-index').DocIndex
   /** The code builder's view of a project folder (§13): its git state and changes, for the user. */
@@ -520,6 +543,64 @@ export function createApi(deps: {
     return m.list()
   }
 
+  /** Learned tasks for the window (decisions §74). Null when the route isn't one of these. */
+  async function recipeRoutes(
+    key: string,
+    id: string | undefined,
+    body: unknown
+  ): Promise<unknown | null> {
+    if (!/^[A-Z]+ recipes(?:\/|$)/.test(key)) return null
+    const r = need(deps.recipes)
+    const all = (): unknown => ({
+      recipes: r.service.list(),
+      trial: r.service.trial(),
+      repeats: r.service.repeats()
+    })
+    const model = (): string | null => {
+      const value = field(body, 'model')
+      return value ? modelId(value) : null
+    }
+    switch (key) {
+      case 'GET recipes':
+        return all()
+      // What a task can teach; `:id` is the task's.
+      case 'GET recipes/:id/task':
+        return r.service.forTask(id!)
+      case 'POST recipes/:id/learn':
+        return {
+          recipe: await r.service.learn({
+            taskId: id!,
+            way: field(body, 'way'),
+            model: model() ?? settings.defaultModel()
+          })
+        }
+      case 'POST recipes/:id/verdict': {
+        const right = field(body, 'right')
+        if (typeof right !== 'boolean')
+          throw new ApiError(400, 'BAD_REQUEST', '"right" is true or false.')
+        return { recipe: r.service.verdict(id!, right) }
+      }
+      case 'POST recipes/:id/dismiss':
+        r.service.dismissRepeat(id!)
+        return { ok: true }
+      case 'POST recipes/:id/run': {
+        const raw = field(body, 'values')
+        const values: Record<string, string> = {}
+        if (raw && typeof raw === 'object')
+          for (const [k, v] of Object.entries(raw as Record<string, unknown>))
+            if (typeof v === 'string') values[k] = v
+        return { task: r.run(id!, values, model()) }
+      }
+      case 'PUT recipes/:id':
+        return { recipe: r.service.change(id!, (body ?? {}) as Record<string, unknown>) }
+      case 'DELETE recipes/:id':
+        r.service.remove(id!)
+        return all()
+      default:
+        throw new ApiError(404, 'NOT_FOUND', 'Not found.')
+    }
+  }
+
   /** Schedules, web watches and recordings for the window. Null when the route isn't one of these. */
   async function automationRoutes(
     key: string,
@@ -660,13 +741,16 @@ export function createApi(deps: {
         return {
           connector: need(deps.connectors).add({
             name: field(body, 'name') as string,
-            kind: field(body, 'kind') as 'stdio' | 'http',
+            kind: field(body, 'kind') as Connector['kind'],
             command: field(body, 'command') as string | undefined,
             args: Array.isArray(args) ? (args as string[]) : [],
             url: field(body, 'url') as string | undefined
           })
         }
       }
+      case 'POST connectors/:id/signin':
+        await need(deps.connectors).signIn(id!)
+        return { ok: true }
       case 'POST connectors/:id/enable':
         return {
           connector: await need(deps.connectors).setEnabled(id!, field(body, 'enabled') === true)
@@ -1011,8 +1095,49 @@ export function createApi(deps: {
       case 'GET setup':
         return {
           ...(await need(deps.setup).state()),
-          notifications: deps.notifications?.get() ?? true
+          notifications: deps.notifications?.get() ?? true,
+          limits: deps.limits?.get(),
+          creditsToday: deps.limits?.creditsToday(),
+          awake: deps.awake?.get(),
+          takeover: deps.takeover?.get(),
+          rules: deps.rules?.get()
         }
+      case 'PUT limits':
+        try {
+          need(deps.limits).set(checkLimits(body))
+        } catch (error) {
+          if (error instanceof LimitError) throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
+        return { limits: need(deps.limits).get() }
+      case 'PUT rules':
+        try {
+          need(deps.rules).set(checkRules(body))
+        } catch (error) {
+          if (error instanceof RuleError) throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
+        return { rules: need(deps.rules).get() }
+      case 'PUT takeover': {
+        const mode = field(body, 'mode')
+        if (mode !== 'auto' && mode !== 'ask' && mode !== 'never')
+          throw new ApiError(400, 'BAD_REQUEST', '"mode" is auto, ask or never.')
+        need(deps.takeover).set(mode)
+        return { mode }
+      }
+      // What would run without AI, while the user types; nothing runs here.
+      case 'POST actions': {
+        const text = field(body, 'text')
+        const match = typeof text === 'string' ? (deps.actions?.match(text) ?? null) : null
+        return { action: match ? { id: match.id, title: match.title, ai: match.ai } : null }
+      }
+      case 'PUT awake': {
+        const mode = field(body, 'mode')
+        if (!isAwakeMode(mode))
+          throw new ApiError(400, 'BAD_REQUEST', '"mode" is off, tasks, plugged or always.')
+        need(deps.awake).set(mode)
+        return { mode }
+      }
       case 'PUT notifications': {
         const on = field(body, 'on')
         if (typeof on !== 'boolean')
@@ -1255,6 +1380,8 @@ export function createApi(deps: {
     const team = await agentRoutes(key, id, body, query)
     if (team !== null) return team
 
+    const learned = await recipeRoutes(key, id, body)
+    if (learned) return learned
     const auto = await automationRoutes(key, id, body)
     if (auto !== null) return auto
 
@@ -1282,7 +1409,23 @@ export function createApi(deps: {
         return state
       }
 
-      case 'POST tasks':
+      case 'POST tasks': {
+        // A simple request to Titan runs free, unless the user wants AI (decisions §73).
+        const text = field(body, 'text')
+        const agent = field(body, 'agent')
+        const forTitan = agent === undefined || agent === TITAN
+        if (
+          typeof text === 'string' &&
+          forTitan &&
+          field(body, 'mode') !== 'research' &&
+          field(body, 'free') !== false
+        ) {
+          const match = deps.actions?.match(text)
+          if (match) {
+            const model = field(body, 'model')
+            return { task: match.start(model ? modelId(model) : null) }
+          }
+        }
         return {
           task: runtime.start(
             field(body, 'text') as string,
@@ -1291,6 +1434,7 @@ export function createApi(deps: {
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined
           )
         }
+      }
 
       case 'GET tasks/:id': {
         const task = store.getTask(id)
@@ -1493,7 +1637,7 @@ export function createApi(deps: {
           typeof taskId === 'string' ? store.listMessages(taskId).map((m) => m.message) : []
         return router.estimate(
           model,
-          [...history, { role: 'user', text: typeof text === 'string' ? text : '' }],
+          [...forModel(history), { role: 'user', text: typeof text === 'string' ? text : '' }],
           systemPrompt(settings.folders())
         )
       }
@@ -1534,6 +1678,7 @@ export function createApi(deps: {
         error instanceof AgentError ||
         error instanceof CompareError ||
         error instanceof AutomationError ||
+        error instanceof RecipeError ||
         error instanceof MarketingError ||
         error instanceof AddonError ||
         error instanceof SourceError ||

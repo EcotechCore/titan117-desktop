@@ -413,6 +413,29 @@ const MIGRATIONS: string[] = [
   `
   -- Layout v2 (decisions §67): the allowed folder a task works in, so the sidebar can nest it there.
   alter table tasks add column folder text;
+  `,
+  `
+  -- Learned tasks (decisions §74): recipes that run without AI, and their runs.
+  create table recipes (
+    id text primary key,
+    name text not null,
+    phrase text not null,
+    way text not null,
+    state text not null,
+    takeover text not null,
+    body_json text not null,
+    from_task text,
+    ai_cost real not null,
+    learn_cost real not null,
+    created_at integer not null
+  );
+  create table recipe_runs (
+    recipe_id text not null,
+    task_id text primary key,
+    result text not null,
+    verdict text,
+    at integer not null
+  );
   `
 ]
 

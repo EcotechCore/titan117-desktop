@@ -106,9 +106,17 @@ export class RemoteCommands {
               'GET',
               '/v1/state'
             )
-            if (!defaultModel)
-              return { ok: false, error: 'Choose a default model on the laptop first.' }
-            body['model'] = defaultModel
+            // A simple request runs without AI, so it needs no model (decisions §73).
+            if (defaultModel) body['model'] = defaultModel
+            else {
+              const { action } = await this.deps.engine<{ action: unknown }>(
+                'POST',
+                '/v1/actions',
+                { text: command.text }
+              )
+              if (!action)
+                return { ok: false, error: 'Choose a default model on the laptop first.' }
+            }
           }
           const { task } = await this.deps.engine<{ task: EngineTask }>('POST', '/v1/tasks', body)
           this.startedFrom.set(task.id, source)
@@ -146,6 +154,10 @@ export class RemoteCommands {
         case 'task.cancel':
           await this.deps.engine('POST', `/v1/tasks/${encodeURIComponent(command.taskId)}/cancel`)
           return { ok: true }
+        case 'file.find':
+        case 'file.get':
+          // Only remote.ts answers these, for a paired device with a proof (decisions §75): never a chat.
+          return { ok: false, error: 'Files can’t be fetched from here.' }
         case 'file.add': {
           const bytes = Buffer.from(command.data, 'base64')
           const saved = await this.saveFile(command.name, bytes)

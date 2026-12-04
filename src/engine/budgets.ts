@@ -3,7 +3,7 @@
  * cost and loop detection. When one is reached the task stops and says why;
  * the user decides whether to carry on. Credits replace dollars in phase 2.
  */
-import type { ToolCall } from '../shared/protocol'
+import { CREDITS_PER_USD, type ToolCall } from '../shared/protocol'
 
 export interface Budget {
   maxSteps: number
@@ -71,7 +71,7 @@ export function createBudgetMeter(budget: Budget, now: () => number = Date.now):
       if (elapsed() > budget.maxSeconds * 1000)
         return `Stopped after ${Math.round(budget.maxSeconds / 60)} minutes, the time limit for one task.`
       if (costUsd >= budget.maxCostUsd)
-        return `Stopped at $${costUsd.toFixed(2)}, the cost limit for one task.`
+        return `Stopped at $${costUsd.toFixed(2)} (${Math.ceil(costUsd * CREDITS_PER_USD)} credits), the cost limit for one task.`
       steps += 1
       return null
     },

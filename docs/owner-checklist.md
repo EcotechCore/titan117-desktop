@@ -16,6 +16,26 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Try it on a real task:** an approval card and a running step in the new look weren't seen (they need a real model run). Run a task that writes a file and check the card, the folded steps, the file tab and the drawer.
 - [ ] **Review and merge** the three pull requests (web docs, desktop, pop docs copy).
 
+## Credits: nobody spends more than they bought (3 Dec 2026)
+
+- [ ] **Decisions §71** (to be confirmed): margin × 1.5, packs of 1,000, 2,500 and 5,000 credits at 0.01 each, the limits on answers, and the models refused because their price can't be known first.
+- [ ] **Decisions §72** (to be confirmed): the core tools and the 30,000-character line, what the three cost limits cover, and the keep-awake wording.
+- [ ] **Decisions §73** (to be confirmed): the first list of free actions, and that AI carries on by itself unless the user chooses otherwise. Try some of your own sentences, in English and Romanian, and note any that should be free but went to AI.
+- [ ] **Decisions §74** (to be confirmed): the rules for learned tasks. **Run the paid learning trial** (`pnpm eval:learning`, at most about $5 of OpenRouter) or say it may be run; then decide which way is offered first. Have someone who doesn't code learn and run one task.
+- [ ] **Decisions §75** (to be confirmed): getting files from the phone, and the limits (20 MB a file, 100 files and 10 secret files a day). Needs **Clerk Pro** for the second factor. Deploy Convex and the web page before the desktop app. Then, on a real phone: open a PDF and a large file, open and save a secret file (the second one within two minutes must ask to wait), and check it stops after Revoke all.
+- [ ] **Say to testers** that a file they open is on that device too (terms or help page), and have the lawyer read the secret-files warning.
+- [ ] **Decisions §76** (to be confirmed): events, free conditions, guided connectors. Decide on **webhooks** (they need our server to receive other companies' data).
+- [ ] **Try with your own accounts:** a mailbox by app password, a calendar's private address, and Connect for the services you use. None was tried with a real account; the vendors' general terms need a lawyer's look.
+- [ ] **Accounts to open for more services:** a Microsoft app (Outlook mail), Google verification (Gmail without an app password), and HubSpot, Canva, Square and Slack app registrations.
+- [ ] **Decisions §74.9:** the paid learning trial is in. Confirm the order it suggests (same steps, then AI writes it, then the smaller model).
+- [ ] **Decisions §77** (to be confirmed): your rules as settings. Check the wording on Setup → Your rules, and that asking when unsure (also under "never") is what you want. Say in the help that rules cover what Titan117 does, not what a person does by hand, and list what isn't covered.
+- [ ] **Run `pnpm eval:titan`** (titan117-desktop; costs money on the development key) to check that Titan finds its tools and that the cost per step fell, with a Claude model, and one task with a local model.
+- [ ] **Stripe, test mode:** run `node scripts/stripe-setup.mjs`; the two new packs can't be bought until then. Archive the old 2,750 and 6,000 packs in Stripe.
+- [ ] **Deploy Convex and the web app together:** the proxy's calls changed on both sides. After it, run one cheap call, one image and one stopped answer, and check each charge on the account page.
+- [ ] **OpenRouter:** set a spending limit on our key and a low-balance alert. Keep automatic refilling on only with a maximum.
+- [ ] **VAT:** turn Stripe Tax on (registrations, origin address, `STRIPE_AUTOMATIC_TAX`) before selling; confirm with your accountant what else is owed.
+- [ ] **Lawyer:** the terms' new sentence about an overrun being taken from the next credits.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

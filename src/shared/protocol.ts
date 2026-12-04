@@ -3,6 +3,8 @@
  * §3). Types only: nothing here may import from the engine or from Node.
  */
 
+import type { AwakeMode } from './awake'
+
 export const LOCAL_API_VERSION = 1
 
 /** How risky a tool is (guardrails §4). */
@@ -54,7 +56,12 @@ export type ChatMessage =
        * The provider's own content blocks for this turn, sent back unchanged on
        * the next turn (Anthropic's thinking blocks must be). Only that provider reads it.
        */
-      raw?: { source: 'anthropic'; content: unknown[] }
+      raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
+      /**
+       * A free action's answer, which repeats tool results without their
+       * untrusted frame: shown to the user, never sent to a model (decisions §73).
+       */
+      free?: true
     }
   | { role: 'tool'; callId: string; name: string; output: string; isError?: boolean }
 
@@ -383,14 +390,17 @@ export interface TaskRecord {
 export interface Connector {
   id: string
   name: string
-  kind: 'stdio' | 'http'
+  /** A program, an MCP server's address, the user's mailbox or a calendar (decisions §76). */
+  kind: 'stdio' | 'http' | 'mail' | 'calendar'
   command: string | null
   args: string[]
   url: string | null
   enabled: boolean
   /** The names of the secrets it uses (never the values). */
   secretNames: string[]
-  status: 'off' | 'connecting' | 'ready' | 'error'
+  /** Signed in through the service's own page. */
+  signedIn: boolean
+  status: 'off' | 'connecting' | 'signin' | 'ready' | 'error'
   error: string | null
   tools: { name: string; description: string; risk: Risk }[]
   createdAt: number
@@ -540,6 +550,43 @@ export interface SetupState {
   checkedAt: number | null
   /** Desktop notifications on (1.9). */
   notifications?: boolean
+  /** Cost limits the user sets, and what today cost so far (decisions §72). */
+  limits?: CostLimits
+  creditsToday?: number
+  takeover?: TakeoverMode
+  /** When the computer is kept awake (1.5, decisions §72). */
+  awake?: AwakeMode
+  /** The user's own rules (decisions §77). */
+  rules?: Rules
+}
+
+/** A rule: off, ask when it applies, or refuse a clear break (decisions §77). */
+export type RuleMode = 'off' | 'ask' | 'never'
+
+/** The user's own rules, set only in the window (decisions §77). */
+export interface Rules {
+  /** Who may be written to: mails, invites, messages, newsletters. */
+  people: { mode: RuleMode; allowed: string[] }
+  /** Payments, orders, refunds and invoices over an amount. */
+  money: { mode: RuleMode; limit: number | null; currency: string }
+}
+
+/** Credits for one US dollar of provider cost: cost plus 50%, one credit per cent (decisions §71). */
+export const CREDITS_PER_USD = 150
+
+/** When a free action fails (decisions §73): AI carries on within its limit, asks first, or never. */
+export type TakeoverMode = 'auto' | 'ask' | 'never'
+/** The "model" of a task that ran without AI. */
+export const FREE_MODEL = 'none'
+
+/** Cost limits in credits; null leaves ours (a task) or none (a day). */
+export interface CostLimits {
+  task: number | null
+  scheduled: number | null
+  /** AI carrying on after a free action failed (decisions §73). */
+  takeover: number | null
+  /** Everything on this laptop in one day. */
+  day: number | null
 }
 
 /** A document folder (features 7.1, 7.7, 7.8; decisions §51): an allowed folder the folder agent reads. */
@@ -577,4 +624,90 @@ export interface DocHit {
   label: string
   text: string
   score: number
+}
+
+/** Learned tasks (decisions §74): how a recipe was made. */
+export type RecipeWay = 'steps' | 'ai' | 'small'
+
+export interface RecipeInput {
+  name: string
+  label: string
+  default: string
+}
+
+export interface RecipeTest {
+  value: string
+  is: 'empty' | 'notEmpty' | 'contains' | 'equals'
+  text?: string
+}
+
+export interface RecipeStep {
+  tool: string
+  input: Record<string, unknown>
+  label?: string
+  /** Once for each of a kept list, as {{item}}. */
+  each?: string
+  when?: RecipeTest
+  save?: { as: string; kind: 'text' | 'lines' }
+}
+
+export interface Recipe {
+  id: string
+  name: string
+  /** A sentence that runs it, with {input} for a value; empty for none. */
+  phrase: string
+  way: RecipeWay
+  state: 'draft' | 'ready' | 'paused'
+  takeover: TakeoverMode
+  inputs: RecipeInput[]
+  steps: RecipeStep[]
+  checks: RecipeTest[]
+  answer: string | null
+  /** The one step that uses AI, at the end. */
+  finish: { instruction: string; model: string | null } | null
+  stepsText: string[]
+  fromTask: string | null
+  /** What AI cost for the task it was learned from, and what learning it cost. */
+  aiCostUsd: number
+  learnCostUsd: number
+  createdAt: number
+}
+
+export interface RecipeRun {
+  recipeId: string
+  taskId: string
+  result: 'running' | 'ok' | 'failed' | 'rescued' | 'refused'
+  verdict: 'right' | 'wrong' | null
+  at: number
+}
+
+/** A request the user keeps making. */
+export interface Repeat {
+  taskId: string
+  text: string
+  count: number
+  costUsd: number
+}
+
+/** What the window offers on a task. */
+export interface TaskLearning {
+  canLearn: boolean
+  learned: Recipe | null
+  run: (RecipeRun & { recipe: Recipe }) | null
+  repeat: Repeat | null
+}
+
+/** One way to learn, as measured on this laptop. */
+export interface TrialRow {
+  way: RecipeWay
+  recipes: number
+  runs: number
+  right: number
+  wrong: number
+  failed: number
+  rescued: number
+  refused: number
+  costUsd: number
+  aiCostUsd: number
+  learnCostUsd: number
 }

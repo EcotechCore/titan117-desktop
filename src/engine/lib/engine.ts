@@ -23,7 +23,7 @@ import {
 } from '../permissions'
 import { registerSecret } from '../redact'
 import { createRouter } from '../router'
-import { createRuntime, type Runtime } from '../runtime'
+import { createRuntime, NO_MODEL, type Runtime } from '../runtime'
 import { createMemoryStore, type MemoryStore } from '../memory'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
@@ -88,6 +88,14 @@ import { stopOcr } from './ocr'
 import { startModelBridge } from './code/bridge'
 import { createComponents } from './code/components'
 import { createOpencodeEngine } from './code/opencode'
+import { ModelError } from '../models/types'
+import { createLimits } from './limits'
+import { createRules } from './rules'
+import { matchAction, type ActionFacts, type FreeMatch, type Match } from '../actions'
+import { createLearn, type LearnService } from '../learn/service'
+import { RecipeError } from '../learn/recipe'
+import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
+import { CREDITS_PER_USD, type Recipe, type TakeoverMode, type Task } from '../../shared/protocol'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -152,10 +160,18 @@ export interface EngineOptions {
   onOnline?: () => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
+  /** When the user wants the computer kept awake: at start, and whenever they change it. */
+  onAwake?: (mode: AwakeMode) => void
   /**
    * Something the user should hear about when the window isn't in front (1.9).
    * `taskId` is the task a click opens, or `view:marketing` for a post that is due.
    */
+  /** Open a connector's sign-in page in the user's own browser (decisions §76). */
+  onOpenUrl?: (url: string) => void
+  /** Keep a connector's sign-in in the keychain. */
+  onConnectorSignIn?: (id: string, value: string) => void
+  /** The mailbox reader; the tests give a fake one. */
+  openMail?: import('./sources/mail').OpenMail
   onNotify?: (note: { title: string; body: string; taskId: string }) => void
   /** Search by meaning (7.4); tests pass a fake or null, the app the local model. */
   embedder?: Embedder | null
@@ -204,6 +220,7 @@ export interface Engine {
     skills: SkillStore
     agents: AgentStore
     records: RecordStore
+    learn: LearnService
     connectors: ConnectorHub
     artifacts: ArtifactStore
     reports: ReportService
@@ -231,6 +248,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     reason: null
   }
   let ownKeys: OwnKeys = {}
+  const limits = createLimits({ db })
+  const rules = createRules({ db })
+  const awakeMode = (): AwakeMode => {
+    const saved = getMeta<unknown>(db, 'awake', DEFAULT_AWAKE)
+    return isAwakeMode(saved) ? saved : DEFAULT_AWAKE
+  }
+  options.onAwake?.(awakeMode())
   const cloud = (): CloudAccess | null => {
     // The user's own OpenRouter key goes straight to OpenRouter: no proxy, no credits.
     if (ownKeys.openrouter) return { base: OPENROUTER_BASE, key: ownKeys.openrouter, via: 'own' }
@@ -392,7 +416,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     }
   }
   // A healthy minute after starting clears the start mark (decisions §66.8).
-  setTimeout(() => addonStore.markHealthy(), HEALTHY_AFTER_MS).unref()
+  const timers = [setTimeout(() => addonStore.markHealthy(), HEALTHY_AFTER_MS)]
   /** Installed add-ons we took down later are switched off (decisions §66.11), like the kill switches. */
   async function checkTakedowns(): Promise<void> {
     for (const a of addonStore.list()) {
@@ -507,7 +531,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     db,
     log,
     onChange: changed('connectors'),
-    cwd: () => folders()[0]
+    cwd: () => folders()[0],
+    ...(options.onOpenUrl ? { openBrowser: options.onOpenUrl } : {}),
+    ...(options.onConnectorSignIn ? { saveSignIn: options.onConnectorSignIn } : {}),
+    ...(options.openMail ? { openMail: options.openMail } : {}),
+    ...(options.fetch ? { fetch: options.fetch } : {}),
+    onSecret: registerSecret,
+    github: { fetch: engineFetch(options.fetch), token: () => githubToken }
   })
   const scratchRoot = join(options.dataDir ?? tmpdir(), 'scratch')
   const browser =
@@ -551,9 +581,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       // Offline: the last list stays.
     }
   }
-  setInterval(() => void checkKillSwitches(), 60 * 60_000).unref()
-  setTimeout(() => void checkTakedowns(), 30_000).unref()
-  setInterval(() => void checkTakedowns(), 60 * 60_000).unref()
+  timers.push(
+    setInterval(() => void checkKillSwitches(), 60 * 60_000),
+    setTimeout(() => void checkTakedowns(), 30_000),
+    setInterval(() => void checkTakedowns(), 60 * 60_000)
+  )
+  for (const timer of timers) timer.unref()
   const ownTools = createOwnTools({
     approvals: toolApprovals,
     scratch: join(options.dataDir ?? tmpdir(), 'scratch', 'own-tools'),
@@ -596,6 +629,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // Automation (phase 13; decisions §61): schedules, web watches, recordings and saved logins.
   const automation = createAutomation({
     db,
+    recipes: {
+      get(name) {
+        const recipe = learn.get(name)
+        return (
+          recipe && {
+            name: recipe.name,
+            ready: recipe.state === 'ready',
+            run: (text, title) => runRecipe(recipe, {}, text, null, title)
+          }
+        )
+      }
+    },
     dataDir: options.dataDir,
     runtime: () => {
       if (!runtimeRef) throw new Error('The runtime is not ready.')
@@ -604,6 +649,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     agents,
     defaultModel: () => getMeta<string | null>(db, 'defaultModel', null),
     folders: () => ({ allowed: folders(), core }),
+    events: { check: (s) => connectors.check(s), poll: (s, seen) => connectors.poll(s, seen) },
+    notify: (note) => {
+      if (options.onNotify && getMeta<boolean>(db, 'notifications', true))
+        options.onNotify({ ...note, taskId: 'view:automations' })
+    },
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'automations' }),
     onError: (error, context) => void log.capture('automation', error, context)
@@ -735,6 +785,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       scratchRoot,
       fetch: connectivity.track(options.toolFetch ?? fetch),
       enginePorts: () => [serverPort, codeBridge.port, toolApprovals.port],
+      limits,
       gitCoAuthor: () => getMeta<boolean>(db, 'gitCoAuthor', true),
       servers: () => getMeta<Server[]>(db, 'servers', []),
       githubToken: () => githubToken,
@@ -755,19 +806,27 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
 
   const pages = createPageReader()
 
+  let closing = false
   const local = createLocalModels({
     db,
     modelsDir: join(options.dataDir ?? tmpdir(), 'components', 'models'),
     onChange: (model) => emit({ type: 'localModel', model }),
     onChecked: () => {
-      void local.list().then((localModels) =>
-        emit({
-          type: 'local',
-          hardware: local.hardware(),
-          localProblem: local.problem(),
-          localModels
+      // The check can end after the engine closed (a quick start and stop): nothing to say then.
+      if (closing) return
+      local
+        .list()
+        .then((localModels) =>
+          emit({
+            type: 'local',
+            hardware: local.hardware(),
+            localProblem: local.problem(),
+            localModels
+          })
+        )
+        .catch((error) => {
+          if (!closing) log.capture('local models', error)
         })
-      )
     },
     load: options.loadLlama,
     probe: options.probeLlama
@@ -777,7 +836,19 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const fetchOut = connectivity.track(
     engineFetch(options.fetch, () => (account.proxyUrl ? [new URL(account.proxyUrl).origin] : []))
   )
-  const openrouter = createOpenRouter({ fetch: fetchOut, access: cloud })
+  const rawOpenrouter = createOpenRouter({ fetch: fetchOut, access: cloud })
+  // Every paid model call on this laptop goes through here (tasks, coding, sidebar apps,
+  // comparing models): counted, and stopped at the day's limit (decisions §72).
+  const openrouter: typeof rawOpenrouter = {
+    listModels: () => rawOpenrouter.listModels(),
+    async turn(request) {
+      const over = limits.over()
+      if (over) throw new ModelError(over)
+      const result = await rawOpenrouter.turn(request)
+      limits.spent(result.usage.costUsd)
+      return result
+    }
+  }
   const direct = (
     provider: 'openai' | 'google'
   ): Pick<ReturnType<typeof createOpenRouter>, 'turn'> & {
@@ -874,6 +945,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     permissions,
     folders: policy,
     online: () => connectivity.online(),
+    limits,
     log,
     memory,
     ownTools
@@ -959,6 +1031,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     artifacts,
     documents,
     localOnlyTasks,
+    rules,
     code,
     apps,
     appModels,
@@ -1014,6 +1087,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     localOnly: (taskId) => permissions.isLocalOnly(taskId),
     onBusy: options.onBusy,
     budget: options.budget,
+    limits,
     memory,
     skills,
     records,
@@ -1021,12 +1095,113 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   runtimeRef = runtime
 
+  // Free actions (decisions §73): what the sentence can be about is read only when it may match.
+  const takeoverMode = (): TakeoverMode => {
+    const saved = getMeta<unknown>(db, 'takeover', 'auto')
+    return saved === 'ask' || saved === 'never' ? saved : 'auto'
+  }
+  const actionFacts: ActionFacts = {
+    apps: () => apps.list(policy().allowed),
+    folders: () => policy().allowed,
+    schedules: () => automation.schedules.list(),
+    watches: () => automation.watches.list(),
+    recordings: () => automation.recordings.list(),
+    tasks: () => store.listTasks().filter((t) => !t.parentId),
+    documents: () => documents.status().some((f) => f.indexed)
+  }
+  const learn = createLearn({
+    db,
+    store,
+    records,
+    isRunning: (taskId) => runtime.isRunning(taskId),
+    ask: (input) => runtime.once(input),
+    onChange: () => emit({ type: 'changed', what: 'automations' })
+  })
+  /** Run a learned task; AI takes over as that task says. */
+  function runRecipe(
+    recipe: Recipe,
+    values: Record<string, string>,
+    text: string,
+    model: string | null,
+    title?: string
+  ): Task {
+    const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
+    return runtime.runRecipe({
+      recipe,
+      values,
+      text,
+      title,
+      failed: (why) => afterFailure(recipe.takeover, chosen, why),
+      finishModel: recipe.finish ? (recipe.finish.model ?? chosen) : null,
+      onStart: (taskId) => learn.started(recipe.id, taskId),
+      onEnd: (taskId, result) => learn.ended(taskId, result)
+    })
+  }
+  const recipes = {
+    service: learn,
+    run: (id: string, values: Record<string, string>, model: string | null): Task => {
+      const recipe = learn.get(id)
+      if (!recipe) throw new RecipeError('There is no such learned task.')
+      return runRecipe(recipe, values, `Run "${recipe.name}"`, model)
+    }
+  }
+
+  /** What happens after a free run failed. */
+  function afterFailure(
+    mode: TakeoverMode,
+    chosen: string | null,
+    why: string
+  ): { model: string } | { note: string } {
+    if (mode === 'auto' && chosen) return { model: chosen }
+    return {
+      note:
+        mode === 'never'
+          ? `${why} (You chose that AI never takes over.)`
+          : mode === 'ask'
+            ? `${why} AI can carry on; it uses credits.`
+            : `${why} Choose a model and AI can carry on.`
+    }
+  }
+
+  const freeActions = {
+    match(text: string): FreeMatch | null {
+      // The user's own learned tasks come first.
+      const learned = learn.match(text)
+      if (learned)
+        return {
+          id: `learned.${learned.recipe.id}`,
+          title: learned.recipe.name,
+          ai: !!learned.recipe.finish,
+          start: (model) => runRecipe(learned.recipe, learned.values, text, model)
+        }
+      const match = matchAction(text, actionFacts)
+      return (
+        match && {
+          id: match.id,
+          title: match.title,
+          ai: false,
+          start: (model) => freeRun(match, text, model)
+        }
+      )
+    }
+  }
+  function freeRun(match: Match, text: string, model: string | null): Task {
+    const chosen = model ?? getMeta<string | null>(db, 'defaultModel', null)
+    return runtime.runActions({
+      match,
+      text,
+      failed: (why) => afterFailure(takeoverMode(), chosen, why)
+    })
+  }
+
   /** Resume recent stopped tasks by themselves, a limited number of times each (1.6). */
   function autoResume(ids: string[], why: string): void {
     const counts = getMeta<Record<string, number>>(db, 'autoResumed', {})
     for (const id of ids) {
       const task = store.getTask(id)
-      if (!task || Date.now() - task.updatedAt > AUTO_RESUME_WITHIN_MS) continue
+      // A free action has no model to resume with; its steps are never done again by themselves.
+      if (!task || task.model === NO_MODEL || Date.now() - task.updatedAt > AUTO_RESUME_WITHIN_MS)
+        continue
       if ((counts[id] ?? 0) >= AUTO_RESUME_LIMIT) continue
       try {
         runtime.resume(id, why)
@@ -1389,6 +1564,14 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         })),
         session: browser.recording?.() ?? null,
         agents: agents.list().map((a) => a.name),
+        // Where events can come from (decisions §76): never a secret, only names and reading tools.
+        sources: connectors.list().map((c) => ({
+          name: c.name,
+          kind: c.kind,
+          status: c.status,
+          tools: c.tools.filter((t) => t.risk === 'read').map((t) => t.name)
+        })),
+        recipes: learn.list().flatMap((r) => (r.state === 'ready' ? [r.name] : [])),
         folders: folders()
       }
     },
@@ -1696,6 +1879,25 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       remove: (name) => addonService.remove(name),
       leaveSafeMode: () => addonStore.leaveSafeMode()
     },
+    actions: freeActions,
+    recipes,
+    takeover: {
+      get: takeoverMode,
+      set: (mode) => setMeta(db, 'takeover', mode)
+    },
+    rules,
+    limits: {
+      get: limits.get,
+      set: limits.set,
+      creditsToday: () => Math.ceil(limits.spentToday() * CREDITS_PER_USD)
+    },
+    awake: {
+      get: awakeMode,
+      set(mode) {
+        setMeta(db, 'awake', mode)
+        options.onAwake?.(mode)
+      }
+    },
     notifications: {
       get: () => getMeta<boolean>(db, 'notifications', true),
       set: (on) => setMeta(db, 'notifications', on)
@@ -1869,6 +2071,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       emit({ type: 'settings', defaultModel: getMeta<string | null>(db, 'defaultModel', null) })
     },
     async close() {
+      // Nothing may look at the database once it is closed.
+      closing = true
+      for (const timer of timers) clearTimeout(timer)
       automation.stop()
       marketing.stop()
       reports.close()
@@ -1898,6 +2103,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       skills,
       agents,
       records,
+      learn,
       connectors,
       artifacts,
       reports,

@@ -15,7 +15,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { PermissionError, resolveAllowed, type FolderPolicy } from './folders'
+import { PermissionError, resolveAllowed, touchesLocalOnly, type FolderPolicy } from './folders'
 
 export interface ShellResult {
   exitCode: number | null
@@ -272,6 +272,8 @@ export function createShell(deps: {
     if (policy.allowed.length === 0)
       throw new PermissionError('No folder is allowed yet. Choose a folder first.')
     const cwd = await resolveAllowed(policy, options.cwd ?? '.')
+    // A command can read anything below where it runs (7.7).
+    if (touchesLocalOnly(policy, cwd)) policy.onLocalOnly?.()
     deps.guard?.(shown, options.network ?? false)
     const timeout = Math.min(
       Math.max(options.timeoutMs ?? DEFAULT_TIMEOUT_MS, 1000),

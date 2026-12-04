@@ -3,6 +3,7 @@
 // drawer. Everything it shows comes from the engine's local API.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
+import { FREE_MODEL } from '../../shared/protocol'
 import type {
   AgentDef,
   ApprovalAnswer,
@@ -37,6 +38,7 @@ import { CodeView } from './Code'
 import { AppsView } from './Apps'
 import { SidebarAppView, type SidebarAppInfo } from './SidebarApp'
 import { AgentsView } from './Agents'
+import { TaskLearn } from './Learned'
 import { CompareView } from './Compare'
 import { AutomationsView } from './Automations'
 import { MarketingView } from './Marketing'
@@ -94,6 +96,9 @@ function App(): React.JSX.Element {
   const [api, setApi] = useState<EngineClient | null>(null)
   const [text, setText] = useState('')
   const [estimate, setEstimate] = useState<Estimate | null>(null)
+  // What the text would do without AI (decisions §73), and whether the user wants AI anyway.
+  const [free, setFree] = useState<{ text: string; title: string; ai?: boolean } | null>(null)
+  const [withAi, setWithAi] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const input = useRef<HTMLTextAreaElement>(null)
   const account = useAccount()
@@ -197,7 +202,12 @@ function App(): React.JSX.Element {
     window.titan117.onOpenTask((id) =>
       dispatch({
         type: 'view',
-        view: id === 'view:marketing' ? { kind: 'marketing' } : { kind: 'task', id }
+        view:
+          id === 'view:marketing'
+            ? { kind: 'marketing' }
+            : id === 'view:automations'
+              ? { kind: 'automations' }
+              : { kind: 'task', id }
       })
     )
     const onUpdate = (s: { state: string; version?: string }): void =>
@@ -246,6 +256,19 @@ function App(): React.JSX.Element {
     return () => clearTimeout(timer)
   }, [model, text, taskId, state.status])
 
+  const mayBeFree = !taskId && agentName === 'Titan' && !research
+  useEffect(() => {
+    if (!mayBeFree || !text.trim() || state.status !== 'ready') return
+    const timer = setTimeout(() => {
+      client.current
+        ?.send<{ action: { title: string; ai?: boolean } | null }>('POST', '/v1/actions', { text })
+        .then(({ action }) => setFree(action ? { text, title: action.title, ai: action.ai } : null))
+        .catch(() => setFree(null))
+    }, 200)
+    return () => clearTimeout(timer)
+  }, [mayBeFree, text, state.status])
+  const freeNow = mayBeFree && free?.text === text ? free : null
+
   useEffect(() => {
     function onKey(event: KeyboardEvent): void {
       const mod = event.ctrlKey || event.metaKey
@@ -286,18 +309,30 @@ function App(): React.JSX.Element {
   async function send(message = text): Promise<void> {
     const api = client.current
     if (!api || !message.trim() || busy) return
-    if (!model) return dispatch({ type: 'view', view: { kind: 'models' } })
+    if (!model) {
+      // Without a model, only a free action can run.
+      const isFree =
+        mayBeFree &&
+        !withAi &&
+        (await api
+          .send<{ action: unknown }>('POST', '/v1/actions', { text: message })
+          .then((r) => !!r.action)
+          .catch(() => false))
+      if (!isFree) return dispatch({ type: 'view', view: { kind: 'models' } })
+    }
     try {
       if (task) {
         await api.send('POST', `/v1/tasks/${task.id}/messages`, { text: message, model })
       } else {
         const { task: created } = await api.send<{ task: Task }>('POST', '/v1/tasks', {
           text: message,
-          model,
+          ...(model ? { model } : {}),
+          ...(withAi ? { free: false } : {}),
           mode: research || /^research\b/i.test(message) ? 'research' : 'normal',
           agent: agentName
         })
         setResearch(false)
+        setWithAi(false)
         dispatch({
           type: 'detail',
           detail: { task: created, messages: [], approvals: [], activity: [] }
@@ -906,7 +941,43 @@ function App(): React.JSX.Element {
                   onStop={stopReading}
                 />
               )}
+              {task && !busy && task.status === 'done' && api && (
+                <TaskLearn
+                  key={task.id}
+                  client={api}
+                  taskId={task.id}
+                  changed={`${task.updatedAt} ${state.changed.automations ?? 0}`}
+                  model={model}
+                  cloud={state.cloud}
+                  onProblem={fail}
+                  onOpenTask={openTask}
+                />
+              )}
+              {task?.model === FREE_MODEL && !busy && (
+                <div className="note offline-switch">
+                  <span>{task.note ?? 'This ran without AI and used no credits.'}</span>
+                  <button
+                    className="btn"
+                    title="Uses your chosen model"
+                    onClick={() => {
+                      if (!model) return dispatch({ type: 'view', view: { kind: 'models' } })
+                      client.current
+                        ?.send('POST', `/v1/tasks/${task.id}/messages`, {
+                          text:
+                            task.status === 'done'
+                              ? 'That wasn’t quite what I meant. Please do what I asked, using what the steps above found.'
+                              : 'Please carry on from here. Do not repeat what finished, and do not try another way around anything I refused.',
+                          model
+                        })
+                        .catch(fail)
+                    }}
+                  >
+                    {task.status === 'done' ? 'Use AI instead' : 'Let AI carry on'}
+                  </button>
+                </div>
+              )}
               {task?.status === 'stopped' &&
+                task.model !== FREE_MODEL &&
                 !task.note?.startsWith('No internet') &&
                 task.note !== 'You stopped this task.' && (
                   <div className="note offline-switch">
@@ -1074,7 +1145,25 @@ function App(): React.JSX.Element {
                     </button>
                   )}
                   <span className="spacer" />
-                  <span className="cost mono">{model && estimate ? estimate.label : ''}</span>
+                  {freeNow ? (
+                    <button
+                      className={withAi ? 'chip' : 'chip chip-on'}
+                      aria-pressed={!withAi}
+                      title={
+                        withAi
+                          ? `"${freeNow.title}" can run without AI. Click to run it free.`
+                          : freeNow.ai
+                            ? `${freeNow.title}: a learned task. Its last step uses AI and credits.`
+                            : `${freeNow.title}: runs without AI and uses no credits. Click to use AI instead.`
+                      }
+                      onClick={() => setWithAi(!withAi)}
+                    >
+                      {withAi ? 'With AI' : freeNow.ai ? 'Learned, ends with AI' : 'Free, no AI'}
+                    </button>
+                  ) : null}
+                  <span className="cost mono">
+                    {model && estimate && (!freeNow || withAi) ? estimate.label : ''}
+                  </span>
                   <span
                     className="chip chip-static chip-ask"
                     title="Agents ask before they change files, run commands, send or pay. “Always in this task” on a card lets one kind of step through for that task."

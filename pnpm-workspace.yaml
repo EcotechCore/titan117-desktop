@@ -23,5 +23,7 @@ overrides:
   cross-spawn: 7.1.2
   # GHSA-7c32-79xj-j3jp and about twenty more (high), inside electron-builder, node-gyp and cmake-js.
   tar: 8.0.5
+  # GHSA-hrxw-jjj6-2g2j (high), inside Mermaid; diagrams in answers.
+  dompurify: 3.5.1
 patchedDependencies:
   tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch

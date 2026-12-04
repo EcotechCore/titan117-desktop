@@ -21,3 +21,12 @@ export function wrapUntrusted(content: string, source: string): string {
   const defused = content.replace(/<<\s*(END-)?UNTRUSTED-DATA/gi, '<​<$1UNTRUSTED-DATA')
   return `<<${OPEN} ${id}>> (from ${source})\n${defused}\n<<END-${OPEN} ${id}>>`
 }
+
+/** The content of a wrapped block, to show to the user (never to a model). */
+export function unwrapUntrusted(text: string): string {
+  const m =
+    /^<<UNTRUSTED-DATA ([0-9a-f]{12})>> \(from [^\n]*\)\n([\s\S]*)\n<<END-UNTRUSTED-DATA \1>>$/.exec(
+      text
+    )
+  return m ? m[2] : text
+}

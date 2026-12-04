@@ -13,7 +13,7 @@
  *   charged when it ends, and only its owner may follow it.
  * - Models: `GET /models?output_modalities=image` (or `video`).
  */
-import { OPENROUTER_BASE, type CloudAccess } from './openrouter'
+import { creditsMessage, OPENROUTER_BASE, type CloudAccess } from './openrouter'
 import type { Fetch } from './net'
 
 export type MediaKind = 'image' | 'video'
@@ -53,8 +53,11 @@ export const VIDEO_MAX_MS = 20 * 60_000
 
 async function refusal(response: Response, via: CloudAccess['via']): Promise<MediaError> {
   let detail = ''
+  let code = ''
   try {
-    detail = ((await response.json()) as { error?: { message?: string } }).error?.message ?? ''
+    const { error } = (await response.json()) as { error?: { message?: string; code?: unknown } }
+    detail = error?.message ?? ''
+    code = String(error?.code ?? '')
   } catch {
     // No readable body.
   }
@@ -63,7 +66,7 @@ async function refusal(response: Response, via: CloudAccess['via']): Promise<Med
   if (response.status === 402)
     return new MediaError(
       via === 'credits'
-        ? 'No credits left, or no active plan. Top up on your account page.'
+        ? creditsMessage(code, detail)
         : 'The OpenRouter account has no credit left.'
     )
   if (response.status === 429) return new MediaError('Too many calls at once. Try again shortly.')

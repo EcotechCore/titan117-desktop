@@ -7,6 +7,7 @@ import {
   ipcMain,
   net,
   Notification,
+  powerMonitor,
   powerSaveBlocker,
   protocol,
   safeStorage,
@@ -15,7 +16,8 @@ import {
   type IpcMainInvokeEvent,
   type UtilityProcess
 } from 'electron'
-import { join, normalize, sep } from 'path'
+import { dirname, join, normalize, sep } from 'path'
+import { DEFAULT_AWAKE, isAwakeMode, shouldStayAwake, type AwakeMode } from '../shared/awake'
 import { allowedFolder, findEditors, openInEditor } from './lib/editors'
 import { GitHubSignIn } from './lib/github'
 import {
@@ -33,7 +35,7 @@ import { Account, type AccountView } from './lib/account'
 import { startUpdates, type UpdateState } from './lib/updates'
 import { isSidebarNavigation, sidebarAppOf, sidebarResponse } from './lib/sidebar-files'
 import { Keys } from './lib/keys'
-import { ConnectorSecrets } from './lib/connector-secrets'
+import { ConnectorSecrets, isSignInUrl } from './lib/connector-secrets'
 import { SiteLogins } from './lib/site-logins'
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
 import {
@@ -246,7 +248,8 @@ function startEngine(): void {
   })
   engine = child
   connection = new Promise<Connection>((resolve, reject) => {
-    child.once('message', (message: { type: string; port: number; token: string }) => {
+    // Not `once`: the engine may say something else before it is ready.
+    child.on('message', (message: { type: string; port: number; token: string }) => {
       if (message.type === 'ready') {
         resolve({ url: `http://127.0.0.1:${message.port}`, token: message.token })
         // A new or restarted engine starts locked until it hears where the account stands.
@@ -269,19 +272,37 @@ function startEngine(): void {
     (message: {
       type?: string
       running?: number
+      mode?: unknown
       note?: { title: string; body: string; taskId: string }
+      url?: unknown
+      id?: unknown
+      value?: unknown
     }) => {
       if (message?.type === 'online') renewLease()
-      else if (message?.type === 'busy') keepAwake((message.running ?? 0) > 0)
-      else if (message?.type === 'notify' && message.note) {
+      else if (message?.type === 'busy') {
+        tasksRunning = message.running ?? 0
+        keepAwake()
+      } else if (message?.type === 'awake' && isAwakeMode(message.mode)) {
+        awakeMode = message.mode
+        keepAwake()
+      } else if (message?.type === 'notify' && message.note) {
         notify(message.note)
         remoteHooks?.notice(message.note)
+      } else if (message?.type === 'openUrl' && isSignInUrl(message.url)) {
+        // A connector's sign-in page (decisions §76), in the user's own browser.
+        void shell.openExternal(message.url)
+      } else if (message?.type === 'connectorSignIn') {
+        connectorSecrets?.setSignIn(message.id, message.value)
       }
     }
   )
 
   child.once('exit', (code) => {
-    if (engine === child) engine = null
+    if (engine === child) {
+      engine = null
+      tasksRunning = 0
+      keepAwake()
+    }
     if (quitting) return
     crashed = code
     // The engine crashed: start it again (a few times), and tell the window.
@@ -296,11 +317,14 @@ function startEngine(): void {
 // ---------------------------------------------------------------- awake and notifications
 
 let awakeBlocker: number | null = null
+let awakeMode: AwakeMode = DEFAULT_AWAKE
+let tasksRunning = 0
 
-/** While a task runs the laptop doesn't go to sleep on its own (1.5); the screen still may. */
-function keepAwake(busy: boolean): void {
-  if (busy && awakeBlocker === null) awakeBlocker = powerSaveBlocker.start('prevent-app-suspension')
-  if (!busy && awakeBlocker !== null) {
+/** The laptop doesn't go to sleep on its own while the user's setting says so (1.5, decisions §72); the screen still may. */
+function keepAwake(): void {
+  const stay = shouldStayAwake(awakeMode, tasksRunning, powerMonitor.isOnBatteryPower())
+  if (stay && awakeBlocker === null) awakeBlocker = powerSaveBlocker.start('prevent-app-suspension')
+  if (!stay && awakeBlocker !== null) {
     powerSaveBlocker.stop(awakeBlocker)
     awakeBlocker = null
   }
@@ -736,6 +760,10 @@ if (!app.requestSingleInstanceLock()) {
 function start(): void {
   electronApp.setAppUserModelId('com.ecotechcore.titan117')
 
+  // Plugged in or unplugged: the keep-awake setting may say something else now.
+  powerMonitor.on('on-ac', keepAwake)
+  powerMonitor.on('on-battery', keepAwake)
+
   // The app's own files, and nothing outside the renderer folder.
   protocol.handle(APP_SCHEME, (request) => {
     const { host, pathname } = new URL(request.url)
@@ -802,7 +830,18 @@ function start(): void {
     serverKeys: account?.serverKeys(),
     openExternal: (url) => shell.openExternal(url),
     notify: quietNotice,
-    fromOurPage
+    fromOurPage,
+    places: {
+      home: app.getPath('home'),
+      usual: () =>
+        (['documents', 'desktop', 'downloads', 'pictures'] as const).map((n) => app.getPath(n)),
+      own: [
+        app.getPath('userData'),
+        app.getAppPath(),
+        process.resourcesPath,
+        dirname(app.getPath('exe'))
+      ]
+    }
   })
   createWindow()
 

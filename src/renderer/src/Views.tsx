@@ -172,7 +172,7 @@ export function ModelsView({
         </p>
       ) : engine.cloudVia === 'credits' ? (
         <p className="muted">
-          Cloud models use your credits: OpenRouter&apos;s price plus 25%, one credit per cent. The
+          Cloud models use your credits: OpenRouter&apos;s price plus 50%, one credit per cent. The
           cost of each step is shown before you send, at OpenRouter&apos;s own prices.
         </p>
       ) : engine.cloudVia === 'dev' ? (

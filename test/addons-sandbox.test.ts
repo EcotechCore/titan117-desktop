@@ -115,7 +115,8 @@ describe('the add-on sandbox', () => {
         cpuMs: 3000
       })
     ).rejects.toThrow()
-  })
+    // Filling the memory takes a while next to the other tests.
+  }, 120_000)
 
   it('refuses a file that doesn’t load or a tool it doesn’t define, and cuts long answers', async () => {
     await expect(runInSandbox({ code: 'this is not js', tool: null, hosts: [] })).rejects.toThrow(

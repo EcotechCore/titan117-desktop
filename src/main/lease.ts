@@ -10,6 +10,10 @@ import { createPublicKey, verify } from 'node:crypto'
 import {
   SECOND_FACTOR_PROOF_PREFIX,
   SECOND_FACTOR_PROOF_TTL_MS,
+  FILES_PROOF_PREFIX,
+  FILES_PROOF_TTL_MS,
+  SECRET_PROOF_TTL_MS,
+  type FilesProof,
   type SecondFactorProof
 } from '../shared/remote-protocol'
 
@@ -128,6 +132,49 @@ export function verifySecondFactorProof(
   expect: { account: string; deviceKey: string; approvalId: string; now: number },
   keys: string[] = LEASE_PUBLIC_KEYS
 ): SecondFactorProof | null {
+  const p = openProof<SecondFactorProof>(proof, SECOND_FACTOR_PROOF_PREFIX, keys)
+  const ok =
+    p &&
+    p.kind === 'second-factor' &&
+    proofIsFor(p, expect, SECOND_FACTOR_PROOF_TTL_MS) &&
+    p.approval === expect.approvalId
+  return ok ? p : null
+}
+
+/**
+ * Convex's signed proof to get files (decisions §75): ours, this account,
+ * this device, not expired. What it's for (`scope`) is the caller's to check.
+ */
+export function verifyFilesProof(
+  proof: string,
+  expect: { account: string; deviceKey: string; now: number },
+  keys: string[] = LEASE_PUBLIC_KEYS
+): FilesProof | null {
+  const p = openProof<FilesProof>(proof, FILES_PROOF_PREFIX, keys)
+  if (!p || p.kind !== 'files' || typeof p.scope !== 'string') return null
+  const ttl = p.scope === 'read' ? FILES_PROOF_TTL_MS : SECRET_PROOF_TTL_MS
+  return proofIsFor(p, expect, ttl) ? p : null
+}
+
+function proofIsFor(
+  p: SecondFactorProof | FilesProof,
+  expect: { account: string; deviceKey: string; now: number },
+  ttl: number
+): boolean {
+  return (
+    p.v === 1 &&
+    p.sub === expect.account &&
+    p.key === expect.deviceKey &&
+    typeof p.exp === 'number' &&
+    typeof p.iat === 'number' &&
+    p.exp > expect.now &&
+    p.iat <= expect.now + 60_000 &&
+    p.exp - p.iat <= ttl
+  )
+}
+
+/** A proof's contents if one of our keys signed it over this prefix. Never throws. */
+function openProof<T>(proof: string, prefix: string, keys: string[]): T | null {
   const [body, sig, extra] = proof.split('.')
   if (!body || !sig || extra !== undefined) return null
   const signed = keys.some((spki) => {
@@ -135,7 +182,7 @@ export function verifySecondFactorProof(
       const key = createPublicKey({ key: Buffer.from(spki, 'base64'), format: 'der', type: 'spki' })
       return verify(
         'sha256',
-        Buffer.from(SECOND_FACTOR_PROOF_PREFIX + body),
+        Buffer.from(prefix + body),
         { key, dsaEncoding: 'ieee-p1363' },
         fromBase64url(sig)
       )
@@ -145,19 +192,8 @@ export function verifySecondFactorProof(
   })
   if (!signed) return null
   try {
-    const p = JSON.parse(fromBase64url(body).toString('utf8')) as SecondFactorProof
-    const ok =
-      p.v === 1 &&
-      p.kind === 'second-factor' &&
-      p.sub === expect.account &&
-      p.key === expect.deviceKey &&
-      p.approval === expect.approvalId &&
-      typeof p.exp === 'number' &&
-      typeof p.iat === 'number' &&
-      p.exp > expect.now &&
-      p.iat <= expect.now + 60_000 &&
-      p.exp - p.iat <= SECOND_FACTOR_PROOF_TTL_MS
-    return ok ? p : null
+    const p = JSON.parse(fromBase64url(body).toString('utf8')) as T | null
+    return p && typeof p === 'object' ? p : null
   } catch {
     return null
   }
