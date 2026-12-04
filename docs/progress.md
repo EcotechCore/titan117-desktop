@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 4 Dec 2026 · Your rules: who may be written to and money (decisions §77)
+
+`lib/rules.ts`, read in the permission layer's gate and in a browser final step's question; Setup → Your rules (`SetupRules.tsx`); a warning under "Local models only" in Documents. Off by default; a rule only adds a question or a stop.
+
+- **Checks:** 904 tests (`test/rules.test.ts` new, with the off/ask/never measure), typecheck, lint, licences. Built app: the rules save, survive a restart, and a bad address is refused. **Not run:** a live model, or a real service.
+
 ### 3 Dec 2026 · Rules as settings, first part: local-models-only folders (7.7)
 
 Closed the ways a cloud model could still see a local-models-only folder: a search from the folder above, a command run in or above it, the parts a task hands over (shared both ways), images and videos, and the user's own coding tools (they use a cloud model, so our engine takes the job). Enforced by `test/documents.test.ts` (search and parts); the command, media and coding-tool checks have no test of their own yet. Known limits: a command that reads the folder by its full path from elsewhere, and notes or files written outside it from what was read. Next: who may be written to, the money limit, the settings screen with the warning, measuring, decisions §77.
