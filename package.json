@@ -55,7 +55,7 @@
     "mammoth": "^1.13.0",
     "marked": "^18.2.0",
     "node-ical": "0.27.7",
-    "node-llama-cpp": "3.22.3",
+    "node-llama-cpp": "3.22.4",
     "pdfjs-dist": "^6.5.438",
     "playwright-core": "1.65.1",
     "postal-mime": "^4.2.1",
