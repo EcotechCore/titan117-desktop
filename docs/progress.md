@@ -44,6 +44,10 @@ Each entry: date, phase, what was done, and anything left open. One entry per pi
 
 The owner asked for two things after a look at the code: seeing the laptop's screen from the phone (nothing could do it; only website screenshots through a task) and keeping what Titan reads on the web (pages were cached 15 minutes in memory only, §44.5). Both are written as decisions to confirm: §78 (pictures of the screen and of an app's preview at chosen sizes, free and without daily limits, kept only on the laptop, a second factor for the screen, never in chats) and §79 (a local library of pages with why they were read, searched before paying for a search, never from private tasks). §44.5 points to §79. Owner checklist updated. No desktop code yet.
 
+### 7 Dec 2026 · Dependency updates (Dependabot)
+
+Nine Dependabot updates in one pull request: actions/setup-node 7.2.0, @anthropic-ai/sdk 1.15.0, node-llama-cpp 3.22.4, @napi-rs/canvas 1.2.1, docx 9.16.2, marked 18.4.0, vitest 5.1.2, @types/react 19.3.3, eslint-plugin-react-refresh 0.5.8. Audit at "high", licences, lint, tests, build and the build check pass locally. Held: Electron 45 (#75, a major version that needs the built app tried by hand) and @types/node 25 (#68, we run Node 24). A real model call and a local model not tried in the app.
+
 ### 4 Dec 2026 · DOMPurify raised to 3.5.1
 
 CI's dependency audit failed on GHSA-hrxw-jjj6-2g2j (high) in DOMPurify, which comes with Mermaid (diagrams in answers). An override to 3.5.1, as for the others in `pnpm-workspace.yaml`. Audit clean at "high"; 904 tests, build, licences pass. Diagrams not looked at in the app.
