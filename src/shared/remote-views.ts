@@ -36,8 +36,28 @@ export interface RemoteFilesView extends RemoteFilesSettings {
   log: FetchedFile[]
 }
 
+/** A picture sent to a paired device (decisions §78), kept in the laptop's screenshots folder. */
+export interface SeenPicture {
+  at: number
+  device: string
+  kind: 'screen' | 'app'
+  label: string
+  /** Inside the screenshots folder: `<date>/<time>-<words>.jpg`. */
+  file: string
+}
+
+export interface RemoteScreenView {
+  /** Screen pictures switched on; app previews come with remote control. */
+  on: boolean
+  /** Where the pictures are kept. */
+  folder: string
+  /** The last pictures sent, newest first. */
+  log: SeenPicture[]
+}
+
 export interface RemoteView {
   files: RemoteFilesView | null
+  screen: RemoteScreenView | null
   /** The laptop's own setting. */
   on: boolean
   /** Convex confirmed it after the second factor. */

@@ -42,7 +42,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Decisions §79** (to be confirmed): the web library. Above all: pages kept with why they were read, fresh for 7 days, 500 MB, nothing from a private task, only pages and not search results, a Library screen to search and clear it.
 - [ ] **Decide whether search results should be kept too** (not only the pages read). If yes, Claude first checks Exa's, Tavily's and OpenRouter's terms (Brave's forbid it).
 - [ ] **Lawyer:** the web library keeps a private copy of pages on the user's laptop (§79.8); add it to the terms review.
-- [ ] **Building both** is code: switch this session to Fable 5.2 first.
+- [ ] **Try pictures from your phone (§78, built 14 Dec 2026):** put the new Convex functions on the development deployment (`npx convex dev` in `packages/backend`), run the web app and the desktop app from this branch, and on the laptop switch on Remote control → **Let my paired devices see this screen**. On your phone's `/remote` page, under **Pictures**: **See the screen** (your second factor, or the development flag), then pick an app and Phone, Tablet and Desktop and **Take pictures**. Check the notification on the laptop and the pictures in **Open the pictures folder**.
 
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 

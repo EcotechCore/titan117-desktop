@@ -136,6 +136,10 @@ declare global {
         /** Getting files (decisions §75). Switching on asks in the system's own dialog. */
         files(next: Partial<RemoteFilesSettings>): Promise<RemoteView>
         filesPick(list: 'folders' | 'leaveOut'): Promise<RemoteView>
+        /** Seeing the screen from a paired device (decisions §78). Switching on asks in the system's own dialog. */
+        screen(on: boolean): Promise<RemoteView>
+        /** Opens the folder the pictures are kept in. */
+        screenFolder(): Promise<RemoteView>
         /** The laptop-only categories answered remotely after a second factor (decisions §65.7). */
         secondFactor(next?: ('external' | 'commands')[]): Promise<('external' | 'commands')[]>
         onChange(listener: (view: RemoteView) => void): void

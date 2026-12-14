@@ -12,8 +12,11 @@ import {
   SECOND_FACTOR_PROOF_TTL_MS,
   FILES_PROOF_PREFIX,
   FILES_PROOF_TTL_MS,
+  SCREEN_PROOF_PREFIX,
+  SCREEN_PROOF_TTL_MS,
   SECRET_PROOF_TTL_MS,
   type FilesProof,
+  type ScreenProof,
   type SecondFactorProof
 } from '../shared/remote-protocol'
 
@@ -156,8 +159,21 @@ export function verifyFilesProof(
   return proofIsFor(p, expect, ttl) ? p : null
 }
 
+/**
+ * Convex's signed proof to see this laptop's screen (decisions §78.4): ours,
+ * this account, this device, at most ten minutes, not expired.
+ */
+export function verifyScreenProof(
+  proof: string,
+  expect: { account: string; deviceKey: string; now: number },
+  keys: string[] = LEASE_PUBLIC_KEYS
+): ScreenProof | null {
+  const p = openProof<ScreenProof>(proof, SCREEN_PROOF_PREFIX, keys)
+  return p && p.kind === 'screen' && proofIsFor(p, expect, SCREEN_PROOF_TTL_MS) ? p : null
+}
+
 function proofIsFor(
-  p: SecondFactorProof | FilesProof,
+  p: SecondFactorProof | FilesProof | ScreenProof,
   expect: { account: string; deviceKey: string; now: number },
   ttl: number
 ): boolean {

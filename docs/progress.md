@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 14 Dec 2026 · Pictures for your phone: the screen and apps at any size (decisions §78)
+
+`remote-screen.ts`: the switch (only in the window, after the system's dialog; off with remote control), screen pictures with a checked `ScreenProof` and an unlocked laptop, app previews by id at the size asked, each kept in `<data>/screenshots/<date>/` with a 30-day log, a notification for every screen picture, one request at a time per device, nothing for chats. `screen-capture.ts` takes the screen with Electron's `desktopCapturer` (at most 1920 wide, a JPEG); the apps service's new `picture` opens the preview in Edge or Chrome with only the preview reachable (`POST /v1/apps/picture`). The Remote control screen has the switch, the log and **Open the pictures folder**. Tests: `remote-screen.test.ts` (7) and the apps service's picture; 913 tests, typecheck and lint pass. Not seen working: a real capture and a real paired phone (the owner's check).
+
 ### 14 Dec 2026 · Seeing the screen and the web library (decisions §78, §79, shared docs copy)
 
 The owner asked for two things after a look at the code: seeing the laptop's screen from the phone (nothing could do it; only website screenshots through a task) and keeping what Titan reads on the web (pages were cached 15 minutes in memory only, §44.5). Both are written as decisions to confirm: §78 (pictures of the screen and of an app's preview at chosen sizes, free and without daily limits, kept only on the laptop, a second factor for the screen, never in chats) and §79 (a local library of pages with why they were read, searched before paying for a search, never from private tasks). §44.5 points to §79. Owner checklist updated. No desktop code yet.

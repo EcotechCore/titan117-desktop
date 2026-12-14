@@ -1341,6 +1341,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       }
       return apps.startPreview(real)
     },
+    async picture(folder: string, width: number, height: number) {
+      const real = await resolveAllowed(policy(), folder)
+      return { jpeg: (await apps.picture(real, { width, height })).toString('base64') }
+    },
     /** The emulator's state (6.22). */
     android() {
       return { ...android.status(), ...androidState }

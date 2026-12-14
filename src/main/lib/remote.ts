@@ -39,6 +39,7 @@ import {
 import type { RemoteView, TrustedDevice } from '../../shared/remote-views'
 import type { RemoteCommands } from './remote-commands'
 import type { RemoteFiles } from './remote-files'
+import type { RemoteScreen } from './remote-screen'
 
 interface Stored {
   on: boolean
@@ -83,6 +84,8 @@ export interface RemoteDeps {
   commands: RemoteCommands
   /** The user's own files for a paired device (decisions §75). */
   files?: RemoteFiles
+  /** Pictures of the screen and of apps for a paired device (decisions §78). */
+  screen?: RemoteScreen
   notify(title: string, body: string): void
   /**
    * Checks Convex's signed proof of a fresh second factor for one answer
@@ -150,6 +153,7 @@ export class Remote {
   view(): RemoteView {
     return {
       files: this.deps.files?.view() ?? null,
+      screen: this.deps.screen?.view() ?? null,
       on: this.stored.on,
       confirmed: this.stored.on && this.confirmed,
       problem: this.problem,
@@ -275,6 +279,11 @@ export class Remote {
       this.lastState = ''
     }
     this.changed()
+  }
+
+  /** The screen switch or its log changed (remote-screen.ts). */
+  screenChanged(settings: boolean): void {
+    this.filesChanged(settings)
   }
 
   private dropFiles(): void {
@@ -485,6 +494,22 @@ export class Remote {
       for (const event of answer.events) await this.queue(device.publicKey, event)
       return
     }
+    if (c.type === 'screen.list' || c.type === 'screen.capture' || c.type === 'app.picture') {
+      const answer = (await this.deps.screen?.answer(c, envelope.id, device)) ?? {
+        error: 'Update Titan117 on the laptop to see pictures from it.'
+      }
+      if ('error' in answer)
+        return this.queue(device.publicKey, {
+          type: 'done',
+          commandId: envelope.id,
+          ok: false,
+          error: answer.error
+        })
+      // The device removed, or remote control switched off, while it was being taken.
+      if (!this.stored.on || !this.stored.devices.includes(device)) return
+      for (const event of answer.events) await this.queue(device.publicKey, event)
+      return
+    }
     // A laptop-only answer with a second factor: the proof must name this device and this approval.
     if (
       c.type === 'approval.answer' &&
@@ -548,7 +573,8 @@ export class Remote {
             type: 'state',
             laptop: this.deps.laptopName,
             ...state,
-            ...(this.deps.files ? { files: this.deps.files.offer() } : {})
+            ...(this.deps.files ? { files: this.deps.files.offer() } : {}),
+            ...(this.deps.screen ? { screen: this.deps.screen.offer() } : {})
           },
           news
         )
@@ -585,7 +611,11 @@ export class Remote {
       { v: REMOTE_PROTOCOL_VERSION, id: randomId(), sentAt: this.now(), event },
       this.key.private
     )
-    const file = event.type === 'files' || event.type === 'filePart'
+    const file =
+      event.type === 'files' ||
+      event.type === 'filePart' ||
+      event.type === 'picture' ||
+      event.type === 'screens'
     this.outbox.push({
       ...{ to, kind: 'event', msgId: header.id, sealed },
       ...(notify ? { notify } : {}),

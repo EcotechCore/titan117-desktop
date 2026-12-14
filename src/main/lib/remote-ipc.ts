@@ -3,16 +3,19 @@
  * the engine client they use, and what the window may ask. Bot tokens go in
  * from the window and never come back out.
  */
-import { BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from 'electron'
+import { mkdirSync } from 'node:fs'
 import { hostname } from 'node:os'
 
 import { realFolder } from '../../engine/lib/folders'
 import type { RemoteFilesSettings } from '../../shared/remote-views'
-import { verifyFilesProof, verifySecondFactorProof } from '../lease'
+import { verifyFilesProof, verifyScreenProof, verifySecondFactorProof } from '../lease'
 import { LaptopSync } from './laptop-sync'
 import { TeamSync } from './team-sync'
 import { Remote } from './remote'
 import { RemoteFiles } from './remote-files'
+import { RemoteScreen, type LaptopApp } from './remote-screen'
+import { captureScreen, laptopLocked, laptopScreens } from './screen-capture'
 import { RemoteCommands, type EngineCall } from './remote-commands'
 import { Slack } from './slack'
 import { Telegram } from './telegram'
@@ -95,8 +98,38 @@ export function startRemote(w: RemoteWiring): RemoteHooks {
     alertOthers: (text, except) => remote?.broadcast({ type: 'alert', text }, except),
     onChange: (settings) => remote?.filesChanged(settings)
   })
+  // Pictures of the screen and of apps (decisions §78): kept only on this laptop.
+  const screen = new RemoteScreen({
+    dataDir: w.dataDir,
+    screens: laptopScreens,
+    capture: captureScreen,
+    locked: laptopLocked,
+    apps: async () =>
+      (await engine<{ apps: LaptopApp[] }>('GET', '/v1/apps')).apps.map(
+        ({ folder, title, kind }) => ({
+          folder,
+          title,
+          kind
+        })
+      ),
+    appPicture: async (folder, width, height) =>
+      Buffer.from(
+        (await engine<{ jpeg: string }>('POST', '/v1/apps/picture', { folder, width, height }))
+          .jpeg,
+        'base64'
+      ),
+    checkProof: (proof, deviceKey) => {
+      const account = w.accountId()
+      return account
+        ? verifyScreenProof(proof, { account, deviceKey, now: Date.now() }, w.serverKeys)
+        : null
+    },
+    notify: w.notify,
+    onChange: (settings) => remote?.screenChanged(settings)
+  })
   remote = new Remote({
     files,
+    screen,
     dataDir: w.dataDir,
     laptopName: hostname().slice(0, 60) || 'Laptop',
     keychain: w.keychain,
@@ -174,7 +207,8 @@ export function startRemote(w: RemoteWiring): RemoteHooks {
   const sl = slack
   ipcMain.handle('remote:status', (e) => (guard(e), r.view()))
   ipcMain.handle('remote:switchOn', async (e) => (guard(e), await r.switchOn(), r.view()))
-  ipcMain.handle('remote:switchOff', (e) => (guard(e), r.switchOff(), r.view()))
+  // Seeing the screen goes off with remote control (decisions §78.2).
+  ipcMain.handle('remote:switchOff', (e) => (guard(e), screen.set(false), r.switchOff(), r.view()))
   ipcMain.handle('remote:pair', (e) => (guard(e), r.startPairing(), r.view()))
   ipcMain.handle('remote:answerPairing', (e, id: unknown, accept: unknown) => {
     guard(e)
@@ -248,6 +282,27 @@ export function startRemote(w: RemoteWiring): RemoteHooks {
       if (yes) change.secrets = true
     }
     if (Object.keys(change).length) files.set(change)
+    return r.view()
+  })
+  // Seeing the screen (decisions §78): switched on only here, after the system's own dialog.
+  ipcMain.handle('remote:screen', async (e, on: unknown) => {
+    guard(e)
+    if (on === false) screen.set(false)
+    if (on === true && !screen.view().on) {
+      const yes = await ask(
+        e,
+        'Let your paired devices see this screen?',
+        'From your phone or browser, after your second factor, you can see a picture of whatever this screen shows, passwords and messages included. Each picture is kept only on this laptop, and you get a notification every time.',
+        'Switch on'
+      )
+      if (yes) screen.set(true)
+    }
+    return r.view()
+  })
+  ipcMain.handle('remote:screenFolder', async (e) => {
+    guard(e)
+    mkdirSync(screen.folder(), { recursive: true })
+    await shell.openPath(screen.folder())
     return r.view()
   })
   ipcMain.handle('remote:filesPick', async (e, list: unknown) => {

@@ -130,6 +130,16 @@ export interface BrowserTests {
       loadTimeoutMs?: number
     }
   ): Promise<BrowserReport>
+  /**
+   * One JPEG of the preview at a size, in Edge or Chrome (decisions §78):
+   * only the preview is reachable, as in `run`. Optional so tests' fakes
+   * need not have it.
+   */
+  picture?(
+    url: string,
+    size: { width: number; height: number },
+    options?: { mobile?: boolean; loadTimeoutMs?: number }
+  ): Promise<Buffer>
 }
 
 export function createBrowserTests(deps: {
@@ -534,5 +544,32 @@ export function createBrowserTests(deps: {
     return report
   }
 
-  return { status, ensure, run }
+  async function picture(
+    url: string,
+    size: { width: number; height: number },
+    options: { mobile?: boolean; loadTimeoutMs?: number } = {}
+  ): Promise<Buffer> {
+    const origin = new URL(url).origin
+    const browser = await launch('chromium')
+    try {
+      const context = await browser.newContext({
+        viewport: size,
+        ...(options.mobile ? { isMobile: true, hasTouch: true } : {}),
+        serviceWorkers: 'block'
+      })
+      await context.route('**/*', (route) =>
+        route.request().url().startsWith(origin) || /^(data|blob):/.test(route.request().url())
+          ? route.continue()
+          : route.abort('blockedbyclient')
+      )
+      const page = await context.newPage()
+      await page.goto(url, { waitUntil: 'load', timeout: options.loadTimeoutMs ?? 30_000 })
+      await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => undefined)
+      return await page.screenshot({ type: 'jpeg', quality: 80, fullPage: false })
+    } finally {
+      await browser.close().catch(() => undefined)
+    }
+  }
+
+  return { status, ensure, run, picture }
 }

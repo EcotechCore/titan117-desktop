@@ -199,6 +199,8 @@ export function createApi(deps: {
     versions(folder: string): Promise<unknown>
     screenshot(folder: string, id: string, file: string): Promise<string>
     preview(folder: string, action: 'start' | 'stop'): Promise<{ url: string | null }>
+    /** One JPEG of an app's preview at a size, base64, for a paired phone (decisions §78). */
+    picture(folder: string, width: number, height: number): Promise<{ jpeg: string }>
     phone(folder: string): Promise<{ url: string; phone: string }>
     android(): unknown
     androidAction(action: string, folder?: string): Promise<unknown>
@@ -931,6 +933,15 @@ export function createApi(deps: {
         if (id === 'preview')
           return a.preview(folder, field(body, 'action') === 'stop' ? 'stop' : 'start')
         if (id === 'phone') return a.phone(folder)
+        if (id === 'picture') {
+          const side = (name: string): number => {
+            const value = field(body, name)
+            if (!Number.isInteger(value) || (value as number) < 240 || (value as number) > 3840)
+              throw new ApiError(400, 'BAD_REQUEST', `"${name}" must be 240 to 3840 pixels.`)
+            return value as number
+          }
+          return a.picture(folder, side('width'), side('height'))
+        }
         if (id === 'installer') return a.installer(folder)
         if (id === 'sandbox') return a.sandbox(folder)
         if (id === 'check') return a.check(folder)

@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { renderSVG } from 'uqr'
 
-import { GetFiles } from './RemoteFiles'
+import { GetFiles, SeeScreen } from './RemoteFiles'
 import type { RemoteView, SlackView, SyncView, TelegramView } from '../../preload/index.d'
 
 type Category = 'external' | 'commands'
@@ -228,6 +228,14 @@ export function RemoteView({
               files={remote.files}
               change={(next) => void act(() => r.files(next), setRemote)}
               pick={(list) => void act(() => r.filesPick(list), setRemote)}
+            />
+          )}
+
+          {remote.screen && (
+            <SeeScreen
+              screen={remote.screen}
+              change={(on) => void act(() => r.screen(on), setRemote)}
+              openFolder={() => void act(() => r.screenFolder(), setRemote)}
             />
           )}
 
