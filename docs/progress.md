@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 14 Dec 2026 · unzipper raised to 0.12.5
+
+CI's dependency audit failed on GHSA-2756-j7rr-9464 (high, Zip Slip) in unzipper, which comes with ExcelJS and is used only by its streaming reader, which Titan doesn't call. An override to 0.12.5 (MIT), as for the others in `pnpm-workspace.yaml`. 918 tests, typecheck, lint and the licence check pass; the audit has no high finding left.
+
 ### 14 Dec 2026 · The web library: pages read once are free the next time (decisions §79)
 
 `web-library.ts` (a `web_pages` table with FTS5, accents folded; text and links per page; fresh for 1, 7 or 30 days; 500 MB, the longest unused out first), used only inside the permission layer: `pages.read` gives a fresh kept page (the network policy still checks the site) and keeps what it reads unless the task is private, the address isn't public, the page says `noarchive` or it's a watch's fresh read; `search` answers from the library when a recent page matches every word, for free, filtered by the agent's site lists. `web_search` and `web_fetch` take `fresh: true` and say when a page came from the library. `GET/PUT/DELETE /v1/library` and the **Web library** section on Setup. Tests: `web-library.test.ts` (6, with whole tasks through the engine); 918 tests, typecheck and lint pass. Not yet: search by meaning, and browser-tool pages. Not seen in the app.

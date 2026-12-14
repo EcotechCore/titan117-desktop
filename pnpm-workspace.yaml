@@ -25,5 +25,7 @@ overrides:
   tar: 8.0.5
   # GHSA-hrxw-jjj6-2g2j (high), inside Mermaid; diagrams in answers.
   dompurify: 3.5.1
+  # GHSA-2756-j7rr-9464 (high), Zip Slip inside ExcelJS's streaming reader, which Titan doesn't use.
+  unzipper: 0.12.5
 patchedDependencies:
   tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch
