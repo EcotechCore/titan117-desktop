@@ -36,6 +36,14 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **VAT:** turn Stripe Tax on (registrations, origin address, `STRIPE_AUTOMATIC_TAX`) before selling; confirm with your accountant what else is owed.
 - [ ] **Lawyer:** the terms' new sentence about an overrun being taken from the next credits.
 
+## Seeing the screen and the web library (14 Dec 2026)
+
+- [ ] **Decisions §78** (to be confirmed): seeing the laptop's screen from the Remote page. Above all: one picture per press (no live view), a second factor for each, never through Telegram or Slack, a notice on the laptop every time, 100 pictures a day. Needs **Clerk Pro** (or the development flag) to try.
+- [ ] **Decisions §79** (to be confirmed): the web library. Above all: pages kept with why they were read, fresh for 7 days, 500 MB, nothing from a private task, only pages and not search results, a Library screen to search and clear it.
+- [ ] **Decide whether search results should be kept too** (not only the pages read). If yes, Claude first checks Exa's, Tavily's and OpenRouter's terms (Brave's forbid it).
+- [ ] **Lawyer:** the web library keeps a private copy of pages on the user's laptop (§79.8); add it to the terms review.
+- [ ] **Building both** is code: switch this session to Fable 5.2 first.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.
