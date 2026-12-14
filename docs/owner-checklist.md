@@ -38,7 +38,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 
 ## Seeing the screen and the web library (14 Dec 2026)
 
-- [ ] **Decisions §78** (to be confirmed): seeing the laptop's screen from the Remote page. Above all: one picture per press (no live view), a second factor for each, never through Telegram or Slack, a notice on the laptop every time, 100 pictures a day. Needs **Clerk Pro** (or the development flag) to try.
+- [ ] **Decisions §78** (to be confirmed): pictures of the laptop's screen and of an app's preview at chosen sizes from the Remote page. Above all: free and no daily limits, kept only on the laptop (our server only relays them sealed), one second factor covers ten minutes of screen pictures, app previews need none, never through Telegram or Slack. Needs **Clerk Pro** (or the development flag) to try the screen picture.
 - [ ] **Decisions §79** (to be confirmed): the web library. Above all: pages kept with why they were read, fresh for 7 days, 500 MB, nothing from a private task, only pages and not search results, a Library screen to search and clear it.
 - [ ] **Decide whether search results should be kept too** (not only the pages read). If yes, Claude first checks Exa's, Tavily's and OpenRouter's terms (Brave's forbid it).
 - [ ] **Lawyer:** the web library keeps a private copy of pages on the user's laptop (§79.8); add it to the terms review.

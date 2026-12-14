@@ -34,7 +34,7 @@ Each entry: date, phase, what was done, and anything left open. One entry per pi
 
 ### 14 Dec 2026 · Seeing the screen and the web library (decisions §78, §79, shared docs copy)
 
-The owner asked for two things after a look at the code: seeing the laptop's screen from the phone (nothing could do it; only website screenshots through a task) and keeping what Titan reads on the web (pages were cached 15 minutes in memory only, §44.5). Both are written as decisions to confirm: §78 (one picture per press, second factor, notice on the laptop, never in chats) and §79 (a local library of pages with why they were read, searched before paying for a search, never from private tasks). §44.5 points to §79. Owner checklist updated. No desktop code yet.
+The owner asked for two things after a look at the code: seeing the laptop's screen from the phone (nothing could do it; only website screenshots through a task) and keeping what Titan reads on the web (pages were cached 15 minutes in memory only, §44.5). Both are written as decisions to confirm: §78 (pictures of the screen and of an app's preview at chosen sizes, free and without daily limits, kept only on the laptop, a second factor for the screen, never in chats) and §79 (a local library of pages with why they were read, searched before paying for a search, never from private tasks). §44.5 points to §79. Owner checklist updated. No desktop code yet.
 
 ### 4 Dec 2026 · DOMPurify raised to 3.5.1
 
