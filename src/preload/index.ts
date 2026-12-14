@@ -82,6 +82,8 @@ contextBridge.exposeInMainWorld('titan117', {
     setScheduleResults: (on: boolean) => ipcRenderer.invoke('remote:setScheduleResults', on),
     files: (next: unknown) => ipcRenderer.invoke('remote:files', next),
     filesPick: (list: 'folders' | 'leaveOut') => ipcRenderer.invoke('remote:filesPick', list),
+    screen: (on: boolean) => ipcRenderer.invoke('remote:screen', on),
+    screenFolder: () => ipcRenderer.invoke('remote:screenFolder'),
     secondFactor: (next?: string[]) => ipcRenderer.invoke('remote:secondFactor', next),
     onChange: (listener: (view: unknown) => void) => {
       ipcRenderer.on('remote:changed', (_event, view) => listener(view))

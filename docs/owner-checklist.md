@@ -36,6 +36,15 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **VAT:** turn Stripe Tax on (registrations, origin address, `STRIPE_AUTOMATIC_TAX`) before selling; confirm with your accountant what else is owed.
 - [ ] **Lawyer:** the terms' new sentence about an overrun being taken from the next credits.
 
+## Seeing the screen and the web library (14 Dec 2026)
+
+- [ ] **Decisions §78** (to be confirmed): pictures of the laptop's screen and of an app's preview at chosen sizes from the Remote page. Above all: free and no daily limits, kept only on the laptop (our server only relays them sealed), one second factor covers ten minutes of screen pictures, app previews need none, never through Telegram or Slack. Needs **Clerk Pro** (or the development flag) to try the screen picture.
+- [ ] **Decisions §79** (to be confirmed): the web library. Above all: pages kept with why they were read, fresh for 7 days, 500 MB, nothing from a private task, only pages and not search results, a Library screen to search and clear it.
+- [ ] **Try the web library (§79, built 14 Dec 2026):** from this branch, `pnpm dev`, ask Titan something that reads a page or two, then ask again in a new task: the second answer should say it used the web library (free). Look at Setup → **Web library**: why each page was read, Delete, Clear, the switch and the days.
+- [ ] **Decide whether search results should be kept too** (not only the pages read). If yes, Claude first checks Exa's, Tavily's and OpenRouter's terms (Brave's forbid it).
+- [ ] **Lawyer:** the web library keeps a private copy of pages on the user's laptop (§79.8); add it to the terms review.
+- [ ] **Try pictures from your phone (§78, built 14 Dec 2026):** put the new Convex functions on the development deployment (`npx convex dev` in `packages/backend`), run the web app and the desktop app from this branch, and on the laptop switch on Remote control → **Let my paired devices see this screen**. On your phone's `/remote` page, under **Pictures**: **See the screen** (your second factor, or the development flag), then pick an app and Phone, Tablet and Desktop and **Take pictures**. Check the notification on the laptop and the pictures in **Open the pictures folder**.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

@@ -177,6 +177,42 @@ describe('the Node.js download', () => {
 })
 
 describe('the app service', () => {
+  it('takes a picture of the preview at a size, starting and stopping it (decisions §78)', async () => {
+    const root = tempFolder('titan117-apps-')
+    const runner = fakeRunner(() => [])
+    const stopped: string[] = []
+    runner.stopPreview = (dir: string) => (stopped.push(dir), true)
+    const asked: unknown[] = []
+    const apps = createAppService({
+      runner,
+      browsers: {
+        ...cleanBrowsers,
+        picture: async (url, size, options) => (
+          asked.push({ url, size, options }),
+          Buffer.from('jpeg')
+        )
+      },
+      coAuthor: () => true
+    })
+    const app = await apps.create(root, { title: 'Shop', description: 'Shoes.' })
+    const jpeg = await apps.picture(app.folder, { width: 390, height: 844 })
+    expect(jpeg.toString()).toBe('jpeg')
+    expect(asked).toEqual([
+      {
+        url: 'http://127.0.0.1:5999/',
+        size: { width: 390, height: 844 },
+        options: { mobile: false }
+      }
+    ])
+    expect(runner.previews).toEqual([app.folder])
+    expect(stopped).toEqual([app.folder])
+    // Without a browser that can take one, it says so.
+    const plain = createAppService({ runner, browsers: cleanBrowsers, coAuthor: () => true })
+    await expect(plain.picture(app.folder, { width: 390, height: 844 })).rejects.toThrow(
+      /Edge or Chrome/
+    )
+  })
+
   it('makes an app as version 1, lists it, saves versions and goes back', async () => {
     const root = tempFolder('titan117-apps-')
     const apps = createAppService({

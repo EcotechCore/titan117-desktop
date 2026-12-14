@@ -201,6 +201,11 @@ export interface AppService {
   latestReport(dir: string): Promise<AppReport | null>
   screenshot(dir: string, id: string, file: string): Promise<Buffer>
   startPreview(dir: string): Promise<{ url: string }>
+  /**
+   * One JPEG of the app's preview at a size (decisions §78), for the user's
+   * paired phone. Starts the preview if it isn't running, and stops it after.
+   */
+  picture(dir: string, size: { width: number; height: number }): Promise<Buffer>
   /** Open a mobile app to phones on this Wi-Fi, for Expo Go (6.24). */
   startPhone(dir: string): Promise<{ url: string; phone: string }>
   stopPreview(dir: string): boolean
@@ -538,6 +543,27 @@ export function createAppService(deps: {
       const started = await runner.startPreview(dir)
       deps.onChange?.()
       return started
+    },
+
+    async picture(dir: string, size: { width: number; height: number }): Promise<Buffer> {
+      const app = info(dir)
+      if (!browsers.picture)
+        throw new AppError('Pictures of an app need Edge or Chrome on this laptop.')
+      const wasRunning = !!runner.preview(dir)
+      const install = await runner.install(dir)
+      if (!install.ok)
+        throw new AppError('The app’s packages didn’t install. Open it on the laptop.')
+      const { url } = await runner.startPreview(dir)
+      try {
+        const mobile = app.kind === 'mobile'
+        if (mobile) await warmUp(url)
+        return await browsers.picture(url, size, {
+          mobile,
+          ...(mobile ? { loadTimeoutMs: 90_000 } : {})
+        })
+      } finally {
+        if (!wasRunning) runner.stopPreview(dir)
+      }
     },
 
     async startPhone(dir: string): Promise<{ url: string; phone: string }> {

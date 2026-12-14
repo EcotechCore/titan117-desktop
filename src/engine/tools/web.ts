@@ -10,6 +10,13 @@ import { defineTool } from './lib/define-tool'
 export { htmlToText }
 
 const MAX_TEXT = 20_000
+const DAY = 24 * 60 * 60_000
+
+/** "today", "yesterday", "5 days ago" */
+export function daysAgo(at: number, now = Date.now()): string {
+  const days = Math.floor((now - at) / DAY)
+  return days <= 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+}
 /** read_site: at most this many pages, one request a second (decisions §44). */
 export const SITE_MAX_PAGES = 25
 const SITE_PAGE_TEXT = 3_000
@@ -18,10 +25,11 @@ export const webSearch = defineTool<{
   query: string
   count?: number
   freshness?: 'day' | 'week' | 'month' | 'year'
+  fresh?: boolean
 }>({
   name: 'web_search',
   description:
-    "Search the web. Returns titles, addresses and short excerpts; read the best pages with web_fetch before relying on them. Search in the user's language for local questions. Cite every fact you use with its address.",
+    "Search the web. Returns titles, addresses and short excerpts; read the best pages with web_fetch before relying on them. Search in the user's language for local questions. Cite every fact you use with its address. Pages read in earlier tasks come first, free, from the user's web library, with when and why they were read; if they don't answer it, search again with fresh: true.",
   params: {
     type: 'object',
     properties: {
@@ -31,6 +39,11 @@ export const webSearch = defineTool<{
         type: 'string',
         description: 'Only recent results',
         enum: ['day', 'week', 'month', 'year']
+      },
+      fresh: {
+        type: 'boolean',
+        description:
+          'Search online even if the web library has pages for it (when they did not answer it, or the date matters)'
       }
     },
     required: ['query']
@@ -45,24 +58,43 @@ export const webSearch = defineTool<{
       (r, i) =>
         `[${i + 1}] ${r.title}\n    ${r.url}${r.published ? ` (${r.published})` : ''}${r.snippet ? `\n    ${r.snippet}` : ''}`
     )
+    const kept = (answer.library ?? []).map(
+      (h, i) =>
+        `[L${i + 1}] ${h.title || h.url}\n    ${h.url}\n    Read ${daysAgo(h.readAt)}${h.old ? ' (old: read it again with web_fetch if the date matters)' : ''}${h.why ? `, for: ${h.why}` : ''}${h.snippet ? `\n    ${h.snippet}` : ''}`
+    )
+    if (!answer.results.length && kept.length)
+      return {
+        output: `From the web library (pages read before, free; web_fetch gives the kept text). If these don't answer it, call web_search again with fresh: true.\n\n${kept.join('\n\n')}`,
+        summary: `Found ${kept.length} page(s) for "${input.query.slice(0, 60)}" in the web library (free)`,
+        costUsd: 0
+      }
     return {
-      output: answer.results.length
-        ? `Results for "${input.query}":\n\n${lines.join('\n\n')}`
-        : `No results for "${input.query}". Try other words.`,
+      output: [
+        answer.results.length
+          ? `Results for "${input.query}":\n\n${lines.join('\n\n')}`
+          : `No results for "${input.query}". Try other words.`,
+        kept.length ? `Also in the web library, read a while ago:\n\n${kept.join('\n\n')}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
       summary: `Searched "${input.query.slice(0, 60)}": ${answer.results.length} results via ${answer.via}${answer.cached ? ' (from the last 15 minutes, free)' : ''}`,
       costUsd: answer.costUsd
     }
   }
 })
 
-export const webFetch = defineTool<{ url: string }>({
+export const webFetch = defineTool<{ url: string; fresh?: boolean }>({
   name: 'web_fetch',
   description:
-    'Read a web page as clean text (no browser): the article without menus and ads, with its title, author and date when the page gives them. Use browser_open for pages that need clicking or JavaScript.',
+    "Read a web page as clean text (no browser): the article without menus and ads, with its title, author and date when the page gives them. A page read recently comes from the user's web library, with the day it was read; set fresh: true to read it again. Use browser_open for pages that need clicking or JavaScript.",
   params: {
     type: 'object',
     properties: {
-      url: { type: 'string', description: 'The full address, starting with https://' }
+      url: { type: 'string', description: 'The full address, starting with https://' },
+      fresh: {
+        type: 'boolean',
+        description: 'Read it online now, not from the web library (when the date matters)'
+      }
     },
     required: ['url']
   },
@@ -71,19 +103,24 @@ export const webFetch = defineTool<{ url: string }>({
   untrustedOutput: true,
   describe: (input) => `Read ${input.url}`,
   async run(input, ctx) {
-    const page = await ctx.pages.read(input.url)
+    const page = await ctx.pages.read(input.url, input.fresh ? { library: false } : undefined)
     const cut = page.text.length > MAX_TEXT
     const head = [
       page.title && `Title: ${page.title}`,
       `Address: ${page.url}`,
       page.byline && `By: ${page.byline}`,
-      page.published && `Published: ${page.published}`
+      page.published && `Published: ${page.published}`,
+      page.fromLibrary !== undefined &&
+        `From the web library: read ${daysAgo(page.fromLibrary)} (use fresh: true to read it now)`
     ]
       .filter(Boolean)
       .join('\n')
     return {
       output: `${head}\n\n${page.text.slice(0, MAX_TEXT)}${cut ? '\n[The page is longer; only its start is shown.]' : ''}`,
-      summary: `Read ${input.url}`
+      summary:
+        page.fromLibrary !== undefined
+          ? `Read ${input.url} from the web library (free)`
+          : `Read ${input.url}`
     }
   }
 })

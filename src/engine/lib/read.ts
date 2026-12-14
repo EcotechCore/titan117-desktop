@@ -34,6 +34,10 @@ export interface Page {
   text: string
   /** Links on the page, absolute, same order, without duplicates. */
   links: { url: string; text: string }[]
+  /** The page asks not to be kept (`noarchive`): it never goes in the web library (decisions §79). */
+  noarchive?: boolean
+  /** When it came from the web library instead of the network: when it was read (decisions §79). */
+  fromLibrary?: number
 }
 
 /** A plain-text version of an HTML page: scripts, styles and tags removed. */
@@ -163,6 +167,16 @@ export interface PageReader {
   allowedByRobots(url: string, net: TaskNet, signal?: AbortSignal): Promise<boolean>
 }
 
+/** `noarchive` in the X-Robots-Tag header or a robots meta tag (decisions §79.5). */
+export function noArchive(header: string | null, html: string): boolean {
+  if (header && /\b(noarchive|none)\b/i.test(header)) return true
+  for (const [tag] of html.slice(0, 200_000).matchAll(/<meta\b[^>]*>/gi)) {
+    if (!/\bname\s*=\s*["']?(robots|titan117)\b/i.test(tag)) continue
+    if (/\bcontent\s*=\s*["'][^"']*\b(noarchive|none)\b/i.test(tag)) return true
+  }
+  return false
+}
+
 export function createPageReader(now: () => number = Date.now): PageReader {
   const pages = new Map<string, { at: number; page: Page }>()
   const robots = new Map<string, { at: number; rules: { allow: string[]; disallow: string[] } }>()
@@ -236,6 +250,8 @@ export function createPageReader(now: () => number = Date.now): PageReader {
       const page: Page = /html/.test(type)
         ? { url: final, ...extract(raw, final) }
         : { url: final, title: '', byline: '', published: '', text: raw, links: [] }
+      if (noArchive(response.headers.get('x-robots-tag'), /html/.test(type) ? raw : ''))
+        page.noarchive = true
       pages.set(target.href, { at: now(), page })
       if (pages.size > CACHE_MAX) pages.delete(pages.keys().next().value!)
       return page

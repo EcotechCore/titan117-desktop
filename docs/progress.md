@@ -32,6 +32,22 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 14 Dec 2026 · unzipper raised to 0.12.5
+
+CI's dependency audit failed on GHSA-2756-j7rr-9464 (high, Zip Slip) in unzipper, which comes with ExcelJS and is used only by its streaming reader, which Titan doesn't call. An override to 0.12.5 (MIT), as for the others in `pnpm-workspace.yaml`. 918 tests, typecheck, lint and the licence check pass; the audit has no high finding left.
+
+### 14 Dec 2026 · The web library: pages read once are free the next time (decisions §79)
+
+`web-library.ts` (a `web_pages` table with FTS5, accents folded; text and links per page; fresh for 1, 7 or 30 days; 500 MB, the longest unused out first), used only inside the permission layer: `pages.read` gives a fresh kept page (the network policy still checks the site) and keeps what it reads unless the task is private, the address isn't public, the page says `noarchive` or it's a watch's fresh read; `search` answers from the library when a recent page matches every word, for free, filtered by the agent's site lists. `web_search` and `web_fetch` take `fresh: true` and say when a page came from the library. `GET/PUT/DELETE /v1/library` and the **Web library** section on Setup. Tests: `web-library.test.ts` (6, with whole tasks through the engine); 918 tests, typecheck and lint pass. Not yet: search by meaning, and browser-tool pages. Not seen in the app.
+
+### 14 Dec 2026 · Pictures for your phone: the screen and apps at any size (decisions §78)
+
+`remote-screen.ts`: the switch (only in the window, after the system's dialog; off with remote control), screen pictures with a checked `ScreenProof` and an unlocked laptop, app previews by id at the size asked, each kept in `<data>/screenshots/<date>/` with a 30-day log, a notification for every screen picture, one request at a time per device, nothing for chats. `screen-capture.ts` takes the screen with Electron's `desktopCapturer` (at most 1920 wide, a JPEG); the apps service's new `picture` opens the preview in Edge or Chrome with only the preview reachable (`POST /v1/apps/picture`). The Remote control screen has the switch, the log and **Open the pictures folder**. Tests: `remote-screen.test.ts` (7) and the apps service's picture; 913 tests, typecheck and lint pass. Not seen working: a real capture and a real paired phone (the owner's check).
+
+### 14 Dec 2026 · Seeing the screen and the web library (decisions §78, §79, shared docs copy)
+
+The owner asked for two things after a look at the code: seeing the laptop's screen from the phone (nothing could do it; only website screenshots through a task) and keeping what Titan reads on the web (pages were cached 15 minutes in memory only, §44.5). Both are written as decisions to confirm: §78 (pictures of the screen and of an app's preview at chosen sizes, free and without daily limits, kept only on the laptop, a second factor for the screen, never in chats) and §79 (a local library of pages with why they were read, searched before paying for a search, never from private tasks). §44.5 points to §79. Owner checklist updated. No desktop code yet.
+
 ### 7 Dec 2026 · Dependency updates (Dependabot)
 
 Nine Dependabot updates in one pull request: actions/setup-node 7.2.0, @anthropic-ai/sdk 1.15.0, node-llama-cpp 3.22.4, @napi-rs/canvas 1.2.1, docx 9.16.2, marked 18.4.0, vitest 5.1.2, @types/react 19.3.3, eslint-plugin-react-refresh 0.5.8. Audit at "high", licences, lint, tests, build and the build check pass locally. Held: Electron 45 (#75, a major version that needs the built app tried by hand) and @types/node 25 (#68, we run Node 24). A real model call and a local model not tried in the app.

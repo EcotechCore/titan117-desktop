@@ -1,7 +1,11 @@
 // Getting files from this laptop on a paired phone or browser (decisions §75):
 // one choice of where, the secret-files switch, and what was sent. Switching
 // on is confirmed in the system's own dialog (main/lib/remote-ipc.ts).
-import type { RemoteFilesSettings, RemoteFilesView } from '../../shared/remote-views'
+import type {
+  RemoteFilesSettings,
+  RemoteFilesView,
+  RemoteScreenView
+} from '../../shared/remote-views'
 
 const WHERE = [
   ['usual', 'My usual folders: Documents, Desktop, Downloads and Pictures'],
@@ -125,6 +129,49 @@ export function GetFiles({
             <p className="muted" key={i}>
               {new Date(f.at).toLocaleString()}: {f.name} to {f.device}
               {f.secret ? ' (secret file)' : ''}
+            </p>
+          ))}
+        </details>
+      )}
+    </>
+  )
+}
+
+// Seeing this laptop's screen, and its apps at chosen sizes, from a paired
+// phone or browser (decisions §78). Switching on is confirmed in the system's
+// own dialog (main/lib/remote-ipc.ts). Pictures are kept only here.
+export function SeeScreen({
+  screen,
+  change,
+  openFolder
+}: {
+  screen: RemoteScreenView
+  change: (on: boolean) => void
+  openFolder: () => void
+}): React.JSX.Element {
+  return (
+    <>
+      <h2 className="section">See this screen from my phone or browser</h2>
+      <p className="muted">
+        Take a picture of this screen from a paired device, after your second factor. You get a
+        notification here every time. Pictures of the apps Titan builds, at phone, tablet or desktop
+        size, come with remote control and show only the app. It’s free, and every picture is kept
+        only on this laptop.
+      </p>
+      <label className="row choice">
+        <input type="checkbox" checked={screen.on} onChange={(e) => change(e.target.checked)} /> Let
+        my paired devices see this screen
+      </label>
+      <button className="btn" onClick={openFolder}>
+        Open the pictures folder
+      </button>
+      {screen.log.length > 0 && (
+        <details>
+          <summary>Pictures sent in the last 30 days</summary>
+          {screen.log.map((p, i) => (
+            <p className="muted" key={i}>
+              {new Date(p.at).toLocaleString()}: {p.kind === 'screen' ? 'the screen' : p.label} to{' '}
+              {p.device}
             </p>
           ))}
         </details>

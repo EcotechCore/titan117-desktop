@@ -46,6 +46,8 @@ export interface SearchRequest {
   count?: number
   /** Only results from the last day, week, month or year. */
   freshness?: 'day' | 'week' | 'month' | 'year'
+  /** Search online even when the web library has good matches (decisions §79). */
+  fresh?: boolean
 }
 
 export interface SearchAnswer {
@@ -55,6 +57,12 @@ export interface SearchAnswer {
   /** What it cost in credits' dollars; 0 when billed to the user's own key or cached. */
   costUsd: number
   cached: boolean
+  /**
+   * Pages from the web library (decisions §79): instead of an online search
+   * when some are recent (`results` is then empty and nothing was paid), or
+   * old ones beside an online search.
+   */
+  library?: import('./web-library').LibraryHit[]
 }
 
 /** What a tool sees: search, and the agent's site lists. */

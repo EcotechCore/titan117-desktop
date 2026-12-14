@@ -158,6 +158,11 @@ export class RemoteCommands {
         case 'file.get':
           // Only remote.ts answers these, for a paired device with a proof (decisions §75): never a chat.
           return { ok: false, error: 'Files can’t be fetched from here.' }
+        case 'screen.list':
+        case 'screen.capture':
+        case 'app.picture':
+          // Only remote.ts answers these, for a paired browser or phone (decisions §78.7): never a chat.
+          return { ok: false, error: 'Pictures can be seen only on the web or phone Remote page.' }
         case 'file.add': {
           const bytes = Buffer.from(command.data, 'base64')
           const saved = await this.saveFile(command.name, bytes)

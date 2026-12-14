@@ -158,6 +158,8 @@ export function createApi(deps: {
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   /** The user's own rules (decisions §77): changed only from the window. */
   rules?: import('./lib/rules').RuleService
+  /** The web library (decisions §79): seen, searched, emptied and switched only from the window. */
+  library?: import('./lib/web-library').WebLibrary
   awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
   documents?: import('./lib/doc-index').DocIndex
@@ -199,6 +201,8 @@ export function createApi(deps: {
     versions(folder: string): Promise<unknown>
     screenshot(folder: string, id: string, file: string): Promise<string>
     preview(folder: string, action: 'start' | 'stop'): Promise<{ url: string | null }>
+    /** One JPEG of an app's preview at a size, base64, for a paired phone (decisions §78). */
+    picture(folder: string, width: number, height: number): Promise<{ jpeg: string }>
     phone(folder: string): Promise<{ url: string; phone: string }>
     android(): unknown
     androidAction(action: string, folder?: string): Promise<unknown>
@@ -931,6 +935,15 @@ export function createApi(deps: {
         if (id === 'preview')
           return a.preview(folder, field(body, 'action') === 'stop' ? 'stop' : 'start')
         if (id === 'phone') return a.phone(folder)
+        if (id === 'picture') {
+          const side = (name: string): number => {
+            const value = field(body, name)
+            if (!Number.isInteger(value) || (value as number) < 240 || (value as number) > 3840)
+              throw new ApiError(400, 'BAD_REQUEST', `"${name}" must be 240 to 3840 pixels.`)
+            return value as number
+          }
+          return a.picture(folder, side('width'), side('height'))
+        }
         if (id === 'installer') return a.installer(folder)
         if (id === 'sandbox') return a.sandbox(folder)
         if (id === 'check') return a.check(folder)
@@ -1110,6 +1123,29 @@ export function createApi(deps: {
           throw error
         }
         return { limits: need(deps.limits).get() }
+      case 'GET library':
+      case 'PUT library':
+      case 'DELETE library':
+      case 'DELETE library/:id': {
+        const lib = need(deps.library)
+        if (key === 'PUT library') {
+          const on = field(body, 'on')
+          const days = field(body, 'freshDays')
+          lib.setSettings({
+            ...(typeof on === 'boolean' ? { on } : {}),
+            ...(days === 1 || days === 7 || days === 30 ? { freshDays: days } : {})
+          })
+        }
+        if (key.startsWith('DELETE')) {
+          if (id) lib.remove(id)
+          else lib.clear()
+        }
+        return {
+          settings: lib.settings(),
+          stats: lib.stats(),
+          pages: lib.list({ query: query.q ?? '', limit: 100 })
+        }
+      }
       case 'PUT rules':
         try {
           need(deps.rules).set(checkRules(body))

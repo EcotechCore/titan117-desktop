@@ -43,6 +43,21 @@ export const FILE_PART_BYTES = 480 * 1024;
 export const FILE_PARTS_AT_ONCE = 4;
 export const FETCH_MAX_FILE_BYTES = 20 * 1024 * 1024;
 export const FETCH_MAX_SECRET_BYTES = 1024 * 1024;
+/** Signed before a screen proof's body (decisions §78), so it can't pass for any other proof. */
+export const SCREEN_PROOF_PREFIX = "titan117 screen|";
+/** One second factor covers screen pictures for this long (decisions §78.4). */
+export const SCREEN_PROOF_TTL_MS = 10 * 60 * 1000;
+/** A picture's widest side (decisions §78.3); a screen picture is scaled down to it. */
+export const PICTURE_MAX_WIDTH = 1920;
+/** The sizes an app's preview may be pictured at, in CSS pixels (decisions §78.1). */
+export const PICTURE_MIN_SIDE = 240;
+export const PICTURE_MAX_SIDE = 3840;
+/** The usual sizes the Remote page offers for an app's preview (decisions §78.1). */
+export const PREVIEW_SIZES = [
+  { id: "phone", label: "Phone", width: 390, height: 844 },
+  { id: "tablet", label: "Tablet", width: 768, height: 1024 },
+  { id: "desktop", label: "Desktop", width: 1440, height: 900 },
+] as const;
 /** Sync between laptops (decisions §65.6): one sealed package at most. */
 export const SYNC_MAX_PACKAGE_BYTES = 8_000_000;
 
@@ -77,6 +92,19 @@ export interface FilesProof {
   exp: number;
 }
 
+/**
+ * What Convex signs for screen pictures (decisions §78.4): one paired device
+ * may see the laptop's screen for ten minutes after a second factor.
+ */
+export interface ScreenProof {
+  v: 1;
+  kind: "screen";
+  sub: string;
+  key: string;
+  iat: number;
+  exp: number;
+}
+
 // ------------------------------------------------------------------ commands
 
 /**
@@ -95,6 +123,9 @@ export const REMOTE_COMMAND_TYPES = [
   "choices.get",
   "file.find",
   "file.get",
+  "screen.list",
+  "screen.capture",
+  "app.picture",
 ] as const;
 export type RemoteCommandType = (typeof REMOTE_COMMAND_TYPES)[number];
 
@@ -122,7 +153,17 @@ export type RemoteCommand =
    */
   | { type: "file.find"; query: string; proof: string; secret?: true }
   /** Some parts of a file found before: its id, never a path. */
-  | { type: "file.get"; fileId: string; from: number; proof: string };
+  | { type: "file.get"; fileId: string; from: number; proof: string }
+  /**
+   * Pictures for the user (decisions §78), from a paired browser or phone
+   * only: chats and agents never send these. What can be pictured: the
+   * laptop's screens and the apps Titan built, by id, never a path.
+   */
+  | { type: "screen.list" }
+  /** One picture of a screen (the main one when none is named); needs a screen proof. */
+  | { type: "screen.capture"; proof: string; screen?: string }
+  /** One picture of an app's preview at a size in CSS pixels; only that app is in it. */
+  | { type: "app.picture"; app: string; width: number; height: number };
 
 /** Every command travels in this envelope, inside the sealed part. */
 export interface RemoteCommandEnvelope {
@@ -202,6 +243,20 @@ export function parseCommand(value: unknown): RemoteCommand | null {
       if (!(typeof c.fileId === "string" && ID.test(c.fileId)) || typeof c.proof !== "string" || !PROOF.test(c.proof)) return null;
       if (!Number.isInteger(c.from) || (c.from as number) < 0 || (c.from as number) > 100) return null;
       return { type: "file.get", fileId: c.fileId, from: c.from as number, proof: c.proof };
+    case "screen.list":
+      return { type: "screen.list" };
+    case "screen.capture":
+      if (typeof c.proof !== "string" || !PROOF.test(c.proof)) return null;
+      if (c.screen !== undefined && !(typeof c.screen === "string" && ID.test(c.screen))) return null;
+      return c.screen === undefined
+        ? { type: "screen.capture", proof: c.proof }
+        : { type: "screen.capture", proof: c.proof, screen: c.screen };
+    case "app.picture": {
+      const side = (x: unknown): x is number =>
+        Number.isInteger(x) && (x as number) >= PICTURE_MIN_SIDE && (x as number) <= PICTURE_MAX_SIDE;
+      if (!(typeof c.app === "string" && ID.test(c.app)) || !side(c.width) || !side(c.height)) return null;
+      return { type: "app.picture", app: c.app, width: c.width, height: c.height };
+    }
     default:
       return null;
   }
@@ -287,13 +342,48 @@ export interface RemoteFile {
   modifiedAt: number;
 }
 
+/** A screen of the laptop (decisions §78): an id for this session, never a system handle. */
+export interface RemoteScreen {
+  id: string;
+  name: string;
+  width: number;
+  height: number;
+  main: boolean;
+}
+
+/** An app Titan built that can be pictured (decisions §78): an id, never its folder. */
+export interface RemoteApp {
+  id: string;
+  title: string;
+  kind: string;
+}
+
 /** What a laptop sends back, sealed to each paired device. */
 export type RemoteEvent =
   | { type: "state"; laptop: string; tasks: RemoteTask[]; approvals: RemoteApproval[];
       /** Whether files can be fetched. Absent from a laptop that can't yet (decisions §75). */
-      files?: { on: boolean; secrets: boolean } }
+      files?: { on: boolean; secrets: boolean };
+      /** Whether the screen can be pictured. Absent from a laptop that can't picture anything yet (decisions §78). */
+      screen?: { on: boolean } }
   /** The answer to `file.find`. `more`: not everything was looked through or shown. */
   | { type: "files"; commandId: string; secret: boolean; files: RemoteFile[]; more: boolean }
+  /** The answer to `screen.list` (decisions §78). `on`: screen pictures are switched on. */
+  | { type: "screens"; commandId: string; on: boolean; screens: RemoteScreen[]; apps: RemoteApp[] }
+  /**
+   * A picture is coming (decisions §78): its parts follow as `filePart`
+   * events whose `fileId` is `pictureId`. A JPEG, kept on the laptop only.
+   */
+  | {
+      type: "picture";
+      commandId: string;
+      pictureId: string;
+      kind: "screen" | "app";
+      /** In words: "Screen 1", or the app's title and size. */
+      label: string;
+      width: number;
+      height: number;
+      takenAt: number;
+    }
   /** One part of a file, base64. The hash is of the whole file. */
   | { type: "filePart"; fileId: string; name: string; secret: boolean; part: number; parts: number; sha256: string; data: string }
   | {

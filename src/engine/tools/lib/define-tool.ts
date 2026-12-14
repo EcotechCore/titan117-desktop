@@ -431,8 +431,12 @@ export interface DocumentsAccess {
 
 /** Reading pages as clean text (16.5), through the task's network policy and the agent's site lists. */
 export interface PageAccess {
-  /** `fresh` skips the 15-minute page cache (a watch check). */
-  read(url: string, options?: { fresh?: boolean }): Promise<Page>
+  /**
+   * `fresh` skips the 15-minute page cache and the web library, and keeps
+   * nothing (a watch check). `library: false` reads online now but still
+   * keeps the page (decisions §79).
+   */
+  read(url: string, options?: { fresh?: boolean; library?: boolean }): Promise<Page>
   allowedByRobots(url: string): Promise<boolean>
   /** Whether the agent's trusted and blocked lists allow this site (16.9). */
   allowedSite(host: string): boolean
