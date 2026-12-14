@@ -38,6 +38,7 @@ import { ArtifactError, type ArtifactAccess, type ArtifactStore } from './artifa
 import { convert, ConvertError, type ExportFormat } from './lib/convert'
 import { ReadError, type PageReader } from './lib/read'
 import { SearchError, type SearchAccess, type SearchService } from './lib/search'
+import { publicAddress, type WebLibrary } from './lib/web-library'
 import { isNetworkFailure } from './lib/online'
 import type {
   DocumentsAccess,
@@ -183,6 +184,8 @@ export interface Services {
   search?: SearchService
   /** Reading pages as clean text (16.5). */
   pages?: PageReader
+  /** Pages read before, kept on this laptop (decisions §79). */
+  library?: WebLibrary
   /** Artifacts (§17). */
   artifacts?: ArtifactStore
   /** The document folders' index (§7). */
@@ -256,6 +259,8 @@ interface TaskState {
   privacy: TaskPrivacy
   /** True once the task has seen outside content (pages, files, tool output). */
   untrusted: boolean
+  /** The task's last web search, as part of why a page was read (decisions §79). */
+  lastQuery?: string
 }
 
 /** Something that refuses every use: what a tool gets for a permission it didn't declare. */
@@ -902,7 +907,16 @@ export function createPermissionLayer(deps: {
       : denied<SpeechAccess>('speech')
 
     const searchService = services.search
-    const search: SearchAccess = p.search
+    const siteOk = (host: string): boolean => searchService?.allowedSite(ctx.agent, host) ?? true
+    const hostOk = (url: string): boolean => {
+      try {
+        return siteOk(new URL(url).hostname)
+      } catch {
+        return false
+      }
+    }
+    const library = services.library
+    const online: SearchAccess | null = p.search
       ? needService(searchService, 'Web search').forAgent(ctx.agent, (query) => {
           // A query is a request too: private passages never leave in one (security.md A3).
           const leak = state.privacy.leak(query)
@@ -911,9 +925,35 @@ export function createPermissionLayer(deps: {
               `Blocked: this search would send private content (from ${leak.source}). Nothing was sent.`
             )
         })
+      : null
+    const search: SearchAccess = online
+      ? {
+          sites: () => online.sites(),
+          // The web library first (decisions §79): recent pages read before answer for free.
+          async search({ fresh, ...request }) {
+            state.lastQuery = request.query.slice(0, 200)
+            const kept = library && !fresh ? library.search(request.query, request.count ?? 6) : []
+            const usable = kept.filter((h) => hostOk(h.url))
+            if (usable.some((h) => !h.old))
+              return {
+                results: [],
+                via: 'your web library',
+                costUsd: 0,
+                cached: true,
+                library: usable
+              }
+            const answer = await online.search(request)
+            const old = usable.filter((h) => h.old)
+            return old.length ? { ...answer, library: old } : answer
+          }
+        }
       : denied<SearchAccess>('web search')
 
-    const siteOk = (host: string): boolean => searchService?.allowedSite(ctx.agent, host) ?? true
+    /** Why a page was read, for the library: the task, and the search that found it. */
+    const why = (): string => {
+      const title = (store.getTask(ctx.taskId)?.title ?? '').trim().slice(0, 200)
+      return [title, state.lastQuery && `searched "${state.lastQuery}"`].filter(Boolean).join('; ')
+    }
     const pages: PageAccess = p.network
       ? {
           async read(url, options) {
@@ -925,7 +965,31 @@ export function createPermissionLayer(deps: {
             }
             if (!siteOk(host))
               throw new PermissionError(`${host} is not on ${ctx.agent}'s list of sites to use.`)
-            return needService(services.pages, 'Reading pages').read(url, net, ctx.signal, options)
+            // A watch reads fresh (5.5) and never uses or fills the library (decisions §79.4).
+            const kept =
+              library && !options?.fresh && options?.library !== false ? library.fresh(url) : null
+            if (kept) {
+              // Kept, but the network policy still decides whether this task may read the site.
+              await net.check(kept.url, null, 'navigate')
+              return { ...kept, fromLibrary: kept.readAt }
+            }
+            const page = await needService(services.pages, 'Reading pages').read(
+              url,
+              net,
+              ctx.signal,
+              options?.fresh ? { fresh: true } : {}
+            )
+            // Never from a private task, never the home network, never a page that asks (§79.5).
+            if (
+              library &&
+              !options?.fresh &&
+              !state.privacy.isPrivate &&
+              !page.noarchive &&
+              publicAddress(url) &&
+              publicAddress(page.url)
+            )
+              library.keep(page, why())
+            return page
           },
           allowedByRobots: (url) =>
             needService(services.pages, 'Reading pages').allowedByRobots(url, net, ctx.signal),

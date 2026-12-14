@@ -73,6 +73,7 @@ import type { KeyProvider } from '../../shared/protocol'
 import { installToken, startServer } from './server'
 import { createArtifactStore, type ArtifactStore } from '../artifacts'
 import { createPageReader } from './read'
+import { createWebLibrary } from './web-library'
 import { createSearchService, DEFAULT_SEARCH_SETTINGS } from './search'
 import { createShareService } from './share'
 import { createReportService, type ReportService } from './reports'
@@ -805,6 +806,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
 
   const pages = createPageReader()
+  const library = createWebLibrary(db)
 
   let closing = false
   const local = createLocalModels({
@@ -1028,6 +1030,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   permissions.useServices({
     search,
     pages,
+    library,
     artifacts,
     documents,
     localOnlyTasks,
@@ -1890,6 +1893,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       set: (mode) => setMeta(db, 'takeover', mode)
     },
     rules,
+    library,
     limits: {
       get: limits.get,
       set: limits.set,

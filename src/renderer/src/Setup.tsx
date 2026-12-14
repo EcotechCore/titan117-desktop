@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import type { SetupCheck, SetupInterest, SetupState } from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { AwakeSection, CostLimitsSection, TakeoverSection } from './SetupLimits'
+import { LibrarySection } from './SetupLibrary'
 import { RulesSection } from './SetupRules'
 import { Eyes } from './ui'
 
@@ -217,6 +218,7 @@ export function SetupView({
             onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
             onProblem={onProblem}
           />
+          <LibrarySection client={client} onProblem={onProblem} />
         </>
       )}
 

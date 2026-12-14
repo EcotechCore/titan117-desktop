@@ -436,6 +436,33 @@ const MIGRATIONS: string[] = [
     verdict text,
     at integer not null
   );
+  `,
+  `
+  -- The web library (decisions §79): pages Titan read, kept on this laptop with why.
+  create table web_pages (
+    id text primary key,
+    url text not null unique,
+    title text not null,
+    byline text not null,
+    published text not null,
+    why text not null,
+    text text not null,
+    links text not null,
+    size integer not null,
+    read_at integer not null,
+    used_at integer not null
+  );
+  create virtual table web_pages_fts using fts5(
+    title, why, text, content='web_pages', content_rowid='rowid',
+    tokenize='unicode61 remove_diacritics 2'
+  );
+  create trigger web_pages_ai after insert on web_pages begin
+    insert into web_pages_fts(rowid, title, why, text) values (new.rowid, new.title, new.why, new.text);
+  end;
+  create trigger web_pages_ad after delete on web_pages begin
+    insert into web_pages_fts(web_pages_fts, rowid, title, why, text)
+      values ('delete', old.rowid, old.title, old.why, old.text);
+  end;
   `
 ]
 

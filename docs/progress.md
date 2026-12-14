@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 14 Dec 2026 · The web library: pages read once are free the next time (decisions §79)
+
+`web-library.ts` (a `web_pages` table with FTS5, accents folded; text and links per page; fresh for 1, 7 or 30 days; 500 MB, the longest unused out first), used only inside the permission layer: `pages.read` gives a fresh kept page (the network policy still checks the site) and keeps what it reads unless the task is private, the address isn't public, the page says `noarchive` or it's a watch's fresh read; `search` answers from the library when a recent page matches every word, for free, filtered by the agent's site lists. `web_search` and `web_fetch` take `fresh: true` and say when a page came from the library. `GET/PUT/DELETE /v1/library` and the **Web library** section on Setup. Tests: `web-library.test.ts` (6, with whole tasks through the engine); 918 tests, typecheck and lint pass. Not yet: search by meaning, and browser-tool pages. Not seen in the app.
+
 ### 14 Dec 2026 · Pictures for your phone: the screen and apps at any size (decisions §78)
 
 `remote-screen.ts`: the switch (only in the window, after the system's dialog; off with remote control), screen pictures with a checked `ScreenProof` and an unlocked laptop, app previews by id at the size asked, each kept in `<data>/screenshots/<date>/` with a 30-day log, a notification for every screen picture, one request at a time per device, nothing for chats. `screen-capture.ts` takes the screen with Electron's `desktopCapturer` (at most 1920 wide, a JPEG); the apps service's new `picture` opens the preview in Edge or Chrome with only the preview reachable (`POST /v1/apps/picture`). The Remote control screen has the switch, the log and **Open the pictures folder**. Tests: `remote-screen.test.ts` (7) and the apps service's picture; 913 tests, typecheck and lint pass. Not seen working: a real capture and a real paired phone (the owner's check).

@@ -158,6 +158,8 @@ export function createApi(deps: {
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   /** The user's own rules (decisions §77): changed only from the window. */
   rules?: import('./lib/rules').RuleService
+  /** The web library (decisions §79): seen, searched, emptied and switched only from the window. */
+  library?: import('./lib/web-library').WebLibrary
   awake?: { get(): AwakeMode; set(mode: AwakeMode): void }
   notifications?: { get(): boolean; set(on: boolean): void }
   documents?: import('./lib/doc-index').DocIndex
@@ -1121,6 +1123,29 @@ export function createApi(deps: {
           throw error
         }
         return { limits: need(deps.limits).get() }
+      case 'GET library':
+      case 'PUT library':
+      case 'DELETE library':
+      case 'DELETE library/:id': {
+        const lib = need(deps.library)
+        if (key === 'PUT library') {
+          const on = field(body, 'on')
+          const days = field(body, 'freshDays')
+          lib.setSettings({
+            ...(typeof on === 'boolean' ? { on } : {}),
+            ...(days === 1 || days === 7 || days === 30 ? { freshDays: days } : {})
+          })
+        }
+        if (key.startsWith('DELETE')) {
+          if (id) lib.remove(id)
+          else lib.clear()
+        }
+        return {
+          settings: lib.settings(),
+          stats: lib.stats(),
+          pages: lib.list({ query: query.q ?? '', limit: 100 })
+        }
+      }
       case 'PUT rules':
         try {
           need(deps.rules).set(checkRules(body))
