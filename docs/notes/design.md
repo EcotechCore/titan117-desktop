@@ -159,8 +159,8 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 
 ## 7. Logo and Titan's eyes
 
-- **Logo:** Titan's angry eyes (the bloub engine, MIT, `expression: "colere"`) beside **TITAN117** in Unbounded 600. Ink at rest, looking around on their own; tomato on hover (website). In the app's toolbar the eyes alone, ink at rest, tomato on hover and while working (the "thinking" dots) or waiting ("notify"); the start screen and the setup welcome show them in tomato, looking around. The app runs the website's build (`src/renderer/src/bot.js`, with `destroy()` added for React).
-- **Agents:** the same eyes in each agent's colour (§2.3), animated by state (§2.4). Grey when idle.
+- **Logo:** Titan's angry eyes (the bloub engine, MIT, `expression: "colere"`) beside **TITAN117** in Unbounded 600. Ink at rest, looking around on their own; tomato on hover (website). The website keeps this eyes-only mark (`homepage-grid/assets/bot.js`).
+- **In the app (15 Dec 2026):** the toolbar, the welcome screens and each agent's chip show the full bloub body. Titan's toolbar mark is ink at rest and tomato on hover, while working and while waiting, and stays flat. Other agents use their own colour, one of the eight reference shapes, and one finish (a shade, a highlight, a soft shadow or a glow). The eyes are the reference capsules, cut out of the body. Working, waiting, done, error and offline use the engine's thinking, notify, wink, alert and sleep states. A specialist's shape, expression and finish come from its name and stay put.
 - The shapes must still be restyled as our own and trademark-checked before beta (decisions §9).
 
 ---

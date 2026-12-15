@@ -1,7 +1,9 @@
 // Small shared pieces: icons and Titan's eyes.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
-import './bot.js'
+import { attachAvatar, type AvatarHandle } from './avatar/live'
+import type { AvatarState } from './avatar/look'
+
 const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
@@ -59,60 +61,90 @@ export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element 
   )
 }
 
-/** `awake`: tomato and looking around (welcome screens); `working`: the engine's thinking dots. */
-export type EyesState = 'idle' | 'awake' | 'working' | 'needs-you'
+/** `awake`: tomato and looking around (welcome screens); `working`: the thinking dots. */
+export type EyesState = AvatarState
 
 const EYES_INK = '#1f1f1f'
 const EYES_TITAN = '#ff6347'
-const BOT_STATE: Record<EyesState, string> = {
-  idle: 'idle',
-  awake: 'idle',
-  working: 'thinking',
-  'needs-you': 'notify'
-}
 
-/** Titan's eyes, the website's (the bloub engine in bot.js, angry): ink at rest, looking around on their
- * own, tomato (Titan's own colour) on hover, while working and while waiting for you (design.md §7).
- * Large ones follow the pointer. Still under reduced motion. */
+/**
+ * An agent's face (the bloub engine, MIT). The body is that agent's colour.
+ * Titan's own mark, when no colour is passed, stays ink at rest and tomato
+ * on hover, while working, and while waiting. The eyes are drawn larger than
+ * the body and can extend past it. Large ones follow the pointer. Still under
+ * reduced motion.
+ */
 export function Eyes({
   state,
-  size = 'small'
+  size = 'small',
+  color,
+  name = 'Titan',
+  still = false
 }: {
   state: EyesState
-  size?: 'small' | 'large'
+  size?: 'small' | 'chip' | 'large'
+  /** Body colour. Omitted for Titan's toolbar mark (ink, tomato when active). */
+  color?: string
+  /** Picks the shape and the resting expression. Titan is the angry circle. */
+  name?: string
+  /** Draw one frame and stop. Used where many faces are on screen at once. */
+  still?: boolean
 }): React.JSX.Element {
-  const ref = useRef<SVGSVGElement>(null)
-  const bot = useRef<TitanBotHandle | null>(null)
+  const host = useRef<HTMLSpanElement>(null)
+  const face = useRef<SVGSVGElement | null>(null)
+  const bot = useRef<AvatarHandle | null>(null)
   const [hover, setHover] = useState(false)
+  const titanMark = color === undefined
+  const shown = titanMark ? (state === 'idle' && !hover ? EYES_INK : EYES_TITAN) : color
+
+  // The drawing lives outside React. A render would otherwise wipe the shapes
+  // the painter added, so this puts the same svg back before the browser paints.
+  useLayoutEffect(() => {
+    const el = host.current
+    if (!el) return
+    if (!face.current) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+      node.setAttribute('aria-hidden', 'true')
+      face.current = node
+    }
+    if (face.current.parentNode !== el) el.appendChild(face.current)
+  })
 
   useEffect(() => {
-    if (!ref.current) return
-    const still = matchMedia('(prefers-reduced-motion: reduce)').matches
-    const b = window.TitanBot.mount(ref.current, {
-      expression: 'colere',
-      color: EYES_INK,
-      follow: size === 'large' && !still,
-      still
+    const node = face.current
+    if (!node) return
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+    const hold = still || reduced
+    const b = attachAvatar(node, {
+      name,
+      color: shown,
+      state,
+      follow: size === 'large' && !hold,
+      still: hold
     })
     bot.current = b
     return () => {
       b.destroy()
       bot.current = null
     }
-  }, [size])
+    // The face is created once; colour, state and pointer-follow update below.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name, size, still])
 
   useEffect(() => {
     const b = bot.current
     if (!b) return
-    b.setColor(state === 'idle' && !hover ? EYES_INK : EYES_TITAN)
-    b.setState(BOT_STATE[state])
-  }, [state, hover, size])
+    b.setColor(shown)
+    b.setState(state)
+    b.setFollow(size === 'large')
+  }, [state, shown, size])
 
   return (
-    <svg
-      ref={ref}
+    <span
+      ref={host}
       className={`eyes eyes-${size} eyes-${state}`}
-      aria-hidden="true"
+      role="img"
+      aria-label={name}
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     />

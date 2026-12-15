@@ -19,6 +19,7 @@ import { connect, type EngineClient } from './engine'
 import { initialState, reducer } from './state'
 import { TaskView } from './TaskView'
 import { folderName, modelName } from './format'
+import { stateOf } from './avatar/look'
 import { Eyes, Icon, type EyesState } from './ui'
 import { LeaseWarning, LockScreen } from './Account'
 import { useAccount } from './useAccount'
@@ -1095,7 +1096,7 @@ function App(): React.JSX.Element {
                   </div>
                   {!task && (
                     <label className="chip">
-                      <span className="agent-dot" style={{ background: colorOf(agentName) }} />
+                      <Eyes name={agentName} color={colorOf(agentName)} state="idle" size="chip" />
                       <span className="sr">Agent</span>
                       <select value={agentName} onChange={(e) => setAgentName(e.target.value)}>
                         {(agents.length ? agents : [{ name: 'Titan', id: 'titan' }]).map((a) => (
@@ -1108,7 +1109,12 @@ function App(): React.JSX.Element {
                   )}
                   {task && (
                     <span className="chip chip-static">
-                      <span className="agent-dot" style={{ background: colorOf(task.agent) }} />
+                      <Eyes
+                        name={task.agent}
+                        color={colorOf(task.agent)}
+                        state={stateOf(task.status)}
+                        size="chip"
+                      />
                       {task.agent}
                     </span>
                   )}
