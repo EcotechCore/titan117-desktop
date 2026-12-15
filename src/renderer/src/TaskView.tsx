@@ -13,7 +13,8 @@ import { diffCounts } from './code-lib'
 import { Diff } from './Diff'
 import { Linked } from './Linked'
 import { pullRequestUrl } from './links-lib'
-import { Icon } from './ui'
+import { stateOf } from './avatar/look'
+import { Eyes, Icon } from './ui'
 import type { EngineClient } from './engine'
 import {
   age,
@@ -276,7 +277,7 @@ function Reply({
         disabled={!foldable}
         onClick={() => setOpen(!unfolded)}
       >
-        <span className="agent-dot" style={{ background: agentColor }} />
+        <Eyes name={task.agent} color={agentColor} state={stateOf(task.status)} size="chip" still />
         <span className={active ? 'worked-text grad-text' : 'worked-text'}>{head}</span>
         {foldable && (
           <span className={unfolded ? 'worked-chev open' : 'worked-chev'} aria-hidden="true">

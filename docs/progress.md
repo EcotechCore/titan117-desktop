@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 15 Dec 2026 · Agent faces in the desktop window
+
+The window draws the full bloub body (MIT, commit `b4bb3c1`, copied into `src/renderer/src/avatar/bloub`) instead of the eyes-only mark. Each agent uses the colour it already has; Titan's toolbar mark stays ink at rest and tomato when active or hovered. The eyes are the reference capsules, cut out of the body (decisions §9). Each specialist keeps one of the eight reference shapes and one finish from its name: flat, a shade, a highlight, a soft shadow or a glow. Titan stays the flat angry circle. Shape, expression and finish are stable per name. Working, waiting, done, error and offline drive the thinking, notify, wink, alert and sleep states. Shown on the toolbar, the welcome screens, the agent chip and each turn. The website logo is unchanged. The body shapes are still the measured ones: restyle before beta stands. Not seen in the running app.
+
 ### 14 Dec 2026 · unzipper raised to 0.12.5
 
 CI's dependency audit failed on GHSA-2756-j7rr-9464 (high, Zip Slip) in unzipper, which comes with ExcelJS and is used only by its streaming reader, which Titan doesn't call. An override to 0.12.5 (MIT), as for the others in `pnpm-workspace.yaml`. 918 tests, typecheck, lint and the licence check pass; the audit has no high finding left.

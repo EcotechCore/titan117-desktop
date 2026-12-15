@@ -121,5 +121,10 @@ export default defineConfig(
     files: ['scripts/**/*.mjs'],
     rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
   },
+  // The copied bloub engine (MIT). Kept close to upstream; our changes are the eye scale.
+  {
+    files: ['src/renderer/src/avatar/bloub/**'],
+    rules: { '@typescript-eslint/explicit-function-return-type': 'off' }
+  },
   eslintConfigPrettier
 )
