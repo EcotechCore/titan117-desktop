@@ -7,6 +7,7 @@
  * API checked on 14 Nov 2026 against openrouter.ai/docs/api-reference.
  */
 import type { ChatMessage, CloudModel, OwnKeyModel, ToolCall } from '../../shared/protocol'
+import { pictureNote } from './pictures'
 import { ModelError, type ModelProvider, type TurnRequest, type TurnResult } from '../models/types'
 import type { Fetch } from './net'
 
@@ -41,17 +42,37 @@ interface TextPart {
   cache_control?: { type: 'ephemeral' }
 }
 
+/** A picture in a user message (OpenAI's Chat Completions shape, which OpenRouter and Google take too). */
+interface ImagePart {
+  type: 'image_url'
+  image_url: { url: string }
+}
+
 interface WireMessage {
   role: 'system' | 'user' | 'assistant' | 'tool'
-  content: string | TextPart[] | null
+  content: string | (TextPart | ImagePart)[] | null
   tool_calls?: { id: string; type: 'function'; function: { name: string; arguments: string } }[]
   tool_call_id?: string
 }
 
-export function toWire(system: string, messages: ChatMessage[]): WireMessage[] {
+export function toWire(
+  system: string,
+  messages: ChatMessage[],
+  pictures: Record<string, string> = {}
+): WireMessage[] {
   const out: WireMessage[] = [{ role: 'system', content: system }]
   for (const m of messages) {
-    if (m.role === 'user') out.push({ role: 'user', content: m.text })
+    if (m.role === 'user' && m.pictures?.length) {
+      // Text first, then the pictures (OpenRouter's advice for image inputs).
+      const content: (TextPart | ImagePart)[] = [{ type: 'text', text: m.text }]
+      for (const p of m.pictures) {
+        const data = pictures[p.id]
+        if (data)
+          content.push({ type: 'image_url', image_url: { url: `data:${p.mime};base64,${data}` } })
+        else content.push({ type: 'text', text: pictureNote(p) })
+      }
+      out.push({ role: 'user', content })
+    } else if (m.role === 'user') out.push({ role: 'user', content: m.text })
     else if (m.role === 'assistant')
       out.push({
         role: 'assistant',
@@ -176,7 +197,7 @@ export function createOpenRouter(deps: {
             : `Add your ${LABEL[provider]} API key in Models to use it directly.`
         )
 
-      const wire = toWire(request.system, request.messages)
+      const wire = toWire(request.system, request.messages, request.pictures)
       const mark =
         provider === 'openrouter' && request.tools.length > 0 && cachesWhenMarked(request.model)
 
@@ -309,6 +330,7 @@ export function createOpenRouter(deps: {
           context_length?: number
           pricing?: { prompt?: string; completion?: string }
           supported_parameters?: string[]
+          architecture?: { input_modalities?: string[] }
         }[]
       }
       return (body.data ?? [])
@@ -318,7 +340,10 @@ export function createOpenRouter(deps: {
           name: m.name ?? m.id,
           inputPerMillion: Number(m.pricing?.prompt ?? 0) * 1_000_000,
           outputPerMillion: Number(m.pricing?.completion ?? 0) * 1_000_000,
-          contextLength: m.context_length ?? 0
+          contextLength: m.context_length ?? 0,
+          ...(m.architecture?.input_modalities
+            ? { seesPictures: m.architecture.input_modalities.includes('image') }
+            : {})
         }))
         .filter((m) => Number.isFinite(m.inputPerMillion) && m.inputPerMillion >= 0)
     }

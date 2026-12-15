@@ -6,6 +6,7 @@ import {
   FREE_MODEL,
   type Approval,
   type ApprovalAnswer,
+  type PictureRef,
   type TaskDetail,
   type ToolCall
 } from '../../shared/protocol'
@@ -45,6 +46,39 @@ function TaskImage({
       .catch(() => setSrc(null))
   }, [client, taskId, callId])
   return src ? <img className="task-image" src={src} alt="The image this task made" /> : null
+}
+
+/** A picture the user put in a message (decisions §80): a crop of their screen. */
+function MessagePicture({
+  client,
+  taskId,
+  picture
+}: {
+  client: EngineClient
+  taskId: string
+  picture: PictureRef
+}): React.JSX.Element {
+  const [src, setSrc] = useState<string | null | 'gone'>(null)
+  useEffect(() => {
+    client
+      .get<{ dataUrl: string }>(`/v1/tasks/${taskId}/picture?id=${encodeURIComponent(picture.id)}`)
+      .then((r) => setSrc(r.dataUrl))
+      .catch(() => setSrc('gone'))
+  }, [client, taskId, picture.id])
+  if (src === 'gone')
+    return <span className="bubble-picture-gone">A picture that isn’t on this laptop</span>
+  return src ? (
+    <img
+      className="bubble-picture"
+      src={src}
+      alt={`Part of your screen, ${picture.width}×${picture.height}`}
+    />
+  ) : (
+    <span
+      className="bubble-picture bubble-picture-wait"
+      style={{ aspectRatio: `${picture.width} / ${picture.height}` }}
+    />
+  )
 }
 
 const TOOL_LABEL: Record<string, string> = {
@@ -426,7 +460,16 @@ export function TaskView({
       {all.map((turn, i) => (
         <div key={turn.ask?.id ?? turn.replies[0]?.id ?? i} className="turn">
           {turn.ask?.message.role === 'user' && (
-            <div className="bubble">{turn.ask.message.text}</div>
+            <div className="bubble">
+              {client && turn.ask.message.pictures?.length ? (
+                <div className="bubble-pictures">
+                  {turn.ask.message.pictures.map((p) => (
+                    <MessagePicture key={p.id} client={client} taskId={task.id} picture={p} />
+                  ))}
+                </div>
+              ) : null}
+              {turn.ask.message.text}
+            </div>
           )}
           <Reply
             turn={turn}

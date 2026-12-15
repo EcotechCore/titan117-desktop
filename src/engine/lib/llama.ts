@@ -89,7 +89,12 @@ export function toHistory(system: string, messages: ChatMessage[]): ChatHistoryI
   for (const m of messages) {
     if (m.role === 'user') {
       current = null
-      out.push({ type: 'user', text: m.text })
+      // Local models here read text only: a picture is named, not shown (decisions §80).
+      const notes = (m.pictures ?? []).map(
+        (p) =>
+          `[The user attached a ${p.width}×${p.height} picture; this model can't see pictures.]`
+      )
+      out.push({ type: 'user', text: [m.text, ...notes].join('\n') })
     } else if (m.role === 'assistant') {
       // Consecutive model turns (a call, its result, the next call) are one response.
       if (!current) {

@@ -46,8 +46,23 @@ export interface ToolCall {
   input: Record<string, unknown>
 }
 
+/**
+ * A picture the user put in a message (decisions §80): a crop of the screen
+ * from "Ask about the screen". Kept in the laptop's database with its task;
+ * the model gets it with the message.
+ */
+export interface PictureRef {
+  id: string
+  mime: 'image/png' | 'image/jpeg'
+  width: number
+  height: number
+}
+
+/** At most this many pictures in one message, and the latest this many go to the model. */
+export const MAX_PICTURES = 3
+
 export type ChatMessage =
-  | { role: 'user'; text: string }
+  | { role: 'user'; text: string; pictures?: PictureRef[] }
   | {
       role: 'assistant'
       text: string
@@ -130,6 +145,8 @@ export interface CloudModel {
   inputPerMillion: number
   outputPerMillion: number
   contextLength: number
+  /** Whether the model takes pictures (OpenRouter's `input_modalities`); unknown when left out. */
+  seesPictures?: boolean
 }
 
 export interface Estimate {

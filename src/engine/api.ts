@@ -34,6 +34,7 @@ import { AddonError } from './lib/addons/store'
 import { SourceError } from './lib/addons/source'
 import { SandboxError } from './lib/addons/sandbox'
 import { SkillError } from './lib/skills'
+import { parsePictures, PictureError, type Picture } from './lib/pictures'
 import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './lib/agents'
 import { CompareError, type CompareResult } from './compare'
 import { TOOL_GROUPS } from '../shared/protocol'
@@ -326,6 +327,35 @@ export function createApi(deps: {
     return value
   }
 
+  /** Whether a model can be given pictures (decisions §80). Unknown cloud models may try. */
+  async function seesPictures(model: string): Promise<boolean> {
+    if (model.startsWith(LOCAL_MODEL_PREFIX)) return false
+    if (!model.startsWith(CLOUD_MODEL_PREFIX)) return true
+    const id = model.slice(CLOUD_MODEL_PREFIX.length)
+    const known = await router.cloudModels().catch(() => [])
+    return known.find((m) => m.id === id)?.seesPictures !== false
+  }
+
+  /** A message's pictures, checked, for a model that can see them. */
+  async function picturesFor(body: unknown, model: string): Promise<Picture[]> {
+    let pictures: Picture[]
+    try {
+      pictures = parsePictures(field(body, 'pictures'))
+    } catch (error) {
+      if (error instanceof PictureError) throw new ApiError(400, 'BAD_REQUEST', error.message)
+      throw error
+    }
+    if (pictures.length && !(await seesPictures(model)))
+      throw new ApiError(
+        400,
+        'BAD_REQUEST',
+        model.startsWith(LOCAL_MODEL_PREFIX)
+          ? 'Local models can’t see pictures yet. Choose a cloud model for this message, or remove the picture.'
+          : 'This model can’t see pictures. Choose one that can, or remove the picture.'
+      )
+    return pictures
+  }
+
   /** Agents (4.1-4.4) and Compare (2.8) for the window. Null when the route isn't one of these. */
   async function agentRoutes(
     key: string,
@@ -334,6 +364,15 @@ export function createApi(deps: {
     query: Record<string, string> = {}
   ): Promise<unknown | null> {
     if (key === 'GET media') return need(deps.media).get()
+    // A picture the user put in a message (decisions §80), for the chat.
+    if (key === 'GET tasks/:id/picture') {
+      const pictureId = query.id ?? ''
+      if (!id || !/^[A-Za-z0-9-]{1,64}$/.test(pictureId))
+        throw new ApiError(400, 'BAD_REQUEST', 'Which picture?')
+      const picture = store.getPicture(id, pictureId)
+      if (!picture) throw new ApiError(404, 'NOT_FOUND', 'That picture isn’t on this laptop.')
+      return { dataUrl: `data:${picture.mime};base64,${picture.data.toString('base64')}` }
+    }
     if (key === 'GET tasks/:id/image') {
       const callId = query.call ?? ''
       if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(callId))
@@ -1450,9 +1489,11 @@ export function createApi(deps: {
         const text = field(body, 'text')
         const agent = field(body, 'agent')
         const forTitan = agent === undefined || agent === TITAN
+        const hasPictures = Array.isArray(field(body, 'pictures'))
         if (
           typeof text === 'string' &&
           forTitan &&
+          !hasPictures &&
           field(body, 'mode') !== 'research' &&
           field(body, 'free') !== false
         ) {
@@ -1462,12 +1503,15 @@ export function createApi(deps: {
             return { task: match.start(model ? modelId(model) : null) }
           }
         }
+        const model = modelId(field(body, 'model'))
+        const pictures = await picturesFor(body, model)
         return {
           task: runtime.start(
             field(body, 'text') as string,
-            modelId(field(body, 'model')),
+            model,
             field(body, 'mode') === 'research' ? 'research' : 'normal',
-            typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined
+            typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
+            pictures
           )
         }
       }
@@ -1491,8 +1535,15 @@ export function createApi(deps: {
 
       case 'POST tasks/:id/messages': {
         const model = field(body, 'model')
+        const chosen = model ? modelId(model) : store.getTask(id)?.model
+        const pictures = chosen ? await picturesFor(body, chosen) : []
         return {
-          task: runtime.send(id, field(body, 'text') as string, model ? modelId(model) : undefined)
+          task: runtime.send(
+            id,
+            field(body, 'text') as string,
+            model ? modelId(model) : undefined,
+            pictures
+          )
         }
       }
 

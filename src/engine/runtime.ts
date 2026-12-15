@@ -26,6 +26,7 @@ import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from 
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
+import { latestPictures, type Picture } from './lib/pictures'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
 import { ModelError } from './models/types'
@@ -187,7 +188,14 @@ export interface TaskAgent {
 
 export interface Runtime {
   /** `agent` is an agent's name; Titan when absent. */
-  start(text: string, model: string, mode?: Task['mode'], agent?: string): Task
+  start(
+    text: string,
+    model: string,
+    mode?: Task['mode'],
+    agent?: string,
+    /** Crops of the screen the user put in the first message (decisions §80). */
+    pictures?: Picture[]
+  ): Task
   /**
    * One tool call run as its own task, without a model (a scheduled replay or
    * watch check, decisions §61): the same permission layer, approvals and
@@ -241,7 +249,7 @@ export interface Runtime {
   agentOf(taskId: string): TaskAgent | null
   /** Whether a task's agent may use a tool (scripts' calls check this too). */
   mayUse(taskId: string, toolName: string): boolean
-  send(taskId: string, text: string, model?: string): Task
+  send(taskId: string, text: string, model?: string, pictures?: Picture[]): Task
   cancel(taskId: string): void
   isRunning(taskId: string): boolean
   /** The running task's stop signal (scripts' tool calls stop with it). */
@@ -530,6 +538,7 @@ export function createRuntime(deps: {
           system: system.text,
           stableSystem: system.stable,
           messages,
+          pictures: picturesFor(taskId, messages),
           tools: choice.specs(messages),
           signal,
           onText: (text) => emit({ type: 'delta', taskId, text })
@@ -733,7 +742,12 @@ export function createRuntime(deps: {
     return def
   }
 
-  function clean(text: unknown): string {
+  /** What the user says with pictures and no words. */
+  const PICTURE_ONLY = 'Here is part of my screen.'
+
+  function clean(text: unknown, pictures: Picture[] = []): string {
+    if (pictures.length && (text === undefined || (typeof text === 'string' && !text.trim())))
+      return PICTURE_ONLY
     if (typeof text !== 'string' || !text.trim())
       throw new RuntimeError('BAD_REQUEST', 'Write a message first.')
     if (text.length > 100_000) throw new RuntimeError('BAD_REQUEST', 'That message is too long.')
@@ -915,11 +929,27 @@ export function createRuntime(deps: {
           })
   }
 
+  /** A user's message, with its pictures kept beside the task (decisions §80). */
+  function userMessage(taskId: string, text: string, pictures: Picture[]): ChatMessage {
+    if (!pictures.length) return { role: 'user', text }
+    return { role: 'user', text, pictures: pictures.map((p) => store.addPicture(taskId, p)) }
+  }
+
+  /** The bytes of the conversation's latest pictures, for the model (decisions §80). */
+  function picturesFor(taskId: string, messages: ChatMessage[]): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const id of latestPictures(messages)) {
+      const picture = store.getPicture(taskId, id)
+      if (picture) out[id] = picture.data.toString('base64')
+    }
+    return out
+  }
+
   return {
-    start(text, chosen, mode = 'normal', agentName) {
+    start(text, chosen, mode = 'normal', agentName, pictures = []) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
-      const message = clean(text)
+      const message = clean(text, pictures)
       const def = findAgent(agentName)
       // An agent with its own model uses it (2.3); otherwise the one chosen in the window.
       const model = def.model ?? chosen
@@ -940,23 +970,23 @@ export function createRuntime(deps: {
         costUsd: 0,
         approvedBy: null
       })
-      store.addMessage(task.id, { role: 'user', text: message })
+      store.addMessage(task.id, userMessage(task.id, message, pictures))
       permissions.userSaid(task.id, message)
       launch(task.id)
       return task
     },
 
-    send(taskId, text, model) {
+    send(taskId, text, model, pictures = []) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
-      const message = clean(text)
+      const message = clean(text, pictures)
       const task = store.getTask(taskId)
       if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
       if (running.has(taskId))
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
       if (model) router.route(model)
       answerOpenCalls(taskId)
-      store.addMessage(taskId, { role: 'user', text: message })
+      store.addMessage(taskId, userMessage(taskId, message, pictures))
       permissions.userSaid(taskId, message)
       const updated = store.updateTask(taskId, {
         status: 'running',

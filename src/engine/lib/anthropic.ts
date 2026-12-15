@@ -15,6 +15,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { ChatMessage, OwnKeyModel, ToolCall } from '../../shared/protocol'
 import { ModelError, type ModelProvider, type TurnRequest, type TurnResult } from '../models/types'
 import type { Fetch } from './net'
+import { pictureNote } from './pictures'
 
 /** Room to answer; streaming keeps a long answer from timing out. */
 const MAX_TOKENS = 64_000
@@ -37,7 +38,11 @@ export function prefixOf(system: string, tools: { name: string }[]): string {
  * (tools found, memories, folders), thinking is left out up to the last turn
  * made under others: leaving out the oldest is allowed, the middle isn't.
  */
-export function toAnthropic(messages: ChatMessage[], prefix?: string): Anthropic.MessageParam[] {
+export function toAnthropic(
+  messages: ChatMessage[],
+  prefix?: string,
+  pictures: Record<string, string> = {}
+): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = []
   let dropUpTo = -1
   if (prefix !== undefined)
@@ -46,7 +51,18 @@ export function toAnthropic(messages: ChatMessage[], prefix?: string): Anthropic
         dropUpTo = i
     })
   for (const [i, m] of messages.entries()) {
-    if (m.role === 'user') {
+    if (m.role === 'user' && m.pictures?.length) {
+      const content: Anthropic.ContentBlockParam[] = [{ type: 'text', text: m.text }]
+      for (const p of m.pictures) {
+        const data = pictures[p.id]
+        content.push(
+          data
+            ? { type: 'image', source: { type: 'base64', media_type: p.mime, data } }
+            : { type: 'text', text: pictureNote(p) }
+        )
+      }
+      out.push({ role: 'user', content })
+    } else if (m.role === 'user') {
       out.push({ role: 'user', content: m.text })
     } else if (m.role === 'assistant') {
       if (m.raw?.source === 'anthropic') {
@@ -161,8 +177,8 @@ export function createAnthropic(deps: {
               ? cachedSystem(request.system, request.stableSystem)
               : request.system,
             messages: tools.length
-              ? cachedMessages(toAnthropic(request.messages, prefix))
-              : toAnthropic(request.messages, prefix),
+              ? cachedMessages(toAnthropic(request.messages, prefix, request.pictures))
+              : toAnthropic(request.messages, prefix, request.pictures),
             ...(tools.length ? { tools } : {})
           },
           { signal: request.signal }

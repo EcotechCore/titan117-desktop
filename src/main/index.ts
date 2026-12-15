@@ -38,6 +38,7 @@ import { Keys } from './lib/keys'
 import { ConnectorSecrets, isSignInUrl } from './lib/connector-secrets'
 import { SiteLogins } from './lib/site-logins'
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
+import { startScreenAsk } from './lib/screen-ask'
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -683,6 +684,9 @@ function registerBridge(): void {
 
 // ---------------------------------------------------------------- the window
 
+/** The app's own window, where a picture from "Ask about the screen" goes (decisions §80). */
+let appWindow: BrowserWindow | null = null
+
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
     width: 1280,
@@ -702,6 +706,11 @@ function createWindow(): void {
       : { titleBarOverlay: { color: '#00000000', symbolColor: '#5f6368', height: 44 } }),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: windowWebPreferences(join(__dirname, '../preload/index.js'))
+  })
+
+  appWindow = mainWindow
+  mainWindow.on('closed', () => {
+    if (appWindow === mainWindow) appWindow = null
   })
 
   mainWindow.on('focus', () => {
@@ -844,6 +853,18 @@ function start(): void {
     }
   })
   createWindow()
+  // Ask about the screen (decisions §80): a shortcut, a crop, and the picture in the chat.
+  const screenAsk = startScreenAsk({
+    dataDir: app.getPath('userData'),
+    mainWindow: () => appWindow,
+    overlayPreload: join(__dirname, '../preload/overlay.js'),
+    overlayUrl: devServerUrl
+      ? new URL('overlay.html', devServerUrl).toString()
+      : `${APP_ORIGIN}/overlay.html`,
+    fromOurPage,
+    notice: quietNotice
+  })
+  app.on('will-quit', () => screenAsk.stop())
 
   app.on('activate', function () {
     if (BrowserWindow.getAllWindows().length === 0) createWindow()

@@ -463,6 +463,19 @@ const MIGRATIONS: string[] = [
     insert into web_pages_fts(web_pages_fts, rowid, title, why, text)
       values ('delete', old.rowid, old.title, old.why, old.text);
   end;
+  `,
+  // Pictures in the user's messages (decisions §80): crops of the screen, kept with their task.
+  `
+  create table chat_pictures (
+    id text primary key,
+    task_id text not null references tasks(id) on delete cascade,
+    mime text not null,
+    width integer not null,
+    height integer not null,
+    data blob not null,
+    created_at integer not null
+  );
+  create index chat_pictures_task on chat_pictures(task_id);
   `
 ]
 

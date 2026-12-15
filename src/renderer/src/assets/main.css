@@ -996,7 +996,8 @@ kbd {
 .chip-static .icon {
   color: var(--muted);
 }
-.menu-up {
+/* Two classes: `.menu` below would otherwise win and open it downwards, off the window. */
+.menu.menu-up {
   top: auto;
   bottom: 34px;
   left: 0;
