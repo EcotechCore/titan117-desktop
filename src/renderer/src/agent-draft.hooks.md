@@ -1,0 +1,7 @@
+# An agent from a sentence: hooks for the later pass
+
+Track E owns `Agents.tsx` and `agent-draft.ts`. These six files were not edited. The screen already works: Titan drafts from the sentence, Cancel writes nothing, and Save shows the `agent_create` card that already asks every time, on the laptop only. Skill files are not written or changed. Merge this before the team desk, because that track also ends up in `team.ts`.
+
+- **team.ts.** `create` should accept skill names without steps. Add those names to the agent's `skills` list and do not call `skills.save`. A skill that still comes with steps keeps today's path (it writes the skill file, and it asks on the same card). Until then, Save tells Titan to call `agent_create` with `skills: []`, and after the user approves, the screen puts the names on the agent with `PUT /v1/agents/:id`. That put does not touch a skill file. The card's line does not list the skill names until this hook, because the line is built from the tool's skills.
+- **api.ts.** Nothing is required for the card. Later, a route could raise this same `agent_create` approval for a draft the user already edited, so Save would not need a second turn of the model.
+- **runtime.ts, engine.ts, protocol.ts, permissions.ts.** Nothing. The card, the laptop-only check, and `agent_create` are already in place. The draft is not a new message type, and a skill is still a name on the agent.
