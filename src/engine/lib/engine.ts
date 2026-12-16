@@ -56,7 +56,16 @@ import {
 import { createSpeechEngine, type SpeechEngine } from './speech'
 import { createStore, type Store } from '../store'
 import { builtInTools, createRegistry, type AnyTool } from '../tools'
-import { getMeta, openDb, setMeta, type Db } from './db'
+import {
+  dismissRecoveryNotice,
+  getMeta,
+  maybeBackup,
+  openDataDb,
+  openDb,
+  recoveryNotice,
+  setMeta,
+  type Db
+} from './db'
 import { checkWritable, realFolder, resolveAllowed, type FolderPolicy } from './folders'
 import { createLocalModels, type LocalModels } from './llama'
 import { createLogger, type Logger } from './log'
@@ -235,8 +244,18 @@ export interface Engine {
 }
 
 export async function startEngine(options: EngineOptions): Promise<Engine> {
-  const db = openDb(options.dataDir ?? ':memory:')
+  // Checked at start; a damaged file is set aside and the newest good backup restored (decisions §85).
+  const opened = options.dataDir
+    ? openDataDb(options.dataDir)
+    : { db: openDb(':memory:'), recovery: null }
+  const db = opened.db
   const log = createLogger(db, options.dataDir)
+  if (opened.recovery)
+    log.info('database recovered', {
+      problem: opened.recovery.problem,
+      damagedFile: opened.recovery.damagedFile,
+      restoredFrom: opened.recovery.restoredFrom?.file ?? null
+    })
   const token = options.dataDir ? installToken(options.dataDir) : randomBytes(32).toString('hex')
   const key = options.openRouterKey?.trim() || null
   registerSecret(key)
@@ -582,7 +601,21 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       // Offline: the last list stays.
     }
   }
+  // The daily backup (decisions §85): looked at a minute after start, then every hour.
+  const backupNow = (): void => {
+    if (!options.dataDir || closing) return
+    try {
+      const result = maybeBackup(db, options.dataDir, Date.now())
+      if (result.outcome === 'taken') log.info('database backed up')
+      else if (result.outcome === 'damaged')
+        log.capture('database', new Error(`The database failed its check: ${result.problem}`))
+    } catch (error) {
+      log.capture('database', error)
+    }
+  }
   timers.push(
+    setTimeout(backupNow, 60_000),
+    setInterval(backupNow, 60 * 60_000),
     setInterval(() => void checkKillSwitches(), 60 * 60_000),
     setTimeout(() => void checkTakedowns(), 30_000),
     setInterval(() => void checkTakedowns(), 60 * 60_000)
@@ -1769,6 +1802,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     artifacts,
     shares,
     reports,
+    dataRecovery: {
+      notice: () => recoveryNotice(db),
+      dismiss: () => dismissRecoveryNotice(db)
+    },
     documents,
     code: codeView,
     apps: appView,

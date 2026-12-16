@@ -32,6 +32,21 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 16 Dec 2026 · A damaged database: check, back up, recover (decisions §85)
+
+The app now survives a damaged `titan117.db` instead of failing on every query.
+- **Check at start (`db.ts`, `openDataDb`):** `pragma quick_check` when the database opens. Only SQLite's corrupt and not-a-database codes count as damage; a locked file is left alone. `synchronous = full` is set out loud.
+- **Backups:** `VACUUM INTO` a `.partial` file, flushed, renamed to `titan117.backup-<UTC time>.db` next to the database; the last 3 are kept. One a day (looked at a minute after start, then hourly) when something changed, and one before a migration. A database that fails its check is never backed up.
+- **Recovery:** the damaged file (with its `-wal` and `-shm`) is renamed to `titan117.damaged-<UTC time>.db`, never deleted; the newest backup that passes the check is copied into place, or the app starts empty.
+- **The notice (`DataRecovery.tsx`, `data-recovery-lib.ts`):** at the top of the window, in plain words: what happened, what came back and from when, or that it started empty, and where the damaged file is. **Show the damaged file** opens its folder (`data:revealDamaged`, only that file, in the data folder). It stays until dismissed (`GET`/`DELETE /v1/data-recovery`).
+- **Read back without a backup (`db-salvage.ts`, asked for by the owner):** when no backup passes, the damaged file's pages are read directly and each leaf page is taken only for the table whose columns its rows fit (90%); loose pages go to the one table they fit; older rows get added columns' defaults; rows whose parent was lost are dropped; search indexes are rebuilt; the result must pass the check. The notice lists what came back in the app's words. Ported from the prototype by the session that found the damage; no new dependency.
+- **Development data folder (`src/main/lib/dev-data.ts`):** built from source, the app uses `~/.titan117-dev` (or `TITAN117_DEV_DATA_DIR`), not `%APPDATA%\Titan117`; `--user-data-dir` and packaged apps are unchanged.
+- **Checks:**
+  - `test/db-recovery.test.ts` (16 tests) and `test/dev-data.test.ts` (3) pass. With no backup and every other messages page zeroed, the file is set aside byte for byte, and only original rows come back, unchanged. An undamaged file comes back exactly, with search working. A messages page copied over another table's root goes only to messages. A row from before a column was added gets the default, and messages whose task was lost are dropped. Also covered: restore from the newest good backup, skipping a damaged newer one; a file that isn't a database; 3 kept; one a day, only after a change; a backup before a migration; and the engine on a damaged folder.
+  - Full suite, on its own branch from `main`: 987 passed, 4 skipped, and one test in `remote-files.test.ts` failed under load but passes 19 of 19 when run on its own. Typecheck and lint are clean.
+  - **Seen in the built app** on a throwaway data folder (`--user-data-dir`, sign-in off): 300 tasks, a backup, one more task, pages 112–222 zeroed. The app started with the notice ("restored from the backup of December 15, 2026 at 09:12 AM", the damaged file's path) and the 300 tasks, without the later one. Dismissed, restarted: no notice. Backups removed and pages 112–222 zeroed again: "Titan117 read back what it could … 130 tasks", with which kinds were on the damaged part, and 130 tasks in the sidebar. **Show the damaged file** was not clicked.
+- **Left open:** damage that happens while the app runs is found at the next start. The development data folder change means the first `pnpm dev` starts fresh (owner checklist).
+
 ### 16 Dec 2026 · Feel: motion, depth and sound (decisions §84)
 
 Built from the mockup the owner approved.
@@ -47,6 +62,7 @@ Built from the mockup the owner approved.
 - **Checks:**
   - `test/sound.test.ts` passes (4 tests), as does the full suite (973 passed). Typecheck and lint are clean.
   - Seen in the running app: Settings → Sound, the message box and the glass + menu. No sound has been heard by a person yet.
+  - Brought up to date with `main` (after §85). The sound test's stand-in audio objects now pass lint, which CI had caught. Full suite: 992 passed.
   - The dev app started from a Claude session showed "database disk image is malformed". That was the Claude desktop app's private copy of `%APPDATA%`, half-copied with pages 112–222 blank. The real database and engine log are healthy. Damage safeguards and a separate development data folder are a separate piece of work.
 
 ### 16 Dec 2026 · An agent from a sentence (decisions §83)

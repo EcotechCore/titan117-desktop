@@ -19,6 +19,7 @@ import {
 import { dirname, join, normalize, sep } from 'path'
 import { DEFAULT_AWAKE, isAwakeMode, shouldStayAwake, type AwakeMode } from '../shared/awake'
 import { allowedFolder, findEditors, openInEditor } from './lib/editors'
+import { devDataDir } from './lib/dev-data'
 import { GitHubSignIn } from './lib/github'
 import {
   SANDBOX_HOST,
@@ -681,6 +682,22 @@ function registerBridge(): void {
     return true
   })
 
+  // The database file set aside after damage (decisions §85): only that file, in the data folder.
+  ipcMain.handle('data:revealDamaged', async (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    if (!connection) throw new Error('The engine is not running.')
+    const { url, token } = await connection
+    const { recovery } = (await (
+      await fetch(`${url}/v1/data-recovery`, { headers: { Authorization: `Bearer ${token}` } })
+    ).json()) as { recovery?: { damagedFile?: unknown } | null }
+    const file = recovery?.damagedFile
+    const dataDir = app.getPath('userData')
+    if (typeof file !== 'string' || normalize(dirname(file)) !== normalize(dataDir))
+      throw new Error('There is no damaged file to show.')
+    shell.showItemInFolder(file)
+    return true
+  })
+
   ipcMain.handle('code:open', async (event, folder: unknown, editorId: unknown) => {
     if (!fromOurPage(event) || typeof folder !== 'string' || typeof editorId !== 'string')
       throw new Error('Refused.')
@@ -767,6 +784,15 @@ function createWindow(): void {
     mainWindow.loadURL(`${APP_ORIGIN}/index.html`)
   }
 }
+
+// Built from source: data in its own folder, never %APPDATA%\Titan117 (decisions §85.7).
+const devData = devDataDir({
+  packaged: app.isPackaged,
+  userDataSwitch: app.commandLine.hasSwitch('user-data-dir'),
+  env: process.env,
+  home: app.getPath('home')
+})
+if (devData) app.setPath('userData', devData)
 
 // One engine per laptop: a second launch only brings the first window forward.
 if (!app.requestSingleInstanceLock()) {

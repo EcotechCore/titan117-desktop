@@ -21,13 +21,18 @@ beforeEach(() => {
     setValueAtTime(v: number): void {
       played.push(`f${Math.round(v)}`)
     }
-    linearRampToValueAtTime(): void {}
-    exponentialRampToValueAtTime(): void {}
+    // Ramps change nothing the tests look at.
+    linearRampToValueAtTime(): void {
+      return undefined
+    }
+    exponentialRampToValueAtTime(): void {
+      return undefined
+    }
   }
   const node = (): Record<string, unknown> => ({
     connect: (n: unknown) => n,
-    start() {},
-    stop() {},
+    start: (): void => undefined,
+    stop: (): void => undefined,
     gain: new FakeParam(),
     frequency: new FakeParam(),
     Q: new FakeParam(),
@@ -44,13 +49,16 @@ beforeEach(() => {
       createOscillator = node
       createBiquadFilter = node
       createBufferSource = node
-      createBuffer = () => ({ getChannelData: () => new Float32Array(8) })
+      createBuffer = (): { getChannelData: () => Float32Array } => ({
+        getChannelData: () => new Float32Array(8)
+      })
     }
   )
 })
 
-const task = (id: string, status: string) => ({ type: 'task', task: { id, status } }) as never
-const approval = (id: string) =>
+const task = (id: string, status: string): never =>
+  ({ type: 'task', task: { id, status } }) as never
+const approval = (id: string): never =>
   ({ type: 'approval', approval: { id, taskId: 't', status: 'pending' } }) as never
 
 describe('sound settings', () => {
