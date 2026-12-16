@@ -110,6 +110,8 @@ interface Row {
   share_url: string | null
   created_at: number
   updated_at: number
+  /** The first version's author, when the query asked for it (lists). */
+  made_by?: string | null
 }
 
 function toArtifact(row: Row): Artifact {
@@ -120,6 +122,7 @@ function toArtifact(row: Row): Artifact {
     title: row.title,
     version: row.version,
     shareUrl: row.share_url,
+    ...(row.made_by ? { madeBy: row.made_by } : {}),
     createdAt: row.created_at,
     updatedAt: row.updated_at
   }
@@ -300,7 +303,8 @@ export function createArtifactStore(
         where.push('title like ?')
         args.push(`%${filter.query.trim().replace(/[%_]/g, '')}%`)
       }
-      const sql = `select * from artifacts ${where.length ? `where ${where.join(' and ')}` : ''} order by updated_at desc limit ${limit}`
+      // Who made the first version, for the Library's "Made by agents" (decisions §86.8).
+      const sql = `select *, (select author from artifact_versions v where v.artifact_id = artifacts.id and v.version = 1) as made_by from artifacts ${where.length ? `where ${where.join(' and ')}` : ''} order by updated_at desc limit ${limit}`
       return (db.prepare(sql).all(...args) as unknown as Row[]).map(toArtifact)
     },
 

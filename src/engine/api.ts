@@ -1112,7 +1112,11 @@ export function createApi(deps: {
         return { servers: need(deps.code).servers() }
       }
       case 'GET documents':
-        return { folders: need(deps.documents).status() }
+        // The Library's Recent list comes with it (decisions §86.8).
+        return {
+          folders: need(deps.documents).status(),
+          recent: need(deps.documents).recent(Number(query.recent) || 30)
+        }
       case 'PUT documents': {
         const path = field(body, 'path')
         if (typeof path !== 'string') throw new ApiError(400, 'BAD_REQUEST', 'Which folder?')

@@ -59,7 +59,7 @@ export function DocumentsView({
 
   return (
     <div className="list-view">
-      <h1 className="view-title">Documents</h1>
+      <h1 className="view-title">Folder reading</h1>
       <p className="muted">
         Turn on a folder and Titan reads its PDFs, Word, Excel and PowerPoint files and emails, so
         you can ask about them and get answers with the file and page. New and changed files are

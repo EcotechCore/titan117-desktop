@@ -56,6 +56,7 @@ import { RightPanel } from './RightPanel'
 import { AutomationsPanel } from './AutomationsCalendar'
 import { defaultSlot } from './calendar-lib'
 import { RecordingsPanel, RecordingsView } from './Recordings'
+import { LibraryPanel, LibraryView } from './Library'
 import { initialCal, type CalState } from './automations-data'
 import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
 import { Rail } from './Rail'
@@ -71,8 +72,9 @@ const TITAN_COLOR = '#ff6347'
 const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   start: 'New task',
   approvals: 'Approvals',
-  artifacts: 'Artifacts',
-  documents: 'Library / Documents',
+  artifacts: 'Library / All artifacts',
+  documents: 'Library / Folder reading',
+  library: 'Library',
   code: 'Code',
   apps: 'Apps',
   agents: 'Agents',
@@ -142,6 +144,12 @@ function App(): React.JSX.Element {
       .catch(() => undefined)
   }, [])
   const agentsChanged = state.changed.agents ?? 0
+  // The Library reads documents, artifacts, skills and agents (decisions §86.8).
+  const libraryChanged =
+    (state.changed.documents ?? 0) +
+    (state.changed.artifacts ?? 0) +
+    (state.changed.skills ?? 0) +
+    agentsChanged
   useEffect(() => {
     if (!api) return
     api
@@ -717,6 +725,17 @@ function App(): React.JSX.Element {
             view={view}
             onView={(next) => dispatch({ type: 'view', view: next })}
           />
+        ) : panel === 'library' &&
+          (view.kind === 'library' || view.kind === 'documents' || view.kind === 'artifacts') ? (
+          <LibraryPanel
+            client={api}
+            changed={libraryChanged}
+            allowed={engine.folders}
+            view={view}
+            colorOf={colorOf}
+            onView={(next) => dispatch({ type: 'view', view: next })}
+            onProblem={fail}
+          />
         ) : (
           <nav className="side" aria-hidden="true" />
         )}
@@ -881,6 +900,32 @@ function App(): React.JSX.Element {
                   state.approvals.length
                 }
                 onStart={(message) => void startNew(message)}
+                onProblem={fail}
+              />
+            )}
+            {view.kind === 'library' && (
+              <LibraryView
+                client={api}
+                changed={libraryChanged}
+                allowed={engine.folders}
+                view={view}
+                colorOf={colorOf}
+                onView={(next) => dispatch({ type: 'view', view: next })}
+                onAsk={(words) => {
+                  // Ask about it fills the message box for Titan; it never sends or starts a task.
+                  setAgentName('Titan')
+                  setText(words)
+                  dispatch({ type: 'view', view: { kind: 'start' } })
+                  setTimeout(() => input.current?.focus(), 0)
+                }}
+                onTry={(agent, sentence) => {
+                  // Try fills the message box; it never sends or starts a task.
+                  setAgentName(agent)
+                  setText(sentence)
+                  dispatch({ type: 'view', view: { kind: 'start' } })
+                  setTimeout(() => input.current?.focus(), 0)
+                }}
+                onOpenArtifact={(id) => dispatch({ type: 'artifact', id })}
                 onProblem={fail}
               />
             )}
