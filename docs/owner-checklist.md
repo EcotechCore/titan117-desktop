@@ -78,6 +78,14 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Try it if you want to see it:** Claude saw it working in the built app on a throwaway data folder (restored from a backup, dismissed, and read back with no backup). To see it yourself, ask Claude to set up a damaged test folder and start the app on it with `--user-data-dir`, never on your real one. Check the notice's words, and that **Show the damaged file** opens the folder (not clicked yet).
 - [ ] **Backups take disk space:** each is about the size of the database, three of them. Say if three is wrong.
 
+## Feel: hover motion, depth and sound (16 Dec 2026)
+
+- [ ] **Decisions §84** (to be confirmed): the press, the nine icon movements, which controls are raised and which stay flat, and the change to design.md's "shadows only on floating things".
+- [ ] **Sound:** interaction sounds off by default, with "done" and "needs you" on but only when the app isn't the window in front. Choose the two styles (Soft and Click are the suggestion).
+- [x] ~~**Try the mockup**~~ Approved as it is, 16 Dec 2026 ("this is perfect"). ([link](https://claude.ai/artifact/49hNiim4eDPHBUYcvrCyLq), source in `mockups/feel/`) on Windows: hover, press and click the proposed side, turn sound on, try Soft and Click. Say what to keep, tone down or drop before anything changes in the app or on the site.
+- [ ] **Listen in the app:** from the desktop's `main` after the merge, run `pnpm dev`, then go to Settings → Sound. Press each Listen button, turn on "Sound on actions" and click around, and choose Soft or Click. Then start a task, switch to another window, and wait for the "done" sound. Say if any sound is too loud, too soft or wrong.
+- [ ] **Later:** decide whether the website's hero should show the real app with made-up data (§84.9). That needs a check first that the desktop's screens build for the web without Electron.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

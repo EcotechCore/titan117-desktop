@@ -179,6 +179,17 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 
 Easing `cubic-bezier(.2, .7, .2, 1)` unless said. `prefers-reduced-motion`: no animation or transition, the eyes hold still, state still shows by colour and label.
 
+**Feel (decisions §84; mockup approved and built 16 Dec 2026).**
+
+| What | How |
+|---|---|
+| Press | buttons, tabs and menu items shrink to 97% while held, 120 ms, `cubic-bezier(.23, 1, .32, 1)`; hover colour 160 ms |
+| Icons on hover | the icon in a hovered control moves once (pop, nudge, wiggle, shuffle, redraw, turn, ring, lift, blink), about .5 s, with a spring settle; mouse or trackpad only; never on disabled, busy or status icons, chat text or list rows |
+| Depth | 1px light line inside the top edge, the hairline, a soft wide shadow under it (about `0 10px 30px -18px`, 28% black); the fill lightens and the shadow grows a little on hover. Raised: Send, Approve and the other gradient buttons, the message box, menus, popovers, Ctrl K. Flat: secondary buttons, rows, the sheets. This amends principle 5 for the primary action |
+| Sound | made in code, quiet, no files. Interaction sounds off by default; done and needs-you sounds on, only when the app isn't in front (Settings → Sound: on/off for each, Soft or Click, volume). Never on hover or on each key |
+
+Under reduced motion: no icon movement, no press shrink and no lift; the depth stays, still.
+
 ---
 
 ## 9. Accessibility

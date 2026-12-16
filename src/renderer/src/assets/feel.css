@@ -1,0 +1,281 @@
+/*
+ * Feel: press, depth and icons that answer the pointer (decisions §84, design.md §8).
+ * Small physical feedback on what you act on, never on what you read.
+ * The spring and the keyframes are our own; nothing is copied from OpenBot (decisions §4).
+ * The global reduced-motion rule in main.css turns every animation and transition here off.
+ */
+:root {
+  --press: cubic-bezier(0.23, 1, 0.32, 1);
+  /* A damped spring sampled at 29 points: overshoots to about 1.27 and settles. */
+  --spring: linear(
+    0,
+    0.106,
+    0.357,
+    0.657,
+    0.932,
+    1.134,
+    1.247,
+    1.275,
+    1.239,
+    1.167,
+    1.085,
+    1.011,
+    0.958,
+    0.93,
+    0.925,
+    0.936,
+    0.957,
+    0.979,
+    0.999,
+    1.013,
+    1.02,
+    1.021,
+    1.017,
+    1.011,
+    1.005,
+    1,
+    0.996,
+    0.994,
+    1
+  );
+  /* Light from above: a light line inside the top edge, then a soft wide shadow under it. */
+  --raised:
+    inset 0 1px 0 #fff, 0 0 0 1px rgb(0 0 0 / 0.07), 0 10px 30px -18px rgb(0 0 0 / 0.28),
+    0 2px 4px -2px rgb(0 0 0 / 0.06);
+}
+
+/* ---------- press: everything you act on gives a little while held ---------- */
+.btn,
+.icon-btn,
+.bar-btn,
+.chip,
+.pill-accent,
+.send,
+.menu > button {
+  transition:
+    background-color 0.16s var(--press),
+    color 0.16s var(--press),
+    box-shadow 0.16s var(--press),
+    filter 0.16s var(--press),
+    transform 0.12s var(--press);
+}
+.btn:active:not(:disabled),
+.icon-btn:active:not(:disabled),
+.bar-btn:active:not(:disabled),
+.chip:active:not(.chip-static),
+.pill-accent:active,
+.menu > button:active {
+  transform: scale(0.97);
+}
+
+/* ---------- depth: the main action is raised and lifts on hover ---------- */
+.btn-primary,
+.send {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.45),
+    0 0 0 1px rgb(26 95 208 / 0.35),
+    0 10px 24px -14px rgb(26 95 208 / 0.75),
+    0 2px 4px -2px rgb(0 0 0 / 0.12);
+}
+.btn-primary:hover:not(:disabled),
+.send:hover:not(:disabled) {
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    0 0 0 1px rgb(26 95 208 / 0.35),
+    0 14px 30px -14px rgb(26 95 208 / 0.85),
+    0 3px 6px -3px rgb(0 0 0 / 0.14);
+  transform: translateY(-1px);
+}
+.btn-primary:active:not(:disabled),
+.send:active:not(:disabled) {
+  transform: translateY(0) scale(0.97);
+}
+.btn-primary:disabled,
+.send:disabled {
+  box-shadow: none;
+}
+
+/* The message box floats: light from above, and a little more lift while you type in it. */
+.box {
+  border-color: transparent;
+  box-shadow: var(--raised);
+  transition: box-shadow 0.2s var(--press);
+}
+.box:focus-within {
+  border-color: transparent;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px rgb(47 124 246 / 0.45),
+    0 16px 36px -18px rgb(0 0 0 / 0.32),
+    0 2px 4px -2px rgb(0 0 0 / 0.06);
+}
+
+/* Menus and Ctrl K float over content: glass, and a short spring when they open. */
+.menu,
+.palette {
+  background: rgb(255 255 255 / 0.82);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border-color: transparent;
+  box-shadow:
+    var(--raised),
+    0 18px 40px -22px rgb(0 0 0 / 0.3);
+}
+.menu {
+  transform-origin: top right;
+  animation: feel-menu-in 0.32s var(--spring) backwards;
+}
+.menu.menu-up {
+  transform-origin: bottom left;
+}
+.palette {
+  animation: feel-menu-in 0.32s var(--spring) backwards;
+  transform-origin: top center;
+}
+@keyframes feel-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.96);
+  }
+}
+
+/* ---------- icons that answer the pointer: once, mouse or trackpad only ---------- */
+@keyframes feel-pop {
+  from {
+    transform: scale(0.8) translateY(1px);
+  }
+}
+@keyframes feel-nudge {
+  from {
+    transform: translateX(calc(var(--feel-dir, -1) * 4px));
+  }
+}
+@keyframes feel-lift {
+  from {
+    transform: translateY(calc(var(--feel-dir, 1) * 5px));
+  }
+}
+@keyframes feel-wiggle {
+  from {
+    transform: rotate(-20deg);
+  }
+}
+@keyframes feel-shuffle {
+  from {
+    transform: translate(3px, 3px);
+  }
+}
+@keyframes feel-turn {
+  from {
+    transform: rotate(-200deg);
+  }
+}
+@keyframes feel-ring {
+  from {
+    transform: rotate(24deg);
+  }
+}
+@keyframes feel-blink {
+  40% {
+    transform: scaleY(0.12);
+  }
+}
+@keyframes feel-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+/* Which way an arrow comes from: back from the right, down from above. */
+.icon[data-icon='back'] {
+  --feel-dir: 1;
+}
+.icon[data-icon='down'],
+.icon[data-icon='chevron'] {
+  --feel-dir: -1;
+}
+
+/* Each icon names its movement (ui.tsx); the hover rule below plays it once. */
+.icon[data-motion='pop'] {
+  --feel-m: feel-pop;
+}
+.icon[data-motion='nudge'] {
+  --feel-m: feel-nudge;
+}
+.icon[data-motion='lift'] {
+  --feel-m: feel-lift;
+}
+.icon[data-motion='wiggle'] {
+  --feel-m: feel-wiggle;
+}
+.icon[data-motion='shuffle'] {
+  --feel-m: feel-shuffle;
+}
+.icon[data-motion='turn'] {
+  --feel-m: feel-turn;
+}
+.icon[data-motion='ring'] {
+  --feel-m: feel-ring;
+  --feel-pivot: 50% 8%;
+}
+.icon[data-motion='blink'] {
+  --feel-m: feel-blink;
+}
+
+/* Only controls you act on, never rows in lists or text; never disabled or busy ones. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn, .icon-btn, .bar-btn, .chip, .pill-accent, .send, .menu > button):hover:not(
+      :disabled,
+      [aria-busy='true'],
+      .chip-static
+    )
+    .icon[data-motion] {
+    transform-box: fill-box;
+    transform-origin: var(--feel-pivot, center);
+    animation: var(--feel-m, none) 0.55s var(--spring);
+  }
+  :is(.btn, .icon-btn, .bar-btn, .chip, .pill-accent, .send, .menu > button):hover:not(
+      :disabled,
+      [aria-busy='true'],
+      .chip-static
+    )
+    .icon[data-motion='redraw']
+    path {
+    stroke-dasharray: 1;
+    animation: feel-draw 0.4s var(--ease);
+  }
+}
+
+/* ---------- Settings → Sound ---------- */
+.sound-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  margin-top: 6px;
+}
+.sound-controls .segmented {
+  margin: 0;
+}
+.sound-controls input[type='range'] {
+  width: 120px;
+  vertical-align: middle;
+  accent-color: var(--accent);
+}
+.sound-listen {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.sound-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  margin-top: 6px;
+}
+.sound-choice input {
+  margin-top: 3px;
+}

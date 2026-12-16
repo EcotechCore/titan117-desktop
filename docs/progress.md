@@ -47,6 +47,24 @@ The app now survives a damaged `titan117.db` instead of failing on every query.
   - **Seen in the built app** on a throwaway data folder (`--user-data-dir`, sign-in off): 300 tasks, a backup, one more task, pages 112–222 zeroed. The app started with the notice ("restored from the backup of December 15, 2026 at 09:12 AM", the damaged file's path) and the 300 tasks, without the later one. Dismissed, restarted: no notice. Backups removed and pages 112–222 zeroed again: "Titan117 read back what it could … 130 tasks", with which kinds were on the damaged part, and 130 tasks in the sidebar. **Show the damaged file** was not clicked.
 - **Left open:** damage that happens while the app runs is found at the next start. The development data folder change means the first `pnpm dev` starts fresh (owner checklist).
 
+### 16 Dec 2026 · Feel: motion, depth and sound (decisions §84)
+
+Built from the mockup the owner approved.
+- **Motion and depth (`assets/feel.css`):**
+  - Buttons, chips and menu items shrink to 97% while held.
+  - Gradient buttons and Send are raised, with a light top edge and a soft shadow, and lift a little on hover.
+  - The message box has light from above and a stronger lift while you type in it.
+  - Menus and Ctrl K are glass and open with a short spring.
+  - The icon in a hovered control moves once. Each icon names its movement in `ui.tsx`.
+- **Sound (`sound.ts`):** made in code with Web Audio. One click listener covers the window. "Done" and "needs you" come from the engine's events, only when the app isn't in front.
+- **Settings → Sound (`SoundRow.tsx`):** sound on actions (off by default), task sounds (on), Soft or Click, volume, and Listen buttons.
+- **Reduced motion:** the existing global rule turns all of the movement off.
+- **Checks:**
+  - `test/sound.test.ts` passes (4 tests), as does the full suite (973 passed). Typecheck and lint are clean.
+  - Seen in the running app: Settings → Sound, the message box and the glass + menu. No sound has been heard by a person yet.
+  - Brought up to date with `main` (after §85). The sound test's stand-in audio objects now pass lint, which CI had caught. Full suite: 992 passed.
+  - The dev app started from a Claude session showed "database disk image is malformed". That was the Claude desktop app's private copy of `%APPDATA%`, half-copied with pages 112–222 blank. The real database and engine log are healthy. Damage safeguards and a separate development data folder are a separate piece of work.
+
 ### 16 Dec 2026 · An agent from a sentence (decisions §83)
 
 Track E. On the Agents screen, one box: "Describe the agent." Only Titan drafts. The draft is name, role, team, colour, tools, skill names and instructions, and each block can be edited. Nothing is written until Save. Cancel writes nothing, including when Titan tries a tool while drafting (that call is refused). Save starts a Titan task that calls `agent_create` with no skills, and the screen shows that card: the same summary, no "always", and it cannot be approved from another device. Approving writes the agent; the screen then adds the skill names. No skill file is written or changed. `Agents.tsx` and `agent-draft.ts`. `runtime.ts`, `team.ts`, `engine.ts`, `protocol.ts`, `permissions.ts` and `api.ts` were not edited. The hook `team.ts` needs (accept a skill name without writing the file, so the card's line can list the names) is in `src/renderer/src/agent-draft.hooks.md`. Merge this before the team desk, because both eventually change `team.ts`. Tests: `agent-draft.test.ts` (5). **Not seen:** the box clicked in the running app, or a draft from a real model.

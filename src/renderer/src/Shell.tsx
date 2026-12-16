@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BrowserProfiles } from './BrowserProfiles'
 import { ScreenAskRow } from './ScreenAsk'
+import { SoundRow } from './SoundRow'
 
 import type { AgentDef, Approval, EngineState, Task } from '../../shared/protocol'
 import type { AccountView } from '../../preload/index.d'
@@ -349,6 +350,7 @@ export function SettingsView({
         </button>
       </div>
       <ScreenAskRow />
+      <SoundRow />
       <BrowserProfiles />
       <h2 className="section">Customize</h2>
       <Cards items={CUSTOMIZE} onView={onView} />
