@@ -928,7 +928,9 @@ function Logins({
   onProblem(error: unknown): void
   changed: number
 }): React.JSX.Element {
-  const [saved, setSaved] = useState<{ site: string; username: string }[]>([])
+  const [saved, setSaved] = useState<{ site: string; username: string; profile: string }[]>([])
+  const [profiles, setProfiles] = useState<{ id: string; label: string }[]>([])
+  const [profile, setProfile] = useState('default')
   const [site, setSite] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
@@ -936,11 +938,15 @@ function Logins({
 
   const load = useCallback(() => {
     window.titan117.logins.saved().then(setSaved).catch(onProblem)
+    window.titan117.browserProfiles
+      .list()
+      .then((list) => setProfiles(list.map((item) => ({ id: item.id, label: item.label }))))
+      .catch(() => setProfiles([]))
   }, [onProblem])
   useEffect(load, [load, changed])
 
   async function add(): Promise<void> {
-    const result = await window.titan117.logins.save(site, username, password)
+    const result = await window.titan117.logins.save(site, username, password, profile)
     if (!result.ok) return setProblem(result.problem)
     setProblem(null)
     setSite('')
@@ -953,27 +959,49 @@ function Logins({
     <>
       <h2 className="section">Saved logins</h2>
       <p className="muted">
-        For recordings that sign in. Kept in this computer’s keychain, never in a recording, never
-        shown to an AI model and never sent to us. A login is filled in only on its own site.
+        For recordings that sign in. Kept in this computer’s keychain, on the profile that uses
+        them, never in a recording, never shown to an AI model and never sent to us. A login is
+        filled in only on its own site.
       </p>
       {saved.map((l) => (
-        <div key={l.site} className="row">
+        <div key={`${l.profile}:${l.site}`} className="row">
           <span className="row-icon">
             <Icon name="shield" />
           </span>
           <div className="row-main">
             <p className="row-title">{l.site}</p>
-            <p className="muted">{l.username}</p>
+            <p className="muted">
+              {l.username}
+              {l.profile !== 'default'
+                ? ` · ${profiles.find((item) => item.id === l.profile)?.label ?? l.profile}`
+                : ' · Default (Titan)'}
+            </p>
           </div>
           <button
             className="btn"
-            onClick={() => void window.titan117.logins.remove(l.site).then(load).catch(onProblem)}
+            onClick={() =>
+              void window.titan117.logins.remove(l.site, l.profile).then(load).catch(onProblem)
+            }
           >
             Remove
           </button>
         </div>
       ))}
       <div className="add-row">
+        <select
+          className="search"
+          aria-label="Browser profile"
+          value={profile}
+          onChange={(e) => setProfile(e.target.value)}
+        >
+          {(profiles.length ? profiles : [{ id: 'default', label: 'Default (Titan)' }]).map(
+            (item) => (
+              <option key={item.id} value={item.id}>
+                {item.label}
+              </option>
+            )
+          )}
+        </select>
         <input
           className="search"
           placeholder="Site (portal.example.com)"

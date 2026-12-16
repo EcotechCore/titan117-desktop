@@ -53,6 +53,12 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **On a Mac:** the first use asks for screen recording permission; check the overlay covers the menu bar and that ⌘ + Shift + Space isn't taken.
 - [ ] **Review and merge** the three pull requests: **web first** (the desktop's docs check compares with the web's `main`), then desktop, then pop.
 
+## Browser profiles (16 Dec 2026)
+
+- [ ] **Decisions §82** (to be confirmed): Titan keeps the existing browser profile; every other agent is its own profile or a named one (for example "client sites") set on the agent file; a task does not switch profile mid-run; cookies are never copied; a recording and its saved logins stay on the profile that recorded them; Settings shows each profile's size and can wipe one. The network policy and the ask before send, pay or publish stay as they are.
+- [ ] **Try it in the app:** `pnpm dev`, sign the marketing agent into a site, open the same site with the folder agent (it should be logged out), then Settings → Browser profiles → Wipe on the marketing profile and check the folder agent's profile is still there.
+- [ ] **Review and merge** the three pull requests: **web first** (the desktop's and pop's docs checks compare with the web's `main`), then desktop, then pop.
+
 ## The skill library (16 Dec 2026)
 
 - [ ] **Decisions §81** (to be confirmed): every save keeps the earlier text as a revision; an agent with no pin follows the newest, a pinned one stays until you move it; an agent's edited copy is left alone by updates; one example sentence per skill for **Try**, which fills the message box without sending; no limit yet on how many revisions are kept.

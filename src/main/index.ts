@@ -37,6 +37,8 @@ import { isSidebarNavigation, sidebarAppOf, sidebarResponse } from './lib/sideba
 import { Keys } from './lib/keys'
 import { ConnectorSecrets, isSignInUrl } from './lib/connector-secrets'
 import { SiteLogins } from './lib/site-logins'
+import { agentsForProfiles } from '../engine/lib/agents'
+import { listBrowserProfiles, wipeBrowserProfile } from '../engine/lib/browser-profiles'
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
 import { startScreenAsk } from './lib/screen-ask'
 import {
@@ -595,19 +597,33 @@ function registerBridge(): void {
 
   ipcMain.handle(
     'logins:save',
-    async (event, site: unknown, username: unknown, password: unknown) => {
+    async (event, site: unknown, username: unknown, password: unknown, profile: unknown) => {
       if (!fromOurPage(event) || !siteLogins) throw new Error('Refused.')
-      const result = siteLogins.set(site, username, password)
+      const result = siteLogins.set(site, username, password, profile)
       if (result.ok) pushKeys()
       return result
     }
   )
 
-  ipcMain.handle('logins:remove', async (event, site: unknown) => {
+  ipcMain.handle('logins:remove', async (event, site: unknown, profile: unknown) => {
     if (!fromOurPage(event) || !siteLogins) throw new Error('Refused.')
-    const removed = siteLogins.remove(site)
+    const removed = siteLogins.remove(site, profile)
     pushKeys()
     return removed
+  })
+
+  // Browser profiles (decisions §82). The window sees names and sizes, never cookies.
+  ipcMain.handle('browserProfiles:list', async (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    const dataDir = app.getPath('userData')
+    return listBrowserProfiles(dataDir, agentsForProfiles(join(dataDir, 'agents'))).map(
+      ({ id, label, kind, bytes, agents }) => ({ id, label, kind, bytes, agents })
+    )
+  })
+
+  ipcMain.handle('browserProfiles:wipe', async (event, profileId: unknown) => {
+    if (!fromOurPage(event) || typeof profileId !== 'string') throw new Error('Refused.')
+    return wipeBrowserProfile(app.getPath('userData'), profileId)
   })
 
   ipcMain.handle('folders:remove', async (event, path: unknown) => {

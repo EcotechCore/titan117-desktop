@@ -1,18 +1,32 @@
 /**
- * The browser (feature 3.10): Playwright driving the laptop's own Edge or
- * Chrome (nothing downloaded), with its own profile in the app's data folder
- * so sites the user signs into stay signed in. Every request the browser
- * makes passes the task's network policy (security.md A3): a page the task
- * opens is a navigation; what the page loads by itself is a resource, allowed
- * unless it carries private content (the hidden-image trick).
+ * The browser (feature 3.10, decisions §82): Playwright driving the laptop's
+ * own Edge or Chrome (nothing downloaded). Titan keeps `browser-profile`.
+ * Every other agent has its own folder, or a named one such as "client sites".
+ * A task stays on the profile it started with. Cookies are never copied.
+ * Every request passes the task's network policy (security.md A3): a page the
+ * task opens is a navigation; what the page loads by itself is a resource,
+ * allowed unless it carries private content (the hidden-image trick).
  *
  * Never (decisions §29, guardrails §5): stealth, fake fingerprints, hidden
  * automation flags or CAPTCHA solving. A CAPTCHA hands over to the user.
  */
 import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 
+import { BUILT_IN_AGENTS } from './agents'
+import {
+  DEFAULT_PROFILE_DIR,
+  DEFAULT_PROFILE_ID,
+  agentFromTaskDb,
+  isProfileId,
+  noteStoppedRecording,
+  profileDirectory,
+  profileForAgent,
+  readAgentHeader,
+  rememberNamed,
+  runWithLoginProfile
+} from './browser-profiles'
 import { PermissionError } from './folders'
 import type { TaskNet } from './web'
 import {
@@ -61,16 +75,19 @@ export interface RecordingSession {
 export const MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024
 
 export interface BrowserHost {
-  /** The browser for one task, sharing the one profile. */
+  /** The browser for one task. The profile is fixed the first time it is used. */
   forTask(taskId: string, net: TaskNet): BrowserAccess
-  /** Close a task's pages (the task ended). */
+  /** Close a task's pages (the task ended). The profile stays on disk. */
   release(taskId: string): Promise<void>
   close(): Promise<void>
+  /** Close one profile's window so its folder can be wiped. Other profiles stay. */
+  closeProfile?(profileId: string): Promise<void>
   /**
-   * The user records their own steps (8.2): a page they drive themselves, in
-   * the same profile. One recording at a time.
+   * The user records their own steps (8.2): a page they drive themselves.
+   * The recording stays on that profile. One recording at a time.
+   * `profileId` is omitted for Titan's default profile.
    */
-  startRecording?(url: string): Promise<RecordingSession>
+  startRecording?(url: string, profileId?: string): Promise<RecordingSession>
   recording?(): RecordingSession | null
   /** Stop and hand over what was recorded; the page closes. */
   stopRecording?(): Promise<{ url: string; events: RecordedEvent[] }>
@@ -185,8 +202,19 @@ export function createBrowserHost(options: {
   profileDir: string
   headless: boolean
   channel?: 'msedge' | 'chrome' | null
+  /**
+   * Which agent a task belongs to. When omitted, a host whose folder is
+   * `browser-profile` reads the task's agent from `titan117.db` beside it.
+   * engine.ts should pass this itself (browser-profiles.hooks.md).
+   */
+  agentForTask?: (taskId: string) => string | null
 }): BrowserHost {
-  let context: Promise<BrowserContext> | null = null
+  const builtInIds = new Set(BUILT_IN_AGENTS.map((agent) => agent.id))
+  const dataDir =
+    basename(options.profileDir) === DEFAULT_PROFILE_DIR ? dirname(options.profileDir) : null
+  const contexts = new Map<string, Promise<BrowserContext>>()
+  const taskProfile = new Map<string, string>()
+  const namedNames = new Map<string, string>()
   const pages = new Map<string, Page>()
   const nets = new Map<string, TaskNet>()
   /**
@@ -217,25 +245,91 @@ export function createBrowserHost(options: {
     }
     return out
   }
-  /** The page the user is recording on (8.2): theirs to drive, like their own browser. */
-  let session: { page: Page; url: string; startedAt: number; events: RecordedEvent[] } | null = null
+  /** The page the user is recording on (8.2): theirs to drive, on one profile. */
+  let session: {
+    page: Page
+    url: string
+    startedAt: number
+    events: RecordedEvent[]
+    profileId: string
+  } | null = null
 
-  async function launch(): Promise<BrowserContext> {
+  function bindProfile(taskId: string, profileId: string): void {
+    const id = dataDir && isProfileId(profileId) ? profileId : DEFAULT_PROFILE_ID
+    if (dataDir && profileId && !isProfileId(profileId))
+      throw new PermissionError('That recording is not tied to a browser profile on this laptop.')
+    const current = taskProfile.get(taskId)
+    if (current && current !== id)
+      throw new PermissionError(
+        'This task is already using another browser profile, and a task cannot switch. The recording stays on the profile that made it.'
+      )
+    taskProfile.set(taskId, id)
+  }
+
+  function profileForTask(taskId: string): string {
+    const bound = taskProfile.get(taskId)
+    if (bound) return bound
+    if (!dataDir) {
+      taskProfile.set(taskId, DEFAULT_PROFILE_ID)
+      return DEFAULT_PROFILE_ID
+    }
+    let agent: string
+    if (options.agentForTask) {
+      const named = options.agentForTask(taskId)
+      if (!named) throw new PermissionError('This task has no agent, so the browser stayed closed.')
+      agent = named
+    } else {
+      const found = agentFromTaskDb(dataDir, taskId)
+      const db = join(dataDir, 'titan117.db')
+      if ((found === 'missing' || found === 'unreadable') && existsSync(db))
+        throw new PermissionError(
+          "This task's agent could not be read, so the browser stayed closed rather than open a shared profile."
+        )
+      agent = found === 'missing' || found === 'unreadable' ? 'Titan' : found
+    }
+    const header = readAgentHeader(join(dataDir, 'agents'), agent, builtInIds)
+    const resolved = profileForAgent({ name: agent }, header)
+    if (resolved.kind === 'named' && resolved.name) namedNames.set(resolved.id, resolved.name)
+    taskProfile.set(taskId, resolved.id)
+    return resolved.id
+  }
+
+  function folderFor(profileId: string): string {
+    if (!dataDir || profileId === DEFAULT_PROFILE_ID) return options.profileDir
+    const dir = profileDirectory(dataDir, profileId)
+    if (!dir) throw new PermissionError('That browser profile is not one Titan117 keeps.')
+    const name = namedNames.get(profileId)
+    if (name) rememberNamed(dataDir, name)
+    return dir
+  }
+
+  async function launch(profileId: string): Promise<BrowserContext> {
+    const existing = contexts.get(profileId)
+    if (existing) return existing
+    const opening = openContext(profileId).catch((error) => {
+      contexts.delete(profileId)
+      throw error
+    })
+    contexts.set(profileId, opening)
+    return opening
+  }
+
+  async function openContext(profileId: string): Promise<BrowserContext> {
     const channel = options.channel === undefined ? findBrowserChannel() : options.channel
     if (!channel)
       throw new PermissionError(
         'No Edge or Chrome was found on this laptop. Install one of them to let Titan use the browser.'
       )
     const { chromium } = await import('playwright-core')
-    const ctx = await chromium.launchPersistentContext(options.profileDir, {
+    const ctx = await chromium.launchPersistentContext(folderFor(profileId), {
       channel,
       headless: options.headless,
       acceptDownloads: false,
       viewport: { width: 1280, height: 860 }
     })
     ctx.on('close', () => {
-      context = null
-      pages.clear()
+      contexts.delete(profileId)
+      for (const [taskId, page] of pages) if (page.context() === ctx) pages.delete(taskId)
     })
     // One gate for every request from every page: the owning task's network policy.
     await ctx.route('**/*', async (route) => {
@@ -266,11 +360,7 @@ export function createBrowserHost(options: {
   async function pageFor(taskId: string): Promise<Page> {
     const existing = pages.get(taskId)
     if (existing && !existing.isClosed()) return existing
-    context ??= launch().catch((error) => {
-      context = null
-      throw error
-    })
-    const ctx = await context
+    const ctx = await launch(profileForTask(taskId))
     const page =
       ctx.pages().find((p) => ![...pages.values()].includes(p) && p.url() === 'about:blank') ??
       (await ctx.newPage())
@@ -388,31 +478,40 @@ export function createBrowserHost(options: {
         },
         async replay(recording, hooks) {
           await net.check(recording.url, null, 'navigate')
+          // A recording stays on the profile that made it, for the whole task.
+          bindProfile(taskId, recording.profile ?? DEFAULT_PROFILE_ID)
           const page = await pageFor(taskId)
-          return replayOn(page, recording, {
-            ...hooks,
-            login(site) {
-              const login = hooks.login(site)
-              if (login) {
-                const used = usedLogins.get(taskId) ?? []
-                if (!used.some((u) => u.site === site && u.password === login.password))
-                  used.push({ site, password: login.password })
-                usedLogins.set(taskId, used)
+          const profileId = taskProfile.get(taskId) ?? DEFAULT_PROFILE_ID
+          return runWithLoginProfile(profileId, () =>
+            replayOn(page, recording, {
+              ...hooks,
+              login(site) {
+                const login = hooks.login(site)
+                if (login) {
+                  const used = usedLogins.get(taskId) ?? []
+                  if (!used.some((u) => u.site === site && u.password === login.password))
+                    used.push({ site, password: login.password })
+                  usedLogins.set(taskId, used)
+                }
+                return login
+              },
+              // What a step types may not carry private content either.
+              beforeType: async (url, text) => {
+                await net.check(url, text, 'resource')
+                await hooks.beforeType?.(url, text)
               }
-              return login
-            },
-            // What a step types may not carry private content either.
-            beforeType: async (url, text) => {
-              await net.check(url, text, 'resource')
-              await hooks.beforeType?.(url, text)
-            }
-          })
+            })
+          )
         }
       }
     },
-    async startRecording(url) {
+    async startRecording(url, profileId) {
       if (session && !session.page.isClosed())
         throw new PermissionError('A recording is already going. Stop it first.')
+      if (profileId && dataDir && !isProfileId(profileId))
+        throw new PermissionError('That browser profile is not one Titan117 keeps.')
+      const recordedOn =
+        dataDir && profileId && isProfileId(profileId) ? profileId : DEFAULT_PROFILE_ID
       let parsed: URL
       try {
         parsed = new URL(url)
@@ -421,14 +520,16 @@ export function createBrowserHost(options: {
       }
       if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')
         throw new PermissionError('A recording starts at a web address.')
-      context ??= launch().catch((error) => {
-        context = null
-        throw error
-      })
-      const ctx = await context
+      const ctx = await launch(recordedOn)
       const page = await ctx.newPage()
       const events: RecordedEvent[] = []
-      session = { page, url: parsed.toString(), startedAt: Date.now(), events }
+      session = {
+        page,
+        url: parsed.toString(),
+        startedAt: Date.now(),
+        events,
+        profileId: recordedOn
+      }
       await page.exposeBinding('__titanRecord', (_source, event: RecordedEvent) => {
         if (events.length < 2000 && event && typeof event === 'object') events.push(event)
       })
@@ -443,7 +544,7 @@ export function createBrowserHost(options: {
     },
     async stopRecording() {
       if (!session) throw new PermissionError('Nothing is being recorded.')
-      const { page, url, events } = session
+      const { page, url, events, profileId } = session
       // A field still being typed in reports its value when it loses focus.
       await page
         .evaluate(() => (document.activeElement as HTMLElement | null)?.blur?.())
@@ -451,7 +552,8 @@ export function createBrowserHost(options: {
       await page.waitForTimeout(150).catch(() => undefined)
       session = null
       await page.close().catch(() => undefined)
-      return { url, events: [...events] }
+      noteStoppedRecording(profileId, url)
+      return { url, events: [...events], profile: profileId }
     },
     async release(taskId) {
       nets.delete(taskId)
@@ -460,13 +562,31 @@ export function createBrowserHost(options: {
       pages.delete(taskId)
       await page?.close().catch(() => undefined)
     },
+    async closeProfile(profileId) {
+      const id = isProfileId(profileId) ? profileId : ''
+      if (!id) return
+      if (session?.profileId === id) session = null
+      const pending = contexts.get(id)
+      contexts.delete(id)
+      for (const [taskId, page] of pages) {
+        if (taskProfile.get(taskId) === id) {
+          pages.delete(taskId)
+          await page.close().catch(() => undefined)
+        }
+      }
+      if (pending) {
+        const ctx = await pending.catch(() => null)
+        await ctx?.close().catch(() => undefined)
+      }
+    },
     async close() {
-      const ctx = context
-      context = null
+      const open = [...contexts.values()]
+      contexts.clear()
       session = null
       pages.clear()
       nets.clear()
-      if (ctx) await (await ctx).close().catch(() => undefined)
+      taskProfile.clear()
+      await Promise.all(open.map(async (pending) => (await pending).close().catch(() => undefined)))
     }
   }
 }

@@ -71,9 +71,14 @@ contextBridge.exposeInMainWorld('titan117', {
   /** Saved site logins for recordings (8.5): a password goes in and never comes back. */
   logins: {
     saved: () => ipcRenderer.invoke('logins:saved'),
-    save: (site: string, username: string, password: string) =>
-      ipcRenderer.invoke('logins:save', site, username, password),
-    remove: (site: string) => ipcRenderer.invoke('logins:remove', site)
+    save: (site: string, username: string, password: string, profile?: string) =>
+      ipcRenderer.invoke('logins:save', site, username, password, profile),
+    remove: (site: string, profile?: string) => ipcRenderer.invoke('logins:remove', site, profile)
+  },
+  /** Browser profiles (decisions §82): size on disk, and wipe one. No cookies cross this bridge. */
+  browserProfiles: {
+    list: () => ipcRenderer.invoke('browserProfiles:list'),
+    wipe: (id: string) => ipcRenderer.invoke('browserProfiles:wipe', id)
   },
   artifacts: {
     stage: (html: string) => ipcRenderer.invoke('artifacts:stage', html),

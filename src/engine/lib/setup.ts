@@ -15,6 +15,8 @@ import type {
   SetupInterest,
   SetupState
 } from '../../shared/protocol'
+import { agentsForProfiles } from './agents'
+import { listBrowserProfiles } from './browser-profiles'
 import type { Fetch } from './net'
 
 export type { SetupCheck, SetupComponent, SetupInterest, SetupState }
@@ -398,10 +400,20 @@ export function createSetupService(deps: {
     if (!dataDir) return []
     const parts: [string, string, string][] = [
       ['models', 'Local models', join(dataDir, 'components', 'models')],
-      ['speech', 'Speech model (Whisper)', join(dataDir, 'components', 'speech')],
-      ['browser', 'Browser profile (your site sign-ins)', join(dataDir, 'browser-profile')],
-      ['logs', 'Local log', join(dataDir, 'logs')]
+      ['speech', 'Speech model (Whisper)', join(dataDir, 'components', 'speech')]
     ]
+    for (const profile of listBrowserProfiles(dataDir, agentsForProfiles(join(dataDir, 'agents')), {
+      onDiskOnly: true
+    })) {
+      parts.push([
+        profile.id === 'default' ? 'browser' : `browser-${profile.id}`,
+        profile.id === 'default'
+          ? 'Browser profile (your site sign-ins)'
+          : `Browser profile (${profile.label})`,
+        profile.dir
+      ])
+    }
+    parts.push(['logs', 'Local log', join(dataDir, 'logs')])
     return parts
       .filter(([, , dir]) => existsSync(dir))
       .map(([id, name, dir]) => ({ id, name, bytes: folderBytes(dir) }))
