@@ -53,6 +53,12 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **On a Mac:** the first use asks for screen recording permission; check the overlay covers the menu bar and that ⌘ + Shift + Space isn't taken.
 - [ ] **Review and merge** the three pull requests: **web first** (the desktop's docs check compares with the web's `main`), then desktop, then pop.
 
+## The skill library (16 Dec 2026)
+
+- [ ] **Decisions §81** (to be confirmed): every save keeps the earlier text as a revision; an agent with no pin follows the newest, a pinned one stays until you move it; an agent's edited copy is left alone by updates; one example sentence per skill for **Try**, which fills the message box without sending; no limit yet on how many revisions are kept.
+- [ ] **Try it:** from the desktop branch, `pnpm dev`, then Customize → **Skills**. Open a skill, pin the SEO agent to revision 1, save a new text from Memory → Skills, and check the SEO agent still says revision 1 while an agent following the newest says 2. Add an example and press **Try**: the sentence is in the message box and no task starts.
+- [ ] **Review and merge** the three pull requests: **web first** (the desktop's and pop's docs checks compare with the web's `main`), then desktop, then pop.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

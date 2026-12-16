@@ -33,7 +33,7 @@ import { ConnectorError } from './lib/mcp'
 import { AddonError } from './lib/addons/store'
 import { SourceError } from './lib/addons/source'
 import { SandboxError } from './lib/addons/sandbox'
-import { SkillError } from './lib/skills'
+import { SkillError, skillLibraryRoute } from './lib/skills'
 import { parsePictures, PictureError, type Picture } from './lib/pictures'
 import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './lib/agents'
 import { CompareError, type CompareResult } from './compare'
@@ -1447,6 +1447,11 @@ export function createApi(deps: {
       return { ok: outcome.status === 'done', status: outcome.status, output: outcome.output }
     }
 
+    // The Skills screen (decisions §81): its routes live with the skill store.
+    if (area === 'skill-library' && deps.skills) {
+      const library = skillLibraryRoute(deps.skills, method, parts.slice(1), body)
+      if (library !== null) return library
+    }
     const extra = await phase3(key, id, body, query)
     if (extra !== null) return extra
     const more = await phase4(key, id, body, query)

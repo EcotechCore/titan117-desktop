@@ -18,6 +18,8 @@ export type View =
   | { kind: 'approvals' }
   | { kind: 'models' }
   | { kind: 'memory' }
+  /** The skill library (decisions §81): revisions, pins and Try. */
+  | { kind: 'skills' }
   | { kind: 'connectors' }
   | { kind: 'addons' }
   | { kind: 'artifacts' }

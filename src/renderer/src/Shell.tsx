@@ -24,6 +24,12 @@ const CUSTOMIZE: { view: View; title: string; icon: IconName; line: string }[] =
     line: 'What agents remember, skills and past tasks'
   },
   {
+    view: { kind: 'skills' },
+    title: 'Skills',
+    icon: 'book',
+    line: 'Skill revisions, which agent is on which, and Try'
+  },
+  {
     view: { kind: 'connectors' },
     title: 'Connectors',
     icon: 'plug',

@@ -1658,6 +1658,70 @@ textarea.edit {
   gap: 8px;
   align-items: flex-start;
 }
+/* The Skills screen (decisions §81). */
+.skill-lib-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 6px 0 2px 40px;
+}
+.skill-lib-body h3 {
+  margin: 0 0 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--soft);
+}
+.skill-pin {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.skill-pin select,
+.skill-lib-body .add-row select {
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: inherit;
+}
+.skill-pin .skill-edit {
+  margin-top: 8px;
+}
+.skill-revs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.skill-revs li {
+  display: grid;
+  grid-template-columns: 28px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+}
+.skill-text {
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--side);
+  font: 12px/1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.tag-modified {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent-deep);
+}
+.tag-modified svg {
+  width: 11px;
+  height: 11px;
+}
 .record {
   display: grid;
   grid-template-columns: 120px 1fr;
