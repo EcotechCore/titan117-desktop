@@ -20,6 +20,15 @@ export interface AccountView {
   enforced: boolean
 }
 
+/** One browser profile on this laptop (decisions §82). */
+export interface BrowserProfileView {
+  id: string
+  label: string
+  kind: 'default' | 'own' | 'named'
+  bytes: number
+  agents: string[]
+}
+
 /** Ask about the screen's settings (decisions §80). */
 export interface ScreenAskView {
   on: boolean
@@ -133,13 +142,19 @@ declare global {
       }
       /** Saved site logins for recordings (8.5): a password goes in and never comes back. */
       logins: {
-        saved(): Promise<{ site: string; username: string }[]>
+        saved(): Promise<{ site: string; username: string; profile: string }[]>
         save(
           site: string,
           username: string,
-          password: string
+          password: string,
+          profile?: string
         ): Promise<{ ok: true } | { ok: false; problem: string }>
-        remove(site: string): Promise<boolean>
+        remove(site: string, profile?: string): Promise<boolean>
+      }
+      /** Browser profiles (decisions §82). The window never receives cookies or the folder path. */
+      browserProfiles: {
+        list(): Promise<BrowserProfileView[]>
+        wipe(id: string): Promise<{ ok: true } | { ok: false; problem: string }>
       }
       /** Artifacts (§17): shown in a sandbox, printed and saved by the shell. */
       artifacts: {

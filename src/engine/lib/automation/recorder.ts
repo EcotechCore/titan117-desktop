@@ -15,6 +15,8 @@
  */
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
+
+import { isProfileId, profileForNewRecording } from '../browser-profiles'
 import type { Locator, Page } from 'playwright-core'
 
 import { AutomationError } from './schedule'
@@ -77,6 +79,11 @@ export interface Recording {
   steps: Step[]
   source: string
   updatedAt: number
+  /**
+   * The browser profile that recorded this (decisions §82). Missing means
+   * Titan's default profile, which is where older recordings were made.
+   */
+  profile?: string
 }
 
 /** What the page script reports while the user records. */
@@ -248,6 +255,12 @@ export function checkRecording(input: unknown, source: string): Recording {
       if (!known.has(used))
         throw new AutomationError(`The steps use {{${used}}}, which isn't in the variables.`)
   }
+  let profile: string | undefined
+  if (value.profile !== undefined && value.profile !== null && String(value.profile) !== '') {
+    profile = String(value.profile)
+    if (!isProfileId(profile))
+      throw new AutomationError('That recording is not tied to a browser profile on this laptop.')
+  }
   return {
     name,
     title: str(value.title, 120) || name,
@@ -255,7 +268,8 @@ export function checkRecording(input: unknown, source: string): Recording {
     variables,
     steps,
     source: str(source, 200) || 'you',
-    updatedAt: Date.now()
+    updatedAt: Date.now(),
+    ...(profile ? { profile } : {})
   }
 }
 
@@ -731,7 +745,9 @@ export function createRecordingStore(deps: {
         throw new AutomationError(
           `There are already ${MAX_RECORDINGS} recordings. Remove one first.`
         )
-      const saved = { ...recording, updatedAt: Date.now() }
+      const noted = profileForNewRecording(recording.url)
+      const profile = recording.profile ?? noted
+      const saved = { ...recording, ...(profile ? { profile } : {}), updatedAt: Date.now() }
       const text = `${JSON.stringify(saved, null, 2)}\n`
       if (dir) {
         mkdirSync(dir, { recursive: true })

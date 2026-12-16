@@ -31,6 +31,7 @@ import {
   type When
 } from './schedule'
 import { MAX_SEEN, matches, type EventItem, type EventSource } from './events'
+import { currentLoginProfile, decodeLoginKey, lookupLogin } from '../browser-profiles'
 import { createRecordingStore, type RecordingStore } from './recorder'
 import { createWatchStore, type WatchStore } from './watch'
 
@@ -712,12 +713,18 @@ export function createAutomation(deps: {
         logins = { ...all }
       },
       get(site) {
-        const host = String(site ?? '').toLowerCase()
-        if (logins[host]) return logins[host]
-        const parent = Object.keys(logins).find((h) => host.endsWith(`.${h}`))
-        return parent ? logins[parent] : null
+        // A replay looks up the profile that recorded it. Anywhere else, Titan's.
+        return lookupLogin(logins, site)
       },
-      sites: () => Object.keys(logins).sort()
+      sites: () => {
+        const profile = currentLoginProfile()
+        return Object.keys(logins)
+          .flatMap((key) => {
+            const row = decodeLoginKey(key)
+            return row.profileId === profile ? [row.site] : []
+          })
+          .sort()
+      }
     },
     arrived: (id) => arrivals.get(id) ?? null,
     tick,

@@ -2,6 +2,7 @@
 // screens that gather what used to be sidebar rows, and Ctrl K search.
 // Every screen the old sidebar reached is reachable from here.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BrowserProfiles } from './BrowserProfiles'
 import { ScreenAskRow } from './ScreenAsk'
 
 import type { AgentDef, Approval, EngineState, Task } from '../../shared/protocol'
@@ -348,6 +349,7 @@ export function SettingsView({
         </button>
       </div>
       <ScreenAskRow />
+      <BrowserProfiles />
       <h2 className="section">Customize</h2>
       <Cards items={CUSTOMIZE} onView={onView} />
       <button className="nav report-row" onClick={onReport}>

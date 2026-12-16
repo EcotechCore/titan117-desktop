@@ -562,7 +562,9 @@ describe('saved logins', () => {
     expect(logins.set('https://www.Portal.example/login', 'ana', 'pw-not-real')).toEqual({
       ok: true
     })
-    expect(logins.saved()).toEqual([{ site: 'portal.example', username: 'ana' }])
+    expect(logins.saved()).toEqual([
+      { site: 'portal.example', username: 'ana', profile: 'default' }
+    ])
     expect(JSON.stringify(logins.saved())).not.toContain('pw-not-real')
     expect(new SiteLogins(dir, keychain).all()).toEqual({
       'portal.example': { username: 'ana', password: 'pw-not-real' }

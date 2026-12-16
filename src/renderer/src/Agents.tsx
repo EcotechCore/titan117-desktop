@@ -548,6 +548,10 @@ export function AgentsView({
       {current && (
         <details className="advanced" onToggle={(e) => e.currentTarget.open && void showFile()}>
           <summary>Advanced: the agent&apos;s file</summary>
+          <p className="muted">
+            browser: own keeps this agent&apos;s sign-ins to itself. browser: client sites shares a
+            named profile. Titan always uses the default profile. Cookies are never copied.
+          </p>
           <textarea
             className="edit mono"
             rows={16}

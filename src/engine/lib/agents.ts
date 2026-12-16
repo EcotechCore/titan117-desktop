@@ -11,6 +11,13 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 
 import { TOOL_GROUPS, type AgentDef, type ToolGroup } from '../../shared/protocol'
+import {
+  browserHeaderFromText,
+  captureBrowserHeader,
+  consumeBrowserHeader,
+  peekBrowserHeader,
+  withoutBrowserCapture
+} from './browser-profiles'
 import { redact } from '../redact'
 import type { ToolPermissions } from '../tools/lib/define-tool'
 
@@ -30,6 +37,39 @@ export class AgentError extends Error {
     super(message)
     this.name = 'AgentError'
   }
+}
+
+/** Agents and the `browser:` line, for the profile list. Built-ins are not files. */
+export function agentsForProfiles(
+  dir: string | null
+): { id: string; name: string; header: string | null }[] {
+  const builtins = BUILT_IN_AGENTS.map((agent) => ({
+    id: agent.id,
+    name: agent.name,
+    header: agent.name === TITAN ? null : ('own' as string | null)
+  }))
+  if (!dir) return builtins
+  let files: string[] = []
+  try {
+    files = readdirSync(dir).filter((file) => file.endsWith('.md'))
+  } catch {
+    return builtins
+  }
+  const custom: { id: string; name: string; header: string | null }[] = []
+  withoutBrowserCapture(() => {
+    for (const file of files) {
+      const id = file.slice(0, -3)
+      if (BUILT_IN_AGENTS.some((agent) => agent.id === id)) continue
+      try {
+        const text = readFileSync(join(dir, file), 'utf8')
+        const def = parseAgent(text)
+        if (def.id === id) custom.push({ id, name: def.name, header: browserHeaderFromText(text) })
+      } catch {
+        // A broken file is not a profile choice.
+      }
+    }
+  })
+  return [...builtins, ...custom]
 }
 
 export function agentId(name: string): string {
@@ -339,8 +379,12 @@ export function checkAgent(
   }
 }
 
-/** The file: a header of `key: value` lines, then the instructions. */
-export function serializeAgent(def: AgentDef): string {
+/**
+ * The file: a header of `key: value` lines, then the instructions.
+ * `browser` is `own`, a name such as "client sites", or null for Titan's default.
+ */
+export function serializeAgent(def: AgentDef, browser?: string | null): string {
+  const line = browser?.trim()
   return [
     '---',
     `name: ${def.name}`,
@@ -351,6 +395,7 @@ export function serializeAgent(def: AgentDef): string {
     `fastModel: ${def.fastModel ?? ''}`,
     `tools: ${def.tools.join(', ')}`,
     `memory: ${def.memory}`,
+    ...(line ? [`browser: ${line.replace(/\s+/g, ' ').slice(0, 40)}`] : []),
     `manager: ${def.manager}`,
     `alwaysAsk: ${def.alwaysAsk.join(', ')}`,
     `skills: ${def.skills.join(', ')}`,
@@ -375,6 +420,8 @@ export function parseAgent(text: string, fallbackSource = 'you'): AgentDef {
     { ...header, instructions: match[2], manager: header.manager === 'true' },
     header.source || fallbackSource
   )
+  // The choice is not on AgentDef yet (protocol.ts). Keep it for the rewrite.
+  captureBrowserHeader(def.id, header.browser)
   const updated = Date.parse(header.updated ?? '')
   return { ...def, updatedAt: Number.isNaN(updated) ? 0 : updated }
 }
@@ -427,15 +474,17 @@ export function createAgentStore(deps: {
         })()
       : [...memoryFiles.entries()]
     const found: AgentDef[] = []
-    for (const [id, text] of entries) {
-      try {
-        const def = parseAgent(text)
-        // A file whose name doesn't match its agent, or that copies one of ours, is skipped.
-        if (def.id === id && !BUILT_IN_AGENTS.some((b) => b.id === id)) found.push(def)
-      } catch {
-        // A broken file is skipped; the user sees it missing and can fix it.
+    withoutBrowserCapture(() => {
+      for (const [id, text] of entries) {
+        try {
+          const def = parseAgent(text)
+          // A file whose name doesn't match its agent, or that copies one of ours, is skipped.
+          if (def.id === id && !BUILT_IN_AGENTS.some((b) => b.id === id)) found.push(def)
+        } catch {
+          // A broken file is skipped; the user sees it missing and can fix it.
+        }
       }
-    }
+    })
     return found.sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -444,8 +493,27 @@ export function createAgentStore(deps: {
     return set ? { ...def, model: set.model, fastModel: set.fastModel } : def
   }
 
+  function browserLine(def: AgentDef, existing: string | null): string | null {
+    const edited = consumeBrowserHeader(def.id)
+    const fromFile =
+      edited !== undefined ? edited : existing ? browserHeaderFromText(existing) : null
+    if (def.name === TITAN) return null
+    return fromFile?.trim() || 'own'
+  }
+
+  function readText(id: string): string | null {
+    if (dir) {
+      try {
+        return readFileSync(join(dir, `${id}.md`), 'utf8')
+      } catch {
+        return null
+      }
+    }
+    return memoryFiles.get(id) ?? null
+  }
+
   function write(def: AgentDef): void {
-    const text = serializeAgent(def)
+    const text = serializeAgent(def, browserLine(def, readText(def.id)))
     if (dir) {
       mkdirSync(dir, { recursive: true })
       writeFileSync(join(dir, `${def.id}.md`), text, 'utf8')
@@ -498,7 +566,11 @@ export function createAgentStore(deps: {
     file(nameOrId) {
       const def = store.get(nameOrId)
       if (!def) throw new AgentError('There is no such agent.')
-      return serializeAgent(def)
+      if (def.builtIn) return serializeAgent(def, def.name === TITAN ? null : 'own')
+      const edited = peekBrowserHeader(def.id)
+      const fromFile = readText(def.id)
+      const line = edited !== undefined ? edited : fromFile ? browserHeaderFromText(fromFile) : null
+      return serializeAgent(def, line?.trim() || 'own')
     },
 
     setModels(name, next) {
