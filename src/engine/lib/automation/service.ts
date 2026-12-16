@@ -35,6 +35,7 @@ import {
 import { MAX_SEEN, matches, type EventItem, type EventSource } from './events'
 import { currentLoginProfile, decodeLoginKey, lookupLogin } from '../browser-profiles'
 import { createRecordingStore, type RecordingStore } from './recorder'
+import { createReplayStore, type ReplayStore } from './replays'
 import { createWatchStore, type WatchStore } from './watch'
 
 export const TICK_MS = 30_000
@@ -143,6 +144,8 @@ export interface AutomationService {
   }
   watches: WatchStore
   recordings: RecordingStore
+  /** Each replay of a recording, step by step (decisions §86.7). */
+  replays: ReplayStore
   /**
    * Check a watch now, as its own task: reading runs without a model, and the
    * Web watcher is asked in the same task only when something changed.
@@ -208,6 +211,7 @@ export function createAutomation(deps: {
     dir: deps.dataDir ? `${deps.dataDir}/recordings` : null,
     onChange: changed
   })
+  const replays = createReplayStore({ db, now, onChange: changed })
 
   const toSchedule = (r: ScheduleRow): Schedule => ({
     id: r.id,
@@ -759,6 +763,7 @@ export function createAutomation(deps: {
     },
     watches,
     recordings,
+    replays,
     checkWatch,
     logins: {
       set(all) {

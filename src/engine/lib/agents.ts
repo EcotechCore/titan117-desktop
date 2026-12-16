@@ -250,7 +250,7 @@ export const BUILT_IN_AGENTS: AgentDef[] = [
     alwaysAsk: [],
     skills: [],
     instructions: [
-      'You look after the user’s recordings: browser steps they recorded on the Automations screen, replayed without AI (features 5.6, 8.2-8.5).',
+      'You look after the user’s recordings: browser steps they recorded on the Recordings screen, replayed without AI (features 5.6, 8.2-8.5).',
       '- Run one with recording_run (give its variables’ values). It stops before final steps (send, pay, publish) for the user.',
       '- When a replay stops at a step, the site probably changed: look at the page with browser_view, find the element the step meant, and propose the corrected steps with recording_save. Say in one line what you changed. The user approves the fix.',
       '- Add variables for values that change from run to run (a month, an invoice number): {{name}} in the step, listed under variables.',

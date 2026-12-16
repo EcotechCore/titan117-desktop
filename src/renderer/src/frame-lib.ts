@@ -27,9 +27,8 @@ export function railTarget(id: RailId): View | null {
       return { kind: 'start' }
     case 'automations':
       return { kind: 'automations' }
-    // Recordings are made and kept on the Automations screen until their own screen is built.
     case 'recordings':
-      return { kind: 'automations', part: 'recordings' }
+      return { kind: 'recordings' }
     case 'apps':
       return { kind: 'apps' }
     // The Library screen (Documents, Made by agents, Skills) comes later; Documents for now.
@@ -83,7 +82,9 @@ export function railActive(view: View): RailId | `app:${string}` | null {
     case 'approvals':
       return 'chats'
     case 'automations':
-      return view.part === 'recordings' ? 'recordings' : 'automations'
+      return 'automations'
+    case 'recordings':
+      return 'recordings'
     case 'apps':
       return 'apps'
     case 'sidebar-app':
@@ -103,11 +104,12 @@ export function railActive(view: View): RailId | `app:${string}` | null {
 
 /**
  * The list panel beside the sheet: Chats' folders and tasks, Settings' pages,
- * Automations' small month and kinds (§86.6), or none.
+ * Automations' small month and kinds (§86.6), the recordings (§86.7), or none.
  */
-export function listPanel(view: View): 'chats' | 'settings' | 'automations' | null {
+export function listPanel(view: View): 'chats' | 'settings' | 'automations' | 'recordings' | null {
   if (view.kind === 'start' || view.kind === 'task') return 'chats'
   if (view.kind === 'automations') return 'automations'
+  if (view.kind === 'recordings') return 'recordings'
   if (SETTINGS_KINDS.has(view.kind)) return 'settings'
   return null
 }

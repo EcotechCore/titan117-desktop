@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { CalView, Kind, RunRow, ScheduleRow } from './calendar-lib'
 import type { EngineClient } from './engine'
 import type { SourceRow } from './event-draft'
+import type { ReplayRun, Step, Variable } from './recordings-lib'
 
 export interface WatchRow {
   id: string
@@ -21,11 +22,26 @@ export interface RecordingRow {
   name: string
   title: string
   url: string
-  variables: { name: string; label: string; default: string }[]
-  steps: unknown[]
+  variables: Variable[]
+  steps: Step[]
   stepsText: string[]
+  /** The browser profile that recorded it (decisions §82): `default` is Titan's. */
+  profile: string
+  /** Which steps stop for the user: a final step (send, pay, delete…) or a pause. */
+  asks: ('final' | 'pause' | null)[]
   missingLogins: string[]
+  source: string
   updatedAt: number
+  /** Its last replays, newest first (decisions §86.7). */
+  runs: ReplayRun[]
+  /** The schedules that replay it. */
+  scheduled: {
+    id: string
+    name: string
+    whenText: string
+    nextAt: number | null
+    enabled: boolean
+  }[]
 }
 
 export interface Listing {
@@ -49,7 +65,14 @@ export interface CalState {
   view: CalView
   cursor: number
   hidden: Kind[]
-  draft: { at: number; kind: Kind } | null
+  draft: CalDraft | null
+}
+
+/** The short form's start: a time, a kind, and for Schedule on Recordings the recording. */
+export interface CalDraft {
+  at: number
+  kind: Kind
+  recording?: string
 }
 
 export const initialCal = (): CalState => ({

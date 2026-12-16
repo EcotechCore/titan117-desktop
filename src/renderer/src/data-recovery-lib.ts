@@ -36,7 +36,8 @@ const PLAIN: Record<string, [one: string, many: string]> = {
   newsletters: ['newsletter', 'newsletters'],
   recipes: ['learned task', 'learned tasks'],
   web_pages: ['saved web page', 'saved web pages'],
-  chat_pictures: ['picture', 'pictures']
+  chat_pictures: ['picture', 'pictures'],
+  recording_runs: ['replay of a recording', 'replays of recordings']
 }
 
 function list(items: string[]): string {

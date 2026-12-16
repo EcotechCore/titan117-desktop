@@ -285,11 +285,17 @@ function hostOf(url: string): string {
 export function stepsFromEvents(events: RecordedEvent[], startUrl: string): Step[] {
   const steps: Step[] = []
   const same = (a: Target, b: Target): boolean => JSON.stringify(a) === JSON.stringify(b)
+  // Enter in a form sends it, and the browser then reports the field once more and clicks the
+  // form's own button by itself. Those come within moments of the Enter: they are not steps.
+  let enter: { at: number; target: Target } | null = null
+  const echo = (e: RecordedEvent): boolean => !!enter && Math.abs(e.at - enter.at) < 300
   for (const e of events) {
     const last = steps[steps.length - 1]
     if (e.kind === 'click') {
+      if (echo(e) && e.target.role === 'button') continue
       steps.push({ action: 'click', target: e.target })
     } else if (e.kind === 'fill') {
+      if (echo(e) && enter && same(enter.target, e.target)) continue
       const site = hostOf(e.url || startUrl)
       const step: Step =
         e.secret && site
@@ -307,6 +313,7 @@ export function stepsFromEvents(events: RecordedEvent[], startUrl: string): Step
       steps.push({ action: 'select', target: e.target, value: e.value ?? '' })
     } else if (e.kind === 'press' && e.key && KEYS.test(e.key)) {
       steps.push({ action: 'press', key: e.key })
+      if (e.key === 'Enter') enter = { at: e.at, target: e.target }
     }
     if (steps.length >= MAX_STEPS) break
   }
@@ -625,7 +632,7 @@ export async function replayOn(
           const login = hooks.login(step.site)
           if (!login)
             throw new Error(
-              `There is no saved login for ${step.site}. Add it under Automations, Saved logins.`
+              `There is no saved login for ${step.site}. Add it under Recordings, Saved logins.`
             )
           const el = await find(page, step.target, timeout)
           await el.fill(step.field === 'username' ? login.username : login.password, { timeout })

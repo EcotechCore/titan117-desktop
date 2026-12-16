@@ -378,7 +378,7 @@ export const recordingList = defineTool<{ name?: string }>({
         ? all
             .map((r) => `- "${r.name}": ${r.title}; ${r.steps.length} steps; starts at ${r.url}`)
             .join('\n')
-        : 'There are no recordings yet. The user records one on the Automations screen (Record new).',
+        : 'There are no recordings yet. The user records one on the Recordings screen (Record your steps).',
       summary: `Listed ${all.length} recording(s)`
     }
   }
@@ -518,7 +518,37 @@ export const recordingRun = defineTool<{ name: string; values?: Record<string, u
     }
     const values: Record<string, string> = {}
     for (const [k, v] of Object.entries(input.values ?? {})) values[k] = String(v)
-    const result = await ctx.browser.replay(recording, replayHooks(ctx, values))
+    // Each step is written down as it begins, so the screen can mark how the run went.
+    const note = ctx.automation.replayStarted?.(recording.name, recording.steps.length)
+    let at = 0
+    const hooks = replayHooks(ctx, values)
+    let result: RunResult
+    try {
+      result = await ctx.browser.replay(recording, {
+        ...hooks,
+        onStep(index, text) {
+          at = index
+          note?.step(index)
+          hooks.onStep?.(index, text)
+        }
+      })
+    } catch (e) {
+      // The user said no to a final step or a pause, or the task was stopped.
+      note?.end({
+        status: 'stopped',
+        step: at,
+        done: Math.max(0, at - 1),
+        error: String((e as Error).message ?? e)
+      })
+      throw e
+    }
+    note?.end({
+      status: result.passed ? 'passed' : 'failed',
+      step: result.failedStep,
+      done: result.done,
+      error: result.error,
+      url: result.url
+    })
     return {
       output: resultText(result, recording),
       summary: result.passed

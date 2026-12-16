@@ -502,6 +502,26 @@ describe('recordings', () => {
     )
   })
 
+  it('leaves out what the browser does by itself when Enter sends a form', () => {
+    // Seen in the running app (16 Dec 2026): Enter in the password field reported the field,
+    // the Enter, the field again and a click on Sign in, all within moments.
+    const pass = { role: 'textbox' as const, name: 'Password', label: 'Password', css: '#p' }
+    const signIn = { role: 'button' as const, name: 'Sign in', text: 'Sign in', css: 'button' }
+    const steps = stepsFromEvents(
+      [
+        event({ kind: 'fill', target: pass, secret: true, at: 1000 }),
+        event({ kind: 'press', key: 'Enter', target: pass, at: 1001 }),
+        event({ kind: 'fill', target: pass, secret: true, at: 1003 }),
+        event({ kind: 'click', target: signIn, at: 1004 }),
+        // A click the user makes later is a step.
+        event({ kind: 'click', target: { role: 'button', name: 'Export' }, at: 4000 })
+      ],
+      'https://portal.example/login'
+    )
+    expect(steps.map((s) => s.action)).toEqual(['fill_login', 'press', 'click'])
+    expect(steps[2]).toMatchObject({ target: { name: 'Export' } })
+  })
+
   it('checks steps and variables', () => {
     const base = { name: 'x', url: 'https://a.example' }
     const ok = checkRecording(

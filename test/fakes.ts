@@ -108,7 +108,8 @@ export function fakeBrowser(): FakeBrowser {
             title: 'Fake page',
             ms: 1
           })
-          for (const step of recording.steps) {
+          for (const [i, step] of recording.steps.entries()) {
+            hooks.onStep?.(i + 1, step.action)
             if (step.action === 'click') {
               const label = step.target.name ?? step.target.text ?? ''
               await hooks.beforeClick(label)

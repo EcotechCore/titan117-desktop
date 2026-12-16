@@ -31,8 +31,19 @@ export type View =
   /** The team (4.2-4.4) and comparing models (2.8). */
   | { kind: 'agents' }
   | { kind: 'compare' }
-  /** Schedules, web watches and recordings (phase 13). `part` scrolls to the recordings. */
-  | { kind: 'automations'; part?: 'recordings' }
+  /** Schedules and web watches on a calendar (phase 13, decisions §86.6). */
+  | { kind: 'automations' }
+  /**
+   * Recordings (decisions §86.7): one open by its name, the page to record a new
+   * one, or the saved logins recordings use (with a site to add and its profile, when given).
+   */
+  | {
+      kind: 'recordings'
+      name?: string
+      page?: 'record' | 'logins'
+      site?: string
+      profile?: string
+    }
   | { kind: 'remote' }
   /** Teams (phase 17, decisions §68): joining a team's key and what it shares. */
   | { kind: 'team' }

@@ -675,7 +675,8 @@ export function createPermissionLayer(deps: {
             if (p.automation !== 'write' || !p.browser)
               throw new PermissionError('This tool may not use saved logins.')
             return auto().logins.get(site)
-          }
+          },
+          replayStarted: (name, total) => auto().replays.start(name, ctx.taskId, total)
         }
       : denied<AutomationAccess>('schedules, watches and recordings')
 

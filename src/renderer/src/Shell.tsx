@@ -16,7 +16,7 @@ import { Eyes, Icon } from './ui'
 const SCREENS: { view: View; title: string; icon: IconName }[] = [
   { view: { kind: 'start' }, title: 'Chats', icon: 'tasks' },
   { view: { kind: 'automations' }, title: 'Automations', icon: 'calendar' },
-  { view: { kind: 'automations', part: 'recordings' }, title: 'Recordings', icon: 'video' },
+  { view: { kind: 'recordings' }, title: 'Recordings', icon: 'video' },
   { view: { kind: 'apps' }, title: 'Apps', icon: 'app' },
   { view: { kind: 'documents' }, title: 'Library · Documents', icon: 'library' },
   { view: { kind: 'artifacts' }, title: 'Artifacts', icon: 'file' },

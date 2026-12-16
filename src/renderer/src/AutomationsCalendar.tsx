@@ -34,6 +34,7 @@ import {
 import {
   useAutomations,
   useMinute,
+  type CalDraft,
   type CalState,
   type Listing,
   type Post,
@@ -656,7 +657,7 @@ export function NewAutomation({
   onClose,
   onRecord
 }: {
-  draft: { at: number; kind: Kind }
+  draft: CalDraft
   data: Listing
   send: Send
   onClose(): void
@@ -664,7 +665,9 @@ export function NewAutomation({
   onRecord(): void
 }): React.JSX.Element {
   const [kind, setKind] = useState<Kind>(draft.kind)
-  const [name, setName] = useState('')
+  // Opened by Schedule on a recording: that one, named after it (decisions §86.7).
+  const preset = data.recordings.find((r) => r.name === draft.recording)
+  const [name, setName] = useState(preset?.title ?? '')
   const [date, setDate] = useState(() => dateText(draft.at))
   const [time, setTime] = useState(() => timeText(draft.at))
   // A time already gone can only repeat.
@@ -674,7 +677,7 @@ export function NewAutomation({
   const [watch, setWatch] = useState(NEW_WATCH)
   const [url, setUrl] = useState('')
   const [about, setAbout] = useState('')
-  const [recording, setRecording] = useState(data.recordings[0]?.name ?? '')
+  const [recording, setRecording] = useState(preset?.name ?? data.recordings[0]?.name ?? '')
   const [values, setValues] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
