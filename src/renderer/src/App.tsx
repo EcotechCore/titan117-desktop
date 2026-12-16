@@ -53,7 +53,10 @@ import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
 import { folderOf } from './layout-lib'
 import { RightPanel } from './RightPanel'
-import { CustomizeView, Palette, SettingsView, Sidebar } from './Shell'
+import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
+import { Rail } from './Rail'
+import { SettingsList, SettingsPageView } from './Settings'
+import { Palette, Sidebar } from './Shell'
 import { eventSound, listenForActionSounds } from './sound'
 import type { View } from './state'
 
@@ -64,26 +67,17 @@ const TITAN_COLOR = '#ff6347'
 const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   start: 'New task',
   approvals: 'Approvals',
-  models: 'Customize / Models',
-  memory: 'Customize / Memory',
-  skills: 'Customize / Skills',
-  connectors: 'Customize / Connectors',
-  addons: 'Customize / Add-ons',
   artifacts: 'Artifacts',
-  search: 'Customize / Web search',
-  setup: 'Customize / Setup',
-  documents: 'Documents',
+  documents: 'Library / Documents',
   code: 'Code',
   apps: 'Apps',
   agents: 'Agents',
-  compare: 'Customize / Compare',
+  compare: 'Compare models',
   automations: 'Automations',
-  remote: 'Customize / Remote control',
   marketing: 'Marketing',
-  'sidebar-app': 'Apps',
-  customize: 'Customize',
-  settings: 'Settings',
-  keys: 'Customize / Keys'
+  team: 'Team',
+  addons: 'Marketplace',
+  'sidebar-app': 'Apps'
 }
 
 const PROMPTS = [
@@ -518,9 +512,12 @@ function App(): React.JSX.Element {
   const hasRight = !!(detail || (state.artifact && api))
   const rightOpen = hasRight && state.showDetails
   const full = rightOpen && state.rightTab === 'artifact' && !!state.artifact && state.artifactFull
+  // Layout v3 (decisions §86.2): a list panel only where the screen has one; Ctrl B hides it.
+  const panel = listPanel(view)
+  const settingsTitle = settingsLabel(view)
   const shellClass = [
     'shell',
-    state.showSidebar ? '' : 'no-side',
+    panel && state.showSidebar ? '' : 'no-side',
     rightOpen ? '' : 'no-right',
     full ? 'right-full' : ''
   ]
@@ -534,12 +531,21 @@ function App(): React.JSX.Element {
   }
 
   return (
-    <div className="win">
+    <div className={panel && state.showSidebar ? 'win' : 'win no-panel'}>
+      <Rail
+        view={view}
+        titan={titan}
+        waiting={waiting}
+        apps={sidebarApps}
+        plan={account?.signedIn && account.plan ? PLAN_NAME[account.plan] : null}
+        onView={(next) => {
+          if (next.kind === 'automations') setAutomateAgent(null)
+          dispatch({ type: 'view', view: next })
+        }}
+        onReport={() => dispatch({ type: 'report', report: { feature: 'report a problem' } })}
+      />
       <header className="toolbar">
         <div className="toolbar-left">
-          <span className="brand" title={`Titan117 · ${titan === 'idle' ? 'idle' : titan}`}>
-            <Eyes state={titan} />
-          </span>
           {teamBrand && (
             // An agency's brand (white-label, decisions §68.7): its name, with ours beside it.
             <span className="team-brand" title={`${teamBrand.name} · with Titan117`}>
@@ -549,11 +555,10 @@ function App(): React.JSX.Element {
           )}
           <button
             className="bar-btn"
-            aria-label={
-              state.showSidebar ? 'Hide the sidebar (Ctrl B)' : 'Show the sidebar (Ctrl B)'
-            }
-            title="Sidebar (Ctrl B)"
-            aria-pressed={state.showSidebar}
+            aria-label={state.showSidebar ? 'Hide the list (Ctrl B)' : 'Show the list (Ctrl B)'}
+            title="List (Ctrl B)"
+            aria-pressed={state.showSidebar && !!panel}
+            disabled={!panel}
             onClick={() => dispatch({ type: 'toggleSidebar' })}
           >
             <Icon name="sidebar" />
@@ -590,6 +595,11 @@ function App(): React.JSX.Element {
             <>
               {openFolder && <span className="crumb-folder">{folderName(openFolder)} / </span>}
               <b>{task.title}</b>
+            </>
+          ) : settingsTitle ? (
+            <>
+              <span className="crumb-folder">Settings / </span>
+              <b>{settingsTitle}</b>
             </>
           ) : (
             <b>{VIEW_TITLE[view.kind] ?? ''}</b>
@@ -640,22 +650,27 @@ function App(): React.JSX.Element {
       </header>
 
       <div className={shellClass}>
-        <Sidebar
-          view={view}
-          tasks={state.tasks}
-          approvals={state.approvals}
-          engine={engine}
-          apps={sidebarApps}
-          onView={(next) => dispatch({ type: 'view', view: next })}
-          onNew={() => {
-            dispatch({ type: 'view', view: { kind: 'start' } })
-            setTimeout(() => input.current?.focus(), 0)
-          }}
-          onAutomations={() => {
-            setAutomateAgent(null)
-            dispatch({ type: 'view', view: { kind: 'automations' } })
-          }}
-        />
+        {panel === 'settings' ? (
+          <SettingsList
+            view={view}
+            onView={(next) => dispatch({ type: 'view', view: next })}
+            onReport={() => dispatch({ type: 'report', report: { feature: 'report a problem' } })}
+          />
+        ) : panel === 'chats' ? (
+          <Sidebar
+            view={view}
+            tasks={state.tasks}
+            approvals={state.approvals}
+            engine={engine}
+            onView={(next) => dispatch({ type: 'view', view: next })}
+            onNew={() => {
+              dispatch({ type: 'view', view: { kind: 'start' } })
+              setTimeout(() => input.current?.focus(), 0)
+            }}
+          />
+        ) : (
+          <nav className="side" aria-hidden="true" />
+        )}
 
         <main className="work">
           {account && <LeaseWarning view={account} />}
@@ -712,23 +727,15 @@ function App(): React.JSX.Element {
                 onOpen={openTask}
               />
             )}
-            {view.kind === 'customize' && (
-              <CustomizeView
-                onView={(next) => dispatch({ type: 'view', view: next })}
-                onReport={() =>
-                  dispatch({ type: 'report', report: { feature: 'report a problem' } })
-                }
-              />
-            )}
             {view.kind === 'settings' && (
-              <SettingsView
-                account={account}
+              <SettingsPageView
+                page={view.page}
+                client={api}
                 engine={engine}
-                status={state.status}
-                onView={(next) => dispatch({ type: 'view', view: next })}
-                onReport={() =>
-                  dispatch({ type: 'report', report: { feature: 'report a problem' } })
-                }
+                account={account}
+                changed={(state.changed.connectors ?? 0) + (state.changed.reports ?? 0)}
+                onFix={fix}
+                onProblem={fail}
               />
             )}
             {view.kind === 'keys' && (
@@ -838,6 +845,22 @@ function App(): React.JSX.Element {
               <SetupView
                 client={api}
                 changed={(state.changed.connectors ?? 0) + (state.changed.reports ?? 0)}
+                engineRow={
+                  <div className="row">
+                    <span className="row-icon">
+                      <Icon name="chip" />
+                    </span>
+                    <div className="row-main">
+                      <p className="row-title">
+                        <span
+                          className={state.status === 'ready' ? 'dot dot-done' : 'dot dot-error'}
+                        />
+                        {state.status === 'ready' ? 'Engine running' : 'Engine restarting'}
+                      </p>
+                      <p className="muted mono">Titan117 v{engine.appVersion}</p>
+                    </div>
+                  </div>
+                }
                 onFix={fix}
                 onProblem={fail}
               />
@@ -900,6 +923,7 @@ function App(): React.JSX.Element {
                 key={automateAgent ?? 'all'}
                 client={api}
                 agent={automateAgent}
+                focus={view.part}
                 changed={state.changed.automations ?? 0}
                 onProblem={fail}
                 onOpenTask={openTask}

@@ -1,5 +1,6 @@
-/* Titan117 desktop app, design.md 0.3 (layout v2, Azure; decisions §67): a
-   grey window, the chat and the right panel as white rounded sheets, neutral
+/* Titan117 desktop app, design.md 0.3 (layout v2, Azure; decisions §67) with
+   layout v3's frame (decisions §86, frame.css): an icon column, a list panel
+   and white sheets on a light grey window, faint see-through lines, neutral
    greys for reading and the Azure gradient for acting. Agents keep their own
    colours (Titan's stays tomato). Figtree isn't bundled yet, so the system
    font shows until it is. */
@@ -10,7 +11,11 @@
   --muted: #5f6368;
   /* The agreed #80868b is 3.7:1 on white; this is the nearest grey that reads at 4.5:1 on white and the sidebar. */
   --faint: #6c7277;
-  --line: #e3e3e3;
+  /* Layout v3 (§86.3): lines are faint and see-through. */
+  --line: rgba(20, 20, 24, 0.08);
+  --line-faint: rgba(20, 20, 24, 0.06);
+  /* The window behind the sheets (§86.2). */
+  --frame: #efeff2;
   --side: #f7f7f7;
   --hover: #ebebeb;
   --sel: #e9e9e9;
@@ -31,7 +36,8 @@
   --ease: cubic-bezier(0.2, 0.7, 0.2, 1);
   /* The drawer: the right panel's column and slide. */
   --drawer: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --side-w: 252px;
+  --rail-w: 56px;
+  --side-w: 296px;
   --right-w: 440px;
 }
 
@@ -47,7 +53,7 @@ body {
   margin: 0;
   background: var(--white);
   color: var(--ink);
-  font: 13px/1.5 var(--font);
+  font: 14px/1.45 var(--font);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
 }
@@ -157,8 +163,9 @@ kbd {
 .win {
   height: 100%;
   display: grid;
+  grid-template-columns: var(--rail-w) minmax(0, 1fr);
   grid-template-rows: 44px minmax(0, 1fr);
-  background: var(--side);
+  background: var(--frame);
 }
 
 /* The toolbar is the window's title bar (titleBarStyle 'hidden' in src/main/index.ts):
@@ -187,10 +194,11 @@ kbd {
   padding: 0 10px;
 }
 .mac .toolbar-left {
-  padding-left: 80px;
+  padding-left: 24px;
 }
-.mac .toolbar {
-  grid-template-columns: calc(var(--side-w) + 70px) minmax(0, 1fr) auto;
+/* A screen without a list panel: the crumb sits right after the buttons. */
+.win.no-panel .toolbar {
+  grid-template-columns: auto minmax(0, 1fr) auto;
 }
 /* The start and lock screens have no toolbar; a strip along the top still moves the window. */
 .boot::before {
@@ -286,7 +294,6 @@ kbd {
   display: grid;
   grid-template-columns: var(--side-w) minmax(0, 1fr) var(--right-w);
   column-gap: 8px;
-  padding-right: 8px;
   min-height: 0;
   transition:
     grid-template-columns 0.4s var(--drawer),
@@ -298,7 +305,10 @@ kbd {
 }
 .shell.no-side {
   grid-template-columns: 0px minmax(0, 1fr) var(--right-w);
-  padding-left: 8px;
+}
+/* No list panel: the sheet starts right after the icon column. */
+.shell.no-side .work {
+  margin-left: -8px;
 }
 .shell.no-side.no-right {
   grid-template-columns: 0px minmax(0, 1fr) 0px;
@@ -322,11 +332,8 @@ kbd {
   }
 }
 @media (max-width: 1000px) {
-  .shell {
-    --side-w: 220px;
-  }
-  .toolbar {
-    grid-template-columns: 220px minmax(0, 1fr) auto;
+  .win {
+    --side-w: 240px;
   }
 }
 
@@ -571,6 +578,8 @@ kbd {
 }
 
 /* ---------- workspace: a white rounded sheet, the chat in a reading column ---------- */
+/* Layout v3 (§86.2): a white sheet with a 14px top-left corner and a faint ring. It runs to
+   the window's right edge, unless the right panel is open beside it. */
 .work {
   position: relative;
   display: flex;
@@ -578,10 +587,12 @@ kbd {
   min-width: 0;
   min-height: 0;
   background: var(--white);
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 12px 12px 0 0;
+  box-shadow: 0 0 0 1px var(--line-faint);
+  border-radius: 14px 14px 0 0;
   overflow: hidden;
+}
+.shell.no-right .work {
+  border-radius: 14px 0 0 0;
 }
 .work-scroll {
   flex: 1;
@@ -1056,13 +1067,13 @@ kbd {
 
 /* ---------- lists ---------- */
 .view-title {
-  font-size: 15px;
-  line-height: 1.4;
+  font-size: 24px;
+  line-height: 30px;
   font-weight: 600;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.015em;
 }
 .section {
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   margin-top: 16px;
 }
@@ -1075,7 +1086,7 @@ kbd {
   align-items: center;
   gap: 10px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   padding: 10px 12px;
 }
 .row-tint {
@@ -1155,9 +1166,8 @@ progress::-webkit-progress-value {
   min-height: 0;
   overflow: hidden;
   background: var(--white);
-  border: 1px solid var(--line);
-  border-bottom: 0;
-  border-radius: 12px 12px 0 0;
+  box-shadow: 0 0 0 1px var(--line-faint);
+  border-radius: 14px 0 0 0;
   transform: translateX(0);
   opacity: 1;
   transition:
@@ -1420,7 +1430,7 @@ progress::-webkit-progress-value {
   gap: 10px;
   padding: 12px;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 14px;
   text-align: left;
   background: var(--white);
 }

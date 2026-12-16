@@ -31,8 +31,8 @@ export type View =
   /** The team (4.2-4.4) and comparing models (2.8). */
   | { kind: 'agents' }
   | { kind: 'compare' }
-  /** Schedules, web watches and recordings (phase 13). */
-  | { kind: 'automations' }
+  /** Schedules, web watches and recordings (phase 13). `part` scrolls to the recordings. */
+  | { kind: 'automations'; part?: 'recordings' }
   | { kind: 'remote' }
   /** Teams (phase 17, decisions §68): joining a team's key and what it shares. */
   | { kind: 'team' }
@@ -40,10 +40,21 @@ export type View =
   | { kind: 'marketing' }
   /** A sidebar app (6.2), by its id. */
   | { kind: 'sidebar-app'; id: string }
-  /** Layout v2 (decisions §67): the settings-like screens gathered in one place, the account, and keys. */
-  | { kind: 'customize' }
-  | { kind: 'settings' }
+  /** Layout v3 (decisions §86.10): Settings as a full screen, on one of its own pages. */
+  | { kind: 'settings'; page?: SettingsPage }
   | { kind: 'keys' }
+
+/** Settings pages that are new in layout v3; the others are existing screens (frame-lib.ts). */
+export type SettingsPage =
+  | 'general'
+  | 'appearance'
+  | 'sound'
+  | 'keyboard'
+  | 'profile'
+  | 'plan'
+  | 'screen'
+  | 'profiles'
+  | 'updates'
 
 /** What the right panel shows: the task's details, the open artifact, or a file the task made. */
 export type RightTab = 'task' | 'artifact' | `file:${string}`

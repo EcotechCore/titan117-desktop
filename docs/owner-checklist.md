@@ -93,6 +93,11 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Marketplace at launch:** only our own checked items (§86.9). Say whether a user may install an unverified community item at all, and approve the first list of 20–30 agents and skills before they're written.
 - [ ] **The new settings in the mockup** (keep the laptop awake, start with Windows, interface size and font, motion switches, bubble colour): say which you want; each is decided when built.
 - [ ] **Pinned by first launch:** confirm that "Build apps and sites" pins Code and "Marketing" pins Marketing.
+- [ ] **Try the first step in the app** (branch `layout-v3-frame` in the desktop repo, `pnpm dev`): click through the icon column, More and Help, and every Settings page; type in Settings' search. Say what to change before the Chats list is built.
+- [ ] **Interim homes, until their screens are built:** Recordings opens Automations at its recordings; Library opens Documents; Marketplace opens Add-ons; Skills and Web search sit under Settings › Customize (§86.10 doesn't list them; Skills moves to Library's Skills tab later). Approvals keep the toolbar button until the Chats list's "Needs you" tab. Say if any should go elsewhere.
+- [ ] **The credits icon** has no balance to show: the app knows the plan and the credits used today, not what's left. Showing the balance needs it from the web app's account API. Say whether to add it, or keep the plain card icon.
+- [ ] **Help** opens a small menu: Keyboard shortcuts, the Setup checklist and Report a problem. Say if it should also link to help pages on titan117.com once they exist.
+- [ ] **Keep the laptop awake** already exists (cost limits' neighbour, now on Settings › General), so of the mockup's new settings only start with Windows, interface size and font, the motion switches and the bubble colour are still to decide.
 
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 

@@ -126,7 +126,8 @@ export function AutomationsView({
   onProblem,
   onOpenTask,
   onAskTitan,
-  agent
+  agent,
+  focus
 }: {
   client: EngineClient | null
   changed: number
@@ -136,6 +137,8 @@ export function AutomationsView({
   onAskTitan(text: string): void
   /** Opened from an agent's page: the form starts with that agent (a trigger, 4.1). */
   agent?: string | null
+  /** Opened from Recordings in the icon column (decisions §86.4): scroll to the recordings. */
+  focus?: 'recordings'
 }): React.JSX.Element {
   const [data, setData] = useState<Listing | null>(null)
   const [words, setWords] = useState('')
@@ -145,6 +148,11 @@ export function AutomationsView({
   }, [client, onProblem])
 
   useEffect(load, [load, changed])
+  const loaded = !!data
+  useEffect(() => {
+    if (loaded && focus === 'recordings')
+      document.getElementById('recordings')?.scrollIntoView({ block: 'start' })
+  }, [loaded, focus])
   // While a recording is going, the count of steps seen keeps up.
   const recording = !!data?.session
   useEffect(() => {
@@ -737,7 +745,9 @@ function Recordings({
 
   return (
     <>
-      <h2 className="section">Recordings</h2>
+      <h2 className="section" id="recordings">
+        Recordings
+      </h2>
       <p className="muted">
         Do something once in the browser and Titan117 can do it again, without AI: the same clicks
         and typing, on the sites you’re signed into. A password is never recorded; it comes from

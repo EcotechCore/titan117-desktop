@@ -1,0 +1,340 @@
+/*
+ * Layout v3's frame (decisions §86, design.md's layout v3 note): the icon column,
+ * the list panel and Settings as a full screen. Our own values; nothing of
+ * OpenBot's is copied (decisions §4). Sizes keep to 12, 13, 14, 18 and 24.
+ * The press and the icon movements come from feel.css (§84).
+ */
+
+/* ---------- the icon column (§86.4) ---------- */
+.rail {
+  grid-row: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 10px 0 12px;
+  min-height: 0;
+  /* Its empty parts move the window, like the toolbar. */
+  -webkit-app-region: drag;
+  user-select: none;
+}
+.mac .rail {
+  padding-top: 40px;
+}
+.rail button {
+  -webkit-app-region: no-drag;
+}
+.rail-btn {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: var(--muted);
+  transition:
+    background-color 0.16s var(--press),
+    color 0.16s var(--press),
+    box-shadow 0.16s var(--press),
+    transform 0.12s var(--press);
+}
+.rail-btn .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 1.6;
+}
+.rail-btn:hover {
+  background: rgba(20, 20, 24, 0.06);
+  color: var(--ink);
+}
+.rail-btn.on {
+  background: var(--white);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 1px 3px rgba(20, 20, 24, 0.08);
+}
+.rail-btn:active {
+  transform: scale(0.97);
+}
+.rail-btn .eyes {
+  width: 26px;
+  height: 26px;
+}
+.rail-count {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--grad);
+  color: var(--on-grad);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--frame);
+}
+.rail-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e24b4a;
+  box-shadow: 0 0 0 2px var(--frame);
+}
+.rail-line {
+  width: 22px;
+  height: 1px;
+  flex: none;
+  background: var(--line);
+  margin: 6px 0;
+}
+.rail-fill {
+  flex: 1;
+  min-height: 8px;
+}
+.rail-pins {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+/* A pinned app: a small coloured tile with its icon. */
+.rail-tile {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.rail-btn .rail-tile .icon {
+  width: 15px;
+  height: 15px;
+  stroke-width: 2;
+}
+.rail-tile-letters {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.rail-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: #e3ebf8;
+  color: var(--accent-deep);
+}
+.rail-btn .rail-avatar .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* A dark tooltip beside each icon (§86.3). Shown on hover and keyboard focus. */
+.rail-tip {
+  position: absolute;
+  left: 46px;
+  top: 50%;
+  z-index: 30;
+  transform: translate(-4px, -50%);
+  opacity: 0;
+  pointer-events: none;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  background: var(--ink);
+  color: #fff;
+  box-shadow: 0 4px 12px -4px rgba(0, 0, 0, 0.3);
+  transition:
+    opacity 0.12s var(--press),
+    transform 0.16s var(--press);
+}
+.rail-btn:hover .rail-tip,
+.rail-btn:focus-visible .rail-tip {
+  opacity: 1;
+  transform: translate(0, -50%);
+}
+
+/* More and Help open a menu to the right of the column. */
+.rail-menu-wrap {
+  position: relative;
+}
+.menu.rail-menu {
+  top: 0;
+  left: 46px;
+  right: auto;
+  min-width: 210px;
+  transform-origin: top left;
+}
+.menu.rail-menu-up {
+  top: auto;
+  bottom: 0;
+  transform-origin: bottom left;
+}
+
+/* The icons answer the pointer, like every other control (feel.css). */
+@media (hover: hover) and (pointer: fine) {
+  .rail-btn:hover .icon[data-motion] {
+    transform-box: fill-box;
+    transform-origin: var(--feel-pivot, center);
+    animation: var(--feel-m, none) 0.55s var(--spring);
+  }
+}
+
+/* ---------- the list panel (§86.2) ---------- */
+.side .nav:hover {
+  background: rgba(20, 20, 24, 0.05);
+}
+.side .nav.on {
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 1px 2px rgba(20, 20, 24, 0.04);
+}
+.side-foot {
+  border-top: 0;
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.panel-title {
+  margin: 4px 8px 12px;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.panel-search {
+  height: 34px;
+  border-radius: 999px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--line-faint);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px;
+  color: var(--faint);
+  margin-bottom: 8px;
+  flex: none;
+}
+.panel-search:focus-within {
+  box-shadow: 0 0 0 2px rgba(47, 124, 246, 0.45);
+}
+.panel-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font-size: 13px;
+  color: var(--ink);
+}
+.panel-search input::-webkit-search-cancel-button {
+  cursor: pointer;
+}
+.settings-list {
+  padding-top: 10px;
+}
+.side .side-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 20, 24, 0.18) transparent;
+}
+.settings-list .nav {
+  min-height: 30px;
+  font-size: 13px;
+}
+.settings-list .label {
+  padding-top: 12px;
+}
+
+/* ---------- Settings pages (§86.10) ---------- */
+.settings-page {
+  max-width: 720px;
+  gap: 24px;
+  padding-top: 12px;
+}
+.set-title-big {
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.set-desc {
+  margin-top: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.set-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.set-h {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 600;
+}
+/* Rows in a rounded hairline card: a title, one line of help, the control on the right. */
+.set-card {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+}
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 16px;
+}
+.set-row + .set-row {
+  box-shadow: inset 0 1px 0 var(--line);
+}
+.set-main {
+  flex: 1;
+  min-width: 0;
+}
+.set-title {
+  font-size: 14px;
+  line-height: 20px;
+}
+.set-help {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.set-value {
+  font-size: 13px;
+  color: var(--soft);
+  white-space: nowrap;
+}
+.set-btns {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.set-kbd {
+  font: 12px var(--font);
+  color: var(--soft);
+  padding: 3px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: #f4f4f6;
+  box-shadow: inset 0 -1px 0 var(--line);
+  margin: 0;
+  white-space: nowrap;
+}
+/* Today's settings moved into a page keep their own rows; the headings match. */
+.settings-page .section {
+  margin-top: 8px;
+}
