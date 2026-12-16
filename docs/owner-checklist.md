@@ -86,6 +86,14 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Listen in the app:** from the desktop's `main` after the merge, run `pnpm dev`, then go to Settings → Sound. Press each Listen button, turn on "Sound on actions" and click around, and choose Soft or Click. Then start a task, switch to another window, and wait for the "done" sound. Say if any sound is too loud, too soft or wrong.
 - [ ] **Later:** decide whether the website's hero should show the real app with made-up data (§84.9). That needs a check first that the desktop's screens build for the web without Electron.
 
+## Desktop look · layout v3 (16 Dec 2026)
+
+- [ ] **Decisions §86** (to be confirmed): the light-only frame with an icon column, list panel and white sheet; faint lines and cards without shadows; the column's order; Automations as a week calendar; Recordings; Library; Settings as a full screen; the waiting state after Sign in. Mockups: https://claude.ai/artifact/HuRPcXaEjfoL9VUCYbniuB (source in `mockups/layout-v3/`).
+- [ ] **Where Agents lives:** a Chats | Agents switch in the list panel (as in the mockup), or under More.
+- [ ] **Marketplace at launch:** only our own checked items (§86.9). Say whether a user may install an unverified community item at all, and approve the first list of 20–30 agents and skills before they're written.
+- [ ] **The new settings in the mockup** (keep the laptop awake, start with Windows, interface size and font, motion switches, bubble colour): say which you want; each is decided when built.
+- [ ] **Pinned by first launch:** confirm that "Build apps and sites" pins Code and "Marketing" pins Marketing.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.
