@@ -28,6 +28,7 @@ import { RecipeError } from './learn/recipe'
 import type { TakeoverMode, Task } from '../shared/protocol'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
+import type { DataRecovery } from './lib/db'
 import { ModelError } from './models/types'
 import { ConnectorError } from './lib/mcp'
 import { AddonError } from './lib/addons/store'
@@ -309,6 +310,11 @@ export function createApi(deps: {
     saveRecording(input: unknown): unknown
     removeRecording(name: string): void
     runRecording(name: string, values: Record<string, string>): unknown
+  }
+  /** The notice after a damaged database was set aside and restored (decisions §85). */
+  dataRecovery?: {
+    notice(): DataRecovery | null
+    dismiss(): void
   }
   setup?: {
     state(): Promise<SetupState>
@@ -1243,6 +1249,11 @@ export function createApi(deps: {
         })
         return need(deps.setup).state()
       }
+      case 'GET data-recovery':
+        return { recovery: deps.dataRecovery?.notice() ?? null }
+      case 'DELETE data-recovery':
+        need(deps.dataRecovery).dismiss()
+        return { ok: true }
       case 'GET reports': {
         const reports = need(deps.reports)
         return { mode: reports.mode(), reports: reports.list(), errors: reports.recentErrors() }
