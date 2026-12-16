@@ -7,6 +7,9 @@ import { join } from 'node:path'
 
 import { afterEach, describe, expect, it } from 'vitest'
 
+import type { Engine } from '../src/engine/lib/engine'
+import { call, testEngine } from './helpers'
+
 import { createSkillStore, skillLibraryRoute, SkillError } from '../src/engine/lib/skills'
 
 const dirs: string[] = []
@@ -272,5 +275,56 @@ describe('the Skills screen’s agent rows', () => {
       ['SEO agent', 1, 1],
       ['Writer', null, 3]
     ])
+  })
+})
+
+describe('the skill library through the local API', () => {
+  let engine: Engine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  it('keeps the SEO agent on revision 1 while the Marketing agent takes revision 2', async () => {
+    engine = await testEngine()
+    const put = (body: string): Promise<unknown> =>
+      call(engine!, 'PUT', '/v1/skills/seo-brief', { description: 'SEO brief', body })
+    await put('Old steps.')
+    expect(
+      (
+        await call(engine, 'POST', '/v1/skill-library/seo-brief/pin', {
+          agent: 'SEO agent',
+          revision: 1
+        })
+      ).status
+    ).toBe(200)
+    await put('New steps.')
+    await call(engine, 'POST', '/v1/skill-library/seo-brief/pin', {
+      agent: 'Marketing agent',
+      revision: 2
+    })
+    const { body } = await call(engine, 'GET', '/v1/skill-library')
+    expect(body.skills[0].latest).toBe(2)
+    expect(
+      body.skills[0].pins.map((p: { agent: string; revision: number }) => [p.agent, p.revision])
+    ).toEqual([
+      ['Marketing agent', 2],
+      ['SEO agent', 1]
+    ])
+    const seo = await call(
+      engine,
+      'GET',
+      `/v1/skill-library/seo-brief/agents/${encodeURIComponent('SEO agent')}`
+    )
+    expect(seo.body.skill.body).toBe('Old steps.')
+    // A bad pin is the user's to fix: a 400, not a crash.
+    const bad = await call(engine, 'POST', '/v1/skill-library/seo-brief/pin', {
+      agent: 'SEO agent',
+      revision: 9
+    })
+    expect(bad.status).toBe(400)
+    // Without the engine's token, nothing.
+    const response = await fetch(`http://127.0.0.1:${engine.port}/v1/skill-library`)
+    expect(response.status).toBe(401)
   })
 })
