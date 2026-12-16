@@ -25,7 +25,18 @@ export type View =
   | { kind: 'artifacts' }
   | { kind: 'search' }
   | { kind: 'setup' }
+  /** Folder reading: which allowed folders the folder agent reads (7.1, 7.7, 7.8). */
   | { kind: 'documents' }
+  /**
+   * The Library (decisions §86.8): Documents (in one folder, when chosen), Made
+   * by agents (by one agent, when chosen) or Skills.
+   */
+  | {
+      kind: 'library'
+      tab?: 'documents' | 'made' | 'skills'
+      folder?: string
+      agent?: string
+    }
   | { kind: 'code' }
   | { kind: 'apps' }
   /** The team (4.2-4.4) and comparing models (2.8). */

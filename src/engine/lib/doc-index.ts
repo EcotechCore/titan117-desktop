@@ -12,7 +12,7 @@ import { watch, type FSWatcher } from 'node:fs'
 import { readFile, readdir, stat } from 'node:fs/promises'
 import { join, relative, sep } from 'node:path'
 
-import type { DocFolder, DocHit, DocFolderStatus } from '../../shared/protocol'
+import type { DocFolder, DocHit, DocFolderStatus, DocRecent } from '../../shared/protocol'
 import type { Db } from './db'
 import { getMeta, setMeta } from './db'
 import { chunkPages, parseDocument, readable } from './documents'
@@ -59,6 +59,8 @@ export interface DocIndex {
   /** Settings for one allowed folder; turning indexing on starts it. */
   setFolder(path: string, next: Partial<Omit<DocFolder, 'path'>>): DocFolder[]
   status(): DocFolderStatus[]
+  /** Files read without a problem in the folders that are on, newest change first (decisions §86.8). */
+  recent(limit?: number): DocRecent[]
   /** Read changed files again (all of them with `full`). */
   reindex(path?: string, full?: boolean): Promise<void>
   search(query: string, options?: { limit?: number; folders?: string[] }): Promise<DocHit[]>
@@ -355,6 +357,35 @@ export function createDocIndex(deps: {
           errors
         }
       })
+    },
+
+    recent(limit = 30) {
+      const on = settings()
+        .filter((f) => f.indexed)
+        .map((f) => f.path)
+      if (!on.length) return []
+      const n = Math.max(1, Math.min(200, Math.floor(limit)))
+      const rows = db
+        .prepare(
+          `select path, folder, title, pages, mtime from doc_files
+           where status = 'ok' and folder in (${on.map(() => '?').join(', ')})
+           order by mtime desc, path limit ${n}`
+        )
+        .all(...on) as {
+        path: string
+        folder: string
+        title: string
+        pages: number
+        mtime: number
+      }[]
+      return rows.map((r) => ({
+        path: r.path,
+        file: relative(r.folder, r.path).split(sep).join('/'),
+        folder: r.folder,
+        title: r.title,
+        pages: r.pages,
+        modifiedAt: r.mtime
+      }))
     },
 
     async reindex(path, full = false) {

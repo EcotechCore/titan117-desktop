@@ -31,9 +31,8 @@ export function railTarget(id: RailId): View | null {
       return { kind: 'recordings' }
     case 'apps':
       return { kind: 'apps' }
-    // The Library screen (Documents, Made by agents, Skills) comes later; Documents for now.
     case 'library':
-      return { kind: 'documents' }
+      return { kind: 'library' }
     // Our own marketplace screen comes later; today's Add-ons is the marketplace (phase 16).
     case 'marketplace':
       return { kind: 'addons' }
@@ -89,6 +88,7 @@ export function railActive(view: View): RailId | `app:${string}` | null {
       return 'apps'
     case 'sidebar-app':
       return `app:${view.id}`
+    case 'library':
     case 'documents':
     case 'artifacts':
       return 'library'
@@ -104,12 +104,18 @@ export function railActive(view: View): RailId | `app:${string}` | null {
 
 /**
  * The list panel beside the sheet: Chats' folders and tasks, Settings' pages,
- * Automations' small month and kinds (§86.6), the recordings (§86.7), or none.
+ * Automations' small month and kinds (§86.6), the recordings (§86.7), the
+ * Library's folders and agents (§86.8, also beside the full screens it links
+ * to: Folder reading and All artifacts), or none.
  */
-export function listPanel(view: View): 'chats' | 'settings' | 'automations' | 'recordings' | null {
+export function listPanel(
+  view: View
+): 'chats' | 'settings' | 'automations' | 'recordings' | 'library' | null {
   if (view.kind === 'start' || view.kind === 'task') return 'chats'
   if (view.kind === 'automations') return 'automations'
   if (view.kind === 'recordings') return 'recordings'
+  if (view.kind === 'library' || view.kind === 'documents' || view.kind === 'artifacts')
+    return 'library'
   if (SETTINGS_KINDS.has(view.kind)) return 'settings'
   return null
 }

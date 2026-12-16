@@ -472,6 +472,8 @@ export interface Artifact {
   version: number
   /** The public link when shared (feature 17.13), or null. */
   shareUrl: string | null
+  /** Who made the first version ("you", or an agent's name); in lists only (decisions §86.8). */
+  madeBy?: string
   createdAt: number
   updatedAt: number
 }
@@ -630,6 +632,22 @@ export interface DocFolderStatus extends DocFolder {
   withMeaning: number
   progress: { done: number; total: number } | null
   errors: { path: string; error: string }[]
+}
+
+/**
+ * A file the folder agent has read, for the Library's Recent list (decisions §86.8):
+ * newest change first. Only files read without a problem, in folders that are on.
+ */
+export interface DocRecent {
+  path: string
+  /** The path inside its folder, e.g. "Contracts/Lease 2025.pdf". */
+  file: string
+  folder: string
+  /** The document's own title, when it has one. */
+  title: string
+  pages: number
+  /** When the file last changed on disk. */
+  modifiedAt: number
 }
 
 /** A passage the folder agent found, with what a citation needs. */

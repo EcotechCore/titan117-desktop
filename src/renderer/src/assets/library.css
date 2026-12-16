@@ -1,0 +1,755 @@
+/*
+ * Layout v3's Library (decisions §86.8): the list panel (folders, the agents
+ * that made something, the full screens) and the sheet with Documents, Made
+ * by agents and Skills. Our own values; nothing of OpenBot's is copied
+ * (decisions §4). Sizes keep to 12, 13, 14, 18 and 24; lines are the frame's
+ * faint ones; shadows only on what floats (and a card lifted on hover). Every
+ * class starts with lb-.
+ */
+
+/* ---------- the list panel ---------- */
+.lb-panel {
+  gap: 0;
+  padding: 2px 8px 10px 4px;
+}
+.lb-panel .panel-title {
+  margin: 4px 8px 6px;
+}
+.lb-panel-scroll {
+  gap: 2px;
+  padding: 1px 2px 8px;
+}
+.lb-panel-head {
+  margin: 12px 10px 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.lb-panel-empty {
+  margin: 4px 10px;
+  font-size: 13px;
+  color: var(--faint);
+}
+.lb-panel-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 2px;
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.lb-panel-foot .lb-panel-head {
+  margin-top: 10px;
+}
+.lb-prow {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 12px;
+  text-align: left;
+  transition: background-color 0.16s var(--press);
+}
+.lb-prow:hover {
+  background: rgba(20, 20, 24, 0.04);
+}
+.lb-prow.sel {
+  background: var(--sel);
+}
+.lb-prow.compact {
+  padding: 4px 8px;
+}
+.lb-prow.compact .lb-ptile {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+}
+.lb-prow.compact .lb-ptile .icon {
+  width: 14px;
+  height: 14px;
+}
+.lb-ptile {
+  flex: none;
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.lb-ptile .icon {
+  width: 16px;
+  height: 16px;
+}
+.lb-ptile.dim {
+  background: rgba(20, 20, 24, 0.05);
+  color: var(--faint);
+}
+.lb-ptile-face {
+  background: transparent;
+}
+.lb-prow-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lb-prow-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-prow-sub {
+  font-size: 12px;
+  color: var(--faint);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- the sheet ---------- */
+.lb-screen {
+  min-height: 100%;
+}
+.lb-page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 8px 4px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.lb-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.lb-head-text {
+  flex: 1;
+  min-width: 240px;
+}
+.lb-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.lb-lead {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lb-search {
+  width: 280px;
+  max-width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: var(--faint);
+}
+.lb-search:focus-within {
+  box-shadow: 0 0 0 2px rgba(47, 124, 246, 0.35);
+}
+.lb-search .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.lb-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+/* Segmented tabs on a grey track, the chosen one white. */
+.lb-tabs {
+  align-self: flex-start;
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f4f4f6;
+}
+.lb-tab {
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: background-color 0.12s var(--press);
+}
+.lb-tab:hover {
+  background: rgba(20, 20, 24, 0.05);
+}
+.lb-tab.on {
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 1px 2px rgba(20, 20, 24, 0.06);
+}
+.lb-tab-count {
+  font-size: 12px;
+  color: #8a8f94;
+}
+
+.lb-panel-in {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: lb-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes lb-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.lb-note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lb-empty {
+  align-items: flex-start;
+  max-width: 560px;
+}
+.lb-empty p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.lb-empty .btn .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* A small action beside a row: Ask about it, Try. */
+.lb-btn {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px rgba(20, 20, 24, 0.1);
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--white);
+  white-space: nowrap;
+  transition:
+    transform 0.16s var(--press),
+    background-color 0.12s;
+}
+.lb-btn:hover:not(:disabled) {
+  background: #f7f7f9;
+}
+.lb-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lb-btn:disabled {
+  color: #a0a4a8;
+  cursor: default;
+}
+.lb-btn .icon {
+  width: 14px;
+  height: 14px;
+}
+.lb-chip {
+  height: 26px;
+  padding: 0 8px 0 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  background: rgba(20, 20, 24, 0.05);
+  font-size: 12px;
+  color: var(--soft);
+}
+.lb-chip:hover {
+  background: rgba(20, 20, 24, 0.08);
+}
+.lb-chip .icon {
+  width: 12px;
+  height: 12px;
+}
+
+/* ---------- Documents ---------- */
+.lb-folders {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+}
+.lb-folder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  text-align: left;
+  background: var(--white);
+  transition:
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 0.16s;
+}
+.lb-folder:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 24px -14px rgba(20, 20, 24, 0.3);
+}
+.lb-folder-tile {
+  flex: none;
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  border-radius: 11px;
+  background: var(--tint);
+  color: var(--accent);
+}
+.lb-folder-tile .icon {
+  width: 18px;
+  height: 18px;
+}
+.lb-folder.off .lb-folder-tile {
+  background: rgba(20, 20, 24, 0.05);
+  color: var(--faint);
+}
+.lb-folder-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lb-folder-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-folder-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+.lb-turn-on {
+  color: var(--accent-deep);
+  font-weight: 500;
+}
+.lb-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lb-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lb-h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.lb-list {
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+  background: var(--white);
+}
+.lb-doc {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+}
+.lb-doc + .lb-doc {
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.lb-ext {
+  flex: none;
+  width: 30px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #f1f2f4;
+  color: var(--soft);
+}
+.lb-ext.pdf {
+  background: #fdeeee;
+  color: #b3261e;
+}
+.lb-ext.word {
+  background: #e8f0fe;
+  color: #1a5fd0;
+}
+.lb-ext.sheet {
+  background: #e7f6ec;
+  color: #1e7a3a;
+}
+.lb-ext.slides {
+  background: #fff1e6;
+  color: #a4400f;
+}
+.lb-ext.mail {
+  background: #f3eefe;
+  color: #6b3fd4;
+}
+.lb-doc-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lb-doc-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-doc-where {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-when {
+  flex: none;
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+.lb-inside {
+  display: flex;
+}
+.lb-hits {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lb-hit {
+  align-items: flex-start;
+}
+.lb-hit .lb-btn {
+  margin-top: 3px;
+}
+.lb-hit-label {
+  margin-left: 4px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.lb-hit-text {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* ---------- Made by agents ---------- */
+.lb-made-wrap {
+  gap: 12px;
+}
+.lb-made {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+.lb-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+  text-align: left;
+  background: var(--white);
+  transition:
+    transform 0.16s cubic-bezier(0.23, 1, 0.32, 1),
+    box-shadow 0.16s;
+}
+.lb-card:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 12px 24px -14px rgba(20, 20, 24, 0.3);
+}
+.lb-card:active {
+  transform: scale(0.985);
+}
+/* A drawing of the kind of thing, in the colour of the agent that made it. */
+.lb-preview {
+  position: relative;
+  display: block;
+  height: 112px;
+  background: linear-gradient(
+    135deg,
+    var(--c, #80868b) 0%,
+    color-mix(in srgb, var(--c, #80868b) 45%, #fff) 100%
+  );
+}
+.lb-pv-line {
+  position: absolute;
+  left: 16px;
+  right: 40px;
+  top: 18px;
+  height: 10px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.85);
+}
+.lb-pv-line.short {
+  right: 72px;
+  top: 36px;
+  height: 7px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.lb-pv-box {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 16px;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.5);
+}
+.lb-preview.spreadsheet .lb-pv-box {
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 calc(25% - 1px),
+      rgba(255, 255, 255, 0.7) calc(25% - 1px) 25%
+    ),
+    repeating-linear-gradient(
+      180deg,
+      rgba(255, 255, 255, 0.45) 0 12px,
+      rgba(255, 255, 255, 0.7) 12px 13px
+    );
+}
+.lb-preview.chart .lb-pv-box {
+  background: linear-gradient(to top, rgba(255, 255, 255, 0.75) 0 100%);
+  -webkit-mask: linear-gradient(
+    90deg,
+    #000 0 14%,
+    transparent 14% 22%,
+    #000 22% 36%,
+    transparent 36% 44%,
+    #000 44% 58%,
+    transparent 58% 66%,
+    #000 66% 80%,
+    transparent 80% 88%,
+    #000 88%
+  );
+  mask: linear-gradient(
+    90deg,
+    #000 0 14%,
+    transparent 14% 22%,
+    #000 22% 36%,
+    transparent 36% 44%,
+    #000 44% 58%,
+    transparent 58% 66%,
+    #000 66% 80%,
+    transparent 80% 88%,
+    #000 88%
+  );
+}
+.lb-preview.slides .lb-pv-box {
+  left: 28px;
+  right: 28px;
+  height: 46px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.75);
+}
+.lb-card-foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+.lb-face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+}
+.lb-face-none {
+  border-radius: 7px;
+  background: rgba(20, 20, 24, 0.05);
+  color: var(--faint);
+}
+.lb-face-none .icon {
+  width: 14px;
+  height: 14px;
+}
+.lb-card-text {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.lb-card-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-card-sub {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* ---------- Skills ---------- */
+.lb-skills-wrap {
+  gap: 12px;
+}
+.lb-skill + .lb-skill {
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.lb-skill-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px;
+}
+.lb-skill-tile {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f4f4f6;
+  color: var(--muted);
+}
+.lb-skill-tile .icon {
+  width: 17px;
+  height: 17px;
+}
+.lb-skill-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  border-radius: 8px;
+}
+.lb-skill-main:focus-visible {
+  outline: 2px solid rgba(47, 124, 246, 0.45);
+  outline-offset: 2px;
+}
+.lb-skill-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.lb-skill-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.lb-tag {
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-size: 12px;
+  background: rgba(20, 20, 24, 0.05);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.lb-tag.mine {
+  background: #fff4e5;
+  color: #8a5300;
+}
+.lb-skill-desc {
+  font-size: 13px;
+  color: var(--muted);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.lb-skill-more {
+  padding: 0 16px 14px 64px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.lb-skill-example {
+  margin: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.lb-more-cols {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px 24px;
+}
+.lb-more-head {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.lb-skill-example .lb-more-head {
+  margin-right: 6px;
+}
+.lb-more-line {
+  margin: 0 0 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lb-more-line b {
+  font-weight: 500;
+  color: var(--ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lb-panel-in {
+    animation: none;
+  }
+  .lb-card,
+  .lb-folder,
+  .lb-btn {
+    transition: none;
+  }
+}
