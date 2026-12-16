@@ -1,22 +1,57 @@
-// The Agents screen (features 4.2-4.4, decisions §59): the team in groups, a
+// The Agents screen (features 4.2-4.4, decisions §59, §83): the team in groups, a
 // form over each agent's file, clone and edit, and the file itself under
 // Advanced. Built-in agents can only be cloned (their models are a setting).
-import { useEffect, useMemo, useState } from 'react'
+// A sentence at the top is drafted by Titan only. Save shows the agent_create
+// card; Cancel writes nothing. Skill names only (agent-draft.ts).
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import {
   CLOUD_MODEL_PREFIX,
   LOCAL_MODEL_PREFIX,
   TOOL_GROUPS,
   type AgentDef,
+  type Approval,
+  type ApprovalAnswer,
   type CloudModel,
   type EngineState,
   type Skill,
+  type TaskDetail,
   type ToolGroup
 } from '../../shared/protocol'
+import {
+  agentBody,
+  cleanDraft,
+  draftProblem,
+  draftTaskText,
+  parseSkillsField,
+  readDraftTurn,
+  readSaveTurn,
+  saveTaskText,
+  skillsFieldOf,
+  TITAN_DRAFT,
+  type AgentDraft
+} from './agent-draft'
 import type { EngineClient } from './engine'
 import { modelName } from './format'
 import { Icon } from './ui'
 import { byTeam } from './agents-lib'
+import { ApprovalCard } from './TaskView'
+
+type SentencePhase = 'idle' | 'drafting' | 'editing' | 'saving' | 'card' | 'attaching'
+
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer)
+        resolve()
+      },
+      { once: true }
+    )
+  })
+}
 
 type Draft = {
   name: string
@@ -146,6 +181,30 @@ export function AgentsView({
   const [cloneName, setCloneName] = useState('')
   const [file, setFile] = useState<string | null>(null)
   const [saved, setSaved] = useState<string | null>(null)
+  const [sentence, setSentence] = useState('')
+  const [phase, setPhase] = useState<SentencePhase>('idle')
+  const [proposed, setProposed] = useState<AgentDraft | null>(null)
+  const [skillText, setSkillText] = useState('')
+  const [sentenceNote, setSentenceNote] = useState<string | null>(null)
+  const [card, setCard] = useState<Approval | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+  const taskRef = useRef<string | null>(null)
+  const phaseRef = useRef<SentencePhase>('idle')
+  const proposedRef = useRef<AgentDraft | null>(null)
+  const finishingRef = useRef(false)
+  const finishSaveRef = useRef<() => Promise<void>>(async () => undefined)
+  const clientRef = useRef(client)
+  clientRef.current = client
+
+  function setSentencePhase(next: SentencePhase): void {
+    phaseRef.current = next
+    setPhase(next)
+  }
+
+  function putProposed(next: AgentDraft | null): void {
+    proposedRef.current = next
+    setProposed(next)
+  }
 
   useEffect(() => {
     if (!client) return
@@ -184,12 +243,340 @@ export function AgentsView({
       .catch(() => undefined)
   }, [client, changed, onProblem])
 
+  // Leaving the screen refuses a draft or a save that has not been approved.
+  useEffect(() => {
+    return () => {
+      abortRef.current?.abort()
+      const taskId = taskRef.current
+      const api = clientRef.current
+      if (!taskId || !api || phaseRef.current === 'attaching') return
+      void api
+        .get<TaskDetail>(`/v1/tasks/${taskId}`)
+        .then(async (detail) => {
+          for (const approval of detail.approvals)
+            if (approval.status === 'pending')
+              await api.send('POST', `/v1/approvals/${approval.id}`, { answer: 'deny' })
+          await api.send('POST', `/v1/tasks/${taskId}/cancel`)
+        })
+        .catch(() => undefined)
+    }
+  }, [])
+
   const current = useMemo(
     () => (editing && editing !== 'new' ? (agents.find((a) => a.id === editing) ?? null) : null),
     [agents, editing]
   )
   const teams = useMemo(() => [...new Set(agents.map((a) => a.team).filter(Boolean))], [agents])
   const locked = !!current?.builtIn
+  const sentenceBusy = phase === 'drafting' || phase === 'saving' || phase === 'attaching'
+  const fieldsLocked = phase !== 'editing'
+
+  async function stopTask(taskId: string): Promise<void> {
+    const api = clientRef.current
+    if (!api) return
+    try {
+      const detail = await api.get<TaskDetail>(`/v1/tasks/${taskId}`)
+      for (const approval of detail.approvals)
+        if (approval.status === 'pending')
+          await api.send('POST', `/v1/approvals/${approval.id}`, { answer: 'deny' })
+    } catch {
+      // The task may already be gone.
+    }
+    await api.send('POST', `/v1/tasks/${taskId}/cancel`).catch(() => undefined)
+    if (taskRef.current === taskId) taskRef.current = null
+  }
+
+  async function chosenModel(): Promise<string | null> {
+    const api = clientRef.current
+    if (!api) return null
+    return (await api.get<EngineState>('/v1/state')).defaultModel
+  }
+
+  async function draftFromSentence(): Promise<void> {
+    const api = clientRef.current
+    const said = sentence.trim()
+    if (
+      !api ||
+      !said ||
+      phaseRef.current === 'drafting' ||
+      phaseRef.current === 'saving' ||
+      phaseRef.current === 'card' ||
+      phaseRef.current === 'attaching'
+    )
+      return
+    setSentenceNote(null)
+    setCard(null)
+    const ac = new AbortController()
+    abortRef.current?.abort()
+    abortRef.current = ac
+    setSentencePhase('drafting')
+    try {
+      const model = await chosenModel()
+      if (ac.signal.aborted) return
+      if (!model) {
+        setSentenceNote('Choose a model first. Nothing was written.')
+        setSentencePhase(proposedRef.current ? 'editing' : 'idle')
+        return
+      }
+      const { task } = await api.send<{ task: { id: string } }>('POST', '/v1/tasks', {
+        text: draftTaskText(said, { teams, skillNames: skills.map((s) => s.name) }),
+        model,
+        agent: TITAN_DRAFT,
+        free: false
+      })
+      taskRef.current = task.id
+      const deadline = Date.now() + 120_000
+      const refused = new Set<string>()
+      for (;;) {
+        if (ac.signal.aborted) return
+        const detail = await api.get<TaskDetail>(`/v1/tasks/${task.id}`)
+        const turn = readDraftTurn(detail)
+        if (turn.phase === 'wait') {
+          if (Date.now() > deadline) {
+            await stopTask(task.id)
+            setSentenceNote('Titan did not send a draft. Nothing was written.')
+            setSentencePhase(proposedRef.current ? 'editing' : 'idle')
+            return
+          }
+          await pause(300, ac.signal)
+          continue
+        }
+        if (turn.phase === 'refuse') {
+          refused.add(turn.approvalId)
+          await api.send('POST', `/v1/approvals/${turn.approvalId}`, { answer: 'deny' })
+          if (refused.size > 4) {
+            await stopTask(task.id)
+            setSentenceNote(
+              'Titan tried to write a file, so that was refused. Nothing was written.'
+            )
+            setSentencePhase(proposedRef.current ? 'editing' : 'idle')
+            return
+          }
+          continue
+        }
+        if (turn.phase === 'fail') {
+          if (ac.signal.aborted) return
+          setSentenceNote(turn.message)
+          taskRef.current = null
+          setSentencePhase(proposedRef.current ? 'editing' : 'idle')
+          return
+        }
+        if (turn.approvalId)
+          await api.send('POST', `/v1/approvals/${turn.approvalId}`, { answer: 'deny' })
+        await api.send('POST', `/v1/tasks/${task.id}/cancel`).catch(() => undefined)
+        if (ac.signal.aborted) return
+        taskRef.current = null
+        putProposed(turn.draft)
+        setSkillText(skillsFieldOf(turn.draft.skills))
+        setSentenceNote(null)
+        setSentencePhase('editing')
+        return
+      }
+    } catch (error) {
+      if (ac.signal.aborted) return
+      onProblem(error)
+      setSentencePhase(proposedRef.current ? 'editing' : 'idle')
+    }
+  }
+
+  async function cancelSentence(): Promise<void> {
+    abortRef.current?.abort()
+    const taskId = taskRef.current
+    if (taskId) await stopTask(taskId)
+    putProposed(null)
+    setCard(null)
+    setSkillText('')
+    setSentenceNote('Nothing was written.')
+    setSentencePhase('idle')
+  }
+
+  async function saveSentence(): Promise<void> {
+    const api = clientRef.current
+    if (!api || !proposed) return
+    const next = cleanDraft({ ...proposed, skills: parseSkillsField(skillText) })
+    const problem = draftProblem(next)
+    if (problem) {
+      setSentenceNote(problem)
+      return
+    }
+    if (agents.some((a) => a.name.toLowerCase() === next.name.toLowerCase())) {
+      setSentenceNote(`There is already an agent called ${next.name}. Nothing was written.`)
+      return
+    }
+    putProposed(next)
+    setSentenceNote(null)
+    const ac = new AbortController()
+    abortRef.current?.abort()
+    abortRef.current = ac
+    setSentencePhase('saving')
+    try {
+      const model = await chosenModel()
+      if (ac.signal.aborted) return
+      if (!model) {
+        setSentenceNote('Choose a model first. Nothing was written.')
+        setSentencePhase('editing')
+        return
+      }
+      const { task } = await api.send<{ task: { id: string } }>('POST', '/v1/tasks', {
+        text: saveTaskText(next),
+        model,
+        agent: TITAN_DRAFT,
+        free: false
+      })
+      taskRef.current = task.id
+      const deadline = Date.now() + 120_000
+      const refused = new Set<string>()
+      for (;;) {
+        if (ac.signal.aborted) return
+        const detail = await api.get<TaskDetail>(`/v1/tasks/${task.id}`)
+        const turn = readSaveTurn(detail, next)
+        if (turn.phase === 'wait') {
+          if (Date.now() > deadline) {
+            await stopTask(task.id)
+            setSentenceNote('Titan did not ask to save, so nothing was written.')
+            setSentencePhase('editing')
+            return
+          }
+          await pause(300, ac.signal)
+          continue
+        }
+        if (turn.phase === 'refuse') {
+          refused.add(turn.approvalId)
+          await api.send('POST', `/v1/approvals/${turn.approvalId}`, { answer: 'deny' })
+          if (refused.size > 4) {
+            await stopTask(task.id)
+            setSentenceNote(
+              'Titan tried to change a skill file, so that was refused. Nothing was written.'
+            )
+            setSentencePhase('editing')
+            return
+          }
+          continue
+        }
+        if (turn.phase === 'fail') {
+          await stopTask(task.id)
+          setSentenceNote(turn.message)
+          setSentencePhase('editing')
+          return
+        }
+        setCard(turn.approval)
+        setSentencePhase('card')
+        return
+      }
+    } catch (error) {
+      if (ac.signal.aborted) return
+      onProblem(error)
+      setSentencePhase('editing')
+    }
+  }
+
+  async function finishSave(): Promise<void> {
+    if (finishingRef.current) return
+    const api = clientRef.current
+    const next = proposedRef.current
+    const taskId = taskRef.current
+    if (!api || !next) return
+    finishingRef.current = true
+    setSentencePhase('attaching')
+    try {
+      const deadline = Date.now() + 60_000
+      let made: AgentDef | null = null
+      let note: string | null = null
+      for (;;) {
+        const detail = taskId ? await api.get<TaskDetail>(`/v1/tasks/${taskId}`) : null
+        const listed = await api.get<{ agents: AgentDef[] }>('/v1/agents')
+        made =
+          listed.agents.find(
+            (a) => a.name === next.name && a.source.startsWith('Titan, in the task')
+          ) ?? null
+        if (made) break
+        const ended =
+          !detail || (detail.task.status !== 'running' && detail.task.status !== 'waiting')
+        if (ended || Date.now() > deadline) {
+          note = detail?.task.note ?? 'Nothing was written.'
+          break
+        }
+        await pause(300, new AbortController().signal)
+      }
+      if (!made) {
+        setSentenceNote(note)
+        setCard(null)
+        taskRef.current = null
+        setSentencePhase('editing')
+        return
+      }
+      if (next.skills.length) await api.send('PUT', `/v1/agents/${made.id}`, agentBody(next))
+      setAgents((await api.get<{ agents: AgentDef[] }>('/v1/agents')).agents)
+      setSentenceNote(`Saved ${next.name}.`)
+      putProposed(null)
+      setCard(null)
+      setSkillText('')
+      setSentence('')
+      taskRef.current = null
+      setSentencePhase('idle')
+    } catch (error) {
+      onProblem(error)
+      setCard(null)
+      setSentencePhase('editing')
+    } finally {
+      finishingRef.current = false
+    }
+  }
+  finishSaveRef.current = finishSave
+
+  async function answerCard(id: string, answer: ApprovalAnswer): Promise<void> {
+    const api = clientRef.current
+    if (!api || !proposedRef.current || answer === 'always') return
+    if (answer === 'deny') {
+      await api.send('POST', `/v1/approvals/${id}`, { answer: 'deny' }).catch(() => undefined)
+      const taskId = taskRef.current
+      if (taskId) await api.send('POST', `/v1/tasks/${taskId}/cancel`).catch(() => undefined)
+      taskRef.current = null
+      setCard(null)
+      setSentenceNote('Nothing was written.')
+      setSentencePhase('editing')
+      return
+    }
+    setSentencePhase('attaching')
+    try {
+      await api.send('POST', `/v1/approvals/${id}`, { answer: 'approve' })
+      await finishSave()
+    } catch (error) {
+      onProblem(error)
+      setCard(null)
+      setSentencePhase('editing')
+    }
+  }
+
+  // The same card is in the Approvals list. Approving it there still adds the names.
+  useEffect(() => {
+    if (phase !== 'card' || !card) return
+    const ac = new AbortController()
+    const id = card.id
+    void (async () => {
+      for (;;) {
+        if (ac.signal.aborted || phaseRef.current !== 'card') return
+        const api = clientRef.current
+        const taskId = taskRef.current
+        if (!api || !taskId) return
+        const detail = await api.get<TaskDetail>(`/v1/tasks/${taskId}`)
+        if (ac.signal.aborted || phaseRef.current !== 'card') return
+        const row = detail.approvals.find((a) => a.id === id)
+        if (row && row.status !== 'pending') {
+          if (row.status === 'approved') await finishSaveRef.current()
+          else {
+            taskRef.current = null
+            setCard(null)
+            setSentenceNote('Nothing was written.')
+            setSentencePhase('editing')
+          }
+          return
+        }
+        await pause(400, ac.signal)
+      }
+    })().catch(() => undefined)
+    return () => ac.abort()
+  }, [phase, card])
 
   function open(id: string | 'new'): void {
     const a = agents.find((x) => x.id === id)
@@ -273,13 +660,153 @@ export function AgentsView({
             <h1 className="view-title">Agents</h1>
             <p className="muted">
               Each agent has a role, the tools it may use and its own memory. Every action still
-              asks you as usual. Ask Titan for an agent you don&apos;t have, or make one here.
+              asks you as usual. Describe an agent and Titan drafts it, or make one here.
             </p>
           </div>
           <button className="btn btn-primary" onClick={() => open('new')}>
             <Icon name="plus" /> New agent
           </button>
         </div>
+        <section className="agent-form" aria-label="Describe the agent">
+          <label className="field">
+            Describe the agent.
+            <textarea
+              rows={3}
+              value={sentence}
+              maxLength={2000}
+              disabled={sentenceBusy}
+              placeholder="An agent that reads invoices and totals them."
+              onChange={(e) => setSentence(e.target.value)}
+            />
+          </label>
+          <p className="muted">Only Titan drafts. Nothing is written until you press Save.</p>
+          {sentenceNote && (
+            <p className="note" role="status">
+              {sentenceNote}
+            </p>
+          )}
+          {proposed && (
+            <>
+              <div className="agent-grid">
+                <label className="field">
+                  Name
+                  <input
+                    value={proposed.name}
+                    disabled={fieldsLocked}
+                    onChange={(e) => putProposed({ ...proposed, name: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  Team
+                  <input
+                    value={proposed.team}
+                    disabled={fieldsLocked}
+                    list="draft-teams"
+                    onChange={(e) => putProposed({ ...proposed, team: e.target.value })}
+                  />
+                  <datalist id="draft-teams">
+                    {teams.map((t) => (
+                      <option key={t} value={t} />
+                    ))}
+                  </datalist>
+                </label>
+                <label className="field wide">
+                  What it does
+                  <input
+                    value={proposed.role}
+                    disabled={fieldsLocked}
+                    onChange={(e) => putProposed({ ...proposed, role: e.target.value })}
+                  />
+                </label>
+                <label className="field">
+                  Colour
+                  <input
+                    type="color"
+                    value={proposed.color}
+                    disabled={fieldsLocked}
+                    onChange={(e) => putProposed({ ...proposed, color: e.target.value })}
+                  />
+                </label>
+              </div>
+              <p className="label">Tools it may use</p>
+              <div className="agent-tools">
+                {TOOL_GROUPS.map((g) => (
+                  <label key={g.id} className="choice">
+                    <input
+                      type="checkbox"
+                      disabled={fieldsLocked}
+                      checked={proposed.tools.includes(g.id)}
+                      onChange={(e) =>
+                        putProposed({
+                          ...proposed,
+                          tools: e.target.checked
+                            ? [...proposed.tools, g.id]
+                            : proposed.tools.filter((t) => t !== g.id)
+                        })
+                      }
+                    />
+                    {g.label}
+                  </label>
+                ))}
+              </div>
+              <label className="field">
+                Skill names
+                <input
+                  value={skillText}
+                  disabled={fieldsLocked}
+                  onChange={(e) => setSkillText(e.target.value)}
+                  placeholder="monthly-close, invoice-check"
+                />
+              </label>
+              <p className="muted">Names only. Saving does not write or change a skill file.</p>
+              <label className="field">
+                Instructions
+                <textarea
+                  rows={8}
+                  value={proposed.instructions}
+                  disabled={fieldsLocked}
+                  onChange={(e) => putProposed({ ...proposed, instructions: e.target.value })}
+                />
+              </label>
+            </>
+          )}
+          {card && phase === 'card' && (
+            <>
+              <p className="muted">
+                {parseSkillsField(skillText).length
+                  ? `Approving saves the agent. These skill names are added to it, and no skill file is written or changed: ${parseSkillsField(skillText).join(', ')}.`
+                  : 'Approving saves the agent. No skill file is written or changed.'}
+              </p>
+              <ApprovalCard approval={card} onAnswer={(id, reply) => void answerCard(id, reply)} />
+            </>
+          )}
+          <div className="code-actions">
+            {phase !== 'card' && phase !== 'attaching' && (
+              <button
+                className={proposed && phase === 'editing' ? 'btn' : 'btn btn-primary'}
+                disabled={!sentence.trim() || sentenceBusy}
+                onClick={() => void draftFromSentence()}
+              >
+                {phase === 'drafting' ? 'Drafting…' : 'Draft'}
+              </button>
+            )}
+            {proposed && phase === 'editing' && (
+              <button className="btn btn-primary" onClick={() => void saveSentence()}>
+                Save
+              </button>
+            )}
+            {phase === 'saving' && (
+              <button className="btn" disabled>
+                Asking to save…
+              </button>
+            )}
+            {(proposed || sentenceBusy || phase === 'card') && (
+              <button className="btn" onClick={() => void cancelSentence()}>
+                Cancel
+              </button>
+            )}
+          </div>
+        </section>
         {[['', titan ? [titan] : []] as [string, AgentDef[]], ...byTeam(agents)].map(
           ([team, list]) =>
             list.length > 0 && (

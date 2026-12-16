@@ -59,6 +59,12 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Try it in the app:** `pnpm dev`, sign the marketing agent into a site, open the same site with the folder agent (it should be logged out), then Settings → Browser profiles → Wipe on the marketing profile and check the folder agent's profile is still there.
 - [ ] **Review and merge** the three pull requests: **web first** (the desktop's and pop's docs checks compare with the web's `main`), then desktop, then pop.
 
+## An agent from a sentence (16 Dec 2026)
+
+- [ ] **Decisions §83** (to be confirmed): one box on the Agents screen, "Describe the agent."; only Titan drafts; you can edit the name, role, team, colour, tools, skill names and instructions; nothing is written until Save; Save shows the existing `agent_create` card; Cancel writes nothing. The draft stores skill names only and does not change a skill file.
+- [ ] **Try it:** from the desktop branch, `pnpm dev`, choose a model, open Agents, describe an agent in a sentence, edit a block, press Cancel (no new agent), then draft again and press Save. The card should be the usual "Allow this?" card. Approving adds the agent. A skill file you already had should be unchanged, and a new skill name should not create a file.
+- [ ] **Review and merge** the three pull requests: **web first** (the desktop's and pop's docs checks compare with the web's `main`), then desktop, then pop. Merge this before the team desk, because both eventually change `team.ts`.
+
 ## The skill library (16 Dec 2026)
 
 - [ ] **Decisions §81** (to be confirmed): every save keeps the earlier text as a revision; an agent with no pin follows the newest, a pinned one stays until you move it; an agent's edited copy is left alone by updates; one example sentence per skill for **Try**, which fills the message box without sending; no limit yet on how many revisions are kept.
