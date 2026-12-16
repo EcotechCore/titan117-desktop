@@ -305,7 +305,7 @@ export function createApi(deps: {
     saveWatch(input: { name: unknown; urls: unknown; about?: unknown; browser?: unknown }): unknown
     removeWatch(id: string): void
     checkWatch(id: string): unknown
-    startRecording(url: string): Promise<unknown>
+    startRecording(url: string, profile?: string): Promise<unknown>
     stopRecording(input: { name?: unknown; title?: unknown; discard?: boolean }): Promise<unknown>
     saveRecording(input: unknown): unknown
     removeRecording(name: string): void
@@ -699,9 +699,11 @@ export function createApi(deps: {
         break
       case 'watch-check':
         return { task: a.checkWatch(text('id')), ...(a.list() as object) }
-      case 'record-start':
-        await a.startRecording(text('url'))
+      case 'record-start': {
+        const profile = field(body, 'profile')
+        await a.startRecording(text('url'), typeof profile === 'string' ? profile : undefined)
         break
+      }
       case 'record-stop': {
         const discard = field(body, 'discard') === true
         const result = (await a.stopRecording({

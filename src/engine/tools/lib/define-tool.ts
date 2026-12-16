@@ -175,6 +175,8 @@ export interface AutomationAccess {
   saveRecording(input: unknown): import('../../lib/automation/recorder').Recording
   /** A saved site login from the keychain, for a replay only; never shown to a model. */
   login(site: string): { username: string; password: string } | null
+  /** A replay starts in this task: what it writes as it goes, for the Recordings screen. */
+  replayStarted?(name: string, total: number): import('../../lib/automation/replays').ReplayNote
 }
 
 /** Site checks (5.2, 5.8): every request goes through the task's network policy. */

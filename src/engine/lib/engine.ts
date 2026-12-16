@@ -128,6 +128,7 @@ import { AutomationError } from './automation/schedule'
 import { checkRecording, describeStep, stepsFromEvents } from './automation/recorder'
 import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/schedule'
 import type { AppModels } from '../tools/lib/define-tool'
+import { FINAL_STEP } from '../tools/browser'
 
 export interface AccountState {
   /** The device token, sent only to our credits proxy. */
@@ -1610,10 +1611,41 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         })),
         recordings: automation.recordings.list().map((r) => ({
           ...r,
+          profile: r.profile ?? 'default',
           stepsText: r.steps.map(describeStep),
+          // Which steps will stop for the user (decisions §29): a control whose words send,
+          // pay, publish or delete, and a pause. Enter in a form is judged at the time.
+          asks: r.steps.map((s) =>
+            s.action === 'pause'
+              ? 'pause'
+              : s.action === 'click' &&
+                  FINAL_STEP.test(`${s.target.name ?? ''} ${s.target.text ?? ''}`)
+                ? 'final'
+                : null
+          ),
           missingLogins: [
             ...new Set(r.steps.flatMap((s) => (s.action === 'fill_login' ? [s.site] : [])))
-          ].filter((site) => !automation.logins.get(site))
+          ].filter((site) => !automation.logins.get(site)),
+          // Its last replays, step by step (decisions §86.7).
+          runs: automation.replays.list(r.name, 5).map((run) => {
+            if (run.status !== 'running') return run
+            const task = run.taskId ? store.getTask(run.taskId) : null
+            if (task?.status === 'waiting') return { ...run, status: 'waiting' }
+            if (task?.status === 'running') return run
+            // The app closed, or the task was stopped, before the replay could say how it ended.
+            return { ...run, status: 'stopped', error: 'It stopped before the end.' }
+          }),
+          // The schedules that replay it: Automations only times recordings.
+          scheduled: automation.schedules
+            .list()
+            .filter((sc) => sc.action.kind === 'recording' && sc.action.recording === r.name)
+            .map((sc) => ({
+              id: sc.id,
+              name: sc.name,
+              whenText: describeWhen(sc.when),
+              nextAt: sc.nextAt,
+              enabled: sc.enabled
+            }))
         })),
         session: browser.recording?.() ?? null,
         agents: agents.list().map((a) => a.name),
@@ -1638,10 +1670,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     removeWatch: (id: string) => automation.watches.remove(id),
     /** Check now: reading runs without AI; the agent sums up only when something changed. */
     checkWatch: (id: string) => automation.checkWatch(id),
-    async startRecording(url: string) {
+    async startRecording(url: string, profile?: string) {
       if (!browser.startRecording) throw new AutomationError('The browser can’t record here.')
+      // A recording stays on the profile that made it (decisions §82.4): Titan's unless chosen.
       const session = await browser.startRecording(
-        /^https?:\/\//i.test(url) ? url : `https://${url}`
+        /^https?:\/\//i.test(url) ? url : `https://${url}`,
+        profile || undefined
       )
       emit({ type: 'changed', what: 'automations' })
       return session
@@ -1673,7 +1707,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     },
     /** The user's edit of a recording's steps and variables (8.3). */
     saveRecording: (input: unknown) => automation.recordings.save(checkRecording(input, 'you')),
-    removeRecording: (name: string) => automation.recordings.remove(name),
+    removeRecording(name: string) {
+      automation.recordings.remove(name)
+      automation.replays.forget(name)
+    },
     /** The user's click is the OK for this replay; its final steps still ask. */
     runRecording(name: string, values: Record<string, string>) {
       const recording = automation.recordings.get(name)

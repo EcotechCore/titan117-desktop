@@ -1,8 +1,9 @@
 // Automations (phase 13; decisions §61): what runs by itself. Schedules in
-// plain words (8.10), web watches (5.5), recordings that replay without AI
-// (5.6, 8.2-8.5) and the saved logins they use. Everything here is on this
-// laptop; a schedule runs while Titan117 is open and catches up afterwards.
-import { useCallback, useEffect, useState } from 'react'
+// plain words (8.10) and web watches (5.5). Recordings and the saved logins they
+// use have their own screen (Recordings.tsx, decisions §86.7); here they are
+// only timed. Everything here is on this laptop; a schedule runs while Titan117
+// is open and catches up afterwards.
+import { useEffect, useState } from 'react'
 
 import { CalendarBar, CalendarBody, NewAutomation } from './AutomationsCalendar'
 import { useAutomations, type CalState, type Listing, type Post } from './automations-data'
@@ -79,9 +80,9 @@ export function AutomationsView({
   onOpenTask,
   onAskTitan,
   agent,
-  focus,
   cal,
-  onCal
+  onCal,
+  onRecordings
 }: {
   client: EngineClient | null
   changed: number
@@ -91,11 +92,11 @@ export function AutomationsView({
   onAskTitan(text: string): void
   /** Opened from an agent's page: the form starts with that agent (a trigger, 4.1). */
   agent?: string | null
-  /** Opened from Recordings in the icon column (decisions §86.4): scroll to the recordings. */
-  focus?: 'recordings'
   /** The calendar's view and day, shared with the list panel (decisions §86.6). */
   cal: CalState
   onCal(patch: Partial<CalState>): void
+  /** Open Recordings, where recordings are made and edited (decisions §86.7). */
+  onRecordings(): void
 }): React.JSX.Element {
   const [words, setWords] = useState('')
   // How a past run ended can change without the schedules changing: look again each minute.
@@ -104,21 +105,8 @@ export function AutomationsView({
     const timer = setInterval(() => setMinute((n) => n + 1), 60_000)
     return () => clearInterval(timer)
   }, [])
-  const { data, load, post, send } = useAutomations(client, `${changed}:${minute}`, onProblem)
+  const { data, post, send } = useAutomations(client, `${changed}:${minute}`, onProblem)
   const list = cal.view === 'list'
-
-  const loaded = !!data
-  useEffect(() => {
-    if (loaded && list && focus === 'recordings')
-      document.getElementById('recordings')?.scrollIntoView({ block: 'start' })
-  }, [loaded, list, focus])
-  // While a recording is going, the count of steps seen keeps up.
-  const recording = !!data?.session
-  useEffect(() => {
-    if (!recording) return
-    const timer = setInterval(load, 2000)
-    return () => clearInterval(timer)
-  }, [recording, load])
 
   return (
     <div className="ac-screen">
@@ -130,9 +118,10 @@ export function AutomationsView({
         <div className="ac-list">
           <div className="list-view">
             <p className="muted">
-              What runs by itself: schedules, pages watched for changes, and browser steps you
-              recorded. Everything runs on this laptop while Titan117 is open, and catches up once
-              after the laptop was off. Anything that sends, pays or publishes still waits for you.
+              What runs by itself: schedules, pages watched for changes, and the recordings you put
+              on a schedule. Everything runs on this laptop while Titan117 is open, and catches up
+              once after the laptop was off. Anything that sends, pays or publishes still waits for
+              you.
             </p>
 
             <h2 className="section">Say it in plain words</h2>
@@ -167,25 +156,34 @@ export function AutomationsView({
 
             <Schedules data={data} post={post} onOpenTask={onOpenTask} agent={agent ?? null} />
             <Watches data={data} post={post} onOpenTask={onOpenTask} />
-            <Recordings data={data} post={post} onOpenTask={onOpenTask} />
+            <h2 className="section">Recordings</h2>
+            <p className="muted">
+              Browser steps you recorded are made, edited and run on their own screen; here they
+              only get a time.{' '}
+              <button className="link" onClick={onRecordings}>
+                Open Recordings
+              </button>
+            </p>
             <LearnedSection
               client={client}
               changed={changed}
               onProblem={onProblem}
               onOpenTask={onOpenTask}
             />
-            <Logins onProblem={onProblem} changed={changed} />
           </div>
         </div>
       )}
       {data && cal.draft && (
         <NewAutomation
-          key={`${cal.draft.at}:${cal.draft.kind}`}
+          key={`${cal.draft.at}:${cal.draft.kind}:${cal.draft.recording ?? ''}`}
           draft={cal.draft}
           data={data}
           send={send}
           onClose={() => onCal({ draft: null })}
-          onRecord={() => onCal({ draft: null, view: 'list' })}
+          onRecord={() => {
+            onCal({ draft: null })
+            onRecordings()
+          }}
         />
       )}
     </div>
@@ -666,345 +664,6 @@ function Watches({
           </button>
         </div>
       </details>
-    </>
-  )
-}
-
-function Recordings({
-  data,
-  post,
-  onOpenTask
-}: {
-  data: Listing
-  post: Post
-  onOpenTask(id: string): void
-}): React.JSX.Element {
-  const [url, setUrl] = useState('')
-  const [name, setName] = useState('')
-  const [title, setTitle] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [editing, setEditing] = useState<{ name: string; text: string } | null>(null)
-  const [values, setValues] = useState<Record<string, Record<string, string>>>({})
-
-  async function start(): Promise<void> {
-    setBusy(true)
-    await post('record-start', { url })
-    setBusy(false)
-  }
-
-  async function stop(discard: boolean): Promise<void> {
-    setBusy(true)
-    const ok = await post('record-stop', discard ? { discard: true } : { name, title })
-    setBusy(false)
-    if (ok) {
-      setName('')
-      setTitle('')
-      setUrl('')
-    }
-  }
-
-  return (
-    <>
-      <h2 className="section" id="recordings">
-        Recordings
-      </h2>
-      <p className="muted">
-        Do something once in the browser and Titan117 can do it again, without AI: the same clicks
-        and typing, on the sites you’re signed into. A password is never recorded; it comes from
-        Saved logins below. Buttons that send, pay or publish wait for your OK every time.
-      </p>
-      {data.session ? (
-        <div className="row row-tint row-stack">
-          <p className="row-title">
-            Recording… {data.session.events} action{data.session.events === 1 ? '' : 's'} seen
-          </p>
-          <p className="muted">
-            Do your steps in the browser window that opened ({data.session.url}), then come back
-            here. Stop before a final button if you only want it prepared.
-          </p>
-          <div className="add-row">
-            <input
-              className="search"
-              placeholder="Name: small letters and dashes (monthly-report)"
-              aria-label="Recording name"
-              value={name}
-              onChange={(e) => setName(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-'))}
-            />
-            <input
-              className="search"
-              placeholder="What it does (optional)"
-              aria-label="What it does"
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <button
-              className="btn btn-primary"
-              disabled={busy || !name}
-              onClick={() => void stop(false)}
-            >
-              Stop and save
-            </button>
-            <button className="btn" disabled={busy} onClick={() => void stop(true)}>
-              Discard
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="add-row">
-          <input
-            className="search"
-            placeholder="Where it starts, e.g. https://portal.example.com"
-            aria-label="Where the recording starts"
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-          />
-          <button
-            className="btn btn-primary"
-            disabled={busy || !url.trim()}
-            onClick={() => void start()}
-          >
-            Record new
-          </button>
-        </div>
-      )}
-      {data.recordings.map((r) => (
-        <div key={r.name} className="row row-stack">
-          <div className="row-line">
-            <span className="row-icon">
-              <Icon name="play" />
-            </span>
-            <div className="row-main">
-              <p className="row-title">{r.title}</p>
-              <p className="muted">
-                <span className="mono">{r.name}</span> · {r.steps.length} steps · starts at {r.url}
-              </p>
-              {r.missingLogins.length > 0 && (
-                <p className="warn">
-                  Needs a saved login for {r.missingLogins.join(', ')} (add it below).
-                </p>
-              )}
-            </div>
-            <button
-              className="btn btn-primary"
-              onClick={() =>
-                void post<{ task?: { id: string } }>('recording-run', {
-                  name: r.name,
-                  values: values[r.name] ?? {}
-                }).then((res) => res?.task && onOpenTask(res.task.id))
-              }
-            >
-              Run
-            </button>
-            <button
-              className="btn"
-              onClick={() =>
-                setEditing(
-                  editing?.name === r.name
-                    ? null
-                    : {
-                        name: r.name,
-                        text: JSON.stringify(
-                          {
-                            name: r.name,
-                            title: r.title,
-                            url: r.url,
-                            variables: r.variables,
-                            steps: r.steps
-                          },
-                          null,
-                          2
-                        )
-                      }
-                )
-              }
-            >
-              {editing?.name === r.name ? 'Close' : 'Edit'}
-            </button>
-            <button className="btn" onClick={() => void post('recording-remove', { name: r.name })}>
-              Remove
-            </button>
-          </div>
-          {r.variables.length > 0 && (
-            <div className="add-row">
-              {r.variables.map((v) => (
-                <input
-                  key={v.name}
-                  className="search"
-                  aria-label={v.label}
-                  placeholder={`${v.label}${v.default ? ` (${v.default})` : ''}`}
-                  value={values[r.name]?.[v.name] ?? ''}
-                  onChange={(e) =>
-                    setValues({
-                      ...values,
-                      [r.name]: { ...(values[r.name] ?? {}), [v.name]: e.target.value }
-                    })
-                  }
-                />
-              ))}
-            </div>
-          )}
-          <details className="fold">
-            <summary>Steps</summary>
-            <ol className="rec-steps">
-              {r.stepsText.map((s, i) => (
-                <li key={i}>{s}</li>
-              ))}
-            </ol>
-          </details>
-          {editing?.name === r.name && (
-            <>
-              <label className="field">
-                Steps and variables. A value that changes each run is a variable: write{' '}
-                {'{{month}}'} in a step and list it under {'"variables"'}. A step{' '}
-                {'{"action": "pause", "note": "Enter the code from your phone"}'} hands over to you.
-                <textarea
-                  className="mono"
-                  rows={14}
-                  spellCheck={false}
-                  value={editing.text}
-                  onChange={(e) => setEditing({ name: r.name, text: e.target.value })}
-                />
-              </label>
-              <div className="row-actions">
-                <button
-                  className="btn btn-primary"
-                  onClick={() => {
-                    let parsed: unknown
-                    try {
-                      parsed = JSON.parse(editing.text)
-                    } catch {
-                      parsed = null
-                    }
-                    void post('recording-save', {
-                      recording: { ...(parsed as object), name: r.name }
-                    }).then((ok) => ok && setEditing(null))
-                  }}
-                >
-                  Save
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      ))}
-    </>
-  )
-}
-
-function Logins({
-  onProblem,
-  changed
-}: {
-  onProblem(error: unknown): void
-  changed: number
-}): React.JSX.Element {
-  const [saved, setSaved] = useState<{ site: string; username: string; profile: string }[]>([])
-  const [profiles, setProfiles] = useState<{ id: string; label: string }[]>([])
-  const [profile, setProfile] = useState('default')
-  const [site, setSite] = useState('')
-  const [username, setUsername] = useState('')
-  const [password, setPassword] = useState('')
-  const [problem, setProblem] = useState<string | null>(null)
-
-  const load = useCallback(() => {
-    window.titan117.logins.saved().then(setSaved).catch(onProblem)
-    window.titan117.browserProfiles
-      .list()
-      .then((list) => setProfiles(list.map((item) => ({ id: item.id, label: item.label }))))
-      .catch(() => setProfiles([]))
-  }, [onProblem])
-  useEffect(load, [load, changed])
-
-  async function add(): Promise<void> {
-    const result = await window.titan117.logins.save(site, username, password, profile)
-    if (!result.ok) return setProblem(result.problem)
-    setProblem(null)
-    setSite('')
-    setUsername('')
-    setPassword('')
-    load()
-  }
-
-  return (
-    <>
-      <h2 className="section">Saved logins</h2>
-      <p className="muted">
-        For recordings that sign in. Kept in this computer’s keychain, on the profile that uses
-        them, never in a recording, never shown to an AI model and never sent to us. A login is
-        filled in only on its own site.
-      </p>
-      {saved.map((l) => (
-        <div key={`${l.profile}:${l.site}`} className="row">
-          <span className="row-icon">
-            <Icon name="shield" />
-          </span>
-          <div className="row-main">
-            <p className="row-title">{l.site}</p>
-            <p className="muted">
-              {l.username}
-              {l.profile !== 'default'
-                ? ` · ${profiles.find((item) => item.id === l.profile)?.label ?? l.profile}`
-                : ' · Default (Titan)'}
-            </p>
-          </div>
-          <button
-            className="btn"
-            onClick={() =>
-              void window.titan117.logins.remove(l.site, l.profile).then(load).catch(onProblem)
-            }
-          >
-            Remove
-          </button>
-        </div>
-      ))}
-      <div className="add-row">
-        <select
-          className="search"
-          aria-label="Browser profile"
-          value={profile}
-          onChange={(e) => setProfile(e.target.value)}
-        >
-          {(profiles.length ? profiles : [{ id: 'default', label: 'Default (Titan)' }]).map(
-            (item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            )
-          )}
-        </select>
-        <input
-          className="search"
-          placeholder="Site (portal.example.com)"
-          aria-label="Site"
-          value={site}
-          onChange={(e) => setSite(e.target.value)}
-        />
-        <input
-          className="search"
-          placeholder="User name or email"
-          aria-label="User name"
-          autoComplete="off"
-          value={username}
-          onChange={(e) => setUsername(e.target.value)}
-        />
-        <input
-          className="search"
-          type="password"
-          placeholder="Password"
-          aria-label="Password"
-          autoComplete="new-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
-        <button
-          className="btn"
-          disabled={!site.trim() || !username.trim() || !password}
-          onClick={() => void add().catch(onProblem)}
-        >
-          Save
-        </button>
-      </div>
-      {problem && <p className="warn">{problem}</p>}
     </>
   )
 }

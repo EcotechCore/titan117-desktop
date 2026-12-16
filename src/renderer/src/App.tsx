@@ -54,6 +54,8 @@ import { OwnKeys } from './Keys'
 import { folderOf } from './layout-lib'
 import { RightPanel } from './RightPanel'
 import { AutomationsPanel } from './AutomationsCalendar'
+import { defaultSlot } from './calendar-lib'
+import { RecordingsPanel, RecordingsView } from './Recordings'
 import { initialCal, type CalState } from './automations-data'
 import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
 import { Rail } from './Rail'
@@ -76,6 +78,7 @@ const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   agents: 'Agents',
   compare: 'Compare models',
   automations: 'Automations',
+  recordings: 'Recordings',
   marketing: 'Marketing',
   team: 'Team',
   addons: 'Marketplace',
@@ -528,8 +531,8 @@ function App(): React.JSX.Element {
     .filter(Boolean)
     .join(' ')
   const openTask = (id: string): void => dispatch({ type: 'view', view: { kind: 'task', id } })
-  // Opened for an agent's trigger or from Recordings: the list, where those are made.
-  const calListOnly = view.kind === 'automations' && (view.part === 'recordings' || !!automateAgent)
+  // Opened for an agent's trigger: the list, where those are made.
+  const calListOnly = view.kind === 'automations' && !!automateAgent
   const calShown: CalState = calListOnly ? { ...cal, view: 'list' } : cal
   const changeCal = (patch: Partial<CalState>): void => {
     setCal((was) => ({ ...was, ...patch }))
@@ -705,6 +708,14 @@ function App(): React.JSX.Element {
             onProblem={fail}
             cal={calShown}
             onCal={changeCal}
+          />
+        ) : panel === 'recordings' && view.kind === 'recordings' ? (
+          <RecordingsPanel
+            client={api}
+            changed={state.changed.automations ?? 0}
+            onProblem={fail}
+            view={view}
+            onView={(next) => dispatch({ type: 'view', view: next })}
           />
         ) : (
           <nav className="side" aria-hidden="true" />
@@ -963,9 +974,9 @@ function App(): React.JSX.Element {
                 key={automateAgent ?? 'all'}
                 client={api}
                 agent={automateAgent}
-                focus={view.part}
                 cal={calShown}
                 onCal={changeCal}
+                onRecordings={() => dispatch({ type: 'view', view: { kind: 'recordings' } })}
                 changed={state.changed.automations ?? 0}
                 onProblem={fail}
                 onOpenTask={openTask}
@@ -976,6 +987,30 @@ function App(): React.JSX.Element {
 (Make this a schedule with schedule_create; add a web watch or use a recording if it needs one.)`
                   )
                 }
+              />
+            )}
+            {view.kind === 'recordings' && (
+              <RecordingsView
+                client={api}
+                changed={state.changed.automations ?? 0}
+                onProblem={fail}
+                view={view}
+                onView={(next) => dispatch({ type: 'view', view: next })}
+                onOpenTask={openTask}
+                onSchedule={(name) => {
+                  // Automations times recordings (decisions §86.7): its short form, this one chosen.
+                  setAutomateAgent(null)
+                  setCal((was) => ({
+                    ...was,
+                    view: was.view === 'list' ? 'week' : was.view,
+                    draft: {
+                      at: defaultSlot(was.cursor, Date.now()),
+                      kind: 'recording',
+                      recording: name
+                    }
+                  }))
+                  dispatch({ type: 'view', view: { kind: 'automations' } })
+                }}
               />
             )}
             {view.kind === 'compare' && (

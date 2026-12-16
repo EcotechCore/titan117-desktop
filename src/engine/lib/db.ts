@@ -503,6 +503,25 @@ const MIGRATIONS: string[] = [
     started integer not null
   );
   create index schedule_runs_at on schedule_runs(at);
+  `,
+  // Each replay of a recording, step by step (decisions §86.7): which step it reached, when each
+  // began, and how it ended. Local only; the last 20 per recording, 90 days, removed with it.
+  `
+  create table recording_runs (
+    id integer primary key,
+    recording text not null,
+    task_id text,
+    started_at integer not null,
+    ended_at integer,
+    status text not null,
+    step integer not null default 0,
+    done integer not null default 0,
+    total integer not null,
+    marks text not null default '[]',
+    error text,
+    url text
+  );
+  create index recording_runs_name on recording_runs(recording, started_at);
   `
 ]
 
