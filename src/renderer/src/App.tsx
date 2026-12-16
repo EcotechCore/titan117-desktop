@@ -25,6 +25,7 @@ import { LeaseWarning, LockScreen } from './Account'
 import { useAccount } from './useAccount'
 import { ApprovalsView, ModelsView } from './Views'
 import { MemoryView } from './Memory'
+import { SkillsView } from './Skills'
 import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
 import { play, record, stopPlaying, type Recording } from './voice'
@@ -63,6 +64,7 @@ const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   approvals: 'Approvals',
   models: 'Customize / Models',
   memory: 'Customize / Memory',
+  skills: 'Customize / Skills',
   connectors: 'Customize / Connectors',
   addons: 'Customize / Add-ons',
   artifacts: 'Artifacts',
@@ -747,6 +749,20 @@ function App(): React.JSX.Element {
             )}
             {view.kind === 'memory' && (
               <MemoryView client={api} changed={state.changed} onProblem={fail} />
+            )}
+            {view.kind === 'skills' && (
+              <SkillsView
+                client={api}
+                changed={(state.changed.skills ?? 0) + agentsChanged}
+                onTry={(agent, sentence) => {
+                  // Try fills the message box; it never sends or starts a task.
+                  setAgentName(agent)
+                  setText(sentence)
+                  dispatch({ type: 'view', view: { kind: 'start' } })
+                  setTimeout(() => input.current?.focus(), 0)
+                }}
+                onProblem={fail}
+              />
             )}
             {view.kind === 'artifacts' && (
               <ArtifactsView
