@@ -71,6 +71,13 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Try it:** from the desktop branch, `pnpm dev`, then Customize → **Skills**. Open a skill, pin the SEO agent to revision 1, save a new text from Memory → Skills, and check the SEO agent still says revision 1 while an agent following the newest says 2. Add an example and press **Try**: the sentence is in the message box and no task starts.
 - [ ] **Review and merge** the three pull requests: **web first** (the desktop's and pop's docs checks compare with the web's `main`), then desktop, then pop.
 
+## A damaged database: check, back up, recover (16 Dec 2026)
+
+- [ ] **Decisions §85** (to be confirmed): a check at every start, 3 rolling backups next to the database (one a day when something changed, and one before an update), and on damage the file set aside and the newest good backup restored. With no usable backup, the rows still readable are read back (each page only for the table it fits); the app starts empty only when nothing can be read. A plain notice says what came back.
+- [ ] **Your development data moves:** run from source, the app now keeps its data in `C:\Users\<you>\.titan117-dev`, not `%APPDATA%\Titan117`. The first `pnpm dev` after this starts fresh: you sign in again and allow your folders again. To keep your old development data, close the app and copy it over **from your own terminal**, not from a Claude session (which sees a private copy of `%APPDATA%`): `robocopy "$env:APPDATA\Titan117" "$HOME\.titan117-dev" /E`. Or set `TITAN117_DEV_DATA_DIR` to another folder.
+- [ ] **Try it if you want to see it:** Claude saw it working in the built app on a throwaway data folder (restored from a backup, dismissed, and read back with no backup). To see it yourself, ask Claude to set up a damaged test folder and start the app on it with `--user-data-dir`, never on your real one. Check the notice's words, and that **Show the damaged file** opens the folder (not clicked yet).
+- [ ] **Backups take disk space:** each is about the size of the database, three of them. Say if three is wrong.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

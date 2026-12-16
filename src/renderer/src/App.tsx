@@ -28,6 +28,7 @@ import { MemoryView } from './Memory'
 import { SkillsView } from './Skills'
 import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
+import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
 import { VoiceBar } from './VoiceBar'
@@ -652,6 +653,7 @@ function App(): React.JSX.Element {
 
         <main className="work">
           {account && <LeaseWarning view={account} />}
+          <DataRecoveryNotice client={api} />
           {view.kind !== 'addons' && (
             <SafeModeBanner
               client={api}

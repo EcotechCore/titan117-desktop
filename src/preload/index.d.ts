@@ -84,6 +84,10 @@ declare global {
       files: {
         reveal(path: string): Promise<boolean>
       }
+      /** Show the database file set aside after damage (decisions §85). */
+      data: {
+        revealDamaged(): Promise<boolean>
+      }
       onEngineRestart(listener: () => void): void
       /** Auto-update (1.10): its state, and installing a downloaded update. */
       updates: {

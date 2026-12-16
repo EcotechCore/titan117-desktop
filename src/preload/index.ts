@@ -31,6 +31,10 @@ contextBridge.exposeInMainWorld('titan117', {
   files: {
     reveal: (path: string) => ipcRenderer.invoke('files:reveal', path)
   },
+  /** Show the database file set aside after damage (decisions §85). */
+  data: {
+    revealDamaged: () => ipcRenderer.invoke('data:revealDamaged')
+  },
   onEngineRestart: (listener: () => void) => {
     ipcRenderer.on('engine:restarted', () => listener())
   },
