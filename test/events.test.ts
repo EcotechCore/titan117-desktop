@@ -1,7 +1,7 @@
 // Events, free conditions and connectors with their own sign-in (decisions
 // §76). Fakes and the engine in memory: no vendor and no model is called.
 import { afterEach, describe, expect, it } from 'vitest'
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, utimesSync, writeFileSync } from 'fs'
 import { join, resolve } from 'path'
 
 import { CATALOGUE } from '../src/shared/connector-catalogue'
@@ -373,7 +373,9 @@ describe('events', () => {
   it("a file's name decides too", async () => {
     const folder = tempFolder()
     const notes: string[] = []
-    const clock = { now: Date.now() }
+    // A second before now: Linux stamps files with a coarse clock that can lag
+    // Date.now() by a few milliseconds, so a file made "now" must still count as new.
+    const clock = { now: Date.now() - 1000 }
     const auto = createAutomation({
       db: openDb(':memory:'),
       dataDir: null,
@@ -400,6 +402,9 @@ describe('events', () => {
     clock.now += 60_000
     auto.tick()
     writeFileSync(join(folder, 'Invoice 7.pdf'), 'x')
+    // Made after the photo: in real time they are seconds apart, here the same millisecond.
+    const later = (Date.now() + 2000) / 1000
+    utimesSync(join(folder, 'Invoice 7.pdf'), later, later)
     auto.tick()
     auto.tick()
     expect(notes).toEqual(['Invoice 7.pdf'])
