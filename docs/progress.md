@@ -32,6 +32,23 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 16 Dec 2026 · Feel: motion, depth and sound (decisions §84)
+
+Built from the mockup the owner approved.
+- **Motion and depth (`assets/feel.css`):**
+  - Buttons, chips and menu items shrink to 97% while held.
+  - Gradient buttons and Send are raised, with a light top edge and a soft shadow, and lift a little on hover.
+  - The message box has light from above and a stronger lift while you type in it.
+  - Menus and Ctrl K are glass and open with a short spring.
+  - The icon in a hovered control moves once. Each icon names its movement in `ui.tsx`.
+- **Sound (`sound.ts`):** made in code with Web Audio. One click listener covers the window. "Done" and "needs you" come from the engine's events, only when the app isn't in front.
+- **Settings → Sound (`SoundRow.tsx`):** sound on actions (off by default), task sounds (on), Soft or Click, volume, and Listen buttons.
+- **Reduced motion:** the existing global rule turns all of the movement off.
+- **Checks:**
+  - `test/sound.test.ts` passes (4 tests), as does the full suite (973 passed). Typecheck and lint are clean.
+  - Seen in the running app: Settings → Sound, the message box and the glass + menu. No sound has been heard by a person yet.
+  - The local engine log shows "database disk image is malformed" errors since 14 Dec 2026. They don't come from this change and need a look of their own.
+
 ### 16 Dec 2026 · An agent from a sentence (decisions §83)
 
 Track E. On the Agents screen, one box: "Describe the agent." Only Titan drafts. The draft is name, role, team, colour, tools, skill names and instructions, and each block can be edited. Nothing is written until Save. Cancel writes nothing, including when Titan tries a tool while drafting (that call is refused). Save starts a Titan task that calls `agent_create` with no skills, and the screen shows that card: the same summary, no "always", and it cannot be approved from another device. Approving writes the agent; the screen then adds the skill names. No skill file is written or changed. `Agents.tsx` and `agent-draft.ts`. `runtime.ts`, `team.ts`, `engine.ts`, `protocol.ts`, `permissions.ts` and `api.ts` were not edited. The hook `team.ts` needs (accept a skill name without writing the file, so the card's line can list the names) is in `src/renderer/src/agent-draft.hooks.md`. Merge this before the team desk, because both eventually change `team.ts`. Tests: `agent-draft.test.ts` (5). **Not seen:** the box clicked in the running app, or a draft from a real model.

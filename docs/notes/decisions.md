@@ -79,6 +79,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 16 Dec 2026 | A browser profile per agent: Titan keeps the shared one; every other agent is its own or a named profile (for example "client sites"); the choice is on the agent file and fixed for the task; cookies are never copied; a recording and its saved logins stay on the profile that recorded them; Settings shows each profile's size and can wipe one. The network policy and the ask-before-send, pay or publish rules are unchanged (**to be confirmed**) | [82](#82-a-browser-profile-per-agent) |
 | 16 Dec 2026 | The skill library with revisions: each save keeps the earlier text as a revision; an agent can be pinned to a revision and a newer one never moves it; an agent's own edited copy is left alone by updates and shown as modified; a skill can carry an example sentence that **Try** puts in the message box without sending it; saving still asks every time. A Skills screen shows it all. Skills stay `skills/<name>.md`, named the same way (asked for by the owner; **details to be confirmed**) | [81](#81-the-skill-library-with-revisions) |
 | 16 Dec 2026 | An agent from a sentence: on the Agents screen, one box, "Describe the agent."; only Titan drafts; the draft (name, role, team, colour, tools, skill names, instructions) is editable; nothing is written until Save, which uses the existing `agent_create` card; Cancel writes nothing. The draft stores skill names only and does not change a skill file (asked for by the owner; **details to be confirmed**) | [83](#83-an-agent-from-a-sentence) |
+| 16 Dec 2026 | Feel: hover motion, depth and sound (asked for by the owner after looking at OpenBot, ideas only; **details to be confirmed**): buttons give a little when pressed, icons move once when their button is hovered, the main action and floating things have a light top edge and a soft shadow, and sound is made in code. Interaction sounds are off by default. The "done" and "needs you" sounds play only when the app isn't the window in front. The website gets the motion and the depth, never sound. Haptics later | [84](#84-feel-hover-motion-depth-and-sound) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1284,6 +1285,54 @@ Asked for by the owner on 15 Dec 2026, after looking at OpenBot (ideas only: its
 6. **Through credits (changes §71 for pictures only).** Our proxy accepts a picture only as a base64 PNG or JPEG from the user, at most 4 in a call, for a model whose list says it takes images. Each is counted at **6,000 input tokens** plus the model's own price per image, more than any provider charges for a 2000-pixel picture (Anthropic 4,784 at most, OpenAI and Google fewer), so the quote still bounds the cost. What a call is sure to cost leaves pictures out. Linked images, files and anything else stay refused.
 7. **Built 15 Dec 2026** (seen working in the built app on Windows: the overlay, a crop with a mark and a hidden box, the picture in the message box and in the chat; not yet sent to a real model). Desktop: `screen-ask.ts` in the main process (the shortcut, the capture through Electron's `desktopCapturer`, an overlay window with the window's locked-down settings and its own four-call preload), `overlay.html`, `pictures.ts` in the engine (checks a picture really is a PNG or JPEG of a sane size from its own bytes), pictures in `ChatMessage` and in the OpenRouter, OpenAI, Gemini and Anthropic requests. Web: the proxy's quote (`quote.ts`). On a Mac the system asks once for screen recording permission (not yet tried on a Mac).
 8. **Later, if wanted:** a picture of one window, pictures for local models that can see, and taking a picture without the overlay for a question about the whole screen.
+
+## 84. Feel: hover motion, depth and sound
+
+Asked for by the owner on 16 Dec 2026, after looking at OpenBot's website and the app preview on it (ideas only: its code is PolyForm Noncommercial, §4). Nothing of theirs is copied: we write our own keyframes, curves and sound recipes. To be confirmed: the details below. They are recommendations, and the mockup is a direction, not the final look.
+
+**What we take, in one line:** small physical feedback on what you act on, never on what you read. Greys still do the work ("quiet confidence", design.md §1). Without these touches the app works but feels flat. With them it feels made.
+
+1. **Press.** Every button, tab and menu item shrinks to 97% while held down, in 120 ms, and comes back when released. Hover colour changes take 160 ms. The press uses a sharp ease-out, `cubic-bezier(.23, 1, .32, 1)`. This applies to the app and the website.
+2. **Icons that answer the pointer.** The icon inside a button, tab or menu item moves once, in about half a second, when that control is hovered. Each icon names its movement. A first set of nine:
+   - **pop**, the default: a small lift and settle
+   - **nudge** for arrows
+   - **wiggle** for search
+   - **shuffle** for copy
+   - **redraw** for a check mark
+   - **turn** for refresh and settings
+   - **ring** for the bell
+   - **lift** for Send
+   - **blink** for the eye
+
+   The springy settle uses the CSS `linear()` easing with points we compute ourselves. It plays only with a mouse or trackpad (`hover: hover` and `pointer: fine`), never on loop, and never on a disabled, busy or status icon (a spinner, a warning, a done mark). It doesn't apply to chat text, links inside messages or rows in lists, where movement would be noise.
+3. **Depth: light from above.** A raised thing gets three layers:
+   - a 1px light line inside its top edge (white at about 60% on light, about 12% on dark)
+   - its hairline border
+   - a soft, wide shadow that sits under it, about `0 10px 30px -18px` at 28% black
+
+   On hover the shadow grows a little and the fill lightens, so it seems to lift. **Raised:** the primary gradient button (Send, Approve, Download), the message box, menus, popovers and Ctrl K. **Flat:** secondary buttons, rows and the white sheets themselves. This amends design.md §1.5 ("shadows only on floating things"): the primary action is raised too. **Glass** (a blurred, slightly see-through fill) is only for things that float over content: menus, Ctrl K and the website's header. Each still reads at 4.5:1.
+4. **Agents' depth** stays the bloub finishes in §9 (shade, highlight, shadow, glow). OpenBot's 3D look comes from pre-rendered pictures. A rendered set for us waits for the restyle before beta.
+5. **Sound, made in code.** Each sound is a short sine tone or a burst of filtered noise, 10–150 ms long, built with the browser's Web Audio API. Pitch and loudness vary a little at random, so repeats don't sound identical. There are no audio files, so there is nothing to licence or download. One audio context is started on the first click, never before. Sounds are quiet, never louder than the system's own notification.
+   - **Sounds:** tap (a button), toggle, open and close (menus, the drawer), send, success (approved, saved), error, done, needs you.
+   - **Never:** on hover, on each key you type, or in a loop.
+6. **Sound settings** (Settings → Sound):
+   - **Sound on actions:** off by default.
+   - **Sound when a task finishes or needs you:** on by default, but it plays only when Titan117 isn't the window in front.
+   - **Style:** Soft or Click.
+   - **Volume.**
+
+   The website never plays sound.
+7. **Haptics later.** A tap on a Mac trackpad needs a small native helper. Windows laptops have no general way to do it. On the remote pages, Android phones could give a 10 ms tick when you approve (`navigator.vibrate`), and iPhones can't. None of this is in V1. A native helper would first go through §4 and the external-services check.
+8. **Reduced motion.** With `prefers-reduced-motion` there are no icon movements, no press shrink and no lift; the depth stays, still. Sound follows its own settings.
+9. **Website demo (later, separate).** OpenBot's hero shows its real app, fed made-up data, in a sandboxed iframe inside a window frame. A placeholder crossfades out, with a blur, once the app is ready. We could do the same with the desktop's screens built for the web: a fixed demo team, no engine, no network and no user data. Phones would get a still picture. This needs the renderer to build without Electron, so check that first. It is not part of this decision's first build.
+10. **How we know it's right.** A mockup page with each control before and after, which the owner tries on Windows: [the mockup](https://claude.ai/artifact/49hNiim4eDPHBUYcvrCyLq) (private to the owner; source in `mockups/feel/` of the web repo). It has the sounds, a Soft or Click style, slow motion and a reduced-motion preview. **The owner approved the mockup as it is on 16 Dec 2026**; the build follows it. Movement animates only `transform` and `opacity`, so nothing reflows. With sound off, no audio context is created. Text contrast is unchanged.
+11. **Built 16 Dec 2026.**
+    - **Desktop:** `assets/feel.css` holds the press, the depth (gradient buttons, Send, the message box, menus and Ctrl K) and the icon movements. Each icon names its movement in `ui.tsx`. `sound.ts` makes the sounds, with one click listener for the window: a control can name its own sound with `data-sound`, and `data-sound="none"` keeps it quiet. The "done" and "needs you" sounds come from the engine's events, only for a change seen while the app runs. `SoundRow.tsx` is Settings → Sound.
+    - **Where the settings live:** in the window's `localStorage`, because they are this laptop's look and feel, not data. They are read defensively.
+    - **Website:** `site.css` gives the main buttons and Download the depth, presses every button, puts glass on the dropdowns, and moves each icon by its sprite name (`#i-arrow` nudges, `#i-download` lifts).
+    - **Tests and checks:** `test/sound.test.ts` covers the defaults, hand-edited settings, and which events make a sound.
+      - **Seen working:** on the website, the Download icon lifting on hover, the depth and the glass. In the running desktop app, Settings → Sound, the message box and the + menu.
+      - **Not heard:** no sound was heard by a person yet.
 
 ## 82. A browser profile per agent
 

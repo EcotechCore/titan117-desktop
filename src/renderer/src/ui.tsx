@@ -55,10 +55,41 @@ const PATHS: Record<string, string> = {
     'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z'
 }
 
+/**
+ * How an icon answers the pointer when its button is hovered (decisions §84, feel.css).
+ * Icons not named here pop.
+ */
+const MOTION: Partial<Record<string, string>> = {
+  check: 'redraw',
+  send: 'nudge',
+  forward: 'nudge',
+  back: 'nudge',
+  play: 'nudge',
+  up: 'lift',
+  down: 'lift',
+  chevron: 'lift',
+  search: 'wiggle',
+  file: 'shuffle',
+  mail: 'shuffle',
+  receipt: 'shuffle',
+  x: 'turn',
+  globe: 'turn',
+  flag: 'ring',
+  speaker: 'ring',
+  mic: 'ring'
+}
+
 export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element {
+  const motion = MOTION[name] ?? 'pop'
   return (
-    <svg className="icon" viewBox="0 0 24 24" aria-hidden="true">
-      <path d={PATHS[name]} />
+    <svg
+      className="icon"
+      viewBox="0 0 24 24"
+      aria-hidden="true"
+      data-icon={name}
+      data-motion={motion}
+    >
+      <path d={PATHS[name]} pathLength={motion === 'redraw' ? 1 : undefined} />
     </svg>
   )
 }

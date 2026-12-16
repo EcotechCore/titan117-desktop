@@ -53,6 +53,7 @@ import { OwnKeys } from './Keys'
 import { folderOf } from './layout-lib'
 import { RightPanel } from './RightPanel'
 import { CustomizeView, Palette, SettingsView, Sidebar } from './Shell'
+import { eventSound, listenForActionSounds } from './sound'
 import type { View } from './state'
 
 /** Titan's own colour: its dot and eyes stay tomato whatever the accent (decisions §67). */
@@ -129,6 +130,8 @@ function App(): React.JSX.Element {
   /** The agent whose page sent the user to Automations (a schedule or trigger for it, 4.1). */
   const [automateAgent, setAutomateAgent] = useState<string | null>(null)
   const [teamBrand, setTeamBrand] = useState<TeamsView['brand']>(null)
+  // Sound on actions (decisions §84): one listener for the window, off until turned on.
+  useEffect(() => listenForActionSounds(), [])
   useEffect(() => {
     window.titan117.teams.onChange((v) => setTeamBrand(v.brand))
     void window.titan117.teams
@@ -192,7 +195,10 @@ function App(): React.JSX.Element {
           .get<{ cloud: CloudModel[]; own: OwnKeyModel[] }>('/v1/models')
           .then((m) => dispatch({ type: 'cloud', models: m.cloud, own: m.own }))
           .catch(() => undefined)
-        await api.events((event) => dispatch({ type: 'event', event }), abort.signal)
+        await api.events((event) => {
+          eventSound(event)
+          dispatch({ type: 'event', event })
+        }, abort.signal)
       } catch {
         if (abort.signal.aborted) return
         dispatch({ type: 'lost' })
@@ -1265,6 +1271,7 @@ function App(): React.JSX.Element {
                   ) : (
                     <button
                       className="send"
+                      data-sound="send"
                       aria-label="Send"
                       title="Send (Enter)"
                       disabled={!canSend}
