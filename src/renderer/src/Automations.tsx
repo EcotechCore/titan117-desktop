@@ -4,67 +4,19 @@
 // laptop; a schedule runs while Titan117 is open and catches up afterwards.
 import { useCallback, useEffect, useState } from 'react'
 
+import { CalendarBar, CalendarBody, NewAutomation } from './AutomationsCalendar'
+import { useAutomations, type CalState, type Listing, type Post } from './automations-data'
 import type { EngineClient } from './engine'
 import {
   draftConditions,
   draftSource,
   EMPTY_EVENT,
   type ConditionDraft,
-  type EventKind,
-  type SourceRow
+  type EventKind
 } from './event-draft'
 import { Conditions, EventFields } from './EventFields'
 import { LearnedSection } from './Learned'
 import { Icon } from './ui'
-
-interface ScheduleRow {
-  id: string
-  name: string
-  enabled: boolean
-  nextAt: number | null
-  lastAt: number | null
-  lastTaskId: string | null
-  lastNote: string | null
-  whenText: string
-  actionText: string
-  source: string
-  when: { kind: string }
-}
-
-interface WatchRow {
-  id: string
-  name: string
-  urls: string[]
-  about: string
-  lastCheckedAt: number | null
-  lastChangedAt: number | null
-  changes: { url: string; at: number; added: string[]; removed: string[] }[]
-}
-
-interface RecordingRow {
-  name: string
-  title: string
-  url: string
-  variables: { name: string; label: string; default: string }[]
-  steps: unknown[]
-  stepsText: string[]
-  missingLogins: string[]
-  updatedAt: number
-}
-
-interface Listing {
-  schedules: ScheduleRow[]
-  watches: WatchRow[]
-  recordings: RecordingRow[]
-  session: { url: string; startedAt: number; events: number } | null
-  agents: string[]
-  /** Learned tasks that are ready to schedule. */
-  recipes: string[]
-  /** The folders the user allowed (a folder trigger looks inside one). */
-  folders: string[]
-  /** Connectors an event can come from. */
-  sources: SourceRow[]
-}
 
 /** Ready-made schedules (8.10): one click, then yours to pause, change or remove. */
 const EXAMPLES: {
@@ -127,7 +79,9 @@ export function AutomationsView({
   onOpenTask,
   onAskTitan,
   agent,
-  focus
+  focus,
+  cal,
+  onCal
 }: {
   client: EngineClient | null
   changed: number
@@ -139,20 +93,25 @@ export function AutomationsView({
   agent?: string | null
   /** Opened from Recordings in the icon column (decisions §86.4): scroll to the recordings. */
   focus?: 'recordings'
+  /** The calendar's view and day, shared with the list panel (decisions §86.6). */
+  cal: CalState
+  onCal(patch: Partial<CalState>): void
 }): React.JSX.Element {
-  const [data, setData] = useState<Listing | null>(null)
   const [words, setWords] = useState('')
+  // How a past run ended can change without the schedules changing: look again each minute.
+  const [minute, setMinute] = useState(0)
+  useEffect(() => {
+    const timer = setInterval(() => setMinute((n) => n + 1), 60_000)
+    return () => clearInterval(timer)
+  }, [])
+  const { data, load, post, send } = useAutomations(client, `${changed}:${minute}`, onProblem)
+  const list = cal.view === 'list'
 
-  const load = useCallback(() => {
-    client?.get<Listing>('/v1/automations').then(setData).catch(onProblem)
-  }, [client, onProblem])
-
-  useEffect(load, [load, changed])
   const loaded = !!data
   useEffect(() => {
-    if (loaded && focus === 'recordings')
+    if (loaded && list && focus === 'recordings')
       document.getElementById('recordings')?.scrollIntoView({ block: 'start' })
-  }, [loaded, focus])
+  }, [loaded, list, focus])
   // While a recording is going, the count of steps seen keeps up.
   const recording = !!data?.session
   useEffect(() => {
@@ -161,76 +120,77 @@ export function AutomationsView({
     return () => clearInterval(timer)
   }, [recording, load])
 
-  const post = useCallback(
-    async <T extends object = Listing>(action: string, body: unknown): Promise<T | null> => {
-      try {
-        const result = await client!.send<T & Listing>('POST', `/v1/automations/${action}`, body)
-        setData(result)
-        return result
-      } catch (error) {
-        onProblem(error)
-        return null
-      }
-    },
-    [client, onProblem]
-  )
-
-  if (!data) return <div className="list-view" />
-
   return (
-    <div className="list-view">
-      <h1 className="view-title">Automations</h1>
-      <p className="muted">
-        What runs by itself: schedules, pages watched for changes, and browser steps you recorded.
-        Everything runs on this laptop while Titan117 is open, and catches up once after the laptop
-        was off. Anything that sends, pays or publishes still waits for you.
-      </p>
+    <div className="ac-screen">
+      <CalendarBar cal={cal} onCal={onCal} />
+      {data && !list && (
+        <CalendarBody cal={cal} onCal={onCal} data={data} post={post} onOpenTask={onOpenTask} />
+      )}
+      {data && list && (
+        <div className="ac-list">
+          <div className="list-view">
+            <p className="muted">
+              What runs by itself: schedules, pages watched for changes, and browser steps you
+              recorded. Everything runs on this laptop while Titan117 is open, and catches up once
+              after the laptop was off. Anything that sends, pays or publishes still waits for you.
+            </p>
 
-      <h2 className="section">Say it in plain words</h2>
-      <div className="add-row">
-        <input
-          className="search"
-          aria-label="A schedule in plain words"
-          placeholder="Every weekday at 8, brief me on what changed in …"
-          value={words}
-          onChange={(e) => setWords(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && words.trim()) {
-              onAskTitan(words.trim())
-              setWords('')
-            }
-          }}
+            <h2 className="section">Say it in plain words</h2>
+            <div className="add-row">
+              <input
+                className="search"
+                aria-label="A schedule in plain words"
+                placeholder="Every weekday at 8, brief me on what changed in …"
+                value={words}
+                onChange={(e) => setWords(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && words.trim()) {
+                    onAskTitan(words.trim())
+                    setWords('')
+                  }
+                }}
+              />
+              <button
+                className="btn btn-primary"
+                disabled={!words.trim()}
+                onClick={() => {
+                  onAskTitan(words.trim())
+                  setWords('')
+                }}
+              >
+                Make it with Titan
+              </button>
+            </div>
+            <p className="muted">
+              Titan turns the sentence into a schedule and shows it to you before it is saved.
+            </p>
+
+            <Schedules data={data} post={post} onOpenTask={onOpenTask} agent={agent ?? null} />
+            <Watches data={data} post={post} onOpenTask={onOpenTask} />
+            <Recordings data={data} post={post} onOpenTask={onOpenTask} />
+            <LearnedSection
+              client={client}
+              changed={changed}
+              onProblem={onProblem}
+              onOpenTask={onOpenTask}
+            />
+            <Logins onProblem={onProblem} changed={changed} />
+          </div>
+        </div>
+      )}
+      {data && cal.draft && (
+        <NewAutomation
+          key={`${cal.draft.at}:${cal.draft.kind}`}
+          draft={cal.draft}
+          data={data}
+          send={send}
+          onClose={() => onCal({ draft: null })}
+          onRecord={() => onCal({ draft: null, view: 'list' })}
         />
-        <button
-          className="btn btn-primary"
-          disabled={!words.trim()}
-          onClick={() => {
-            onAskTitan(words.trim())
-            setWords('')
-          }}
-        >
-          Make it with Titan
-        </button>
-      </div>
-      <p className="muted">
-        Titan turns the sentence into a schedule and shows it to you before it is saved.
-      </p>
-
-      <Schedules data={data} post={post} onOpenTask={onOpenTask} agent={agent ?? null} />
-      <Watches data={data} post={post} onOpenTask={onOpenTask} />
-      <Recordings data={data} post={post} onOpenTask={onOpenTask} />
-      <LearnedSection
-        client={client}
-        changed={changed}
-        onProblem={onProblem}
-        onOpenTask={onOpenTask}
-      />
-      <Logins onProblem={onProblem} changed={changed} />
+      )}
     </div>
   )
 }
-
-type Post = <T extends object = Listing>(action: string, body: unknown) => Promise<T | null>
 
 function Schedules({
   data,

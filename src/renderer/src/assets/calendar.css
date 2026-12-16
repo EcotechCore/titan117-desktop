@@ -1,0 +1,825 @@
+/*
+ * Layout v3's Automations calendar (decisions §86.6): the list panel, the Day,
+ * Week and Month views, the menu on an empty slot and the short form. Our own
+ * values; nothing of OpenBot's is copied (decisions §4). Sizes keep to 12, 13,
+ * 14, 18 and 24; lines are the frame's faint ones; shadows only on what floats.
+ */
+
+/* The three kinds' colours: tasks tomato, web watches violet, recordings red. */
+.k-task {
+  --k: #ff6347;
+  --k-bg: #fff1ee;
+  --k-ink: #8f2a17;
+}
+.k-watch {
+  --k: #8b5cf6;
+  --k-bg: #f4f0ff;
+  --k-ink: #4c2a99;
+}
+.k-recording {
+  --k: #e24b4a;
+  --k-bg: #fdeeee;
+  --k-ink: #8a1f1e;
+}
+
+/* The sheet holds the calendar edge to edge; the List tab scrolls like any other screen. */
+.work-scroll.work-flush {
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.ac-screen {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ac-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 8px 28px 16px;
+}
+
+/* ---------- the list panel ---------- */
+.ac-panel {
+  gap: 0;
+  padding: 2px 8px 10px 4px;
+}
+.ac-panel .panel-title {
+  margin: 4px 8px 10px;
+}
+.btn.ac-new {
+  height: 36px;
+  border-radius: 11px;
+  margin: 0 2px 12px;
+}
+.ac-new .icon {
+  width: 16px;
+  height: 16px;
+}
+.ac-panel-scroll {
+  gap: 14px;
+  padding: 1px 2px 2px;
+}
+.ac-mini,
+.ac-events {
+  flex: none;
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.ac-mini {
+  padding: 8px 10px 10px;
+}
+.ac-mini-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 0 4px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ac-mini-head span {
+  flex: 1;
+}
+.ac-mini-head .icon-btn {
+  width: 24px;
+  height: 24px;
+  color: var(--faint);
+}
+.ac-mini-head .icon {
+  width: 16px;
+  height: 16px;
+}
+.ac-mini-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  row-gap: 2px;
+  text-align: center;
+  font-size: 12px;
+}
+.ac-mini-dow {
+  height: 22px;
+  line-height: 22px;
+  color: var(--faint);
+}
+.ac-mini-day {
+  height: 26px;
+  border-radius: 8px;
+  color: var(--soft);
+  transition: background-color 0.12s var(--press);
+}
+.ac-mini-day:hover {
+  background: rgba(20, 20, 24, 0.06);
+}
+.ac-mini-day.out {
+  color: #a9adb1;
+}
+.ac-mini-day.in {
+  background: var(--tint);
+}
+.ac-mini-day.today,
+.ac-mini-day.today:hover {
+  background: var(--titan);
+  color: #fff;
+  font-weight: 600;
+}
+
+.ac-label {
+  margin: 0 8px 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
+.ac-show {
+  width: 100%;
+  height: 32px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: left;
+  transition:
+    background-color 0.12s var(--press),
+    transform 0.12s var(--press);
+}
+.ac-show:hover {
+  background: rgba(20, 20, 24, 0.05);
+}
+.ac-show:active {
+  transform: scale(0.97);
+}
+.ac-show .nav-text {
+  flex: 1;
+}
+.ac-box {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  border-radius: 5px;
+  display: grid;
+  place-items: center;
+  box-shadow: inset 0 0 0 1.5px var(--k);
+  background: var(--white);
+}
+.ac-box .icon {
+  width: 11px;
+  height: 11px;
+  stroke: #fff;
+  stroke-width: 3.2;
+  opacity: 0;
+}
+.ac-box.on {
+  background: var(--k);
+}
+.ac-box.on .icon {
+  opacity: 1;
+}
+.ac-show-n {
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.ac-events {
+  padding: 4px;
+}
+.ac-events-title {
+  padding: 8px 10px 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.ac-events-none {
+  padding: 2px 10px 10px;
+}
+.ac-event-row {
+  width: 100%;
+  display: flex;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-align: left;
+  transition: background-color 0.12s var(--press);
+}
+.ac-event-row:hover {
+  background: rgba(20, 20, 24, 0.04);
+}
+.ac-event-row + .ac-event-row {
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.ac-event-row .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--faint);
+}
+.ac-event-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ac-event-when {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.ac-event-when.faint {
+  color: var(--faint);
+}
+.ac-event-then {
+  color: var(--muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- the bar over the calendar ---------- */
+.ac-bar {
+  height: 54px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px;
+}
+.ac-bar .btn {
+  height: 32px;
+  border-radius: 9px;
+  border: 0;
+  font-size: 13px;
+  box-shadow:
+    0 0 0 1px rgba(20, 20, 24, 0.1),
+    0 1px 2px rgba(20, 20, 24, 0.05);
+}
+.ac-bar-nav {
+  display: flex;
+  color: var(--muted);
+}
+.ac-bar-nav .icon-btn {
+  width: 30px;
+  height: 30px;
+}
+.ac-bar-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+/* Segmented tabs on a grey track, the chosen one white (§86.3). */
+.ac-tabs {
+  flex: none;
+  display: flex;
+  padding: 3px;
+  border-radius: 10px;
+  background: rgba(20, 20, 24, 0.05);
+  font-size: 13px;
+}
+.ac-tab {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 8px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition:
+    background-color 0.16s var(--press),
+    color 0.16s var(--press),
+    transform 0.12s var(--press);
+}
+.ac-tab:hover {
+  color: var(--ink);
+}
+.ac-tab:active {
+  transform: scale(0.97);
+}
+.ac-tab.on {
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow: 0 1px 2px rgba(20, 20, 24, 0.1);
+}
+
+/* ---------- Day and Week: hours down, days across ---------- */
+.ac-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(20, 20, 24, 0.18) transparent;
+}
+.ac-head,
+.ac-cols {
+  display: grid;
+  grid-template-columns: 52px repeat(var(--days), minmax(0, 1fr));
+}
+.ac-head {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--white);
+  /* The white above it covers a pixel of the grid that a part-pixel scroll can leave showing. */
+  box-shadow:
+    inset 0 -1px 0 var(--line),
+    0 -3px 0 var(--white);
+}
+.ac-day {
+  padding: 2px 0 8px;
+  text-align: center;
+}
+.ac-dow {
+  display: block;
+  font-size: 12px;
+  color: var(--faint);
+}
+.ac-num {
+  margin-top: 2px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color 0.12s var(--press);
+}
+.ac-num:hover {
+  background: rgba(20, 20, 24, 0.06);
+}
+.ac-day.today .ac-dow {
+  color: #c2361f;
+}
+.ac-day.today .ac-num {
+  background: var(--titan);
+  color: #fff;
+}
+.ac-cols {
+  position: relative;
+}
+.ac-hour {
+  height: 52px;
+  padding-right: 8px;
+  text-align: right;
+  font-size: 12px;
+  color: var(--faint);
+  transform: translateY(-8px);
+}
+.ac-col {
+  position: relative;
+  box-shadow: inset 1px 0 0 var(--line-faint);
+}
+.ac-col.weekend {
+  background: #fafafb;
+}
+.ac-slot {
+  display: block;
+  width: 100%;
+  height: 52px;
+  box-shadow: inset 0 -1px 0 var(--line-faint);
+  transition: background-color 0.1s;
+}
+.ac-slot:hover,
+.ac-slot.on {
+  background: rgba(47, 124, 246, 0.07);
+}
+.ac-slot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* A run: a tinted block with its kind's colour down the left edge. */
+.ac-ev {
+  position: absolute;
+  z-index: 1;
+  height: 36px;
+  padding: 3px 6px 3px 9px;
+  border-radius: 8px;
+  background: var(--k-bg);
+  box-shadow: inset 3px 0 0 var(--k);
+  overflow: hidden;
+  text-align: left;
+  font-size: 12px;
+  line-height: 15px;
+  transition:
+    transform 0.16s var(--press),
+    box-shadow 0.16s var(--press);
+}
+.ac-ev:hover,
+.ac-ev[aria-expanded='true'] {
+  z-index: 2;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 3px 0 0 var(--k),
+    0 6px 14px -8px rgba(20, 20, 24, 0.35);
+}
+.ac-ev-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--k-ink);
+}
+.ac-ev-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.ac-ev-sub {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+/* Past runs are faded; a paused one is grey with a dashed edge. */
+.ac-ev.s-done,
+.ac-ev.s-failed,
+.ac-chip.s-done,
+.ac-chip.s-failed {
+  opacity: 0.72;
+}
+.ac-ev.s-paused {
+  background: #f4f4f6;
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.14);
+}
+.ac-ev.s-paused .ac-ev-top {
+  color: var(--muted);
+}
+.ac-mark {
+  flex: none;
+  display: grid;
+}
+.ac-mark .icon {
+  width: 12px;
+  height: 12px;
+  stroke-width: 3;
+}
+.ac-mark.ok {
+  color: #1e7d24;
+}
+.ac-mark.bad {
+  color: #c5221f;
+}
+.ac-ev .dot {
+  margin-right: 3px;
+}
+
+/* Now: Titan's tomato line across today. */
+.ac-now {
+  position: absolute;
+  z-index: 3;
+  left: -4px;
+  right: 0;
+  height: 2px;
+  background: var(--titan);
+  pointer-events: none;
+}
+.ac-now::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--titan);
+}
+
+/* ---------- what floats: the slot's menu and a run's card ---------- */
+.ac-pop {
+  position: absolute;
+  z-index: 6;
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 1px var(--line),
+    0 18px 40px -16px rgba(20, 20, 24, 0.35);
+  animation: feel-menu-in 0.32s var(--spring) backwards;
+  transform-origin: top left;
+}
+.ac-menu {
+  width: 256px;
+  padding: 6px;
+}
+.ac-menu-when {
+  padding: 6px 10px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.ac-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 9px;
+  text-align: left;
+  transition:
+    background-color 0.12s var(--press),
+    transform 0.12s var(--press);
+}
+.ac-opt:hover {
+  background: #f4f4f6;
+}
+.ac-opt:active {
+  transform: scale(0.97);
+}
+.ac-tile {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 9px;
+  display: grid;
+  place-items: center;
+  background: var(--k-bg);
+  color: var(--k-ink);
+}
+.ac-tile .icon {
+  width: 16px;
+  height: 16px;
+}
+.ac-opt-title {
+  display: block;
+  font-size: 13px;
+  font-weight: 500;
+}
+.ac-opt-help {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+}
+.ac-card {
+  width: 292px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 18px;
+}
+.ac-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.ac-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--k);
+}
+.ac-card-when {
+  color: var(--muted);
+}
+.ac-card-what {
+  color: var(--soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.ac-card-state {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ac-card-state.bad {
+  color: #b3261e;
+}
+.ac-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+/* ---------- Month ---------- */
+.ac-month {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.ac-month-head {
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  padding: 2px 0 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--faint);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+.ac-month-grid {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.ac-cell {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 4px 2px;
+  text-align: left;
+  box-shadow:
+    inset -1px 0 0 var(--line-faint),
+    inset 0 -1px 0 var(--line-faint);
+  transition: background-color 0.1s;
+}
+.ac-cell:hover {
+  background: rgba(47, 124, 246, 0.05);
+}
+.ac-cell:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.ac-cell.out {
+  background: #fafafb;
+}
+.ac-cell.out .ac-cell-n {
+  color: #a9adb1;
+}
+.ac-cell-n {
+  align-self: flex-end;
+  min-width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--soft);
+}
+.ac-cell.today .ac-cell-n {
+  background: var(--titan);
+  color: #fff;
+  font-weight: 600;
+}
+.ac-chip {
+  display: flex;
+  gap: 5px;
+  height: 18px;
+  flex: none;
+  padding: 0 6px 0 7px;
+  border-radius: 5px;
+  background: var(--k-bg);
+  box-shadow: inset 3px 0 0 var(--k);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--k-ink);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.ac-chip.s-paused {
+  background: #f4f4f6;
+  box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.14);
+  color: var(--muted);
+}
+.ac-chip-time {
+  color: var(--muted);
+}
+.ac-chip-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.ac-chip-n {
+  flex: none;
+  color: var(--muted);
+}
+.ac-more {
+  padding-left: 7px;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+/* ---------- the short form ---------- */
+.modal.ac-dialog {
+  width: min(520px, 100%);
+  border: 0;
+  border-radius: 24px;
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 24px 60px -20px rgba(20, 20, 24, 0.4);
+  display: flex;
+  flex-direction: column;
+}
+.ac-dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 16px 6px 22px;
+}
+.ac-dialog-head h2 {
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.ac-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 22px 4px;
+}
+.ac-kinds {
+  align-self: flex-start;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.ac-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--soft);
+}
+.ac-field input,
+.ac-field select,
+.ac-field textarea {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 9px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px rgba(20, 20, 24, 0.12),
+    0 1px 2px rgba(20, 20, 24, 0.04);
+  font-size: 14px;
+  color: var(--ink);
+  outline: 0;
+}
+.ac-field textarea {
+  height: auto;
+  padding: 8px 10px;
+  line-height: 1.45;
+  resize: vertical;
+}
+.ac-field input:focus,
+.ac-field select:focus,
+.ac-field textarea:focus {
+  box-shadow: 0 0 0 2px rgba(47, 124, 246, 0.45);
+}
+.ac-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 110px minmax(0, 1.3fr);
+  gap: 10px;
+}
+.ac-none,
+.ac-note {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ac-dialog-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 22px 20px;
+}
+.ac-dialog-foot .btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 10px;
+}
+
+@media (max-width: 1000px) {
+  .ac-bar {
+    gap: 6px;
+    padding: 0 10px;
+  }
+  .ac-tab {
+    padding: 0 8px;
+  }
+  .ac-ev-sub {
+    display: none;
+  }
+  .ac-ev {
+    height: 22px;
+  }
+}

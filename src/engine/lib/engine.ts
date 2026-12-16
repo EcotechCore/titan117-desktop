@@ -126,7 +126,7 @@ import { cleanEnv } from './shell'
 import { createAutomation, RECORDER, type SiteLogin } from './automation/service'
 import { AutomationError } from './automation/schedule'
 import { checkRecording, describeStep, stepsFromEvents } from './automation/recorder'
-import { describeAction, describeWhen } from './automation/schedule'
+import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/schedule'
 import type { AppModels } from '../tools/lib/define-tool'
 
 export interface AccountState {
@@ -1591,6 +1591,19 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
           whenText: describeWhen(s.when),
           actionText: describeAction(s.action)
         })),
+        // The calendar's past (decisions §86.6): each run, and how its task ended.
+        runs: automation.schedules.runs(Date.now() - RUN_HISTORY_DAYS * 86_400_000).map((r) => {
+          const task = r.taskId ? store.getTask(r.taskId) : null
+          const status = !r.started
+            ? 'failed'
+            : task?.status === 'running' || task?.status === 'waiting'
+              ? 'running'
+              : task?.status === 'error'
+                ? 'failed'
+                : 'done'
+          // A task that was deleted since can't be opened.
+          return { ...r, taskId: task ? r.taskId : null, status }
+        }),
         watches: automation.watches.list().map((w) => ({
           ...w,
           changes: automation.watches.changes(w.id, 5)
