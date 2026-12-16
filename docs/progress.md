@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 16 Dec 2026 · Layout v3 proposed (decisions §86, docs copy)
+
+The shared docs copied from `titan117-web`: decisions §86 (layout v3, to be confirmed: an icon column with Chats, Automations, Recordings, Apps, Library, pinned apps and More; Automations as a week calendar; our own marketplace; Settings as a full screen), the note at the top of design.md, and the owner items. Mockups are in `titan117-web/mockups/layout-v3/`. Nothing built here yet.
+
 ### 16 Dec 2026 · A damaged database: check, back up, recover (decisions §85)
 
 The app now survives a damaged `titan117.db` instead of failing on every query.

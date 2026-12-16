@@ -6,6 +6,8 @@ The desktop app's design rules. Layout v2 was worked out in the clickable mockup
 
 **What changed from 0.2:** the window is grey with the chat and the right panel as two white rounded sheets; the sidebar is short (folders with their tasks nested, everything settings-like under Customize); the steps fold into one line; the message box floats. **Tomato is no longer the action colour in the app:** actions use the Azure gradient with white text, and Send is that gradient (0.2's rule "tomato for actions" and the tomato send button are replaced; "no black buttons" still holds). Titan's own colour stays tomato.
 
+> **Layout v3 proposed, 16 Dec 2026 (decisions §86, to be confirmed).** When confirmed it replaces §5 below and parts of §1, §4 and §6: an icon column (Chats, Automations, Recordings, Apps, Library, pinned apps, More; Marketplace, credits, Help, Settings and the account at the bottom), a list panel and a white sheet on a `#efeff2` frame; faint see-through lines (`rgba(20,20,24,.06–.08)`) instead of `--line`; cards 14px with no shadow at rest; one size scale (12, 13, 14, 18, 24); Settings as a full screen with groups and search; Customize leaves the column. Figtree, the Azure gradient for actions, Titan tomato and §84's motion stay. Mockups: `titan117-web/mockups/layout-v3/`. Until it's confirmed and built, the rules below describe the app as it is.
+
 ---
 
 ## 1. Principles
