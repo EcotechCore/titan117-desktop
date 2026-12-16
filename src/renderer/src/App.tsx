@@ -56,7 +56,7 @@ import { RightPanel } from './RightPanel'
 import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
 import { Rail } from './Rail'
 import { SettingsList, SettingsPageView } from './Settings'
-import { Palette, Sidebar } from './Shell'
+import { ChatsPanel, Palette } from './Shell'
 import { eventSound, listenForActionSounds } from './sound'
 import type { View } from './state'
 
@@ -524,6 +524,41 @@ function App(): React.JSX.Element {
     .filter(Boolean)
     .join(' ')
   const openTask = (id: string): void => dispatch({ type: 'view', view: { kind: 'task', id } })
+  const chatsOpen = panel === 'chats' && state.showSidebar
+  const listToggle = (
+    <button
+      className="bar-btn"
+      aria-label={state.showSidebar ? 'Hide the list (Ctrl B)' : 'Show the list (Ctrl B)'}
+      title="List (Ctrl B)"
+      aria-pressed={state.showSidebar && !!panel}
+      disabled={!panel}
+      onClick={() => dispatch({ type: 'toggleSidebar' })}
+    >
+      <Icon name="sidebar" />
+    </button>
+  )
+  const backForward = (
+    <>
+      <button
+        className="bar-btn"
+        aria-label="Back"
+        title="Back (Alt ←)"
+        disabled={state.back.length === 0}
+        onClick={() => dispatch({ type: 'back' })}
+      >
+        <Icon name="back" />
+      </button>
+      <button
+        className="bar-btn"
+        aria-label="Forward"
+        title="Forward (Alt →)"
+        disabled={state.forward.length === 0}
+        onClick={() => dispatch({ type: 'forward' })}
+      >
+        <Icon name="forward" />
+      </button>
+    </>
+  )
   const startWith = (name: string): void => {
     setAgentName(name)
     dispatch({ type: 'view', view: { kind: 'start' } })
@@ -553,42 +588,28 @@ function App(): React.JSX.Element {
               {teamBrand.name}
             </span>
           )}
-          <button
-            className="bar-btn"
-            aria-label={state.showSidebar ? 'Hide the list (Ctrl B)' : 'Show the list (Ctrl B)'}
-            title="List (Ctrl B)"
-            aria-pressed={state.showSidebar && !!panel}
-            disabled={!panel}
-            onClick={() => dispatch({ type: 'toggleSidebar' })}
-          >
-            <Icon name="sidebar" />
-          </button>
-          <button
-            className="bar-btn"
-            aria-label="Back"
-            title="Back (Alt ←)"
-            disabled={state.back.length === 0}
-            onClick={() => dispatch({ type: 'back' })}
-          >
-            <Icon name="back" />
-          </button>
-          <button
-            className="bar-btn"
-            aria-label="Forward"
-            title="Forward (Alt →)"
-            disabled={state.forward.length === 0}
-            onClick={() => dispatch({ type: 'forward' })}
-          >
-            <Icon name="forward" />
-          </button>
-          <button
-            className="bar-btn"
-            aria-label="Search everything (Ctrl K)"
-            title="Search everything (Ctrl K)"
-            onClick={() => setPalette(true)}
-          >
-            <Icon name="search" />
-          </button>
+          {chatsOpen ? (
+            // Chats' list panel is open (§86.5): Back, Forward and the list's own
+            // collapse button sit at its top; its search box replaces Ctrl K's button.
+            <>
+              {backForward}
+              <span className="toolbar-fill" />
+              {listToggle}
+            </>
+          ) : (
+            <>
+              {listToggle}
+              {backForward}
+              <button
+                className="bar-btn"
+                aria-label="Search everything (Ctrl K)"
+                title="Search everything (Ctrl K)"
+                onClick={() => setPalette(true)}
+              >
+                <Icon name="search" />
+              </button>
+            </>
+          )}
         </div>
         <div className="crumb">
           {task ? (
@@ -628,15 +649,6 @@ function App(): React.JSX.Element {
             </button>
           )}
           <button
-            className={view.kind === 'approvals' ? 'bar-btn on' : 'bar-btn'}
-            aria-label={`Approvals, ${waiting} waiting`}
-            title="Approvals"
-            onClick={() => dispatch({ type: 'view', view: { kind: 'approvals' } })}
-          >
-            <Icon name="shield" />
-          </button>
-          {waiting > 0 && <span className="count">{waiting}</span>}
-          <button
             className="bar-btn"
             aria-label="What the task made (Ctrl .)"
             title="What the task made (Ctrl .)"
@@ -657,11 +669,14 @@ function App(): React.JSX.Element {
             onReport={() => dispatch({ type: 'report', report: { feature: 'report a problem' } })}
           />
         ) : panel === 'chats' ? (
-          <Sidebar
+          <ChatsPanel
             view={view}
             tasks={state.tasks}
             approvals={state.approvals}
-            engine={engine}
+            lastTexts={state.lastTexts}
+            folders={engine.folders}
+            colorOf={colorOf}
+            onAnswer={answer}
             onView={(next) => dispatch({ type: 'view', view: next })}
             onNew={() => {
               dispatch({ type: 'view', view: { kind: 'start' } })

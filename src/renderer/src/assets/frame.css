@@ -338,3 +338,310 @@
 .settings-page .section {
   margin-top: 8px;
 }
+
+/* ---------- Chats' list panel (§86.5) ---------- */
+/* Back, Forward and the list's collapse button over the panel, as its top row. */
+.toolbar-fill {
+  flex: 1;
+}
+.chats {
+  gap: 0;
+  padding: 2px 8px 10px 4px;
+}
+.chats-find {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 2px 0 6px;
+  flex: none;
+}
+.panel-search.chats-search {
+  flex: 1;
+  /* Shrinks with the panel (240px under 1100px wide) so + stays in view. */
+  min-width: 0;
+  margin: 0;
+  cursor: text;
+}
+.chats-search .icon {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.chats-new {
+  width: 34px;
+  height: 34px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--line-faint);
+  color: var(--ink);
+  transition:
+    box-shadow 0.16s var(--press),
+    transform 0.12s var(--press);
+}
+.chats-new:hover {
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 1px 3px rgba(20, 20, 24, 0.08);
+}
+.chats-new:active {
+  transform: scale(0.97);
+}
+.chats-new .icon {
+  width: 18px;
+  height: 18px;
+}
+
+/* All | Needs you: text tabs over a faint line; the chosen one is ink with a blue rule. */
+.chats-tabs {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 34px;
+  padding: 0 6px;
+  box-shadow: inset 0 -1px 0 var(--line);
+  font-size: 13px;
+  flex: none;
+}
+.chats-tab {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  transition:
+    color 0.16s var(--press),
+    box-shadow 0.16s var(--press),
+    transform 0.12s var(--press);
+}
+.chats-tab:hover {
+  color: var(--ink);
+}
+.chats-tab:active {
+  transform: scale(0.97);
+}
+.chats-tab.on {
+  color: var(--ink);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+.chats-tab .count {
+  font-weight: 600;
+}
+.chats-tabs-fill {
+  flex: 1;
+}
+.chats-tabs .icon-btn {
+  width: 28px;
+  height: 28px;
+}
+
+.chats-scroll {
+  gap: 8px;
+  padding-top: 10px;
+}
+.chats-empty {
+  padding: 6px 8px;
+}
+
+/* A folder's card: white, 14px, a faint ring and no shadow at rest (§86.3). */
+.chat-card {
+  flex: none;
+  background: var(--white);
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line-faint);
+  padding: 2px;
+}
+.chat-card-head {
+  display: flex;
+  align-items: center;
+  height: 34px;
+  padding-right: 4px;
+}
+.chat-card-toggle {
+  flex: 1;
+  min-width: 0;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  text-align: left;
+}
+.chat-card-toggle .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--faint);
+}
+.chat-card-toggle .icon[data-icon='folder'] {
+  width: 18px;
+  height: 18px;
+  color: var(--accent);
+}
+.chat-card-n {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.chat-card-head .folder-x {
+  width: 26px;
+  height: 26px;
+  opacity: 0;
+  transition: opacity 0.16s var(--press);
+}
+.chat-card-head:hover .folder-x,
+.chat-card-head .folder-x:focus-visible {
+  opacity: 1;
+}
+.chat-card-empty {
+  padding: 2px 12px 10px;
+}
+
+/* A task: the agent's face, the title, a small agent tag, the time, and its last line. */
+.chat-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 12px;
+  text-align: left;
+  transition: background-color 0.16s var(--press);
+}
+.chat-row:hover {
+  background: rgba(20, 20, 24, 0.04);
+}
+.chat-row.on {
+  background: var(--sel);
+}
+.chat-face {
+  position: relative;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+}
+.chat-face .eyes {
+  width: 30px;
+  height: 30px;
+}
+.chat-count {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--grad);
+  color: var(--on-grad);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 16px;
+  text-align: center;
+  box-shadow: 0 0 0 2px var(--white);
+}
+.chat-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.chat-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.chat-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.chat-tag {
+  flex: none;
+  max-width: 84px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 16px;
+  color: var(--muted);
+  background: rgba(20, 20, 24, 0.05);
+  border-radius: 5px;
+  padding: 0 5px;
+}
+.chat-time {
+  margin-left: auto;
+  flex: none;
+  font-size: 12px;
+  color: var(--faint);
+}
+.chat-top .dot {
+  margin-left: auto;
+  flex: none;
+}
+.chat-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+  min-height: 18px;
+}
+
+/* Needs you: each waiting approval under its task, answered here. */
+.chat-approval {
+  margin: 0 6px 6px 52px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: var(--tint);
+  box-shadow: 0 0 0 1px var(--tint-line);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chat-approval-what {
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+.chat-approval-what .icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  margin-top: 1px;
+  color: var(--accent-deep);
+}
+.chat-approval-what span {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.chat-approval-actions {
+  display: flex;
+  gap: 6px;
+}
+.btn.btn-small {
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  border-radius: 7px;
+}

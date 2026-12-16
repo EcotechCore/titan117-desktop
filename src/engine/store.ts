@@ -89,6 +89,12 @@ export interface Store {
   }): Task
   getTask(id: string): Task | null
   listTasks(): Task[]
+  /**
+   * Layout v3's Chats list (decisions §86.5): each listed task's latest text
+   * from you or the agent, at most 400 characters, by task id. Tasks with no
+   * text yet are left out. Already redacted, as every stored message is.
+   */
+  lastTexts(taskIds: string[]): Record<string, string>
   /** The parts of a task handed to other agents (4.6). */
   listParts(taskId: string): Task[]
   /** The message bus between agents (4.7). */
@@ -197,6 +203,30 @@ export function createStore(db: Db, emit: Emit): Store {
       return (
         db.prepare('select * from tasks order by updated_at desc limit 200').all() as Row[]
       ).map(toTask)
+    },
+
+    lastTexts(taskIds) {
+      const latest = db.prepare(
+        'select message from messages where task_id = ? order by seq desc limit 12'
+      )
+      const out: Record<string, string> = {}
+      for (const id of taskIds) {
+        for (const row of latest.all(id) as Row[]) {
+          // A row that doesn't read (salvaged after damage, decisions §85) is skipped:
+          // the list must never stop the window from starting.
+          let message: Partial<ChatMessage> | null
+          try {
+            message = JSON.parse(row.message as string) as Partial<ChatMessage>
+          } catch {
+            continue
+          }
+          if (!message || message.role === 'tool' || !('text' in message)) continue
+          if (typeof message.text !== 'string' || !message.text.trim()) continue
+          out[id] = message.text.slice(0, 400)
+          break
+        }
+      }
+      return out
     },
 
     listParts(taskId) {

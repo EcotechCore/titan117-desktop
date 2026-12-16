@@ -66,6 +66,8 @@ export interface AppState {
   /** Models reachable with the user's own API keys. */
   own: OwnKeyModel[]
   tasks: Task[]
+  /** Each task's latest text from you or the agent, for the Chats list's last line (§86.5). */
+  lastTexts: Record<string, string>
   approvals: Approval[]
   details: Record<string, TaskDetail>
   /** Text streaming in for a task's current step. */
@@ -97,6 +99,7 @@ export const initialState: AppState = {
   cloud: [],
   own: [],
   tasks: [],
+  lastTexts: {},
   approvals: [],
   details: {},
   streaming: {},
@@ -161,7 +164,12 @@ function onEvent(state: AppState, event: EngineEvent): AppState {
       const { taskId } = event.message
       const streaming = { ...state.streaming }
       if (event.message.message.role === 'assistant') delete streaming[taskId]
-      return withDetail({ ...state, streaming }, taskId, (d) => ({
+      const { message } = event.message
+      const lastTexts =
+        message.role !== 'tool' && message.text.trim()
+          ? { ...state.lastTexts, [taskId]: message.text.slice(0, 400) }
+          : state.lastTexts
+      return withDetail({ ...state, streaming, lastTexts }, taskId, (d) => ({
         ...d,
         messages: upsert<StoredMessage>(d.messages, event.message)
       }))
@@ -253,6 +261,7 @@ export function reducer(state: AppState, action: Action): AppState {
         status: 'ready',
         engine: action.engine,
         tasks: action.engine.tasks,
+        lastTexts: action.engine.lastTexts ?? {},
         approvals: action.engine.approvals,
         model: state.model ?? action.engine.defaultModel
       }
