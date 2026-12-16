@@ -760,6 +760,15 @@ describe('the engine', () => {
       expect(model.requests).toHaveLength(1)
       const list = await call(engine, 'GET', '/v1/automations')
       expect(list.body.watches[0].changes[0].added).toEqual(['Act 2 on packaging waste'])
+      // The calendar's past (decisions §86.6): that run, with how its task ended.
+      expect(list.body.runs).toEqual([
+        expect.objectContaining({
+          scheduleId: schedule.body.schedules[0].id,
+          taskId,
+          status: 'done',
+          started: true
+        })
+      ])
     } finally {
       await engine.close()
     }

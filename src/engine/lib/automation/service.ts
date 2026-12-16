@@ -21,6 +21,7 @@ import type { Task } from '../../../shared/protocol'
 import {
   AutomationError,
   MAX_SCHEDULES,
+  RUN_HISTORY_DAYS,
   checkName,
   checkWhen,
   describeAction,
@@ -28,6 +29,7 @@ import {
   nextRun,
   type Action,
   type Schedule,
+  type ScheduleRun,
   type When
 } from './schedule'
 import { MAX_SEEN, matches, type EventItem, type EventSource } from './events'
@@ -136,6 +138,8 @@ export interface AutomationService {
     remove(idOrName: string): void
     /** Run it now, whatever its time; its next time doesn't move. */
     runNow(idOrName: string): Schedule
+    /** Past runs since `since`, oldest first, for the calendar (decisions §86.6). */
+    runs(since: number): ScheduleRun[]
   }
   watches: WatchStore
   recordings: RecordingStore
@@ -349,6 +353,26 @@ export function createAutomation(deps: {
     changed()
   }
 
+  /** Keep a run for the calendar's past (decisions §86.6); older than 90 days goes. */
+  function record(
+    scheduleId: string,
+    at: number,
+    result: { taskId: string | null; note: string; done?: boolean }
+  ): void {
+    // A skipped run names the task still going: nothing new started.
+    const started = !!result.done || (!!result.taskId && !result.note.startsWith('Skipped'))
+    db.prepare(
+      'insert into schedule_runs (schedule_id, at, task_id, note, started) values (?, ?, ?, ?, ?)'
+    ).run(
+      scheduleId,
+      at,
+      started ? result.taskId : null,
+      result.note.slice(0, 300),
+      started ? 1 : 0
+    )
+    db.prepare('delete from schedule_runs where at < ?').run(at - RUN_HISTORY_DAYS * 86_400_000)
+  }
+
   function checkWatch(idOrName: string, title?: string, text?: string): Task {
     const watch = watches.get(idOrName)
     if (!watch)
@@ -544,6 +568,7 @@ export function createAutomation(deps: {
       return save(id, { state_json: remember(today.runs), last_at: at, last_note: FULL })
     const result = run(schedule, false, undefined, wanted)
     const started = !!result.taskId || !!result.done
+    record(id, at, result)
     save(id, {
       last_at: at,
       last_task_id: result.taskId ?? schedule.lastTaskId,
@@ -581,6 +606,7 @@ export function createAutomation(deps: {
       return save(schedule.id, { state_json: remember(today.runs), last_note: FULL })
     if (schedule.lastTaskId && deps.runtime().isRunning(schedule.lastTaskId)) return
     const result = run(schedule, false, files)
+    record(schedule.id, at, result)
     save(schedule.id, {
       last_at: at,
       last_task_id: result.taskId ?? schedule.lastTaskId,
@@ -614,6 +640,7 @@ export function createAutomation(deps: {
       }
       try {
         const result = run(schedule, at - schedule.nextAt > LATE_MS)
+        record(schedule.id, at, result)
         save(schedule.id, {
           last_at: at,
           last_task_id: result.taskId,
@@ -623,9 +650,11 @@ export function createAutomation(deps: {
         })
       } catch (error) {
         deps.onError?.(error, { part: 'schedule', schedule: schedule.id })
+        const note = 'Not run: something went wrong (saved to the local log).'
+        record(schedule.id, at, { taskId: null, note })
         save(schedule.id, {
           last_at: at,
-          last_note: 'Not run: something went wrong (saved to the local log).',
+          last_note: note,
           next_at: nextRun(schedule.when, at)
         })
       }
@@ -684,6 +713,7 @@ export function createAutomation(deps: {
       },
       remove(idOrName) {
         const schedule = need(idOrName)
+        db.prepare('delete from schedule_runs where schedule_id = ?').run(schedule.id)
         db.prepare('delete from schedules where id = ?').run(schedule.id)
         changed()
       },
@@ -697,12 +727,34 @@ export function createAutomation(deps: {
           return get(schedule.id)!
         }
         const result = run(schedule, false)
+        record(schedule.id, now(), result)
         save(schedule.id, {
           last_at: now(),
           last_task_id: result.taskId,
           last_note: result.note
         })
         return get(schedule.id)!
+      },
+      runs(since) {
+        return (
+          db
+            .prepare(
+              'select schedule_id, at, task_id, note, started from schedule_runs where at >= ? order by at, id'
+            )
+            .all(since) as unknown as {
+            schedule_id: string
+            at: number
+            task_id: string | null
+            note: string
+            started: number
+          }[]
+        ).map((r) => ({
+          scheduleId: r.schedule_id,
+          at: r.at,
+          taskId: r.task_id,
+          note: r.note,
+          started: !!r.started
+        }))
       }
     },
     watches,

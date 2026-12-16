@@ -67,6 +67,21 @@ export interface Schedule {
   createdAt: number
 }
 
+/** One past run, for the calendar (decisions §86.6). */
+export interface ScheduleRun {
+  scheduleId: string
+  at: number
+  /** The run's task, or null when it started none. */
+  taskId: string | null
+  /** How it started, in a few words ("Started.", "Not run: …"). */
+  note: string
+  /** Whether anything started; false for a run that was skipped or couldn't start. */
+  started: boolean
+}
+
+/** How long past runs are kept for the calendar. */
+export const RUN_HISTORY_DAYS = 90
+
 export const MIN_INTERVAL_MINUTES = 15
 export const MAX_SCHEDULES = 100
 /** How often an event source is looked at, in minutes. */

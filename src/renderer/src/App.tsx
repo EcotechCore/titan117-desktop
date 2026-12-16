@@ -53,6 +53,8 @@ import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
 import { folderOf } from './layout-lib'
 import { RightPanel } from './RightPanel'
+import { AutomationsPanel } from './AutomationsCalendar'
+import { initialCal, type CalState } from './automations-data'
 import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
 import { Rail } from './Rail'
 import { SettingsList, SettingsPageView } from './Settings'
@@ -124,6 +126,8 @@ function App(): React.JSX.Element {
   const [agentName, setAgentName] = useState('Titan')
   /** The agent whose page sent the user to Automations (a schedule or trigger for it, 4.1). */
   const [automateAgent, setAutomateAgent] = useState<string | null>(null)
+  // Automations' calendar (decisions §86.6): shared by its list panel and its sheet.
+  const [cal, setCal] = useState<CalState>(initialCal)
   const [teamBrand, setTeamBrand] = useState<TeamsView['brand']>(null)
   // Sound on actions (decisions §84): one listener for the window, off until turned on.
   useEffect(() => listenForActionSounds(), [])
@@ -524,6 +528,17 @@ function App(): React.JSX.Element {
     .filter(Boolean)
     .join(' ')
   const openTask = (id: string): void => dispatch({ type: 'view', view: { kind: 'task', id } })
+  // Opened for an agent's trigger or from Recordings: the list, where those are made.
+  const calListOnly = view.kind === 'automations' && (view.part === 'recordings' || !!automateAgent)
+  const calShown: CalState = calListOnly ? { ...cal, view: 'list' } : cal
+  const changeCal = (patch: Partial<CalState>): void => {
+    setCal((was) => ({ ...was, ...patch }))
+    // Picking a day or a calendar view leaves that list.
+    if (calListOnly && (patch.cursor !== undefined || (patch.view && patch.view !== 'list'))) {
+      setAutomateAgent(null)
+      dispatch({ type: 'view', view: { kind: 'automations' } })
+    }
+  }
   const chatsOpen = panel === 'chats' && state.showSidebar
   const listToggle = (
     <button
@@ -683,6 +698,14 @@ function App(): React.JSX.Element {
               setTimeout(() => input.current?.focus(), 0)
             }}
           />
+        ) : panel === 'automations' ? (
+          <AutomationsPanel
+            client={api}
+            changed={state.changed.automations ?? 0}
+            onProblem={fail}
+            cal={calShown}
+            onCal={changeCal}
+          />
         ) : (
           <nav className="side" aria-hidden="true" />
         )}
@@ -731,7 +754,9 @@ function App(): React.JSX.Element {
             className={
               view.kind === 'start' || view.kind === 'task'
                 ? 'work-scroll work-chat'
-                : 'work-scroll'
+                : view.kind === 'automations'
+                  ? 'work-scroll work-flush'
+                  : 'work-scroll'
             }
           >
             {view.kind === 'approvals' && (
@@ -939,6 +964,8 @@ function App(): React.JSX.Element {
                 client={api}
                 agent={automateAgent}
                 focus={view.part}
+                cal={calShown}
+                onCal={changeCal}
                 changed={state.changed.automations ?? 0}
                 onProblem={fail}
                 onOpenTask={openTask}

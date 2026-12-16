@@ -2,6 +2,7 @@ import './assets/main.css'
 import './assets/pictures.css'
 import './assets/feel.css'
 import './assets/frame.css'
+import './assets/calendar.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

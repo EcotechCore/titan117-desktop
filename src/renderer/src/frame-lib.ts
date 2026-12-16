@@ -101,9 +101,13 @@ export function railActive(view: View): RailId | `app:${string}` | null {
   return null
 }
 
-/** The list panel beside the sheet: Chats' folders and tasks, Settings' pages, or none. */
-export function listPanel(view: View): 'chats' | 'settings' | null {
+/**
+ * The list panel beside the sheet: Chats' folders and tasks, Settings' pages,
+ * Automations' small month and kinds (§86.6), or none.
+ */
+export function listPanel(view: View): 'chats' | 'settings' | 'automations' | null {
   if (view.kind === 'start' || view.kind === 'task') return 'chats'
+  if (view.kind === 'automations') return 'automations'
   if (SETTINGS_KINDS.has(view.kind)) return 'settings'
   return null
 }

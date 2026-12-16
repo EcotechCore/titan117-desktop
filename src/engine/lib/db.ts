@@ -490,6 +490,19 @@ const MIGRATIONS: string[] = [
     created_at integer not null
   );
   create index chat_pictures_task on chat_pictures(task_id);
+  `,
+  // The calendar's past runs (decisions §86.6): when each schedule ran and how it started.
+  // Local only; kept 90 days (lib/automation/service.ts) and removed with the schedule.
+  `
+  create table schedule_runs (
+    id integer primary key,
+    schedule_id text not null references schedules(id) on delete cascade,
+    at integer not null,
+    task_id text,
+    note text not null,
+    started integer not null
+  );
+  create index schedule_runs_at on schedule_runs(at);
   `
 ]
 
