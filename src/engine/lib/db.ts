@@ -4,7 +4,18 @@
  * rebuild for Electron. Secrets never go in here (guardrails §8).
  */
 import { DatabaseSync } from 'node:sqlite'
-import { mkdirSync } from 'node:fs'
+import {
+  closeSync,
+  copyFileSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  statSync
+} from 'node:fs'
 import { join } from 'node:path'
 
 export type Db = DatabaseSync
@@ -479,22 +490,258 @@ const MIGRATIONS: string[] = [
   `
 ]
 
-export function openDb(dataDir: string | ':memory:'): Db {
-  let db: Db
-  if (dataDir === ':memory:') {
-    db = new DatabaseSync(':memory:')
-  } else {
-    mkdirSync(dataDir, { recursive: true })
-    db = new DatabaseSync(join(dataDir, 'titan117.db'))
-    db.exec('pragma journal_mode = wal')
-  }
-  db.exec('pragma foreign_keys = on')
-  migrate(db)
-  return db
+/** The database's file in the data folder. */
+export const DB_FILE = 'titan117.db'
+/** How many rolling backups are kept next to it (decisions §85). */
+export const BACKUPS_KEPT = 3
+/** A new backup is taken at most this often, and only when something changed. */
+export const BACKUP_EVERY_MS = 24 * 60 * 60 * 1000
+
+const BACKUP_NAME = /^titan117\.backup-(\d{8})-(\d{6})-(\d{3})\.db$/
+
+/**
+ * What happened when the database was found damaged at start (decisions §85).
+ * Kept in `meta` until the user dismisses the notice.
+ */
+export interface DataRecovery {
+  at: number
+  /** SQLite's own words for the damage. */
+  problem: string
+  /** Where the damaged file was set aside (never deleted). */
+  damagedFile: string
+  /** The backup the data came back from, or null when there was none and the app started empty. */
+  restoredFrom: { file: string; takenAt: number } | null
 }
 
-function migrate(db: Db): void {
+export interface OpenedDb {
+  db: Db
+  /** Set when the file was damaged and was replaced at this start. */
+  recovery: DataRecovery | null
+}
+
+export function openDb(dataDir: string | ':memory:'): Db {
+  if (dataDir === ':memory:') {
+    const db = new DatabaseSync(':memory:')
+    db.exec('pragma foreign_keys = on')
+    migrate(db)
+    return db
+  }
+  return openDataDb(dataDir).db
+}
+
+/**
+ * Open the data folder's database (decisions §85): check it first with
+ * `pragma quick_check`; when it is damaged, set the file aside, bring back the
+ * newest backup that passes the same check (or start empty), and say so.
+ */
+export function openDataDb(dataDir: string, now: () => number = Date.now): OpenedDb {
+  mkdirSync(dataDir, { recursive: true })
+  const file = join(dataDir, DB_FILE)
+  let db: Db | null = null
+  let recovery: DataRecovery | null = null
+  if (existsSync(file)) {
+    const opened = openChecked(file)
+    if ('db' in opened) db = opened.db
+    else recovery = recover(dataDir, opened.problem, now())
+  }
+  if (!db) {
+    db = new DatabaseSync(file)
+    db.exec('pragma journal_mode = wal')
+  }
+  // The disk is told to keep each commit before it returns (WAL's default, said out loud).
+  db.exec('pragma synchronous = full')
+  db.exec('pragma foreign_keys = on')
+  const ready = db
+  migrate(ready, () => {
+    // A copy before the app changes the tables, if there is data worth keeping.
+    if (!recovery || recovery.restoredFrom) backupDb(ready, dataDir, now())
+  })
+  if (recovery) setMeta(ready, RECOVERY_KEY, recovery)
+  return { db: ready, recovery }
+}
+
+const RECOVERY_KEY = 'dataRecovery'
+
+/** The notice the window shows after a recovery, until the user dismisses it. */
+export function recoveryNotice(db: Db): DataRecovery | null {
+  return getMeta<DataRecovery | null>(db, RECOVERY_KEY, null)
+}
+
+export function dismissRecoveryNotice(db: Db): void {
+  db.prepare('delete from meta where key = ?').run(RECOVERY_KEY)
+}
+
+/** SQLite's codes for a damaged file: SQLITE_CORRUPT and SQLITE_NOTADB. A busy or locked file is not damage. */
+function isDamage(error: unknown): boolean {
+  const code = (error as { errcode?: unknown })?.errcode
+  if (typeof code === 'number') return (code & 0xff) === 11 || (code & 0xff) === 26
+  return /malformed|not a database|corrupt/i.test(String((error as Error)?.message ?? error))
+}
+
+function damageText(error: unknown): string {
+  return String((error as { errstr?: unknown })?.errstr ?? (error as Error)?.message ?? error)
+}
+
+/** `pragma quick_check` on an open database: null when it passes, else what it found. */
+export function checkDb(db: Db): string | null {
+  try {
+    const rows = db.prepare('pragma quick_check').all() as { quick_check: string }[]
+    if (rows.length === 1 && rows[0].quick_check === 'ok') return null
+    return rows
+      .slice(0, 3)
+      .map((r) => r.quick_check)
+      .join('; ')
+  } catch (error) {
+    if (isDamage(error)) return damageText(error)
+    throw error
+  }
+}
+
+function openChecked(file: string): { db: Db } | { problem: string } {
+  let db: Db | null = null
+  try {
+    db = new DatabaseSync(file)
+    db.exec('pragma journal_mode = wal')
+    const problem = checkDb(db)
+    if (problem === null) return { db }
+    db.close()
+    return { problem }
+  } catch (error) {
+    try {
+      db?.close()
+    } catch {
+      // Already unusable.
+    }
+    if (isDamage(error)) return { problem: damageText(error) }
+    throw error
+  }
+}
+
+/** A backup file, checked read-only: null when it passes. */
+function checkFile(file: string): string | null {
+  let db: Db | null = null
+  try {
+    db = new DatabaseSync(file, { readOnly: true })
+    return checkDb(db)
+  } catch (error) {
+    return damageText(error)
+  } finally {
+    try {
+      db?.close()
+    } catch {
+      // Nothing to close.
+    }
+  }
+}
+
+function stamp(at: number): string {
+  return new Date(at)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace('T', '-')
+    .replace('.', '-')
+    .replace('Z', '')
+}
+
+/** The backups next to the database, newest first. */
+export function listBackups(dataDir: string): { file: string; takenAt: number }[] {
+  let names: string[] = []
+  try {
+    names = readdirSync(dataDir)
+  } catch {
+    return []
+  }
+  return names
+    .map((name) => {
+      const m = BACKUP_NAME.exec(name)
+      if (!m) return null
+      const [, d, t, ms] = m
+      const takenAt = Date.UTC(
+        Number(d.slice(0, 4)),
+        Number(d.slice(4, 6)) - 1,
+        Number(d.slice(6, 8)),
+        Number(t.slice(0, 2)),
+        Number(t.slice(2, 4)),
+        Number(t.slice(4, 6)),
+        Number(ms)
+      )
+      return { file: join(dataDir, name), takenAt }
+    })
+    .filter((b): b is { file: string; takenAt: number } => b !== null)
+    .sort((a, b) => b.takenAt - a.takenAt)
+}
+
+/**
+ * A rolling backup (decisions §85): `VACUUM INTO` a new file next to the
+ * database, flushed to disk, then the oldest beyond `BACKUPS_KEPT` removed.
+ */
+export function backupDb(db: Db, dataDir: string, at: number): string {
+  const target = join(dataDir, `titan117.backup-${stamp(at)}.db`)
+  const partial = `${target}.partial`
+  rmSync(partial, { force: true })
+  db.prepare('vacuum into ?').run(partial)
+  const fd = openSync(partial, 'r+')
+  try {
+    fsyncSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+  renameSync(partial, target)
+  for (const old of listBackups(dataDir).slice(BACKUPS_KEPT)) rmSync(old.file, { force: true })
+  return target
+}
+
+/** Whether the database file changed after `at` (its write-ahead log counts when it has content). */
+function fileChangedSince(dataDir: string, at: number): boolean {
+  const main = statSync(join(dataDir, DB_FILE), { throwIfNoEntry: false })
+  const wal = statSync(join(dataDir, `${DB_FILE}-wal`), { throwIfNoEntry: false })
+  return (main?.mtimeMs ?? 0) > at || (!!wal && wal.size > 0 && wal.mtimeMs > at)
+}
+
+export type BackupOutcome = 'taken' | 'recent' | 'unchanged' | 'damaged'
+
+/**
+ * The daily backup: taken when the newest one is a day old and the database
+ * changed since. A database that fails its check is never backed up, so a
+ * damaged copy can't push the good ones out.
+ */
+export function maybeBackup(
+  db: Db,
+  dataDir: string,
+  at: number
+): { outcome: BackupOutcome; problem?: string } {
+  const newest = listBackups(dataDir)[0]
+  if (newest && at - newest.takenAt < BACKUP_EVERY_MS) return { outcome: 'recent' }
+  if (newest && !fileChangedSince(dataDir, newest.takenAt)) return { outcome: 'unchanged' }
+  const problem = checkDb(db)
+  if (problem !== null) return { outcome: 'damaged', problem }
+  backupDb(db, dataDir, at)
+  return { outcome: 'taken' }
+}
+
+/** Set the damaged file aside and bring back the newest good backup, if there is one. */
+function recover(dataDir: string, problem: string, at: number): DataRecovery {
+  const file = join(dataDir, DB_FILE)
+  const damagedFile = join(dataDir, `titan117.damaged-${stamp(at)}.db`)
+  renameSync(file, damagedFile)
+  // Its write-ahead log goes with it: replayed onto a restored copy it would damage that too.
+  for (const suffix of ['-wal', '-shm'])
+    if (existsSync(file + suffix)) renameSync(file + suffix, damagedFile + suffix)
+  let restoredFrom: DataRecovery['restoredFrom'] = null
+  for (const backup of listBackups(dataDir)) {
+    if (checkFile(backup.file) !== null) continue
+    const partial = `${file}.restoring`
+    copyFileSync(backup.file, partial)
+    renameSync(partial, file)
+    restoredFrom = backup
+    break
+  }
+  return { at, problem, damagedFile, restoredFrom }
+}
+
+function migrate(db: Db, beforeChange?: () => void): void {
   const current = (db.prepare('pragma user_version').get() as { user_version: number }).user_version
+  if (current > 0 && current < MIGRATIONS.length) beforeChange?.()
   for (let v = current; v < MIGRATIONS.length; v++) {
     db.exec('begin')
     try {

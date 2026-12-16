@@ -47,7 +47,7 @@ Built from the mockup the owner approved.
 - **Checks:**
   - `test/sound.test.ts` passes (4 tests), as does the full suite (973 passed). Typecheck and lint are clean.
   - Seen in the running app: Settings → Sound, the message box and the glass + menu. No sound has been heard by a person yet.
-  - The local engine log shows "database disk image is malformed" errors since 14 Dec 2026. They don't come from this change and need a look of their own.
+  - The dev app started from a Claude session showed "database disk image is malformed". That was the Claude desktop app's private copy of `%APPDATA%`, half-copied with pages 112–222 blank. The real database and engine log are healthy. Damage safeguards and a separate development data folder are a separate piece of work.
 
 ### 16 Dec 2026 · An agent from a sentence (decisions §83)
 
