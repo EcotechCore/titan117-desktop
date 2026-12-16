@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 16 Dec 2026 · A folder-trigger test that failed by chance on Linux
+
+`main`'s CI failed once after #93 on `events.test.ts` ("a file's name decides too"); the same code had passed on the pull request, and neither the test nor the automation code changed. The cause is the test's timing: Linux stamps files with a coarse clock that can lag `Date.now()` by a few milliseconds, and the test's fake clock jumps a minute, so both files could look no newer than the trigger, or the same age as each other. The test now starts its clock a second early and dates the second file two seconds later. Test-only; the trigger itself is unchanged (in real time its 10-second settle keeps files apart). Passed 5 runs in a row on Windows; the Linux lag itself can't be reproduced here.
+
 ### 16 Dec 2026 · The skill library with revisions (decisions §81)
 
 Track D of the owner's OpenBot plan (ideas only; no OpenBot code). Skills stay `skills/<name>.md`, named the same way, with one optional `example:` header line. New `src/engine/lib/skill-library.ts` keeps every saved text in `skills/.library/revisions/<name>/<n>.md` (a hand edit and a skill from before revisions are kept too) and pins and edited copies in `skills/.library/pins.json`, keyed by the agent's name. `skills.ts` saves through it and adds `library`, `revision`, `pin`, `editCopy`, `dropCopy`, `setExample` and `forAgent` to the skill store, plus `skillLibraryRoute()` for the screen's routes. New Skills screen (`Skills.tsx`, Customize → Skills): skills, Try, the example, each agent's revision (pinned, following, modified, behind), moving a pin, editing an agent's copy, and each revision's text. `skill_save` still asks every time. Tests: `skill-library.test.ts` (24, one through the real local API).
