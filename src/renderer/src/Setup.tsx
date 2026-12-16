@@ -97,14 +97,26 @@ function Checks({ checks, onFix }: { checks: SetupCheck[]; onFix: FixHandler }):
   )
 }
 
+/**
+ * Layout v3 (decisions §86.10) splits Setup across Settings: `health` is Settings ›
+ * Engine and health, `general` holds cost limits, takeover, keeping awake, your
+ * rules and the web library, and `notifications` sits on Notifications and sound.
+ */
+export type SetupPart = 'health' | 'general' | 'notifications'
+
 export function SetupView({
   client,
   changed,
+  part = 'health',
+  engineRow,
   onFix,
   onProblem
 }: {
   client: EngineClient | null
   changed: number
+  part?: SetupPart
+  /** The engine's own row (running, version), shown at the top of Engine and health. */
+  engineRow?: React.ReactNode
   onFix: FixHandler
   onProblem(error: unknown): void
 }): React.JSX.Element {
@@ -150,9 +162,71 @@ export function SetupView({
   if (!state) return <div className="list-view" />
   const open = state.checks.filter((c) => c.status !== 'ready').length
 
+  if (part === 'notifications')
+    return (
+      <>
+        <label className="row choice">
+          <input
+            type="checkbox"
+            checked={state.notifications !== false}
+            onChange={async (e) => {
+              try {
+                await client!.send('PUT', '/v1/notifications', { on: e.target.checked })
+                setState({ ...state, notifications: e.target.checked })
+              } catch (error) {
+                onProblem(error)
+              }
+            }}
+          />
+          <span className="row-main">
+            <span className="row-title">Notifications</span>
+            <span className="muted">
+              When a task finishes, fails, pauses or needs your OK while Titan117 isn’t in front.
+            </span>
+          </span>
+        </label>
+      </>
+    )
+
+  if (part === 'general')
+    return (
+      <>
+        {client && (
+          <>
+            <CostLimitsSection
+              client={client}
+              state={state}
+              onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+              onProblem={onProblem}
+            />
+            <TakeoverSection
+              client={client}
+              state={state}
+              onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+              onProblem={onProblem}
+            />
+            <AwakeSection
+              client={client}
+              state={state}
+              onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+              onProblem={onProblem}
+            />
+            <RulesSection
+              client={client}
+              state={state}
+              onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
+              onProblem={onProblem}
+            />
+            <LibrarySection client={client} onProblem={onProblem} />
+          </>
+        )}
+      </>
+    )
+
   return (
     <div className="list-view">
-      <h1 className="view-title">Setup</h1>
+      <h1 className="view-title">Engine and health</h1>
+      {engineRow}
       <p className="muted">
         What’s ready on this laptop, what’s missing for what you want to do, and what to fix.{' '}
         {open ? `${open} thing${open === 1 ? '' : 's'} to look at.` : 'Everything is ready.'}
@@ -170,57 +244,6 @@ export function SetupView({
 
       <h2 className="section">Checklist</h2>
       <Checks checks={state.checks} onFix={onFix} />
-
-      <label className="row choice">
-        <input
-          type="checkbox"
-          checked={state.notifications !== false}
-          onChange={async (e) => {
-            try {
-              await client!.send('PUT', '/v1/notifications', { on: e.target.checked })
-              setState({ ...state, notifications: e.target.checked })
-            } catch (error) {
-              onProblem(error)
-            }
-          }}
-        />
-        <span className="row-main">
-          <span className="row-title">Notifications</span>
-          <span className="muted">
-            When a task finishes, fails, pauses or needs your OK while Titan117 isn’t in front.
-          </span>
-        </span>
-      </label>
-
-      {client && (
-        <>
-          <CostLimitsSection
-            client={client}
-            state={state}
-            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
-            onProblem={onProblem}
-          />
-          <TakeoverSection
-            client={client}
-            state={state}
-            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
-            onProblem={onProblem}
-          />
-          <AwakeSection
-            client={client}
-            state={state}
-            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
-            onProblem={onProblem}
-          />
-          <RulesSection
-            client={client}
-            state={state}
-            onState={(patch) => setState((s) => (s ? { ...s, ...patch } : s))}
-            onProblem={onProblem}
-          />
-          <LibrarySection client={client} onProblem={onProblem} />
-        </>
-      )}
 
       <h2 className="section">What you use Titan117 for</h2>
       <div className="interests">

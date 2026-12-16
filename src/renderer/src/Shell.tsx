@@ -1,130 +1,58 @@
-// Layout v2 (decisions §67): the short sidebar, the Customize and Settings
-// screens that gather what used to be sidebar rows, and Ctrl K search.
-// Every screen the old sidebar reached is reachable from here.
+// Layout v3 (decisions §86): Chats' list panel (§86.5: search, All and Needs
+// you, each folder as a card of tasks, loose tasks in their own) and Ctrl K
+// search. What it lists is worked out in chats-lib.ts. The screens moved to the icon column
+// (Rail.tsx) and Settings (Settings.tsx); every screen stays reachable.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BrowserProfiles } from './BrowserProfiles'
-import { ScreenAskRow } from './ScreenAsk'
-import { SoundRow } from './SoundRow'
 
-import type { AgentDef, Approval, EngineState, Task } from '../../shared/protocol'
-import type { AccountView } from '../../preload/index.d'
-import { AccountBox } from './Account'
+import type { AgentDef, Approval, ApprovalAnswer, Task } from '../../shared/protocol'
+import { chatList, needsReview, type ChatRow, type ChatsTab } from './chats-lib'
 import { folderName } from './format'
-import { age, groupTasks } from './layout-lib'
-import type { SidebarAppInfo } from './SidebarApp'
+import { MORE_ITEMS, SETTINGS_GROUPS, type IconName } from './frame-lib'
+import { age } from './layout-lib'
 import type { View } from './state'
-import { Icon } from './ui'
+import { Eyes, Icon } from './ui'
 
-type IconName = Parameters<typeof Icon>[0]['name']
-
-/** The screens Customize gathers, in the order the owner listed them. */
-const CUSTOMIZE: { view: View; title: string; icon: IconName; line: string }[] = [
-  {
-    view: { kind: 'memory' },
-    title: 'Memory',
-    icon: 'brain',
-    line: 'What agents remember, skills and past tasks'
-  },
-  {
-    view: { kind: 'skills' },
-    title: 'Skills',
-    icon: 'book',
-    line: 'Skill revisions, which agent is on which, and Try'
-  },
-  {
-    view: { kind: 'connectors' },
-    title: 'Connectors',
-    icon: 'plug',
-    line: 'Mail, calendars and the services you connect'
-  },
-  {
-    view: { kind: 'addons' },
-    title: 'Add-ons',
-    icon: 'box',
-    line: 'Agents, skills, tools and apps from the marketplace'
-  },
-  {
-    view: { kind: 'models' },
-    title: 'Models',
-    icon: 'chip',
-    line: 'Local and cloud models, and the default'
-  },
-  { view: { kind: 'keys' }, title: 'Keys', icon: 'shield', line: 'Your own API keys' },
-  {
-    view: { kind: 'search' },
-    title: 'Web search',
-    icon: 'globe',
-    line: 'How agents search the web'
-  },
-  {
-    view: { kind: 'remote' },
-    title: 'Remote control',
-    icon: 'send',
-    line: 'Your phone and chat channels, off by default'
-  },
-  {
-    view: { kind: 'team' },
-    title: 'Team',
-    icon: 'users',
-    line: 'Agents and apps shared with your team'
-  },
-  { view: { kind: 'setup' }, title: 'Setup', icon: 'check', line: 'The checklist and health' },
-  {
-    view: { kind: 'compare' },
-    title: 'Compare',
-    icon: 'chart',
-    line: 'The same task on several models'
-  }
+/** The screens Ctrl K finds by name, beyond More and Settings' pages. */
+const SCREENS: { view: View; title: string; icon: IconName }[] = [
+  { view: { kind: 'start' }, title: 'Chats', icon: 'tasks' },
+  { view: { kind: 'automations' }, title: 'Automations', icon: 'calendar' },
+  { view: { kind: 'automations', part: 'recordings' }, title: 'Recordings', icon: 'video' },
+  { view: { kind: 'apps' }, title: 'Apps', icon: 'app' },
+  { view: { kind: 'documents' }, title: 'Library · Documents', icon: 'library' },
+  { view: { kind: 'artifacts' }, title: 'Artifacts', icon: 'file' },
+  { view: { kind: 'approvals' }, title: 'Approvals', icon: 'shield' },
+  { view: { kind: 'addons' }, title: 'Marketplace', icon: 'store' },
+  { view: { kind: 'settings' }, title: 'Settings', icon: 'gear' },
+  { view: { kind: 'keys' }, title: 'Keys', icon: 'shield' }
 ]
 
-/** Screens that have no row of their own in the sidebar. */
-const MORE: { view: View; title: string; icon: IconName; line: string }[] = [
-  {
-    view: { kind: 'approvals' },
-    title: 'Approvals',
-    icon: 'shield',
-    line: 'Everything waiting for your OK'
-  },
-  { view: { kind: 'code' }, title: 'Code', icon: 'code', line: 'The code builder' },
-  {
-    view: { kind: 'documents' },
-    title: 'Documents',
-    icon: 'folder',
-    line: 'Document folders and search'
-  },
-  { view: { kind: 'artifacts' }, title: 'Artifacts', icon: 'file', line: 'Everything agents made' },
-  {
-    view: { kind: 'marketing' },
-    title: 'Marketing',
-    icon: 'tag',
-    line: 'Brand kit, calendar and videos'
-  }
-]
-
-const CUSTOMIZE_KINDS = new Set<string>(CUSTOMIZE.map((c) => c.view.kind).concat('customize'))
-
-export function Sidebar({
+export function ChatsPanel({
   view,
   tasks,
   approvals,
-  engine,
-  apps,
+  lastTexts,
+  folders,
+  colorOf,
   onView,
   onNew,
-  onAutomations
+  onAnswer
 }: {
   view: View
   tasks: Task[]
   approvals: Approval[]
-  engine: EngineState
-  apps: SidebarAppInfo[]
+  lastTexts: Record<string, string>
+  folders: string[]
+  colorOf(agent: string): string
   onView(view: View): void
   onNew(): void
-  onAutomations(): void
+  onAnswer(id: string, answer: ApprovalAnswer): void
 }): React.JSX.Element {
   const taskId = view.kind === 'task' ? view.id : null
-  const { folders, loose } = groupTasks(tasks, engine.folders)
-  const needs = new Set(approvals.map((a) => a.taskId))
+  const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<ChatsTab>('all')
+  const [closed, setClosed] = useState<Set<string>>(() => new Set())
+  const list = chatList({ tasks, approvals, folders, lastTexts, query, tab })
+  const searching = query.trim() !== ''
   // Ages tick over once a minute.
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => {
@@ -132,232 +60,189 @@ export function Sidebar({
     return () => clearInterval(timer)
   }, [])
 
-  const row = (on: boolean): string => (on ? 'nav on' : 'nav')
-  const taskRow = (t: Task, nested: boolean): React.JSX.Element => (
-    <button
-      key={t.id}
-      className={`${row(taskId === t.id)}${nested ? ' nav-task' : ''}`}
-      onClick={() => onView({ kind: 'task', id: t.id })}
-      title={t.title}
-    >
-      <span className="nav-text">
-        {t.title}
-        {t.syncedFrom && <span className="muted"> · from {t.syncedFrom}</span>}
-      </span>
-      {needs.has(t.id) || t.status === 'waiting' ? (
-        <span className="dot dot-needs" aria-label="Needs you" />
-      ) : t.status === 'running' ? (
-        <span className="dot dot-running" aria-label="Working" />
-      ) : t.status === 'error' ? (
-        <span className="dot dot-error" aria-label="Error" />
-      ) : (
-        <span className="age">{age(t.updatedAt, now)}</span>
-      )}
-    </button>
-  )
+  const open = (id: string): void => onView({ kind: 'task', id })
+  const toggle = (key: string): void =>
+    setClosed((was) => {
+      const next = new Set(was)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
 
-  return (
-    <nav className="side" aria-label="Main">
-      <button className="new-task" onClick={onNew}>
-        <Icon name="plus" /> New task <kbd>Ctrl N</kbd>
+  const taskRow = ({ task: t, line, approvals: waiting }: ChatRow): React.JSX.Element => (
+    <div key={t.id} className="chat-item">
+      <button
+        className={taskId === t.id ? 'chat-row on' : 'chat-row'}
+        aria-current={taskId === t.id ? 'page' : undefined}
+        onClick={() => open(t.id)}
+        title={t.title}
+      >
+        <span className="chat-face">
+          <Eyes name={t.agent} color={colorOf(t.agent)} state="idle" size="chip" still />
+          {waiting.length > 0 && (
+            <span className="chat-count" aria-label={`${waiting.length} waiting for you`}>
+              {waiting.length}
+            </span>
+          )}
+        </span>
+        <span className="chat-main">
+          <span className="chat-top">
+            <strong className="chat-title">{t.title}</strong>
+            <span className="chat-tag">{t.agent}</span>
+            {t.status === 'running' ? (
+              <span className="dot dot-running" aria-label="Working" />
+            ) : t.status === 'error' ? (
+              <span className="dot dot-error" aria-label="Error" />
+            ) : (
+              <span className="chat-time">{age(t.updatedAt, now)}</span>
+            )}
+          </span>
+          <span className="chat-line">
+            {line ||
+              (t.syncedFrom ? `From ${t.syncedFrom}` : t.status === 'running' ? 'Working…' : ' ')}
+          </span>
+        </span>
       </button>
-
-      <div className="side-nav">
-        <button className={row(view.kind === 'automations')} onClick={onAutomations}>
-          <Icon name="calendar" /> <span className="nav-text">Automations</span>
-        </button>
-        <button className={row(view.kind === 'apps')} onClick={() => onView({ kind: 'apps' })}>
-          <Icon name="app" /> <span className="nav-text">Apps</span>
-        </button>
-        {apps.map((a) => (
-          <button
-            key={a.id}
-            className={`${row(view.kind === 'sidebar-app' && view.id === a.id)} nav-task`}
-            onClick={() => onView({ kind: 'sidebar-app', id: a.id })}
-          >
-            <span className="nav-text">{a.title}</span>
-            {a.error && <span className="dot dot-error" aria-label="reported an error" />}
-          </button>
-        ))}
-        <button className={row(view.kind === 'agents')} onClick={() => onView({ kind: 'agents' })}>
-          <Icon name="users" /> <span className="nav-text">Agents</span>
-        </button>
-        <button
-          className={row(CUSTOMIZE_KINDS.has(view.kind))}
-          onClick={() => onView({ kind: 'customize' })}
-        >
-          <Icon name="list" /> <span className="nav-text">Customize</span>
-          <span className="age">memory, keys…</span>
-        </button>
-      </div>
-
-      <div className="side-scroll">
-        <p className="label">
-          Folders
-          <button
-            className="icon-btn label-btn"
-            aria-label="Allow a folder"
-            title="Allow a folder"
-            onClick={() => void window.titan117.addFolder()}
-          >
-            <Icon name="plus" />
-          </button>
-        </p>
-        {folders.length === 0 && <p className="hint">None yet. Titan can&apos;t see any files.</p>}
-        {folders.map(({ folder, tasks: inside }) => (
-          <div key={folder} className="folder-group">
-            <div className="folder" title={folder}>
-              <Icon name="folder" />
-              <span className="nav-text">{folderName(folder)}</span>
-              <button
-                className="icon-btn folder-x"
-                aria-label={`Stop allowing ${folder}`}
-                title="Stop allowing this folder"
-                onClick={() => void window.titan117.removeFolder(folder)}
-              >
-                <Icon name="x" />
+      {tab === 'needs' &&
+        waiting.map((a) => (
+          <div key={a.id} className="chat-approval" role="group" aria-label="Approval needed">
+            <p className="chat-approval-what">
+              <Icon name="shield" />
+              <span>{a.summary}</span>
+            </p>
+            <div className="chat-approval-actions">
+              {needsReview(a) ? (
+                <button className="btn btn-primary btn-small" onClick={() => open(a.taskId)}>
+                  Review
+                </button>
+              ) : (
+                <button
+                  className="btn btn-primary btn-small"
+                  onClick={() => onAnswer(a.id, 'approve')}
+                >
+                  Approve
+                </button>
+              )}
+              <button className="btn btn-small" onClick={() => onAnswer(a.id, 'deny')}>
+                Deny
               </button>
             </div>
-            {inside.map((t) => taskRow(t, true))}
           </div>
         ))}
+    </div>
+  )
 
-        <p className="label">
-          Tasks
-          <button
-            className="icon-btn label-btn"
-            aria-label="New task"
-            title="New task"
-            onClick={onNew}
-          >
-            <Icon name="plus" />
-          </button>
-        </p>
-        {tasks.length === 0 && <p className="hint">No tasks yet.</p>}
-        {loose.map((t) => taskRow(t, false))}
-      </div>
-
-      <div className="side-foot">
+  return (
+    <nav className="side chats" aria-label="Chats">
+      <div className="chats-find">
+        <label className="panel-search chats-search">
+          <Icon name="search" />
+          <input
+            type="search"
+            placeholder="Search tasks"
+            aria-label="Search tasks"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') setQuery('')
+            }}
+          />
+        </label>
         <button
-          className={row(view.kind === 'settings')}
-          onClick={() => onView({ kind: 'settings' })}
+          className="chats-new"
+          aria-label="New task (Ctrl N)"
+          title="New task (Ctrl N)"
+          onClick={onNew}
         >
-          <Icon name="chip" /> <span className="nav-text">Settings</span>
-          <span className={engine ? 'dot dot-done' : 'dot dot-error'} aria-hidden="true" />
+          <Icon name="plus" />
         </button>
       </div>
-    </nav>
-  )
-}
 
-/** A grid of screens, each a card with one line (Customize). */
-function Cards({
-  items,
-  onView
-}: {
-  items: { view: View; title: string; icon: IconName; line: string }[]
-  onView(view: View): void
-}): React.JSX.Element {
-  return (
-    <div className="cards">
-      {items.map((c) => (
-        <button key={c.title} className="card" onClick={() => onView(c.view)}>
-          <span className="row-icon">
-            <Icon name={c.icon} />
-          </span>
-          <span className="card-main">
-            <span className="card-title">{c.title}</span>
-            <span className="muted">{c.line}</span>
-          </span>
+      <div className="chats-tabs" role="tablist" aria-label="Which tasks">
+        <button
+          role="tab"
+          aria-selected={tab === 'all'}
+          className={tab === 'all' ? 'chats-tab on' : 'chats-tab'}
+          onClick={() => setTab('all')}
+        >
+          All
         </button>
-      ))}
-    </div>
-  )
-}
+        <button
+          role="tab"
+          aria-selected={tab === 'needs'}
+          className={tab === 'needs' ? 'chats-tab on' : 'chats-tab'}
+          onClick={() => setTab('needs')}
+        >
+          Needs you
+          {list.needsCount > 0 && <span className="count">{list.needsCount}</span>}
+        </button>
+        <span className="chats-tabs-fill" />
+        <button
+          className="icon-btn"
+          aria-label="Allow a folder"
+          title="Allow a folder"
+          onClick={() => void window.titan117.addFolder()}
+        >
+          <Icon name="folder" />
+        </button>
+      </div>
 
-export function CustomizeView({
-  onView,
-  onReport
-}: {
-  onView(view: View): void
-  onReport(): void
-}): React.JSX.Element {
-  return (
-    <div className="list-view">
-      <h1 className="view-title">Customize</h1>
-      <p className="muted">How Titan117 works on this laptop.</p>
-      <Cards items={CUSTOMIZE} onView={onView} />
-      <h2 className="section">More screens</h2>
-      <Cards items={MORE} onView={onView} />
-      <button className="nav report-row" onClick={onReport}>
-        <Icon name="flag" /> Report a problem
-      </button>
-    </div>
-  )
-}
-
-export function SettingsView({
-  account,
-  engine,
-  status,
-  onView,
-  onReport
-}: {
-  account: AccountView | null
-  engine: EngineState
-  status: 'connecting' | 'ready' | 'lost'
-  onView(view: View): void
-  onReport(): void
-}): React.JSX.Element {
-  return (
-    <div className="list-view">
-      <h1 className="view-title">Settings</h1>
-      <div className="row">
-        <span className="row-icon">
-          <Icon name="users" />
-        </span>
-        <div className="row-main">
-          <p className="row-title">Account</p>
-          {account && (account.signedIn || account.enforced) ? (
-            <AccountBox view={account} />
-          ) : (
-            <p className="muted">Not signed in. Everything on this laptop still works.</p>
-          )}
-        </div>
-        {account && !account.signedIn && (
-          <button
-            className="btn"
-            disabled={!account.configured}
-            onClick={() => void window.titan117.account.signIn().catch(() => undefined)}
-          >
-            Sign in
-          </button>
+      <div className="side-scroll chats-scroll">
+        {list.nothingMatches && (
+          <p className="hint chats-empty">
+            {searching
+              ? 'No task matches.'
+              : tab === 'needs'
+                ? 'Nothing is waiting for you.'
+                : tasks.length === 0
+                  ? 'No tasks yet.'
+                  : ''}
+          </p>
+        )}
+        {list.cards.map((card) => {
+          const key = card.folder ?? ':loose'
+          const shut = closed.has(key) && !searching
+          return (
+            <section key={key} className="chat-card" aria-label={card.title}>
+              <header className="chat-card-head" title={card.folder ?? undefined}>
+                <button
+                  className="chat-card-toggle"
+                  aria-expanded={!shut}
+                  onClick={() => toggle(key)}
+                >
+                  <Icon name={card.folder ? 'folder' : 'tasks'} />
+                  <span className="nav-text">{card.title}</span>
+                  {shut && <span className="chat-card-n">{card.rows.length}</span>}
+                  <Icon name={shut ? 'forward' : 'chevron'} />
+                </button>
+                {card.folder && (
+                  <button
+                    className="icon-btn folder-x"
+                    aria-label={`Stop allowing ${card.folder}`}
+                    title="Stop allowing this folder"
+                    onClick={() => void window.titan117.removeFolder(card.folder!)}
+                  >
+                    <Icon name="x" />
+                  </button>
+                )}
+              </header>
+              {!shut && card.rows.length === 0 && (
+                <p className="hint chat-card-empty">No tasks here yet.</p>
+              )}
+              {!shut && card.rows.map(taskRow)}
+            </section>
+          )
+        })}
+        {folders.length === 0 && tab === 'all' && !searching && (
+          <p className="hint chats-empty">
+            No folder allowed yet, so Titan can&apos;t see any files.{' '}
+            <button className="link" onClick={() => void window.titan117.addFolder()}>
+              Allow a folder
+            </button>
+          </p>
         )}
       </div>
-      <div className="row">
-        <span className="row-icon">
-          <Icon name="chip" />
-        </span>
-        <div className="row-main">
-          <p className="row-title">
-            <span className={status === 'ready' ? 'dot dot-done' : 'dot dot-error'} />
-            {status === 'ready' ? 'Engine running' : 'Engine restarting'}
-          </p>
-          <p className="muted mono">Titan117 v{engine.appVersion}</p>
-        </div>
-        <button className="btn" onClick={() => onView({ kind: 'setup' })}>
-          Setup and health
-        </button>
-      </div>
-      <ScreenAskRow />
-      <SoundRow />
-      <BrowserProfiles />
-      <h2 className="section">Customize</h2>
-      <Cards items={CUSTOMIZE} onView={onView} />
-      <button className="nav report-row" onClick={onReport}>
-        <Icon name="flag" /> Report a problem
-      </button>
-    </div>
+    </nav>
   )
 }
 
@@ -391,23 +276,19 @@ export function Palette({
   useEffect(() => input.current?.focus(), [])
 
   const everything = useMemo<Hit[]>(() => {
-    const screens: Hit[] = [
-      ...[
-        { view: { kind: 'automations' } as View, title: 'Automations', icon: 'calendar' as const },
-        { view: { kind: 'apps' } as View, title: 'Apps', icon: 'app' as const },
-        { view: { kind: 'agents' } as View, title: 'Agents', icon: 'users' as const },
-        { view: { kind: 'customize' } as View, title: 'Customize', icon: 'list' as const },
-        { view: { kind: 'settings' } as View, title: 'Settings', icon: 'chip' as const }
-      ],
-      ...CUSTOMIZE,
-      ...MORE
-    ].map((s) => ({
-      key: `view:${s.title}`,
-      title: s.title,
-      hint: 'Screen',
-      icon: s.icon,
-      go: () => onView(s.view)
-    }))
+    const settings = SETTINGS_GROUPS.flatMap((g) =>
+      g.entries.map((e) => ({ view: e.view, title: e.label, icon: e.icon }))
+    )
+    const seen = new Set<string>()
+    const screens: Hit[] = [...SCREENS, ...MORE_ITEMS, ...settings]
+      .filter((s) => !seen.has(s.title) && !!seen.add(s.title))
+      .map((s) => ({
+        key: `view:${s.title}`,
+        title: s.title,
+        hint: settings.some((x) => x.title === s.title) ? 'Settings' : 'Screen',
+        icon: s.icon,
+        go: () => onView(s.view)
+      }))
     return [
       ...tasks
         .filter((t) => !t.parentId)

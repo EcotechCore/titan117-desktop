@@ -31,8 +31,8 @@ export type View =
   /** The team (4.2-4.4) and comparing models (2.8). */
   | { kind: 'agents' }
   | { kind: 'compare' }
-  /** Schedules, web watches and recordings (phase 13). */
-  | { kind: 'automations' }
+  /** Schedules, web watches and recordings (phase 13). `part` scrolls to the recordings. */
+  | { kind: 'automations'; part?: 'recordings' }
   | { kind: 'remote' }
   /** Teams (phase 17, decisions §68): joining a team's key and what it shares. */
   | { kind: 'team' }
@@ -40,10 +40,21 @@ export type View =
   | { kind: 'marketing' }
   /** A sidebar app (6.2), by its id. */
   | { kind: 'sidebar-app'; id: string }
-  /** Layout v2 (decisions §67): the settings-like screens gathered in one place, the account, and keys. */
-  | { kind: 'customize' }
-  | { kind: 'settings' }
+  /** Layout v3 (decisions §86.10): Settings as a full screen, on one of its own pages. */
+  | { kind: 'settings'; page?: SettingsPage }
   | { kind: 'keys' }
+
+/** Settings pages that are new in layout v3; the others are existing screens (frame-lib.ts). */
+export type SettingsPage =
+  | 'general'
+  | 'appearance'
+  | 'sound'
+  | 'keyboard'
+  | 'profile'
+  | 'plan'
+  | 'screen'
+  | 'profiles'
+  | 'updates'
 
 /** What the right panel shows: the task's details, the open artifact, or a file the task made. */
 export type RightTab = 'task' | 'artifact' | `file:${string}`
@@ -55,6 +66,8 @@ export interface AppState {
   /** Models reachable with the user's own API keys. */
   own: OwnKeyModel[]
   tasks: Task[]
+  /** Each task's latest text from you or the agent, for the Chats list's last line (§86.5). */
+  lastTexts: Record<string, string>
   approvals: Approval[]
   details: Record<string, TaskDetail>
   /** Text streaming in for a task's current step. */
@@ -86,6 +99,7 @@ export const initialState: AppState = {
   cloud: [],
   own: [],
   tasks: [],
+  lastTexts: {},
   approvals: [],
   details: {},
   streaming: {},
@@ -150,7 +164,12 @@ function onEvent(state: AppState, event: EngineEvent): AppState {
       const { taskId } = event.message
       const streaming = { ...state.streaming }
       if (event.message.message.role === 'assistant') delete streaming[taskId]
-      return withDetail({ ...state, streaming }, taskId, (d) => ({
+      const { message } = event.message
+      const lastTexts =
+        message.role !== 'tool' && message.text.trim()
+          ? { ...state.lastTexts, [taskId]: message.text.slice(0, 400) }
+          : state.lastTexts
+      return withDetail({ ...state, streaming, lastTexts }, taskId, (d) => ({
         ...d,
         messages: upsert<StoredMessage>(d.messages, event.message)
       }))
@@ -242,6 +261,7 @@ export function reducer(state: AppState, action: Action): AppState {
         status: 'ready',
         engine: action.engine,
         tasks: action.engine.tasks,
+        lastTexts: action.engine.lastTexts ?? {},
         approvals: action.engine.approvals,
         model: state.model ?? action.engine.defaultModel
       }

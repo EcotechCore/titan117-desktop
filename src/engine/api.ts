@@ -1481,6 +1481,7 @@ export function createApi(deps: {
 
     switch (key) {
       case 'GET state': {
+        const tasks = store.listTasks()
         const state: EngineState = {
           apiVersion: LOCAL_API_VERSION,
           appVersion: deps.appVersion,
@@ -1493,7 +1494,8 @@ export function createApi(deps: {
           hardware: local.hardware(),
           localProblem: local.problem(),
           localChecking: local.checking(),
-          tasks: store.listTasks(),
+          tasks,
+          lastTexts: store.lastTexts(tasks.map((t) => t.id)),
           approvals: store.listApprovals({ status: 'pending' }),
           localModels: await local.list()
         }

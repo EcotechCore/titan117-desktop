@@ -175,6 +175,8 @@ export interface EngineState {
   /** True while the engine is still finding out whether local models can run. */
   localChecking: boolean
   tasks: Task[]
+  /** Each listed task's latest text from you or the agent, for the Chats list (decisions §86.5). */
+  lastTexts?: Record<string, string>
   approvals: Approval[]
   localModels: LocalModel[]
 }

@@ -7,16 +7,8 @@
 import { useState } from 'react'
 
 import type { AccountView } from '../../preload/index.d'
+import { PLAN_NAME } from './frame-lib'
 import { Eyes } from './ui'
-
-const PLAN_NAME: Record<string, string> = {
-  starter: 'Starter',
-  pro: 'Pro',
-  max: 'Max',
-  team: 'Team seat',
-  agency: 'Agency seat',
-  custom: 'Custom'
-}
 
 function day(ms: number): string {
   return new Date(ms).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })
