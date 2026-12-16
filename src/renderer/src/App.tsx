@@ -3,7 +3,7 @@
 // drawer. Everything it shows comes from the engine's local API.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
-import { FREE_MODEL } from '../../shared/protocol'
+import { FREE_MODEL, MAX_PICTURES } from '../../shared/protocol'
 import type {
   AgentDef,
   ApprovalAnswer,
@@ -45,7 +45,7 @@ import { AutomationsView } from './Automations'
 import { MarketingView } from './Marketing'
 import { RemoteView } from './Remote'
 import { TeamView } from './Team'
-import type { TeamsView } from '../../preload/index.d'
+import type { ScreenPicture, TeamsView } from '../../preload/index.d'
 import { MediaModelsView } from './Media'
 import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
@@ -96,6 +96,8 @@ function App(): React.JSX.Element {
   // The same client, as state, for the views that load their own lists.
   const [api, setApi] = useState<EngineClient | null>(null)
   const [text, setText] = useState('')
+  // Crops of the screen waiting in the message box (decisions §80).
+  const [pictures, setPictures] = useState<ScreenPicture[]>([])
   const [estimate, setEstimate] = useState<Estimate | null>(null)
   // What the text would do without AI (decisions §73), and whether the user wants AI anyway.
   const [free, setFree] = useState<{ text: string; title: string; ai?: boolean } | null>(null)
@@ -150,6 +152,10 @@ function App(): React.JSX.Element {
   }, [api, sidebarChanged])
 
   const { engine, view, model } = state
+  const viewKind = useRef(view.kind)
+  useEffect(() => {
+    viewKind.current = view.kind
+  }, [view.kind])
   const taskId = view.kind === 'task' ? view.id : null
   const detail: TaskDetail | null = taskId ? (state.details[taskId] ?? null) : null
   const task: Task | null = detail?.task ?? null
@@ -211,6 +217,13 @@ function App(): React.JSX.Element {
               : { kind: 'task', id }
       })
     )
+    // Ask about the screen (decisions §80): a crop lands in the message box, never sent by itself.
+    window.titan117.screenAsk.onPicture((picture) => {
+      setPictures((list) => [...list, picture].slice(-MAX_PICTURES))
+      if (viewKind.current !== 'task' && viewKind.current !== 'start')
+        dispatch({ type: 'view', view: { kind: 'start' } })
+      setTimeout(() => input.current?.focus(), 0)
+    })
     const onUpdate = (s: { state: string; version?: string }): void =>
       setUpdate(s.state === 'ready' ? (s.version ?? '') : null)
     window.titan117.updates.onChange(onUpdate)
@@ -309,7 +322,10 @@ function App(): React.JSX.Element {
 
   async function send(message = text): Promise<void> {
     const api = client.current
-    if (!api || !message.trim() || busy) return
+    // Pictures go with what is typed; a click on a suggested prompt sends only its words.
+    const shots = message === text ? pictures.map((p) => p.dataUrl) : []
+    if (!api || (!message.trim() && !shots.length) || busy) return
+    if (!model && shots.length) return dispatch({ type: 'view', view: { kind: 'models' } })
     if (!model) {
       // Without a model, only a free action can run.
       const isFree =
@@ -323,11 +339,16 @@ function App(): React.JSX.Element {
     }
     try {
       if (task) {
-        await api.send('POST', `/v1/tasks/${task.id}/messages`, { text: message, model })
+        await api.send('POST', `/v1/tasks/${task.id}/messages`, {
+          text: message,
+          model,
+          ...(shots.length ? { pictures: shots } : {})
+        })
       } else {
         const { task: created } = await api.send<{ task: Task }>('POST', '/v1/tasks', {
           text: message,
           ...(model ? { model } : {}),
+          ...(shots.length ? { pictures: shots } : {}),
           ...(withAi ? { free: false } : {}),
           mode: research || /^research\b/i.test(message) ? 'research' : 'normal',
           agent: agentName
@@ -341,6 +362,7 @@ function App(): React.JSX.Element {
         dispatch({ type: 'view', view: { kind: 'task', id: created.id } })
       }
       setText('')
+      if (shots.length) setPictures([])
     } catch (error) {
       fail(error)
     }
@@ -1037,6 +1059,23 @@ function App(): React.JSX.Element {
                     onCancel={cancelVoice}
                   />
                 )}
+                {pictures.length > 0 && (
+                  <div className="box-pictures" aria-label="Pictures to send">
+                    {pictures.map((p, i) => (
+                      <figure key={`${i}-${p.dataUrl.length}`} className="box-picture">
+                        <img src={p.dataUrl} alt={`Part of your screen, ${p.width}×${p.height}`} />
+                        <button
+                          className="box-picture-remove"
+                          aria-label="Remove this picture"
+                          title="Remove"
+                          onClick={() => setPictures((list) => list.filter((_, j) => j !== i))}
+                        >
+                          <Icon name="x" />
+                        </button>
+                      </figure>
+                    ))}
+                  </div>
+                )}
                 <textarea
                   style={voice !== 'off' ? { display: 'none' } : undefined}
                   ref={input}
@@ -1077,6 +1116,16 @@ function App(): React.JSX.Element {
                           }}
                         >
                           <Icon name="folder" /> Allow a folder…
+                        </button>
+                        <button
+                          role="menuitem"
+                          title="Drag over part of the screen; only that part is added to your message"
+                          onClick={() => {
+                            setPlus(false)
+                            void window.titan117.screenAsk.start()
+                          }}
+                        >
+                          <Icon name="screen" /> Ask about the screen…
                         </button>
                         {!task && (
                           <button

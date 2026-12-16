@@ -20,6 +20,23 @@ export interface AccountView {
   enforced: boolean
 }
 
+/** Ask about the screen's settings (decisions §80). */
+export interface ScreenAskView {
+  on: boolean
+  shortcut: string
+  /** False when another app holds the keys. */
+  registered: boolean
+  /** Why a change was refused. */
+  error?: string
+}
+
+/** A crop of the screen on its way into the message box. */
+export interface ScreenPicture {
+  dataUrl: string
+  width: number
+  height: number
+}
+
 interface GitHubSignInStatus {
   configured: boolean
   signedIn: boolean
@@ -72,6 +89,17 @@ declare global {
           }) => void
         ): void
       }
+      /** Ask about the screen (decisions §80). */
+      screenAsk: {
+        status(): Promise<ScreenAskView>
+        set(next: { on?: boolean; shortcut?: string }): Promise<ScreenAskView>
+        /** Opens the overlay now (the window steps aside for the picture). */
+        start(): Promise<boolean>
+        onPicture(listener: (picture: ScreenPicture) => void): void
+        onChange(listener: (view: ScreenAskView) => void): void
+      }
+      /** `process.platform`, for labels such as ⌘ or Ctrl. */
+      platform: string
       /** A notification was clicked: open that task (1.9). */
       onOpenTask(listener: (taskId: string) => void): void
       /** The user's own API keys. A key goes in once and never comes back to the page. */

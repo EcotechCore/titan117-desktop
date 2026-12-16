@@ -13,12 +13,14 @@ import type {
   ApprovalStatus,
   ChatMessage,
   EngineEvent,
+  PictureRef,
   Risk,
   StoredMessage,
   Task,
   TaskStatus
 } from '../shared/protocol'
 import type { Db } from './lib/db'
+import type { Picture } from './lib/pictures'
 import { redact, redactDeep } from './redact'
 
 export type Emit = (event: EngineEvent) => void
@@ -98,6 +100,10 @@ export interface Store {
   ): Task
   addMessage(taskId: string, message: ChatMessage): StoredMessage
   listMessages(taskId: string): StoredMessage[]
+  /** Keeps a picture the user put in a message (decisions §80); the message holds its id. */
+  addPicture(taskId: string, picture: Picture): PictureRef
+  /** A task's picture, or null when it isn't on this laptop (a conversation carried by sync). */
+  getPicture(taskId: string, id: string): Picture | null
   /**
    * Conversations for sync (decisions §65.3): finished top-level tasks changed
    * after `since`, oldest first, each with its messages.
@@ -276,6 +282,27 @@ export function createStore(db: Db, emit: Emit): Store {
       const stored: StoredMessage = { id, taskId, seq, createdAt: now, message: safe }
       emit({ type: 'message', message: stored })
       return stored
+    },
+
+    addPicture(taskId, picture) {
+      const id = randomUUID()
+      db.prepare(
+        'insert into chat_pictures (id, task_id, mime, width, height, data, created_at) values (?, ?, ?, ?, ?, ?, ?)'
+      ).run(id, taskId, picture.mime, picture.width, picture.height, picture.data, Date.now())
+      return { id, mime: picture.mime, width: picture.width, height: picture.height }
+    },
+
+    getPicture(taskId, id) {
+      const r = db
+        .prepare('select mime, width, height, data from chat_pictures where task_id = ? and id = ?')
+        .get(taskId, id) as Row | undefined
+      if (!r) return null
+      return {
+        mime: r.mime === 'image/jpeg' ? 'image/jpeg' : 'image/png',
+        width: r.width as number,
+        height: r.height as number,
+        data: Buffer.from(r.data as Uint8Array)
+      }
     },
 
     listMessages(taskId) {

@@ -19,6 +19,11 @@ export interface TurnRequest {
   /** How many of the system text's first characters stay the same between tasks (prompt caching). */
   stableSystem?: number
   messages: ChatMessage[]
+  /**
+   * The pictures' bytes, base64, by picture id (decisions §80): only the latest
+   * few of the conversation. A message's picture that isn't here is sent as a note.
+   */
+  pictures?: Record<string, string>
   tools: ToolSpec[]
   signal: AbortSignal
   onText(delta: string): void

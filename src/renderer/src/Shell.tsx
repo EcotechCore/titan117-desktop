@@ -2,6 +2,7 @@
 // screens that gather what used to be sidebar rows, and Ctrl K search.
 // Every screen the old sidebar reached is reachable from here.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ScreenAskRow } from './ScreenAsk'
 
 import type { AgentDef, Approval, EngineState, Task } from '../../shared/protocol'
 import type { AccountView } from '../../preload/index.d'
@@ -340,6 +341,7 @@ export function SettingsView({
           Setup and health
         </button>
       </div>
+      <ScreenAskRow />
       <h2 className="section">Customize</h2>
       <Cards items={CUSTOMIZE} onView={onView} />
       <button className="nav report-row" onClick={onReport}>

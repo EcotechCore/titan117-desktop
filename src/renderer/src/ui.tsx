@@ -8,6 +8,8 @@ const PATHS: Record<string, string> = {
   plus: 'M12 5v14M5 12h14',
   check: 'M5 12.5l4.5 4.5L19 7.5',
   x: 'M6 6l12 12M18 6L6 18',
+  // Ask about the screen (decisions §80): a screen with a crop's corners.
+  screen: 'M3 5h18v12H3zM8 21h8M12 17v4M7 9V8h1M17 9V8h-1M7 13v1h1M17 13v1h-1',
   send: 'M5 12h14M13 6l6 6-6 6',
   stop: 'M7 7h10v10H7z',
   tasks: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',

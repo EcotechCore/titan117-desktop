@@ -45,6 +45,14 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Lawyer:** the web library keeps a private copy of pages on the user's laptop (§79.8); add it to the terms review.
 - [ ] **Try pictures from your phone (§78, built 14 Dec 2026):** put the new Convex functions on the development deployment (`npx convex dev` in `packages/backend`), run the web app and the desktop app from this branch, and on the laptop switch on Remote control → **Let my paired devices see this screen**. On your phone's `/remote` page, under **Pictures**: **See the screen** (your second factor, or the development flag), then pick an app and Phone, Tablet and Desktop and **Take pictures**. Check the notification on the laptop and the pictures in **Open the pictures folder**.
 
+## Ask about the screen (15 Dec 2026)
+
+- [ ] **Decisions §80** (to be confirmed): the shortcut (Ctrl/⌘ + Shift + Space, on by default), the overlay with Mark and Hide, the crop waiting in the message box until you send, at most 3 pictures a message and the latest 3 to the model, pictures refused for local models, and pictures through credits counted at 6,000 tokens each plus the model's image price (a change to §71 for pictures only).
+- [ ] **Try it with a real model:** from the desktop branch, `pnpm dev`, open a task with a cloud model that sees pictures (a Claude or GPT model), press Ctrl + Shift + Space, drag over something, mark a part, hide another, **Add to message**, ask about it and send. The answer should talk about what you marked and know nothing of what you hid. Try it once through credits too (Convex and the web app deployed with this change), and check the charge on the account page.
+- [ ] **One real OpenRouter call with a picture** confirms that Chat Completions takes OpenAI's `image_url` parts (external-services.md marks it "To verify"); the try above does it.
+- [ ] **On a Mac:** the first use asks for screen recording permission; check the overlay covers the menu bar and that ⌘ + Shift + Space isn't taken.
+- [ ] **Review and merge** the three pull requests: **web first** (the desktop's docs check compares with the web's `main`), then desktop, then pop.
+
 ## Phase 17 · Teams and plans (started 27 Nov 2026)
 
 - [ ] **Decisions §68** (to be confirmed): teams in our own Convex tables instead of Clerk Organizations (Clerk's free organizations stop at 20 people with only Admin and Member; custom roles cost $100 a month), four roles (owner, admin, member, viewer), invite links used once within a week, the append-only audit log, the team relay with laptops let in only from an owner's or admin's laptop after comparing a code, shared agents added only with a click, members covered by the owner's per-seat plan and spending one credit pool.

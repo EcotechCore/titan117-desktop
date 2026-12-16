@@ -37,6 +37,8 @@ export interface Router {
 }
 
 const DAY = 24 * 60 * 60 * 1000
+/** What one screen picture may cost the model, in tokens (2000 pixels wide at most). */
+export const PICTURE_TOKENS = 6_000
 /** A rough guess at the answer's length, for the estimate only. */
 const ASSUMED_OUTPUT_TOKENS = 600
 
@@ -121,7 +123,16 @@ export function createRouter(deps: {
         // Offline or OpenRouter unreachable: say so instead of guessing.
       }
       if (!price) return { free: false, usd: null, label: 'Cost unknown' }
-      const input = roughTokens(system) + messages.reduce((n, m) => n + roughTokens(textOf(m)), 0)
+      const input =
+        roughTokens(system) +
+        messages.reduce(
+          (n, m) =>
+            n +
+            roughTokens(textOf(m)) +
+            // A picture (decisions §80) costs at most about this much.
+            (m.role === 'user' ? (m.pictures?.length ?? 0) * PICTURE_TOKENS : 0),
+          0
+        )
       const usd =
         (input * price.inputPerMillion + ASSUMED_OUTPUT_TOKENS * price.outputPerMillion) / 1_000_000
       return { free: usd === 0, usd, label: usd === 0 ? 'Free model' : `${formatUsd(usd)} a step` }

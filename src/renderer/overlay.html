@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Ask about the screen</title>
+    <!-- The overlay of "Ask about the screen" (decisions §80): no network, its own picture only. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+  </head>
+
+  <body>
+    <canvas id="screen" aria-label="A picture of your screen"></canvas>
+    <div id="hint" class="hint" role="status">
+      Drag over the part of the screen to ask about · Esc cancels
+    </div>
+    <div id="tools" class="tools" role="toolbar" aria-label="Picture tools" hidden>
+      <button data-tool="select" title="Choose another part (S)">Choose again</button>
+      <button data-tool="mark" title="Draw on the picture to point something out (M)">Mark</button>
+      <button data-tool="hide" title="Black out a part before it's sent (H)">Hide</button>
+      <button id="undo" title="Undo the last mark (Ctrl Z)">Undo</button>
+      <span class="gap"></span>
+      <button id="cancel" title="Close without sending (Esc)">Cancel</button>
+      <button id="send" class="primary" title="Put this picture in the message box (Enter)">
+        Add to message
+      </button>
+    </div>
+    <script type="module" src="/src/overlay/overlay.ts"></script>
+  </body>
+</html>

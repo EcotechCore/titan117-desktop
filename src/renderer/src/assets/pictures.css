@@ -1,0 +1,63 @@
+/* Pictures in messages (decisions §80): crops of the screen in the message box and the chat. */
+.box-pictures {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 0 0 8px;
+}
+.box-picture {
+  position: relative;
+  margin: 0;
+  height: 64px;
+}
+.box-picture img {
+  display: block;
+  height: 64px;
+  max-width: 160px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.box-picture-remove {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: var(--white);
+  color: var(--soft);
+  display: grid;
+  place-items: center;
+  padding: 0;
+  cursor: pointer;
+}
+.box-picture-remove:hover {
+  background: var(--hover);
+}
+.box-picture-remove .icon {
+  width: 12px;
+  height: 12px;
+}
+.bubble-pictures {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+.bubble-picture {
+  display: block;
+  max-width: min(100%, 360px);
+  max-height: 320px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+.bubble-picture-wait {
+  width: 240px;
+  background: var(--hover);
+}
+.bubble-picture-gone {
+  color: var(--faint);
+  font-size: 12px;
+}

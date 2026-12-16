@@ -35,10 +35,17 @@ export default defineConfig({
       }
     }
   },
-  // Bundled, so the sandboxed preload needs nothing but `electron` at run time.
+  // Bundled, so the sandboxed preload needs nothing but `electron` at run time. Two: the
+  // window's, and the "Ask about the screen" overlay's (decisions §80).
   preload: {
     build: {
-      externalizeDeps: false
+      externalizeDeps: false,
+      rollupOptions: {
+        input: {
+          index: resolve('src/preload/index.ts'),
+          overlay: resolve('src/preload/overlay.ts')
+        }
+      }
     }
   },
   renderer: {
@@ -49,6 +56,14 @@ export default defineConfig({
         'elkjs/lib/elk.bundled.js': resolve('src/renderer/src/stubs/elk.ts')
       }
     },
-    plugins: [react(), devCsp()]
+    plugins: [react(), devCsp()],
+    build: {
+      rollupOptions: {
+        input: {
+          index: resolve('src/renderer/index.html'),
+          overlay: resolve('src/renderer/overlay.html')
+        }
+      }
+    }
   }
 })

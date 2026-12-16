@@ -41,6 +41,19 @@ contextBridge.exposeInMainWorld('titan117', {
       ipcRenderer.on('update:state', (_event, state) => listener(state))
     }
   },
+  /** Ask about the screen (decisions §80): the shortcut's settings, and the crops it sends. */
+  screenAsk: {
+    status: () => ipcRenderer.invoke('screenAsk:status'),
+    set: (next: { on?: boolean; shortcut?: string }) => ipcRenderer.invoke('screenAsk:set', next),
+    start: () => ipcRenderer.invoke('screenAsk:start'),
+    onPicture: (listener: (picture: unknown) => void) => {
+      ipcRenderer.on('screenAsk:picture', (_event, picture) => listener(picture))
+    },
+    onChange: (listener: (view: unknown) => void) => {
+      ipcRenderer.on('screenAsk:changed', (_event, view) => listener(view))
+    }
+  },
+  platform: process.platform,
   /** A notification was clicked (1.9): open that task. */
   onOpenTask: (listener: (taskId: string) => void) => {
     ipcRenderer.on('task:open', (_event, taskId: string) => listener(String(taskId)))
