@@ -9,9 +9,17 @@ import {
   canRaise,
   levelFor,
   NO_SETTINGS,
+  readSettings,
+  type AppChoice,
   type AppFacts
 } from '../src/engine/lib/computer/levels'
+import {
+  checkChange,
+  ComputerSettingsError,
+  createComputerSettings
+} from '../src/engine/lib/computer/settings'
 import { normalKeys, type ComputerAccess } from '../src/engine/lib/computer/service'
+import { startProblem } from '../src/engine/lib/computer/helper'
 import { PermissionError } from '../src/engine/lib/folders'
 import { toHistory } from '../src/engine/lib/llama'
 import { toWire } from '../src/engine/lib/openrouter'
@@ -50,7 +58,12 @@ describe('app levels', () => {
     const cmd = app('C:\\Windows\\System32\\cmd.exe')
     const code = app('C:\\x\\Code.exe')
     const excel = app('C:\\Office\\EXCEL.EXE')
-    const raised = { raised: [chrome.path.toUpperCase(), cmd.path, code.path], never: [excel.path] }
+    const choice = (path: string): AppChoice => ({ path, signer: '', name: '' })
+    const raised = {
+      raised: [choice(chrome.path.toUpperCase()), choice(cmd.path), choice(code.path)],
+      never: [choice(excel.path)],
+      taskLimitUsd: 1
+    }
     expect(levelFor(chrome, NO_SETTINGS)).toBe('view')
     expect(levelFor(chrome, raised)).toBe('full')
     // A never-app can't be raised; a click-only app stays click only.
@@ -62,6 +75,38 @@ describe('app levels', () => {
     expect(canRaise(excel)).toBe(false)
     // Titan117's own programs are never used, whatever the settings say.
     expect(levelFor(excel, NO_SETTINGS, [excel.path.toLowerCase()])).toBe('never')
+  })
+
+  it('knows a password manager and a trading app by who signed them', () => {
+    const signed = (path: string, signer: string): AppFacts => ({ ...app(path), signer })
+    // Renamed, with no version information left: the signature still says what it is.
+    expect(builtInLevel(signed('C:\\Temp\\notes.exe', 'AgileBits Inc.'))).toBe('never')
+    expect(builtInLevel(signed('C:\\Temp\\tool.exe', 'Bitwarden Inc.'))).toBe('never')
+    expect(builtInLevel(signed('C:\\Temp\\app.exe', 'MetaQuotes Ltd'))).toBe('view')
+    expect(builtInLevel(signed('C:\\Temp\\app.exe', 'Microsoft Corporation'))).toBe('full')
+  })
+
+  it('keeps a raise only while the same publisher signs the program', () => {
+    const chrome: AppFacts = { ...app('C:\\x\\chrome.exe'), signer: 'Google LLC' }
+    const settings = {
+      ...NO_SETTINGS,
+      raised: [{ path: chrome.path, signer: 'Google LLC', name: 'Google Chrome' }]
+    }
+    expect(levelFor(chrome, settings)).toBe('full')
+    // Another program put in its place, unsigned or signed by someone else, is view only again.
+    expect(levelFor({ ...chrome, signer: '' }, settings)).toBe('view')
+    expect(levelFor({ ...chrome, signer: 'Someone Else Ltd' }, settings)).toBe('view')
+  })
+
+  it('reads settings an older build saved', () => {
+    expect(readSettings(null)).toEqual(NO_SETTINGS)
+    expect(readSettings({ raised: ['C:\\x\\chrome.exe'], never: [7, { path: '' }] })).toEqual({
+      raised: [{ path: 'C:\\x\\chrome.exe', signer: '', name: '' }],
+      never: [],
+      taskLimitUsd: 1
+    })
+    expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)
+    expect(readSettings({ taskLimitUsd: 2.5 }).taskLimitUsd).toBe(2.5)
   })
 
   it('reads shortcuts the same however they are written', () => {
@@ -270,8 +315,15 @@ describe('a computer-use task', () => {
   it("uses what the user set: a raised browser is full, a never-app can't be planned", async () => {
     const computer = fakeComputer(someWindows())
     computer.settings = {
-      raised: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'],
-      never: ['C:\\Apps\\Notes\\notes.exe']
+      raised: [
+        {
+          path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          signer: '',
+          name: 'Google Chrome'
+        }
+      ],
+      never: [{ path: 'C:\\Apps\\Notes\\notes.exe', signer: '', name: 'Notes' }],
+      taskLimitUsd: 1
     }
     const t = task(computer)
     expect(await refused(t.access.plan('x', ['Notes']))).toMatch(/never used/)
@@ -354,5 +406,151 @@ describe('a screenshot on its way to a model', () => {
   it('is named, not shown, to a local model', () => {
     const history = toHistory('system', talk.slice(0, 3))
     expect(JSON.stringify(history)).toMatch(/can't see the picture/)
+  })
+})
+
+describe('Settings → Computer use', () => {
+  function page(windows = someWindows()): {
+    computer: FakeComputer
+    service: ReturnType<typeof createComputerSettings>
+    saved(): unknown
+  } {
+    const computer = fakeComputer(windows)
+    let saved: unknown = null
+    const service = createComputerSettings({
+      read: () => saved,
+      write: (next) => {
+        saved = next
+        computer.settings = next
+      },
+      host: computer.host,
+      problem: () => null
+    })
+    return { computer, service, saved: () => saved }
+  }
+  const refusedChange = async (work: Promise<unknown>): Promise<string> => {
+    try {
+      await work
+    } catch (error) {
+      expect(error).toBeInstanceOf(ComputerSettingsError)
+      return (error as Error).message
+    }
+    throw new Error('It was not refused.')
+  }
+  const pathOf = (computer: FakeComputer, title: RegExp): string =>
+    computer.windows.find((w) => title.test(w.title))!.path
+
+  it('lists the open apps with our level, the level now and who signed them', async () => {
+    const { service, computer } = page()
+    computer.windows[2].signer = 'Google LLC'
+    const view = await service.view()
+    expect(view.problem).toBeNull()
+    const chrome = view.apps.find((a) => /chrome/i.test(a.path))!
+    expect(chrome).toMatchObject({ builtIn: 'view', level: 'view', signer: 'Google LLC' })
+    expect(chrome.raiseWarning).toMatch(/won't pass Titan117's site checks/)
+    // A terminal is listed as never, with nothing to raise.
+    const shell = view.apps.find((a) => a.builtIn === 'never')!
+    expect(shell.raiseWarning).toBeNull()
+  })
+
+  it('raises a view-only app only after its warning, and takes it back', async () => {
+    const { service, computer, saved } = page()
+    const chrome = pathOf(computer, /chrome/i)
+    expect(
+      await refusedChange(service.change({ action: 'raise', path: chrome, confirmed: false }))
+    ).toMatch(/Read the warning first/)
+    expect(saved()).toBeNull()
+    await service.change({ action: 'raise', path: chrome, confirmed: true })
+    expect(service.get().raised.map((c) => c.path)).toEqual([chrome])
+    expect((await service.view()).apps.find((a) => a.path === chrome)!.level).toBe('full')
+    await service.change({ action: 'lower', path: chrome })
+    expect(service.get().raised).toEqual([])
+  })
+
+  it('refuses to raise a terminal, a code editor, a full app or a never-listed app', async () => {
+    const { service, computer } = page()
+    const raise = (title: RegExp): Promise<unknown> =>
+      service.change({ action: 'raise', path: pathOf(computer, title), confirmed: true })
+    expect(await refusedChange(raise(/powershell|terminal|cmd/i))).toMatch(/never used/)
+    expect(await refusedChange(raise(/code/i))).toMatch(/click only/)
+    expect(await refusedChange(raise(/notes/i))).toMatch(/already has full access/)
+    const chrome = pathOf(computer, /chrome/i)
+    await service.change({ action: 'never', path: chrome })
+    expect(await refusedChange(raise(/chrome/i))).toMatch(/Never list/)
+    expect(service.get().raised).toEqual([])
+  })
+
+  it('puts an app on Never, which wins over a raise, and takes it off again', async () => {
+    const { service, computer } = page()
+    const chrome = pathOf(computer, /chrome/i)
+    const notes = pathOf(computer, /notes/i)
+    await service.change({ action: 'raise', path: chrome, confirmed: true })
+    await service.change({ action: 'never', path: chrome })
+    await service.change({ action: 'never', path: notes })
+    expect(service.get().raised).toEqual([])
+    const t = task(computer)
+    t.answers.push(true)
+    expect(await refused(t.access.plan('Write', ['Notes']))).toMatch(/never used/)
+    await service.change({ action: 'allow', path: notes })
+    t.answers.push(true)
+    expect(await t.access.plan('Write', ['Notes'])).toHaveLength(1)
+    // Our own Never list and Titan117 itself aren't the user's to add or remove.
+    expect(
+      await refusedChange(
+        service.change({ action: 'never', path: pathOf(computer, /powershell|terminal|cmd/i) })
+      )
+    ).toMatch(/never used already/)
+  })
+
+  it('says a raise is off when the program was replaced', async () => {
+    const { service, computer } = page()
+    const window = computer.windows.find((w) => /chrome/i.test(w.title))!
+    window.signer = 'Google LLC'
+    await service.change({ action: 'raise', path: window.path, confirmed: true })
+    expect((await service.view()).stale).toEqual([])
+    window.signer = ''
+    const view = await service.view()
+    expect(view.stale).toEqual([window.path])
+    expect(view.apps.find((a) => a.path === window.path)!.level).toBe('view')
+  })
+
+  it('takes the limit for one task between $0.10 and $50', async () => {
+    const { service } = page()
+    expect(service.get().taskLimitUsd).toBe(1)
+    await service.change(checkChange({ action: 'limit', usd: 2.5 }))
+    expect(service.get().taskLimitUsd).toBe(2.5)
+    expect(() => checkChange({ action: 'limit', usd: 0 })).toThrow(ComputerSettingsError)
+    expect(() => checkChange({ action: 'limit', usd: 500 })).toThrow(ComputerSettingsError)
+    expect(() => checkChange({ action: 'raise' })).toThrow(/Name the program/)
+    expect(() => checkChange({ action: 'everything', path: 'x' })).toThrow(/Unknown change/)
+    // The warning has to be confirmed by the window itself: anything but true is a no.
+    expect(checkChange({ action: 'raise', path: 'C:\\x.exe', confirmed: 'yes' })).toMatchObject({
+      confirmed: false
+    })
+  })
+
+  it('says in plain words that Windows blocked the helper', () => {
+    const blocked = startProblem(Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' }))
+    expect(blocked).toBeInstanceOf(PermissionError)
+    expect(blocked.message).toMatch(/Windows didn't let the part that uses desktop apps start/)
+    expect(
+      startProblem(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })).message
+    ).toMatch(/didn't start: spawn ENOENT/)
+  })
+
+  it("still shows the lists when the helper can't start", async () => {
+    const computer = fakeComputer(someWindows())
+    const service = createComputerSettings({
+      read: () => ({ never: [{ path: 'C:\\x\\a.exe', signer: '', name: 'A' }] }),
+      write: () => undefined,
+      host: computer.host,
+      problem: () => 'Windows blocked it.'
+    })
+    const view = await service.view()
+    expect(view).toMatchObject({ problem: 'Windows blocked it.', apps: [] })
+    expect(view.settings.never).toHaveLength(1)
+    expect(await refusedChange(service.change({ action: 'never', path: 'C:\\x\\b.exe' }))).toMatch(
+      /Windows blocked it/
+    )
   })
 })

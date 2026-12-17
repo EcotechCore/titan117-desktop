@@ -33,6 +33,15 @@ export function helperProblem(path: string | null | undefined): string | null {
   return null
 }
 
+/** Why the helper didn't start, in words for the user. */
+export function startProblem(error: NodeJS.ErrnoException): Error {
+  return new PermissionError(
+    /UNKNOWN|EPERM|EACCES/.test(String(error.code))
+      ? "Windows didn't let the part that uses desktop apps start (an unsigned program may be blocked on this laptop). Tell the user; do not try again."
+      : `The part that uses desktop apps didn't start: ${error.message}`
+  )
+}
+
 export function startHelper(path: string): ComputerHelper {
   let child: ChildProcess | null = null
   let next = 0
@@ -48,22 +57,19 @@ export function startHelper(path: string): ComputerHelper {
   function start(): ChildProcess {
     if (child) return child
     // No shell, no arguments, nothing from the environment it doesn't need.
-    const started = spawn(path, [], {
-      stdio: ['pipe', 'pipe', 'ignore'],
-      windowsHide: true,
-      env: { SystemRoot: process.env['SystemRoot'] ?? 'C:\\Windows' }
-    })
+    let started: ChildProcess
+    try {
+      started = spawn(path, [], {
+        stdio: ['pipe', 'pipe', 'ignore'],
+        windowsHide: true,
+        env: { SystemRoot: process.env['SystemRoot'] ?? 'C:\\Windows' }
+      })
+    } catch (error) {
+      // Windows refuses some programs before they start at all (Smart App Control): spawn throws.
+      throw startProblem(error as NodeJS.ErrnoException)
+    }
     child = started
-    started.on('error', (error) => {
-      const blocked = /UNKNOWN|EPERM|EACCES/.test(String((error as NodeJS.ErrnoException).code))
-      fail(
-        new Error(
-          blocked
-            ? "Windows didn't let the part that uses desktop apps start (an unsigned program may be blocked on this laptop). Tell the user; do not try again."
-            : `The part that uses desktop apps didn't start: ${error.message}`
-        )
-      )
-    })
+    started.on('error', (error) => fail(startProblem(error as NodeJS.ErrnoException)))
     started.on('exit', () => {
       if (child === started) fail(new Error('The part that uses desktop apps stopped.'))
     })

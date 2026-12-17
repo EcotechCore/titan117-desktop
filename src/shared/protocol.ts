@@ -335,6 +335,52 @@ export type ToolGroup =
   | 'connectors'
   | 'addons'
 
+/** What a task may do in a desktop app (decisions §89.4). */
+export type ComputerAppLevel = 'full' | 'click' | 'view' | 'never'
+
+/** One app the user chose in Settings → Computer use: the program and who signed it then. */
+export interface ComputerAppChoice {
+  path: string
+  /** The signer then, or '' for a program that isn't signed. */
+  signer: string
+  /** What it called itself then, for the list in Settings. */
+  name: string
+}
+
+/** The user's own changes to computer use, made only in Settings on the laptop (decisions §89.4). */
+export interface ComputerUseSettings {
+  /** View-only apps the user raised to full. */
+  raised: ComputerAppChoice[]
+  /** Apps the user never wants used. */
+  never: ComputerAppChoice[]
+  /** What one computer-use task may spend before it stops and asks, in US dollars (§89.8). */
+  taskLimitUsd: number
+}
+
+/** An open app as Settings → Computer use shows it. */
+export interface ComputerAppView {
+  path: string
+  name: string
+  signer: string
+  /** What our own list says, before the user's changes. */
+  builtIn: ComputerAppLevel
+  level: ComputerAppLevel
+  /** The warning shown before a view-only app is raised; null when it can't be raised. */
+  raiseWarning: string | null
+  /** Titan117 itself: never, and not offered. */
+  own: boolean
+}
+
+export interface ComputerSettingsState {
+  /** Why desktop apps can't be read on this laptop, or null. */
+  problem: string | null
+  settings: ComputerUseSettings
+  /** The apps that are open now; empty when there is a problem. */
+  apps: ComputerAppView[]
+  /** Raised apps whose program has changed since: the raise is off. */
+  stale: string[]
+}
+
 export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [
   { id: 'files', label: 'Files in the allowed folders' },
   { id: 'shell', label: 'Commands and scripts' },

@@ -7,6 +7,8 @@ import { execFileSync } from 'child_process'
 import { join } from 'path'
 
 import type { ToolCall } from '../src/shared/protocol'
+import { REMOTE_COMMAND_TYPES } from '../src/shared/remote-protocol'
+import { RemoteCommands } from '../src/main/lib/remote-commands'
 import { openDb } from '../src/engine/lib/db'
 import { createLogger } from '../src/engine/lib/log'
 import { createSkillStore } from '../src/engine/lib/skills'
@@ -2698,6 +2700,43 @@ describe('tool denial tests', () => {
     const b = bench({ extraTools: [greedy] })
     const outcome = await b.run({ name: 'greedy', input: {} })
     expect(outcome.output.split(',')).toEqual(Array(25).fill('PermissionError'))
+  })
+
+  // Decisions §89.4: app levels are the user's, set in Settings on the laptop only.
+  it('no tool, and no remote command, can raise an app or take it off Never', async () => {
+    const b = bench()
+    // Chrome is view only: an agent asking for more gets nothing, whatever it calls the tool.
+    for (const name of ['computer_settings', 'computer_raise', 'computer_level', 'settings_set']) {
+      const outcome = await b.run({
+        name,
+        input: { action: 'raise', path: b.computer.windows[2].path, confirmed: true }
+      })
+      expect(outcome.status).toBe('refused')
+    }
+    await planned(b, ['Notes', 'Chrome'])
+    const click = await b.run({ name: 'computer_click', input: { x: 825, y: 10 } })
+    expect(click.output).toMatch(/view only/)
+    expect(b.computer.settings.raised).toEqual([])
+    // Asking through the plan doesn't raise it either: the card says view only.
+    expect(
+      builtInTools.some((t) => /setting|raise|level/.test(t.name) && t.permissions.computer)
+    ).toBe(false)
+    // A paired phone or browser, or a chat: there is no such command, and nothing reaches the engine.
+    expect(REMOTE_COMMAND_TYPES.some((t) => /computer|setting/.test(t))).toBe(false)
+    const asked: string[] = []
+    const commands = new RemoteCommands({
+      engine: async (method, path) => {
+        asked.push(`${method} ${path}`)
+        throw new Error('not asked')
+      },
+      inboxFolder: () => null,
+      notify: () => undefined,
+      alertOthers: () => undefined
+    })
+    const forged = { type: 'computer.settings', action: 'raise', path: 'C:\\x\\chrome.exe' }
+    const result = await commands.run(forged as never, 'Phone', { secondFactor: true })
+    expect(result?.ok ?? false).toBe(false)
+    expect(asked).toEqual([])
   })
 
   it('every tool declares a risk and its permissions', () => {

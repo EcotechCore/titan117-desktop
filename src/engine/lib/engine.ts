@@ -28,7 +28,8 @@ import { createMemoryStore, type MemoryStore } from '../memory'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
-import { NO_SETTINGS, type ComputerSettings } from './computer/levels'
+import { readSettings } from './computer/levels'
+import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
 import { createConnectorHub, type ConnectorHub } from './mcp'
 import { createSkillStore, type SkillStore } from './skills'
@@ -585,7 +586,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     createComputerHost({
       helper: () => startHelper(options.computerHelper ?? ''),
       problem: () => helperProblem(options.computerHelper),
-      settings: () => getMeta<ComputerSettings>(db, 'computerSettings', NO_SETTINGS),
+      settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
       own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
       onStop: (taskId) => stopTask(taskId)
     })
@@ -2087,6 +2088,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)
     },
+    // Settings → Computer use (decisions §89.4): changed only from the window.
+    computerSettings: createComputerSettings({
+      read: () => getMeta<unknown>(db, 'computerSettings', null),
+      write: (next) => setMeta(db, 'computerSettings', next),
+      host: computer,
+      problem: () => helperProblem(options.computerHelper)
+    }),
     rules,
     library,
     limits: {

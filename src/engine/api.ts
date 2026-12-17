@@ -63,6 +63,7 @@ import { NodeDownloadError } from './lib/apps/node'
 import { AndroidError } from './lib/apps/android'
 import { GitError } from './lib/git'
 import { PermissionError } from './lib/folders'
+import { checkChange, ComputerSettingsError } from './lib/computer/settings'
 import { AutomationError } from './lib/automation/schedule'
 import { MarketingError } from './lib/marketing/brand'
 import type { SetupInterest, SetupState } from '../shared/protocol'
@@ -158,6 +159,11 @@ export function createApi(deps: {
     run(id: string, values: Record<string, string>, model: string | null): Task
   }
   takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
+  /**
+   * Settings → Computer use (decisions §89.4): app levels and the limit per task. Changed only
+   * from the window: there is no tool and no remote command for it.
+   */
+  computerSettings?: import('./lib/computer/settings').ComputerSettingsService
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   /** The user's own rules (decisions §77): changed only from the window. */
   rules?: import('./lib/rules').RuleService
@@ -1244,6 +1250,16 @@ export function createApi(deps: {
           throw error
         }
         return { rules: need(deps.rules).get() }
+      case 'GET computer-settings':
+        return need(deps.computerSettings).view()
+      case 'PUT computer-settings':
+        try {
+          return { settings: await need(deps.computerSettings).change(checkChange(body)) }
+        } catch (error) {
+          if (error instanceof ComputerSettingsError)
+            throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
       case 'PUT takeover': {
         const mode = field(body, 'mode')
         if (mode !== 'auto' && mode !== 'ask' && mode !== 'never')

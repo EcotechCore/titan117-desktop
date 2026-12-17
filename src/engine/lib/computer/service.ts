@@ -13,12 +13,16 @@
  */
 import { PermissionError } from '../folders'
 import { FINAL_STEP } from '../final-step'
+import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import {
   appName,
+  builtInLevel,
+  canRaise,
   isBrowser,
   levelFor,
   levelWords,
+  raiseWarning,
   reachWarning,
   type AppFacts,
   type AppLevel,
@@ -66,8 +70,18 @@ export interface ComputerHost {
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
+  /**
+   * For Settings → Computer use (§89.4), which only the laptop's window reaches: the apps
+   * that are open, each with the level our list gives it and the level it has now.
+   */
+  openApps(): Promise<OpenApp[]>
+  /** One program's facts, read again from the file: who signed it and what our list makes of it. */
+  inspect(path: string): Promise<OpenApp>
   close(): void
 }
+
+/** An app as Settings shows it. */
+export type OpenApp = ComputerAppView
 
 interface Window {
   hwnd: number
@@ -214,6 +228,19 @@ export function createComputerHost(deps: {
     }
     facts.set(key(path), clean)
     return clean
+  }
+
+  function shown(f: AppFacts): OpenApp {
+    const own = deps.own().some((path) => path.toLowerCase() === f.path.toLowerCase())
+    return {
+      path: f.path,
+      name: appName(f),
+      signer: f.signer,
+      builtIn: own ? 'never' : builtInLevel(f),
+      level: levelFor(f, deps.settings(), deps.own()),
+      raiseWarning: !own && canRaise(f) ? raiseWarning(f) : null,
+      own
+    }
   }
 
   async function levelOf(path: string): Promise<{ facts: AppFacts; level: AppLevel }> {
@@ -451,6 +478,8 @@ export function createComputerHost(deps: {
               'Another task is using the desktop right now. Only one can at a time; try again when it is done.'
             )
           if (!plan.trim()) throw new PermissionError('Say what you will do.')
+          // Who signed each program is read again for every plan: a raise follows the signer.
+          facts.clear()
           if (wanted.length === 0 || wanted.length > 8)
             throw new PermissionError('Name the apps the plan needs: at least one, at most eight.')
           const windows = (await openWindows()).filter((w) => !w.elevated)
@@ -702,6 +731,21 @@ export function createComputerHost(deps: {
 
     async release(taskId) {
       if (active?.taskId === taskId) await end(active)
+    },
+
+    async openApps() {
+      const seen = new Map<string, OpenApp>()
+      for (const w of await openWindows()) {
+        if (w.elevated || seen.has(key(w.path))) continue
+        facts.delete(key(w.path))
+        seen.set(key(w.path), shown(await factsOf(w.path)))
+      }
+      return [...seen.values()].filter((a) => !a.own)
+    },
+
+    async inspect(path) {
+      facts.delete(key(path))
+      return shown(await factsOf(path))
     },
 
     close() {

@@ -180,6 +180,8 @@ export interface FakeWindow {
   path: string
   product?: string
   original?: string
+  /** Who signed the program; '' when it isn't signed. */
+  signer?: string
   elevated?: boolean
   own?: boolean
   rect: [number, number, number, number]
@@ -220,7 +222,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     focused: null,
     emit: (event) => listeners.forEach((l) => l(event)),
     stopped: [],
-    settings: { raised: [], never: [] }
+    settings: { raised: [], never: [], taskLimitUsd: 1 }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,
@@ -250,7 +252,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
         switch (cmd) {
           case 'facts': {
             const w = state.windows.find((each) => each.path === args['path'])
-            return { original: w?.original ?? '', product: w?.product ?? '', signer: '' }
+            return {
+              original: w?.original ?? '',
+              product: w?.product ?? '',
+              signer: w?.signer ?? ''
+            }
           }
           case 'windows':
             return { windows: state.windows.map(describe) }

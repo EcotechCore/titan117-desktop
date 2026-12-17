@@ -243,6 +243,14 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         words: 'browser profiles sign-ins cookies clear agent sites'
       },
       {
+        id: 'computer',
+        label: 'Computer use',
+        icon: 'pointer',
+        view: page('computer'),
+        words:
+          'computer use desktop apps excel never use view only full raise browser banking limit per task screenshots mouse keyboard'
+      },
+      {
         id: 'updates',
         label: 'Updates',
         icon: 'down',

@@ -4,6 +4,7 @@ export const PATHS: Record<string, string> = {
   check: 'M5 12.5l4.5 4.5L19 7.5',
   x: 'M6 6l12 12M18 6L6 18',
   // Ask about the screen (decisions §80): a screen with a crop's corners.
+  pointer: 'M5 3.5l13.5 7-5.6 1.9-1.9 5.6zM13.5 13.5l5 5',
   screen: 'M3 5h18v12H3zM8 21h8M12 17v4M7 9V8h1M17 9V8h-1M7 13v1h1M17 13v1h-1',
   send: 'M5 12h14M13 6l6 6-6 6',
   stop: 'M7 7h10v10H7z',
