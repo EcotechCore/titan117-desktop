@@ -51,6 +51,7 @@ import type { MemoryStore } from './memory'
 import type { RecordStore } from './records'
 import type { CallOutcome } from './permissions'
 import { ArtifactError, type ArtifactStore } from './artifacts'
+import { cleanPins, type RailPins } from '../shared/rail-pins'
 import { convert, ConvertError, FORMATS, zipArtifacts, type ExportFormat } from './lib/convert'
 import { SearchError, DEFAULT_SEARCH_SETTINGS, siteOf } from './lib/search'
 import { ShareError, type ShareService } from './lib/share'
@@ -320,6 +321,9 @@ export function createApi(deps: {
     state(): Promise<SetupState>
     runHealth(): Promise<SetupState>
     save(next: { interests?: SetupInterest[]; done?: boolean }): void
+    /** What is pinned in the icon column, and in which order (decisions §86.4). */
+    rail(): RailPins
+    setRail(next: RailPins): RailPins
   }
 }): (request: ApiRequest) => Promise<ApiResponse> {
   const { store, runtime, permissions, router, local, settings, log } = deps
@@ -1234,6 +1238,11 @@ export function createApi(deps: {
       }
       case 'POST tasks/:id/resume':
         return { task: runtime.resume(id!, 'you asked') }
+      // The icon column's pins and their order (decisions §86.4): a preference, like the others here.
+      case 'GET rail':
+        return { pins: need(deps.setup).rail() }
+      case 'PUT rail':
+        return { pins: need(deps.setup).setRail(cleanPins(field(body, 'pins'))) }
       // `/v1/setup/health` reads as an id here.
       case 'POST setup/:id':
         if (id !== 'health') throw new ApiError(404, 'NOT_FOUND', 'Not found.')

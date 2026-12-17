@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Layout v3, last steps: the icon column's pins, sign-in and first launch, our own marketplace (decisions §86.4, §86.9, §86.11)
+
+The last pieces of §86.12's build order, on branch `claude/layout-v3-market-signin` (from `origin/main`, which has the Library, PR #103), one commit each. Ideas only from OpenBot's mockup; nothing of theirs is copied (§4).
+
+- **The icon column's pins (§86.4).** Below the line: sidebar apps and More's screens (Code, Marketing, Team, Remote control, Compare models, Agents), in your order. **Right-click** a pin for Unpin, Move up and Move down; right-click one of More's items, or its pin button, to pin it. **Drag** a pin to reorder (a blue line shows where it lands). A sidebar app is pinned until you unpin it, so a new one shows by itself; an unpinned one stays in Apps and in More under "Apps not pinned". A pinned More screen lights its own icon. Chats, Automations, Recordings, Apps and Library stay fixed (owner's choice, 17 Dec 2026). **First launch picks what's pinned:** finishing or skipping the first-launch card pins Code for "Build apps and sites" and Marketing for "Marketing", once. Kept in the engine's `railPins` setting (`GET`/`PUT /v1/rail`, `src/shared/rail-pins.ts`); no new table.
+
 ### 16 Dec 2026 · Layout v3, fifth step: the Library (decisions §86.8)
 
 The fifth piece of §86.12's build order, on branch `claude/layout-v3-library-24c5c1` (from `origin/main`, which has Recordings, PR #102). Ideas only from OpenBot's mockup; nothing of theirs is copied (§4).

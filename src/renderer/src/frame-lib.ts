@@ -60,6 +60,19 @@ export const MORE_ITEMS: { view: View; title: string; icon: IconName }[] = [
 
 const MORE_KINDS = new Set<View['kind']>(['code', 'marketing', 'team', 'compare', 'agents'])
 
+/** A More screen pinned in the column (§86.4): its pin id, title and icon. */
+export function screenPin(id: string): (typeof MORE_ITEMS)[number] | null {
+  if (!id.startsWith('screen:')) return null
+  return MORE_ITEMS.find((m) => m.view.kind === id.slice(7)) ?? null
+}
+
+/** Which pin is lit for a screen, when it is pinned: a sidebar app or a More screen. */
+export function pinActive(view: View, pinned: string[]): string | null {
+  if (view.kind === 'sidebar-app')
+    return pinned.includes(`app:${view.id}`) ? `app:${view.id}` : null
+  return pinned.includes(`screen:${view.kind}`) ? `screen:${view.kind}` : null
+}
+
 /** Screens that open with Settings' list beside them. */
 const SETTINGS_KINDS = new Set<View['kind']>([
   'settings',

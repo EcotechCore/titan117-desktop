@@ -184,6 +184,91 @@
   transform-origin: bottom left;
 }
 
+/* More's rows: the screen, and a pin to put it in the column (§86.4). */
+.rail-more-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.rail-more-row > button[role='menuitem'] {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: 6px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rail-more-row > button[role='menuitem']:hover {
+  background: var(--hover);
+}
+.rail-more-row > button[role='menuitem'] .icon {
+  vertical-align: -3px;
+  margin-right: 6px;
+}
+.rail-pin-btn {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: var(--faint);
+  opacity: 0.55;
+}
+.rail-pin-btn .icon {
+  width: 15px;
+  height: 15px;
+}
+.rail-more-row:hover .rail-pin-btn,
+.rail-pin-btn:focus-visible {
+  opacity: 1;
+}
+.rail-pin-btn:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.rail-pin-btn.on {
+  opacity: 1;
+  color: var(--accent-deep);
+}
+.rail-menu-head {
+  margin: 6px 10px 2px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--faint);
+}
+.rail-mini-tile {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  vertical-align: -2px;
+  margin-right: 4px;
+}
+/* The right-click menu, at the pointer. */
+.menu.rail-ctx {
+  position: fixed;
+  right: auto;
+  z-index: 60;
+  min-width: 200px;
+}
+/* Dragging a pin: it fades, and a line shows where it lands. */
+.rail-btn.rail-dragging {
+  opacity: 0.4;
+}
+.rail-btn.rail-drop::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  right: 6px;
+  top: -3px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+
 /* The icons answer the pointer, like every other control (feel.css). */
 @media (hover: hover) and (pointer: fine) {
   .rail-btn:hover .icon[data-motion] {
