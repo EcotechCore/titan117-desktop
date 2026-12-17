@@ -714,3 +714,101 @@ describe('what a computer-use task may spend (decisions §89.8)', () => {
     expect(done.steps).toBe(150)
   }, 60_000)
 })
+
+describe('a locked laptop, Store apps and several screens (decisions §89.5)', () => {
+  const yes = async (): Promise<boolean> => true
+
+  it('waits while the laptop is locked, says so, and goes on when it is unlocked', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.locked = true
+    computer.emit({ event: 'locked', why: '' })
+    let done = false
+    const typing = access.type('hello').then(() => (done = true))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(done).toBe(false)
+    expect(computer.actions).toEqual([])
+    expect(computer.lockNotes).toEqual(['t1 waits'])
+    computer.locked = false
+    computer.emit({ event: 'unlocked', why: '' })
+    await typing
+    expect(computer.lockNotes).toEqual(['t1 waits', 't1 goes on'])
+    expect(computer.actions).toEqual(['type hello'])
+  })
+
+  it('goes on when the unlock was missed: the helper is asked again', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.emit({ event: 'locked', why: '' })
+    // No "unlocked" comes; the helper's status says the lock screen is gone.
+    await access.type('hello')
+    expect(computer.lockNotes).toEqual(['t1 waits', 't1 goes on'])
+  })
+
+  it('does not show a plan card on a locked laptop: it waits first', async () => {
+    const computer = fakeComputer(someWindows())
+    let asked = 0
+    const access = computer.host.forTask('t1', async () => {
+      asked++
+      return true
+    })
+    computer.locked = true
+    const planning = access.plan('Tidy up', ['Notes'])
+    await new Promise((r) => setTimeout(r, 80))
+    expect(asked).toBe(0)
+    computer.locked = false
+    await planning
+    expect(asked).toBe(1)
+  })
+
+  it('ends the wait when the task is stopped', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.locked = true
+    computer.emit({ event: 'locked', why: '' })
+    const typing = refused(access.type('hello'))
+    await new Promise((r) => setTimeout(r, 40))
+    computer.emit({ event: 'stop', why: 'esc' })
+    expect(await typing).toMatch(/stopped/)
+    expect(computer.actions).toEqual([])
+  })
+
+  it('starts a Store app by its package name, and an ordinary one by its file', async () => {
+    const windows = someWindows()
+    const notes = windows.find((w) => w.title.includes('Notes'))!
+    notes.aumid = 'Contoso.Notes_8wekyb3d8bbwe!App'
+    const computer = fakeComputer(windows)
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes', 'Mail'])
+    // Both were closed since: opening one starts it again.
+    computer.windows.length = 0
+    await access.open('Notes')
+    await access.open('Mail')
+    const launches = computer.actions.filter((a) => a.startsWith('launch'))
+    expect(launches[0]).toBe(`launch ${notes.path} as Contoso.Notes_8wekyb3d8bbwe!App`)
+    expect(launches[1]).toMatch(/^launch /)
+    expect(launches[1]).not.toMatch(/ as /)
+  })
+
+  it('says which screen a picture is of when there are several', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    expect((await access.screenshot()).note).toMatch(/^The screen, 1370×770/)
+    computer.screens = 2
+    expect((await access.screenshot()).note).toMatch(/^Screen 1 of 2, 1370×770/)
+    expect((await access.screenshot(2)).note).toMatch(/^Screen 2 of 2/)
+  })
+
+  it('tells the app to keep its own windows out of pictures while a task uses the desktop', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    expect(computer.using).toEqual([true])
+    await computer.host.release('t1')
+    expect(computer.using).toEqual([true, false])
+  })
+})

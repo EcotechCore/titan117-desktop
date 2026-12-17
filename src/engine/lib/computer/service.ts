@@ -46,7 +46,8 @@ export interface ComputerAccess {
   plan(plan: string, apps: string[]): Promise<string[]>
   /** Bring one of the task's apps to the front, or start it again if it was closed. */
   open(app: string): Promise<string>
-  screenshot(): Promise<{ picture: ComputerPicture; note: string }>
+  /** `screen`: which one, counted from 1, when there are several. Default: the one showing the app in front. */
+  screenshot(screen?: number): Promise<{ picture: ComputerPicture; note: string }>
   controls(app?: string): Promise<string>
   /** `hold`: Ctrl, Alt or Shift (joined with +) held during the click, in an app with full use. */
   click(
@@ -105,6 +106,8 @@ interface Window {
   minimized: boolean
   level: string | null
   own: boolean
+  /** A packaged (Store) app's name for Windows: such an app is started by it, not by its file. */
+  aumid?: string
 }
 
 interface Control {
@@ -121,6 +124,7 @@ interface Approved {
   facts: AppFacts
   level: Exclude<AppLevel, 'never'>
   name: string
+  aumid?: string
 }
 
 interface Session {
@@ -230,8 +234,17 @@ export function createComputerHost(deps: {
   own(): string[]
   /** Esc twice or the bar's Stop: the task is stopped. */
   onStop?(taskId: string): void
+  /** The laptop is locked and the task waits (true), or it was unlocked and goes on (false). */
+  onLocked?(taskId: string, locked: boolean): void
+  /** A task started or stopped using the desktop: Titan117's own windows stay out of pictures meanwhile. */
+  onUsing?(using: boolean): void
+  /** How often a waiting task asks the helper whether the laptop is still locked. */
+  lockPollMs?: number
 }): ComputerHost {
   let active: Session | null = null
+  // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
+  let locked = false
+  let unlockWaiters: (() => void)[] = []
   let helper: ComputerHelper | null = null
   const facts = new Map<string, AppFacts>()
 
@@ -241,6 +254,11 @@ export function createComputerHost(deps: {
     if (helper) return helper
     helper = deps.helper()
     helper.onEvent((event) => {
+      if (event.event === 'locked') locked = true
+      else if (event.event === 'unlocked') {
+        locked = false
+        for (const wake of unlockWaiters.splice(0)) wake()
+      }
       if (!active) return
       if (event.event === 'took-over') {
         if (active.paused) return
@@ -294,6 +312,31 @@ export function createComputerHost(deps: {
     return { facts: f, level: levelFor(f, deps.settings(), deps.own()) }
   }
 
+  /** Waits while the laptop is locked. The helper is asked too: an event can be missed. */
+  async function whileLocked(taskId: string, stopped: () => boolean): Promise<void> {
+    if (!locked) return
+    deps.onLocked?.(taskId, true)
+    try {
+      while (locked && !stopped()) {
+        await new Promise<void>((wake) => {
+          const timer = setTimeout(wake, deps.lockPollMs ?? 2000)
+          unlockWaiters.push(() => {
+            clearTimeout(timer)
+            wake()
+          })
+        })
+        if (!locked) break
+        const state = await theHelper()
+          .call<{ locked?: boolean }>('status')
+          .catch(() => null)
+        if (state?.locked === false) locked = false
+      }
+    } finally {
+      unlockWaiters = []
+      deps.onLocked?.(taskId, false)
+    }
+  }
+
   async function openWindows(): Promise<Window[]> {
     const { windows } = await theHelper().call<{ windows: Window[] }>('windows')
     return windows.filter((w) => w.path && !w.own)
@@ -314,6 +357,7 @@ export function createComputerHost(deps: {
 
   async function end(session: Session): Promise<void> {
     if (active === session) active = null
+    deps.onUsing?.(false)
     if (!helper) return
     for (const [cmd, args] of [
       ['watch', { on: false }],
@@ -355,6 +399,8 @@ export function createComputerHost(deps: {
               : 'Show the user your plan with computer_plan first: what you will do and in which apps.'
           )
         if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
+        await whileLocked(taskId, () => session.stopped)
+        if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
         if (session.paused) {
           // The paused bar asks the same thing; whichever is answered first counts.
           const yes = await card(
@@ -371,8 +417,9 @@ export function createComputerHost(deps: {
       }
 
       async function shoot(
-        session: Session
-      ): Promise<{ picture: ComputerPicture; windows: number }> {
+        session: Session,
+        screen?: number
+      ): Promise<{ picture: ComputerPicture; windows: number; screen: number; screens: number }> {
         const shot = await theHelper().call<{
           jpeg: string
           width: number
@@ -382,7 +429,9 @@ export function createComputerHost(deps: {
           left: number
           top: number
           windows: number
-        }>('screenshot', { maxSide: 1370 })
+          screen?: number
+          screens?: number
+        }>('screenshot', { maxSide: 1370, ...(screen ? { screen } : {}) })
         session.view = {
           left: shot.left,
           top: shot.top,
@@ -396,7 +445,9 @@ export function createComputerHost(deps: {
             height: shot.height,
             data: Buffer.from(shot.jpeg, 'base64')
           },
-          windows: shot.windows
+          windows: shot.windows,
+          screen: shot.screen ?? 1,
+          screens: shot.screens ?? 1
         }
       }
 
@@ -440,10 +491,10 @@ export function createComputerHost(deps: {
           )
         const known = session.apps.get(key(window.path))
         if (known) return known
-        return addApp(session, window.path)
+        return addApp(session, window.path, window.aumid)
       }
 
-      async function addApp(session: Session, path: string): Promise<Approved> {
+      async function addApp(session: Session, path: string, aumid?: string): Promise<Approved> {
         const { facts: f, level } = await levelOf(path)
         const name = appName(f)
         if (level === 'never')
@@ -454,7 +505,7 @@ export function createComputerHost(deps: {
         )
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
-        const approved: Approved = { facts: f, level, name }
+        const approved: Approved = { facts: f, level, name, ...(aumid ? { aumid } : {}) }
         session.apps.set(key(path), approved)
         await sendPolicy(session)
         await theHelper().call('bar', { text: barText(session) })
@@ -563,6 +614,12 @@ export function createComputerHost(deps: {
           facts.clear()
           if (wanted.length === 0 || wanted.length > 8)
             throw new PermissionError('Name the apps the plan needs: at least one, at most eight.')
+          // A locked laptop can't be used, and its plan card can't be seen: wait for the user.
+          const state = await theHelper()
+            .call<{ locked?: boolean }>('status')
+            .catch(() => null)
+          if (state) locked = state.locked === true
+          await whileLocked(taskId, () => false)
           const windows = (await openWindows()).filter((w) => !w.elevated)
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
@@ -582,7 +639,7 @@ export function createComputerHost(deps: {
               ) {
                 if (level === 'never') never = name
                 else {
-                  found = { facts: f, level, name }
+                  found = { facts: f, level, name, ...(w.aumid ? { aumid: w.aumid } : {}) }
                   break
                 }
               }
@@ -621,6 +678,7 @@ export function createComputerHost(deps: {
             bar: null
           }
           active = session
+          deps.onUsing?.(true)
           const h = theHelper()
           await sendPolicy(session)
           await h.call('hide')
@@ -647,18 +705,23 @@ export function createComputerHost(deps: {
             await theHelper().call('activate', { hwnd: window.hwnd })
             return `Brought ${app.name} to the front`
           }
-          await theHelper().call('launch', { path: app.facts.path })
+          await theHelper().call('launch', {
+            path: app.facts.path,
+            ...(app.aumid ? { aumid: app.aumid } : {})
+          })
           return `Started ${app.name}`
         },
 
-        async screenshot() {
+        async screenshot(screen) {
           const session = await ready()
-          const shot = await shoot(session)
+          const shot = await shoot(session, screen)
+          // With several screens the picture is of one; the others are asked for by number.
+          const which = shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}` : 'The screen'
           return {
             picture: shot.picture,
             note: shot.windows
-              ? `The screen, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
-              : "None of this task's apps is on screen (they may be minimized). Everything else is black."
+              ? `${which}, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
+              : `${shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}: none` : 'None'} of this task's apps is on ${shot.screens > 1 ? 'it' : 'screen'} (they may be minimized${shot.screens > 1 ? ' or on another screen' : ''}). Everything else is black.`
           }
         },
 

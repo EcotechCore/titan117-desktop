@@ -85,6 +85,31 @@ try {
     shot.error
   )
   check('with nothing approved, no window is in the screenshot', shot.windows === 0)
+  check(
+    'the screenshot says which screen it is of',
+    shot.screen === 1 && shot.screens >= 1,
+    `screen ${shot.screen} of ${shot.screens}`
+  )
+  const noScreen = await call('screenshot', { maxSide: 1370, screen: 99 })
+  check('a screen that isn’t there is refused', refused(noScreen), noScreen.error)
+  // The lock screen: the helper says whether it is up. On a build machine it shouldn't be;
+  // if it reads as locked there, every refusal below is the lock's and says so.
+  const status = await call('status')
+  check(
+    'it says whether the laptop is locked',
+    typeof status.locked === 'boolean',
+    `locked: ${status.locked}`
+  )
+  // A Store app is started by its package's name, which must be the approved program's own.
+  const notepad = join(system, 'notepad.exe')
+  await call('policy', { apps: [{ path: notepad, level: 'full' }] })
+  const wrongName = await call('launch', { path: notepad, aumid: 'Some.Other_8wekyb3d8bbwe!App' })
+  check(
+    'a package name that isn’t the program’s own starts nothing',
+    refused(wrongName),
+    wrongName.error
+  )
+  await call('policy', { apps: [] })
   await call('watch', { on: true })
   for (const [what, cmd, args] of [
     ['a click outside the task’s apps', 'click', { x: 200, y: 200 }],

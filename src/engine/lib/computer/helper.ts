@@ -12,9 +12,10 @@ import { PermissionError } from '../folders'
 export interface HelperEvent {
   /**
    * `took-over`: the user used their own mouse or keyboard. `continue`: they pressed Continue
-   * on the paused bar. `stop`: Esc twice or the bar's Stop.
+   * on the paused bar. `stop`: Esc twice or the bar's Stop. `locked` and `unlocked`: the
+   * laptop's lock screen came up or went away.
    */
-  event: 'took-over' | 'continue' | 'stop'
+  event: 'took-over' | 'continue' | 'stop' | 'locked' | 'unlocked'
   why: string
 }
 

@@ -178,6 +178,8 @@ export interface EngineOptions {
   speech?: SpeechEngine
   /** The internet came back (1.24): the shell renews the licence lease. */
   onOnline?: () => void
+  /** A task is using the desktop (decisions §89.5): the shell keeps our own windows out of screen pictures. */
+  onDesktop?: (using: boolean) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
   /** When the user wants the computer kept awake: at start, and whenever they change it. */
@@ -581,6 +583,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     })
   // Computer use (decisions §89): the helper starts only when a task first uses a desktop app.
   let stopTask: (taskId: string) => void = () => undefined
+  let lockedTask: (taskId: string, locked: boolean) => void = () => undefined
   const computer =
     options.computer ??
     createComputerHost({
@@ -588,7 +591,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       problem: () => helperProblem(options.computerHelper),
       settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
       own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
-      onStop: (taskId) => stopTask(taskId)
+      onStop: (taskId) => stopTask(taskId),
+      onLocked: (taskId, locked) => lockedTask(taskId, locked),
+      onUsing: (using) => options.onDesktop?.(using)
     })
   const speech =
     options.speech ??
@@ -1154,6 +1159,15 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
   stopTask = (taskId) => runtime.cancel(taskId)
+  // A locked laptop can't be used (decisions §89.5): the task says so and waits.
+  lockedTask = (taskId, locked) => {
+    if (store.getTask(taskId))
+      store.updateTask(taskId, {
+        note: locked
+          ? 'This laptop is locked, so Titan can’t use your desktop apps. It goes on when you unlock it.'
+          : null
+      })
+  }
   runtimeRef = runtime
 
   // Free actions (decisions §73): what the sentence can be about is read only when it may match.

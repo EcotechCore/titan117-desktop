@@ -184,6 +184,8 @@ export interface FakeWindow {
   signer?: string
   elevated?: boolean
   own?: boolean
+  /** A packaged (Store) app's name for Windows. */
+  aumid?: string
   rect: [number, number, number, number]
   controls: FakeControl[]
 }
@@ -200,6 +202,14 @@ export interface FakeComputer {
   focused: FakeControl | null
   /** The helper can't make a picture of a spot. */
   noCrop?: boolean
+  /** The lock screen is up, as the helper's `status` reports it. */
+  locked?: boolean
+  /** How many screens there are (default one), and which the last screenshot asked for. */
+  screens?: number
+  /** The tasks told to wait for the lock (true) and to go on (false), in order. */
+  lockNotes: string[]
+  /** Whether a task is using the desktop, each time it changed. */
+  using: boolean[]
   /** The user used their own mouse, pressed Esc twice or clicked Stop. */
   emit(event: HelperEvent): void
   stopped: string[]
@@ -224,6 +234,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     focused: null,
     emit: (event) => listeners.forEach((l) => l(event)),
     stopped: [],
+    lockNotes: [],
+    using: [],
     settings: { raised: [], never: [], taskLimitUsd: 1 }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
@@ -233,7 +245,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     elevated: w.elevated ?? false,
     minimized: false,
     level: null,
-    own: w.own ?? false
+    own: w.own ?? false,
+    ...(w.aumid ? { aumid: w.aumid } : {})
   })
   const control = (c: FakeControl): Record<string, unknown> => ({
     type: c.type,
@@ -272,8 +285,12 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               screenHeight: 1540,
               left: 0,
               top: 0,
-              windows: state.windows.length
+              windows: state.windows.length,
+              screen: Number(args['screen'] ?? 1),
+              screens: state.screens ?? 1
             }
+          case 'status':
+            return { paused: false, locked: state.locked ?? false }
           case 'window-at': {
             const w = at()
             return w ? { window: describe(w) } : {}
@@ -305,7 +322,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.front = Number(args['hwnd'])
             return {}
           case 'launch':
-            state.actions.push(`launch ${String(args['path'])}`)
+            state.actions.push(
+              `launch ${String(args['path'])}${args['aumid'] ? ` as ${String(args['aumid'])}` : ''}`
+            )
             return {}
           case 'click':
             state.actions.push(
@@ -340,7 +359,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     problem: () => null,
     settings: () => state.settings,
     own: () => ['C:\\Program Files\\Titan117\\Titan117.exe'],
-    onStop: (taskId) => void state.stopped.push(taskId)
+    onStop: (taskId) => void state.stopped.push(taskId),
+    onLocked: (taskId, locked) =>
+      void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
+    onUsing: (using) => void state.using.push(using),
+    lockPollMs: 20
   })
   return state
 }

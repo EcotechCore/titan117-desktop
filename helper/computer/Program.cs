@@ -31,6 +31,7 @@ namespace Titan117.Computer
 
         public static void RequireRunning()
         {
+            if (Lock.Locked) throw new Refused("The laptop is locked: Windows keeps the mouse and keyboard off the lock screen. Nothing was done.");
             if (paused) throw new Refused("Paused: the user took over the mouse or keyboard. Nothing was done.");
         }
 
@@ -121,6 +122,50 @@ namespace Titan117.Computer
                 }
             }
             return Native.CallNextHookEx(mouseHook, code, wParam, lParam);
+        }
+    }
+
+    /** The lock screen (decisions §89.5): nothing is tried while it is up, and the engine is told when it comes and goes. */
+    internal static class Lock
+    {
+        static volatile bool locked;
+
+        /** Must be called on the thread that runs the message loop. */
+        public static void Install()
+        {
+            Microsoft.Win32.SystemEvents.SessionSwitch += delegate(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+            {
+                if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+                {
+                    locked = true;
+                    Program.Event("locked", "");
+                }
+                else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+                {
+                    locked = false;
+                    Program.Event("unlocked", "");
+                }
+            };
+        }
+
+        public static bool Locked
+        {
+            get
+            {
+                if (locked) return true;
+                // Asked of Windows too: the helper may have started after the laptop was locked.
+                IntPtr desktop = Native.OpenInputDesktop(0, false, Native.DESKTOP_READOBJECTS);
+                if (desktop == IntPtr.Zero) return true;
+                try
+                {
+                    StringBuilder name = new StringBuilder(256);
+                    int needed;
+                    if (!Native.GetUserObjectInformation(desktop, Native.UOI_NAME, name, 512, out needed)) return false;
+                    // The user's own desktop is "Default"; the lock screen's is another.
+                    return !string.Equals(name.ToString(), "Default", StringComparison.OrdinalIgnoreCase);
+                }
+                finally { Native.CloseDesktop(desktop); }
+            }
         }
     }
 
@@ -260,6 +305,7 @@ namespace Titan117.Computer
             bar = new Bar();
             IntPtr handle = bar.Handle;
             Watch.Install();
+            Lock.Install();
             Thread reader = new Thread(Read);
             reader.IsBackground = true;
             reader.SetApartmentState(ApartmentState.MTA);
@@ -362,7 +408,7 @@ namespace Titan117.Computer
                 case "facts":
                     return Windows.Facts(Str(c, "path"));
                 case "screenshot":
-                    return Actions.Screenshot(Int(c, "maxSide", 1370));
+                    return Actions.Screenshot(Int(c, "maxSide", 1370), Int(c, "screen", 0));
                 case "crop":
                     return Actions.Crop(Int(c, "x", 0), Int(c, "y", 0), Int(c, "size", 240));
                 case "controls":
@@ -408,7 +454,9 @@ namespace Titan117.Computer
                     AppInfo app = new AppInfo();
                     app.Path = path;
                     if (Windows.LevelOf(app) == null) throw new Refused("That app isn't approved for this task.");
-                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
+                    string aumid = Str(c, "aumid");
+                    if (aumid.Length > 0) Actions.StartPackaged(path, aumid);
+                    else Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
                     return result;
                 }
                 case "hide":
@@ -427,6 +475,7 @@ namespace Titan117.Computer
                 }
                 case "status":
                     result["paused"] = Watch.Paused;
+                    result["locked"] = Lock.Locked;
                     return result;
                 case "bar":
                 {
