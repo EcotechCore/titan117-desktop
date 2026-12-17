@@ -1,0 +1,286 @@
+// Which program a window belongs to, and what the task may do in it (decisions §89.4, §89.12).
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+
+namespace Titan117.Computer
+{
+    internal class Refused : Exception
+    {
+        public Refused(string message) : base(message) { }
+    }
+
+    internal class AppInfo
+    {
+        public uint Pid;
+        public string Path = "";
+        public bool Elevated;
+    }
+
+    internal class WindowInfo
+    {
+        public IntPtr Hwnd;
+        public string Title = "";
+        public string Class = "";
+        public AppInfo App = new AppInfo();
+        public Native.RECT Rect;
+        public bool Minimized;
+    }
+
+    internal static class Windows
+    {
+        // Never controlled, whatever the engine sends: terminals and the tools that change the system.
+        static readonly HashSet<string> Never = new HashSet<string>(StringComparer.OrdinalIgnoreCase) {
+            "cmd.exe", "powershell.exe", "powershell_ise.exe", "pwsh.exe", "windowsterminal.exe", "wt.exe",
+            "openconsole.exe", "conhost.exe", "mintty.exe", "bash.exe", "wsl.exe", "wslhost.exe",
+            "regedit.exe", "taskmgr.exe", "mmc.exe", "gpedit.msc", "services.msc", "eventvwr.exe",
+            "securityhealthhost.exe", "sechealthui.exe", "consent.exe", "credentialuibroker.exe"
+        };
+
+        static readonly Dictionary<string, string> levels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        static readonly HashSet<string> own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        static readonly object gate = new object();
+
+        public static bool IsNever(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return true;
+            string name = System.IO.Path.GetFileName(path);
+            if (Never.Contains(name)) return true;
+            try
+            {
+                string original = FileVersionInfo.GetVersionInfo(path).OriginalFilename ?? "";
+                original = original.Replace(".mui", "");
+                if (original.Length > 0 && Never.Contains(original)) return true;
+            }
+            catch { }
+            return false;
+        }
+
+        /** The task's apps and their levels; Titan117's own programs are never among them. */
+        public static void SetPolicy(IEnumerable<KeyValuePair<string, string>> apps, IEnumerable<string> ownPaths)
+        {
+            lock (gate)
+            {
+                levels.Clear();
+                own.Clear();
+                foreach (string path in ownPaths) own.Add(path);
+                own.Add(Process.GetCurrentProcess().MainModule.FileName);
+                foreach (KeyValuePair<string, string> app in apps)
+                {
+                    if (app.Value != "full" && app.Value != "click" && app.Value != "view")
+                        throw new Refused("Unknown level: " + app.Value);
+                    if (own.Contains(app.Key)) throw new Refused("Titan117 itself is never controlled.");
+                    if (IsNever(app.Key)) throw new Refused(System.IO.Path.GetFileName(app.Key) + " is never controlled.");
+                    levels[app.Key] = app.Value;
+                }
+            }
+        }
+
+        public static string LevelOf(AppInfo app)
+        {
+            lock (gate)
+            {
+                if (app.Elevated || app.Path.Length == 0 || own.Contains(app.Path)) return null;
+                string level;
+                return levels.TryGetValue(app.Path, out level) ? level : null;
+            }
+        }
+
+        public static bool IsOwn(AppInfo app)
+        {
+            lock (gate) { return own.Contains(app.Path); }
+        }
+
+        public static AppInfo AppOf(IntPtr hwnd)
+        {
+            AppInfo info = new AppInfo();
+            uint pid;
+            Native.GetWindowThreadProcessId(hwnd, out pid);
+            // A Store app's frame belongs to ApplicationFrameHost; the app itself is the window inside.
+            if (ClassOf(hwnd) == "ApplicationFrameWindow")
+            {
+                IntPtr core = Native.FindWindowEx(hwnd, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null);
+                if (core != IntPtr.Zero)
+                {
+                    uint inner;
+                    Native.GetWindowThreadProcessId(core, out inner);
+                    if (inner != 0) pid = inner;
+                }
+            }
+            info.Pid = pid;
+            IntPtr process = Native.OpenProcess(Native.PROCESS_QUERY_LIMITED_INFORMATION, false, pid);
+            if (process == IntPtr.Zero)
+            {
+                // A program we may not even look at runs with more rights than we have.
+                info.Elevated = true;
+                return info;
+            }
+            try
+            {
+                StringBuilder name = new StringBuilder(1024);
+                uint size = (uint)name.Capacity;
+                if (Native.QueryFullProcessImageName(process, 0, name, ref size)) info.Path = name.ToString();
+                IntPtr token;
+                if (Native.OpenProcessToken(process, Native.TOKEN_QUERY, out token))
+                {
+                    uint elevated, returned;
+                    if (Native.GetTokenInformation(token, Native.TokenElevation, out elevated, 4, out returned))
+                        info.Elevated = elevated != 0;
+                    Native.CloseHandle(token);
+                }
+                else info.Elevated = true;
+            }
+            finally { Native.CloseHandle(process); }
+            return info;
+        }
+
+        public static string ClassOf(IntPtr hwnd)
+        {
+            StringBuilder cls = new StringBuilder(256);
+            Native.GetClassName(hwnd, cls, cls.Capacity);
+            return cls.ToString();
+        }
+
+        static bool Cloaked(IntPtr hwnd)
+        {
+            int cloaked;
+            return Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_CLOAKED, out cloaked, 4) == 0 && cloaked != 0;
+        }
+
+        static Native.RECT Bounds(IntPtr hwnd)
+        {
+            Native.RECT rect;
+            if (Native.DwmGetWindowAttribute(hwnd, Native.DWMWA_EXTENDED_FRAME_BOUNDS, out rect, 16) != 0)
+                Native.GetWindowRect(hwnd, out rect);
+            return rect;
+        }
+
+        /** Every top-level window that is on screen, topmost first. */
+        public static List<WindowInfo> OnScreen(bool withMinimized)
+        {
+            List<WindowInfo> list = new List<WindowInfo>();
+            Native.EnumWindows(delegate(IntPtr hwnd, IntPtr l)
+            {
+                if (!Native.IsWindowVisible(hwnd) || Cloaked(hwnd)) return true;
+                bool minimized = Native.IsIconic(hwnd);
+                if (minimized && !withMinimized) return true;
+                long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
+                // Click-through overlays (screen recorders, input helpers) aren't windows anyone uses.
+                if ((ex & Native.WS_EX_TRANSPARENT) != 0 && (ex & Native.WS_EX_LAYERED) != 0) return true;
+                WindowInfo w = new WindowInfo();
+                w.Hwnd = hwnd;
+                w.Minimized = minimized;
+                w.Rect = Bounds(hwnd);
+                if (!minimized && (w.Rect.Right <= w.Rect.Left || w.Rect.Bottom <= w.Rect.Top)) return true;
+                StringBuilder title = new StringBuilder(512);
+                Native.GetWindowText(hwnd, title, title.Capacity);
+                w.Title = title.ToString();
+                w.Class = ClassOf(hwnd);
+                w.App = AppOf(hwnd);
+                list.Add(w);
+                return true;
+            }, IntPtr.Zero);
+            return list;
+        }
+
+        /** Windows a person would call an app: titled, not a tool window, not owned by another. */
+        public static bool IsAppWindow(WindowInfo w)
+        {
+            if (w.Title.Length == 0) return false;
+            long ex = Native.GetWindowLongPtr(w.Hwnd, Native.GWL_EXSTYLE).ToInt64();
+            if ((ex & Native.WS_EX_TOOLWINDOW) != 0) return false;
+            if (w.Class == "Progman" || w.Class == "WorkerW" || w.Class == "Shell_TrayWnd") return false;
+            return true;
+        }
+
+        public static WindowInfo RootAt(int x, int y)
+        {
+            Native.POINT pt;
+            pt.X = x; pt.Y = y;
+            IntPtr hit = Native.WindowFromPoint(pt);
+            if (hit == IntPtr.Zero) return null;
+            IntPtr root = Native.GetAncestor(hit, Native.GA_ROOT);
+            return Describe(root == IntPtr.Zero ? hit : root);
+        }
+
+        public static WindowInfo Foreground()
+        {
+            IntPtr hwnd = Native.GetForegroundWindow();
+            return hwnd == IntPtr.Zero ? null : Describe(hwnd);
+        }
+
+        public static WindowInfo Describe(IntPtr hwnd)
+        {
+            WindowInfo w = new WindowInfo();
+            w.Hwnd = hwnd;
+            StringBuilder title = new StringBuilder(512);
+            Native.GetWindowText(hwnd, title, title.Capacity);
+            w.Title = title.ToString();
+            w.Class = ClassOf(hwnd);
+            w.App = AppOf(hwnd);
+            w.Rect = Bounds(hwnd);
+            w.Minimized = Native.IsIconic(hwnd);
+            return w;
+        }
+
+        /** The window must belong to one of the task's apps, at one of these levels. */
+        public static void Require(WindowInfo w, string what, params string[] allowed)
+        {
+            if (w == null) throw new Refused("There is no window there. Nothing was done.");
+            if (w.App.Elevated) throw new Refused("That window runs as administrator, which Titan117 never controls.");
+            string level = LevelOf(w.App);
+            string name = w.App.Path.Length > 0 ? System.IO.Path.GetFileName(w.App.Path) : "that program";
+            if (level == null)
+                throw new Refused("\"" + Short(w.Title) + "\" (" + name + ") isn't one of the apps approved for this task. Nothing was done.");
+            if (Array.IndexOf(allowed, level) < 0)
+                throw new Refused(name + " is " + (level == "view" ? "view only" : "click only") + ": " + what + " isn't allowed there. Nothing was done.");
+        }
+
+        public static string Short(string text)
+        {
+            text = (text ?? "").Replace('\r', ' ').Replace('\n', ' ').Trim();
+            return text.Length > 80 ? text.Substring(0, 80) + "…" : text;
+        }
+
+        public static string Signer(string path)
+        {
+            try
+            {
+                X509Certificate cert = X509Certificate.CreateFromSignedFile(path);
+                string subject = cert.Subject;
+                int at = subject.IndexOf("CN=", StringComparison.Ordinal);
+                if (at < 0) return subject;
+                string rest = subject.Substring(at + 3);
+                if (rest.StartsWith("\""))
+                {
+                    int close = rest.IndexOf('"', 1);
+                    return close > 0 ? rest.Substring(1, close - 1) : rest;
+                }
+                int comma = rest.IndexOf(',');
+                return comma > 0 ? rest.Substring(0, comma) : rest;
+            }
+            catch { return ""; }
+        }
+
+        public static Dictionary<string, object> Facts(string path)
+        {
+            Dictionary<string, object> facts = new Dictionary<string, object>();
+            facts["path"] = path;
+            string original = "", product = "";
+            try
+            {
+                FileVersionInfo v = FileVersionInfo.GetVersionInfo(path);
+                original = (v.OriginalFilename ?? "").Replace(".mui", "");
+                product = v.FileDescription ?? v.ProductName ?? "";
+            }
+            catch { }
+            facts["original"] = original;
+            facts["product"] = product;
+            facts["signer"] = File.Exists(path) ? Signer(path) : "";
+            return facts;
+        }
+    }
+}

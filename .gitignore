@@ -12,3 +12,4 @@ build/vendor/*.exe
 .cache/
 test/live/results/video/
 test/live/results/newsletter-preview.html
+build/helper/
