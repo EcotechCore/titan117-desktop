@@ -1535,7 +1535,10 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
    - **How an app is known:** by the program's path and its publisher's signature, not its window title. The list ships with the app (core) and grows with our releases.
 5. **Seeing it and stopping it** (the owner's choice):
    - **The bar:** "Titan is using Excel", with **Stop**, always on top. The bar and Titan117's own windows are left out of screenshots (Windows' exclude-from-capture setting).
-   - **Stop:** **Esc twice**, or the user moving the mouse or typing, pauses at once ("You took over. Continue?"). Only physical input counts, not the agent's own.
+   - **Pause and stop** (the owner's choice, 17 Dec 2026, replacing the first wording):
+     - **The user moving the mouse or typing pauses** it at once. Only physical input counts, not the agent's own.
+     - **While paused, the bar becomes a small box** on top of every window: "Paused: you took over", with **Continue** and **Stop**. Nothing happens until the user presses one. Continue goes on; Stop ends the task. The same choice is shown in Titan117's task, and either place answers it.
+     - **Esc twice stops** the task at once, paused or not, like the bar's Stop.
    - **Other windows** are hidden while it works and come back afterwards. A window that pops up from an app that isn't approved is blacked out in screenshots, and the agent may not act on it.
    - **One task at a time** controls the desktop; a second waits.
    - **A locked laptop** can't be used (Windows keeps input off the lock screen): the task says so and waits.
@@ -1607,7 +1610,7 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
 - **Item 5 as built:**
   - One task at a time.
   - The user's own mouse or keys pause it, with the card "You took over the mouse or keyboard. Let Titan continue?". The watch is off while any card waits, so answering it doesn't count.
-  - **Esc twice and the bar's Stop cancel the task** (Fable's reading; item 5 says Esc twice pauses: on the owner checklist).
+  - **Esc twice and the bar's Stop cancel the task**, as the owner then chose. **Still to build:** the paused box with Continue and Stop; for now the pause is answered only by a card in Titan117 when the agent's next step comes.
   - Windows come back when the run ends.
   - The locked laptop isn't handled yet.
 - **Item 7 as built:**
