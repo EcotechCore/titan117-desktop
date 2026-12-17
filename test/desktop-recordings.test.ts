@@ -424,6 +424,7 @@ describe('Saved logins → Desktop apps (decisions §89.17)', () => {
     decrypt: (data: Buffer) => Buffer.from(data).reverse().toString('utf8')
   }
   const EXCEL = { path: 'C:\\Program Files\\Office\\EXCEL.EXE', name: 'Microsoft Excel' }
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
   const signIn = (app: { path: string; name: string }, title: string, missing: boolean) => ({
     title,
     app,

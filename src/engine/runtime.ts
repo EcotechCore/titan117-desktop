@@ -704,7 +704,7 @@ export function createRuntime(deps: {
               maxSeconds: COMPUTER_SECONDS,
               maxCostUsd: ownCap
             })
-            useComputerModel(taskId, agentName, agent.def.model)
+            switchToComputerModel(taskId, agentName, agent.def.model)
           }
           // A search through credits counts towards the task's budget (16.12).
           if (outcome.status === 'done' && outcome.costUsd) {
@@ -783,7 +783,11 @@ export function createRuntime(deps: {
    * §89.7): the user's pick in Settings, or Claude Sonnet 5.5 on their Anthropic key when
    * they picked none. The log says so, and where to change it.
    */
-  function useComputerModel(taskId: string, agentName: string, agentModel: string | null): void {
+  function switchToComputerModel(
+    taskId: string,
+    agentName: string,
+    agentModel: string | null
+  ): void {
     const task = store.getTask(taskId)
     if (!task || !deps.computerModel) return
     const next = deps.computerModel(task.model, agentModel)
