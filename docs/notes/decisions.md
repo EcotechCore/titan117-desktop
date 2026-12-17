@@ -1594,7 +1594,17 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
 **As built: the first slice (17 Dec 2026, desktop PR, on Fable)**
 
 - **The helper** (`helper/computer/`, about 1,500 lines of C# 5): built with the C# compiler that is part of Windows' .NET Framework 4.8 (`pnpm build:helper`, no SDK, no NuGet package), shipped as `resources/helper/titan-computer.exe`. It does screenshots (only approved windows drawn, everything else black, primary screen only), UI Automation control lists (password values never read), `SendInput` mouse and keys, the bar with Stop (left out of screenshots), a low-level hook for the user's own input, hiding and restoring windows. It refuses Never apps, admin windows and Titan117 itself, and checks the window again before every action. No reference code was copied, so `SOURCES.md` is unchanged.
-- **Not yet run for real.** Windows' Smart App Control on the owner's laptop blocks the unsigned build. The Windows CI job now runs `pnpm check:helper`: the helper starts, its hook installs, a screenshot with nothing approved shows no window, and a click, typing, a key, a scroll, a drag, the Windows key and starting an unapproved program are all refused. Signing (§16) lets it run on the laptop.
+- **Run for real only in CI so far.** Windows' Smart App Control on the owner's laptop blocks the unsigned build. GitHub's Windows build runs `pnpm check:helper` on every change.
+  - **First run:** the helper crashed at start (a program without a console can't set the console's input encoding); fixed.
+  - **Second run, 17 Dec 2026, all 16 checks passed:**
+    - it starts and its hook installs;
+    - it lists windows and refuses a terminal as a task's app;
+    - a screenshot with nothing approved shows no window;
+    - a click, typing, a key, a scroll, a drag, the Windows key and starting an unapproved program are all refused;
+    - it leaves when its input closes.
+  - **What that run didn't show:**
+    - The build machine's windows run as administrator, so the input refusals there came from the admin rule; "not one of this task's apps" was seen only for starting a program.
+    - No allowed action has run on a real desktop yet. Signing (§16) lets it run on the laptop.
 - **Ten tools** in a new group **Your desktop apps (computer use)**: `computer_apps`, `computer_plan`, `computer_open_app`, `computer_screenshot`, `computer_controls`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`. A new `computer` permission; `ctx.computer` comes only from the permission layer.
 - **App levels** (`src/engine/lib/computer/levels.ts`) by the program's file name and the name it was built under, so a renamed `cmd.exe` is still Never. The signer is read but not yet used. The user's raises and Never list are read from the setting `computerSettings`; the Settings page that writes it isn't built.
 - **Item 3 as built:**
@@ -1610,7 +1620,11 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
 - **Item 5 as built:**
   - One task at a time.
   - The user's own mouse or keys pause it, with the card "You took over the mouse or keyboard. Let Titan continue?". The watch is off while any card waits, so answering it doesn't count.
-  - **Esc twice and the bar's Stop cancel the task**, as the owner then chose. **Still to build:** the paused box with Continue and Stop; for now the pause is answered only by a card in Titan117 when the agent's next step comes.
+  - **Esc twice and the bar's Stop cancel the task**, as the owner then chose.
+  - **The paused bar** (built the same day): the bar turns into "Paused: you took over" with **Continue** and **Stop**.
+    - The card in Titan117 asks the same, and whichever is answered first counts.
+    - Stop or Esc twice also ends a task whose card is waiting.
+    - After Continue, the user's hand leaving the mouse doesn't pause it again (1.5 seconds).
   - Windows come back when the run ends.
   - The locked laptop isn't handled yet.
 - **Item 7 as built:**

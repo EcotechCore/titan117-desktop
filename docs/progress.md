@@ -53,8 +53,14 @@ Each entry: date, phase, what was done, and anything left open. One entry per pi
   - typecheck and lint are clean;
   - new denial tests for the ten tools, `test/computer.test.ts` and a computer-use injection test all pass;
   - `test/remote-files.test.ts` fails only inside a `.claude/worktrees` folder (that feature skips `.claude`) and passes in the main checkout.
-- **Not run for real yet:** Smart App Control blocks the unsigned helper on the owner's laptop. The Windows CI job now runs `pnpm check:helper` against the real helper.
-- **Left:** the Settings page, remote start, the $1 cap, Claude's toolset mapping, desktop recordings and the VM. On the owner checklist: Esc twice (stop or pause).
+- **Run for real in CI only:** Smart App Control blocks the unsigned helper on the owner's laptop. The Windows CI job runs `pnpm check:helper` against the real helper.
+  - Its first run caught a start-up crash (setting the console's input encoding with no console), now fixed.
+  - The second run passed all 16 checks, but only refusals; no allowed action has run on a real desktop yet.
+- **The paused bar (§89.5, the owner's choice the same day):**
+  - The user's own input turns the bar into "Paused: you took over" with Continue and Stop. Either the bar or the card in Titan117 answers.
+  - Esc twice or Stop ends the task, even while a card waits.
+  - Tests in `test/computer.test.ts`.
+- **Left:** the Settings page, remote start, the $1 cap, Claude's toolset mapping, desktop recordings and the VM. On the owner checklist: seeing it run once the app is signed.
 
 ### 17 Dec 2026 · Phase 13: computer use and desktop recordings planned (decisions §89, docs copy)
 
