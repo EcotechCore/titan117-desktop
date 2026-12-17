@@ -395,7 +395,11 @@ describe('two laptops', () => {
     expect(JSON.stringify(office.records)).not.toContain('flour')
 
     // Our cloud saw keys, cursors and ciphertext, never a name or a message.
-    const all = relay.seen.join('\n') + relay.changes.map((c) => c.body).join('\n')
+    // Long base64 runs (keys, ciphertext) are taken out first: random bytes can spell a short word like "crm".
+    const all = (relay.seen.join('\n') + relay.changes.map((c) => c.body).join('\n')).replace(
+      /[A-Za-z0-9+/=_-]{24,}/g,
+      ''
+    )
     for (const word of ['Brasov', 'Cluj', 'flour', 'Thursday', 'crm', 'clients'])
       expect(all).not.toContain(word)
   })
