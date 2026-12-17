@@ -508,7 +508,11 @@ export function createPermissionLayer(deps: {
     const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
-    const ask = async (asked: string, elsewhere?: Promise<boolean>): Promise<boolean> => {
+    const ask = async (
+      asked: string,
+      elsewhere?: Promise<boolean>,
+      picture?: ComputerPicture
+    ): Promise<boolean> => {
       // A final step's label may show an amount: the money rule reads it (decisions §77).
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
@@ -519,7 +523,8 @@ export function createPermissionLayer(deps: {
         tool: tool.name,
         risk: 'external',
         summary,
-        args: {},
+        // A picture for the card stays on the laptop with the task; the card names it.
+        args: picture ? { picture: store.addPicture(ctx.taskId, picture) } : {},
         canAlways: false,
         laptopOnly: true,
         ...(elsewhere ? { elsewhere } : {})

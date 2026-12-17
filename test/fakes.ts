@@ -198,6 +198,8 @@ export interface FakeComputer {
   /** The window in front and the control with the focus. */
   front: number
   focused: FakeControl | null
+  /** The helper can't make a picture of a spot. */
+  noCrop?: boolean
   /** The user used their own mouse, pressed Esc twice or clicked Stop. */
   emit(event: HelperEvent): void
   stopped: string[]
@@ -284,6 +286,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             const c = at()?.controls.find((each) => inside(each.rect, x, y))
             return c ? control(c) : { type: 'Pane', name: '', password: false, enabled: true }
           }
+          case 'crop':
+            // A stand-in picture of the spot: a few bytes, the size asked for.
+            return state.noCrop
+              ? {}
+              : {
+                  jpeg: Buffer.from(`crop ${x},${y}`).toString('base64'),
+                  width: Number(args['size']),
+                  height: Number(args['size'])
+                }
           case 'focused':
             return state.focused ? { control: control(state.focused) } : {}
           case 'controls': {

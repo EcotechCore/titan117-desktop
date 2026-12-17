@@ -560,6 +560,71 @@ describe('Settings → Computer use', () => {
   })
 })
 
+describe('the card for a control that cannot be read (decisions §89.3)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  /** The unnamed button in Notes is at (250, 20) on the screen: (125, 10) in the picture. */
+  const unnamed = { x: 125, y: 10 }
+
+  it('carries a picture of the spot, and still asks in words when there is none', async () => {
+    const computer = fakeComputer(someWindows())
+    const cards: { summary: string; picture?: { width: number; data: Buffer } }[] = []
+    const access = computer.host.forTask('t1', async (summary, _elsewhere, picture) => {
+      cards.push({ summary, picture })
+      return cards.length === 1
+    })
+    await access.plan('Tidy up', ['Notes'])
+    expect(await refused(access.click(unnamed))).toMatch(/didn't approve that click/)
+    expect(cards[1].summary).toMatch(/can't read the name of.*The picture shows the spot/)
+    expect(cards[1].picture?.width).toBe(240)
+    expect(cards[1].picture?.data.toString()).toBe('crop 250,20')
+    computer.noCrop = true
+    await refused(access.click(unnamed))
+    expect(cards[2].summary).toMatch(/can't read the name of/)
+    expect(cards[2].summary).not.toMatch(/picture/)
+    expect(cards[2].picture).toBeUndefined()
+    // A named control that is a final step asks without a picture: its name says what it is.
+    await refused(access.click({ x: 75, y: 10 }))
+    expect(cards[3].picture).toBeUndefined()
+    expect(computer.actions).toEqual([])
+  })
+
+  it('keeps the picture on the laptop with the task, and the card names it', async () => {
+    const computer = fakeComputer(someWindows())
+    const model = scripted([
+      { toolCalls: [{ name: 'computer_plan', input: { plan: 'Tidy up', apps: ['Notes'] } }] },
+      { toolCalls: [{ name: 'computer_click', input: unnamed }] },
+      { text: 'Stopped.' }
+    ])
+    engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL
+    })
+    const taskId = body.task.id as string
+    const pending = (): ReturnType<TestEngine['parts']['store']['listApprovals']>[number] =>
+      engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0]
+    const plan = await until(pending, 10_000)
+    await call(engine, 'POST', `/v1/approvals/${plan.id}`, { answer: 'approve' })
+    const card = await until(() => (pending()?.id !== plan.id ? pending() : undefined), 10_000)
+    const picture = card.input.picture as { id: string; mime: string; width: number }
+    expect(picture).toMatchObject({ mime: 'image/jpeg', width: 240 })
+    // Only the picture's id is on the card; its bytes are read from this laptop's own store.
+    expect(JSON.stringify(card.input)).not.toContain(Buffer.from('crop 250,20').toString('base64'))
+    const shown = await call(engine, 'GET', `/v1/tasks/${taskId}/picture?id=${picture.id}`)
+    expect(shown.body.dataUrl).toBe(
+      `data:image/jpeg;base64,${Buffer.from('crop 250,20').toString('base64')}`
+    )
+    await call(engine, 'POST', `/v1/approvals/${card.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(computer.actions).toEqual([])
+  })
+})
+
 describe('what a computer-use task may spend (decisions §89.8)', () => {
   let engine: TestEngine | null = null
   afterEach(async () => {

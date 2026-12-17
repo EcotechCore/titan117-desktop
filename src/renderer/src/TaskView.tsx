@@ -142,13 +142,28 @@ function stepLabel(call: ToolCall): string {
   return first ? `${what} · ${first.length > 90 ? `${first.slice(0, 90)}…` : first}` : what
 }
 
+/** The picture a card carries (decisions §89.3): the spot a click would land on. */
+function cardPicture(input: Record<string, unknown>): PictureRef | null {
+  const p = input.picture as Partial<PictureRef> | null | undefined
+  return p &&
+    typeof p.id === 'string' &&
+    typeof p.width === 'number' &&
+    typeof p.height === 'number'
+    ? (p as PictureRef)
+    : null
+}
+
 export function ApprovalCard({
   approval,
-  onAnswer
+  onAnswer,
+  client
 }: {
   approval: Approval
   onAnswer(id: string, answer: ApprovalAnswer): void
+  /** To show a card's picture; without it the card asks in words only. */
+  client?: EngineClient | null
 }): React.JSX.Element {
+  const picture = cardPicture(approval.input)
   const content = typeof approval.input.content === 'string' ? approval.input.content : null
   const code = typeof approval.input.code === 'string' ? approval.input.code : null
   const steps = typeof approval.input.steps === 'string' ? approval.input.steps : null
@@ -166,6 +181,11 @@ export function ApprovalCard({
         {approval.risk === 'external' ? 'This always needs your OK:' : 'Allow this?'}
       </p>
       <p className="approval-what">{approval.summary}</p>
+      {client && picture && (
+        <div className="approval-picture">
+          <MessagePicture client={client} taskId={approval.taskId} picture={picture} />
+        </div>
+      )}
       {diff !== null && counts && (
         <details className="approval-review" open>
           <summary>
@@ -369,7 +389,7 @@ function Reply({
       {calls.map((call) => {
         const approval = pending.get(call.id)
         return approval ? (
-          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} />
+          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
         ) : null
       })}
       {answer && (
@@ -491,7 +511,7 @@ export function TaskView({
       {approvals
         .filter((a) => a.status === 'pending' && !toolCallIds.has(a.callId))
         .map((approval) => (
-          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} />
+          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
         ))}
 
       {active && all.length === 0 && <p className="working">Working</p>}

@@ -75,7 +75,12 @@ export interface ComputerHost {
    */
   forTask(
     taskId: string,
-    ask: (summary: string, elsewhere?: Promise<boolean>) => Promise<boolean>
+    ask: (
+      summary: string,
+      elsewhere?: Promise<boolean>,
+      /** Shown on the card: the spot a click would land on, when its control can't be read. */
+      picture?: ComputerPicture
+    ) => Promise<boolean>
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
@@ -166,6 +171,8 @@ const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ct
 
 /** How far below or above a field a button still counts as that field's button, in screen pixels. */
 const NEAR = 150
+/** The side of the picture on a card about a control that can't be read, in screen pixels. */
+const SPOT = 240
 /** The longest one wait lasts, in seconds. */
 const MAX_WAIT = 30
 
@@ -320,11 +327,15 @@ export function createComputerHost(deps: {
   return {
     forTask(taskId, ask) {
       /** A card the user answers with their own mouse: that isn't taking over. */
-      async function card(summary: string, elsewhere?: Promise<boolean>): Promise<boolean> {
+      async function card(
+        summary: string,
+        elsewhere?: Promise<boolean>,
+        picture?: ComputerPicture
+      ): Promise<boolean> {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         try {
-          return await ask(summary, elsewhere)
+          return await ask(summary, elsewhere, picture)
         } finally {
           if (active && !active.stopped) {
             active.paused = false
@@ -450,6 +461,26 @@ export function createComputerHost(deps: {
         return approved
       }
 
+      /** A small picture of the screen around a point, with the point circled, for a card. */
+      async function spot(at: { x: number; y: number }): Promise<ComputerPicture | undefined> {
+        try {
+          const crop = await theHelper().call<{ jpeg?: string; width: number; height: number }>(
+            'crop',
+            { ...at, size: SPOT }
+          )
+          if (!crop.jpeg) return undefined
+          return {
+            mime: 'image/jpeg',
+            width: crop.width,
+            height: crop.height,
+            data: Buffer.from(crop.jpeg, 'base64')
+          }
+        } catch {
+          // No picture: the card still asks, in words.
+          return undefined
+        }
+      }
+
       /** Read the control at a point and ask when pressing it is a final step or can't be read. */
       /** A held key is keyboard input: only in an app with full use. */
       function mayHold(app: Approved, keys: string): void {
@@ -478,8 +509,11 @@ export function createComputerHost(deps: {
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
         } else if (!name && !QUIET_UNNAMED.has(type)) {
+          const picture = await spot(at)
           const yes = await card(
-            `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.`
+            `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.${picture ? ' The picture shows the spot.' : ''}`,
+            undefined,
+            picture
           )
           if (!yes) throw new PermissionError("You didn't approve that click. Nothing was clicked.")
         }
