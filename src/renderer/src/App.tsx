@@ -45,6 +45,7 @@ import { TaskLearn } from './Learned'
 import { CompareView } from './Compare'
 import { AutomationsView } from './Automations'
 import { MarketingView } from './Marketing'
+import { VideoStudio } from './VideoStudio'
 import { RemoteView } from './Remote'
 import { TeamView } from './Team'
 import type { ScreenPicture, TeamsView } from '../../preload/index.d'
@@ -816,7 +817,7 @@ function App(): React.JSX.Element {
             className={
               view.kind === 'start' || view.kind === 'task'
                 ? 'work-scroll work-chat'
-                : view.kind === 'automations'
+                : view.kind === 'automations' || (view.kind === 'marketing' && view.video)
                   ? 'work-scroll work-flush'
                   : 'work-scroll'
             }
@@ -1040,12 +1041,24 @@ function App(): React.JSX.Element {
                 onProblem={fail}
               />
             )}
-            {view.kind === 'marketing' && (
+            {view.kind === 'marketing' && view.video && (
+              <VideoStudio
+                key={view.video}
+                client={api}
+                id={view.video}
+                onBack={() => dispatch({ type: 'view', view: { kind: 'marketing' } })}
+                onProblem={fail}
+              />
+            )}
+            {view.kind === 'marketing' && !view.video && (
               <MarketingView
                 client={api}
                 changed={state.changed.marketing ?? 0}
                 onProblem={fail}
                 onAsk={(agent, words) => void startNew(words, agent)}
+                onOpenVideo={(video) =>
+                  dispatch({ type: 'view', view: { kind: 'marketing', video } })
+                }
                 savedKeys={(engine?.ownKeys ?? {}) as Record<KeyProvider, boolean>}
                 onKeysChanged={() => void reloadModels().catch(fail)}
               />

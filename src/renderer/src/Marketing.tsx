@@ -69,6 +69,18 @@ interface Listing {
   platforms: PlatformInfo[]
   folders: string[]
   mail: MailView
+  videos: VideoRow[]
+}
+
+/** A saved promo video (15.15): its scenes are kept, so the timeline editor can open it. */
+interface VideoRow {
+  id: string
+  title: string
+  formats: string[]
+  scenes: number
+  seconds: number
+  version: number
+  updatedAt: number
 }
 
 interface Exported {
@@ -184,6 +196,7 @@ export function MarketingView({
   changed,
   onProblem,
   onAsk,
+  onOpenVideo,
   savedKeys,
   onKeysChanged
 }: {
@@ -195,6 +208,8 @@ export function MarketingView({
   onProblem(error: unknown): void
   /** Start a task for one of the marketing agents with these words. */
   onAsk(agent: string, text: string): void
+  /** Open a saved video in the timeline editor. */
+  onOpenVideo(id: string): void
 }): React.JSX.Element {
   const [data, setData] = useState<Listing | null>(null)
   const [month, setMonth] = useState(() => {
@@ -209,6 +224,8 @@ export function MarketingView({
   const [brand, setBrand] = useState<Brand | null>(null)
   const [words, setWords] = useState('')
   const [site, setSite] = useState('')
+  /** The saved video the user is asked about before it is removed. */
+  const [removing, setRemoving] = useState<string | null>(null)
 
   const load = useCallback(() => {
     client?.get<Listing>('/v1/marketing').then(setData).catch(onProblem)
@@ -261,6 +278,28 @@ export function MarketingView({
       setNotCopied(p.id)
     }
     window.open(p.composeUrl)
+  }
+
+  /** A new video with two scenes to start from, opened in the editor. */
+  async function newVideo(): Promise<void> {
+    try {
+      const video = await client!.send<{ id: string }>('POST', '/v1/marketing/video-save', {
+        project: {
+          title: `${data?.brand.name ? `${data.brand.name} ` : ''}promo ${(data?.videos.length ?? 0) + 1}`,
+          scenes: [
+            { kind: 'title', heading: data?.brand.tagline || 'What you do, in one line' },
+            {
+              kind: 'outro',
+              heading: 'Get in touch',
+              url: (data?.brand.website ?? '').replace(/^https?:\/\//, '').replace(/\/$/, '')
+            }
+          ]
+        }
+      })
+      onOpenVideo(video.id)
+    } catch (error) {
+      onProblem(error)
+    }
   }
 
   async function exportCalendar(): Promise<void> {
@@ -488,6 +527,63 @@ export function MarketingView({
           }
         >
           Make a landing page
+        </button>
+      </div>
+
+      <h2 className="section">Promo videos</h2>
+      <p className="muted">
+        Every video the Video maker makes is kept here. Open one to change it on a timeline: move
+        scenes, trim them, reword them, and make it again.
+      </p>
+      <div className="vt-list">
+        {data.videos.map((v) => (
+          <div className="vt-row" key={v.id}>
+            <span className="vt-row-tile">
+              <Icon name="video" />
+            </span>
+            <span className="vt-row-main">
+              <strong>{v.title}</strong>
+              <span>
+                {v.scenes} {v.scenes === 1 ? 'scene' : 'scenes'} · {Math.round(v.seconds)} s ·{' '}
+                {v.formats.join(', ')} · version {v.version}, changed{' '}
+                {new Date(v.updatedAt).toLocaleDateString(undefined, {
+                  day: 'numeric',
+                  month: 'short'
+                })}
+              </span>
+            </span>
+            {removing === v.id ? (
+              <>
+                <button
+                  className="btn"
+                  onClick={() => {
+                    setRemoving(null)
+                    void post('video-remove', { id: v.id })
+                  }}
+                >
+                  Remove it and its versions
+                </button>
+                <button className="btn" onClick={() => setRemoving(null)}>
+                  Keep
+                </button>
+              </>
+            ) : (
+              <>
+                <button className="btn" onClick={() => setRemoving(v.id)}>
+                  Remove
+                </button>
+                <button className="btn btn-primary" onClick={() => onOpenVideo(v.id)}>
+                  Open the editor
+                </button>
+              </>
+            )}
+          </div>
+        ))}
+      </div>
+      <div className="post-actions">
+        <button className="btn" onClick={() => void newVideo()}>
+          <Icon name="plus" />
+          New video
         </button>
       </div>
 

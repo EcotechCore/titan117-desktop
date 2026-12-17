@@ -295,6 +295,16 @@ export function createApi(deps: {
     }
     media(path: string): Promise<unknown>
     export(month: string | null): unknown
+    /** Saved promo videos and the timeline editor (15.15): the user's own clicks. */
+    videos: {
+      get(id: string): unknown
+      version(id: string, n: number): unknown
+      save(id: string | null, project: unknown): Promise<unknown>
+      remove(id: string): void
+      asset(path: string): Promise<unknown>
+      voices(texts: string[]): Promise<unknown>
+      make(project: unknown, format: string): Promise<unknown>
+    }
     /** Due posts for the phone's share sheet (decisions §64.13). */
     shareable(): Promise<unknown>
   }
@@ -586,6 +596,27 @@ export function createApi(deps: {
         break
       case 'media':
         return m.media(text('path'))
+      case 'video-get':
+        return m.videos.get(text('id'))
+      case 'video-version':
+        return m.videos.version(text('id'), Number(field(body, 'n')))
+      case 'video-save': {
+        const id = field(body, 'id')
+        return m.videos.save(typeof id === 'string' && id ? id : null, field(body, 'project'))
+      }
+      case 'video-remove':
+        m.videos.remove(text('id'))
+        break
+      case 'video-asset':
+        return m.videos.asset(text('path'))
+      case 'video-voices': {
+        const texts = field(body, 'texts')
+        if (!Array.isArray(texts) || texts.length > 24)
+          throw new ApiError(400, 'BAD_REQUEST', '"texts" is a list of up to 24 lines.')
+        return { voices: await m.videos.voices(texts.map(String)) }
+      }
+      case 'video-make':
+        return m.videos.make(field(body, 'project'), text('format'))
       case 'export': {
         const month = field(body, 'month')
         if (month !== undefined && month !== null && !/^\d{4}-\d{2}$/.test(String(month)))
