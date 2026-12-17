@@ -12,9 +12,14 @@
  * makes the task private, and its passages may not leave in a web request.
  */
 import { dirname } from 'node:path'
-import type { ApprovalAnswer, Risk, ToolCall } from '../shared/protocol'
+import type { ApprovalAnswer, Risk, TaskOrigin, ToolCall } from '../shared/protocol'
 import type { BrowserAccess, BrowserHost } from './lib/browser'
-import type { ComputerAccess, ComputerHost, ComputerPicture } from './lib/computer/service'
+import type {
+  ComputerAccess,
+  ComputerCardKind,
+  ComputerHost,
+  ComputerPicture
+} from './lib/computer/service'
 import {
   checkWritable,
   createFileAccess,
@@ -263,6 +268,11 @@ interface Waiting {
   taskId: string
   laptopOnly: boolean
   category: RemoteCategory | null
+  /**
+   * The plan card of a computer-use task that a paired browser or phone started (decisions
+   * §89.6): that device may approve it after a fresh second factor, whatever the switches say.
+   */
+  remotePlan: boolean
   resolve(answer: ApprovalAnswer | 'cancelled'): void
 }
 
@@ -280,6 +290,17 @@ function denied<T extends object>(what: string): T {
     get() {
       return () => {
         throw new PermissionError(`This tool did not declare access to ${what}.`)
+      }
+    }
+  })
+}
+
+/** A tool's access that is there but refused for this task, with the reason to give the model. */
+function refusing<T extends object>(why: string): T {
+  return new Proxy({} as T, {
+    get() {
+      return () => {
+        throw new PermissionError(why)
       }
     }
   })
@@ -314,8 +335,15 @@ export function createPermissionLayer(deps: {
     !!tool?.laptopOnly && tool.risk !== 'external'
   const secondFactorOk = (pending: Waiting): boolean =>
     pending.laptopOnly &&
-    pending.category !== null &&
-    (deps.remoteSecondFactor?.() ?? []).includes(pending.category)
+    (pending.remotePlan ||
+      (pending.category !== null && (deps.remoteSecondFactor?.() ?? []).includes(pending.category)))
+
+  /** Where the task was started; a part of a task counts as started where its task was. */
+  function originOf(taskId: string): TaskOrigin | null {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    return task?.startedFrom ?? null
+  }
   const planCovers = (taskId: string, folder: string | undefined): boolean =>
     !!folder && !!approvedPlans.get(taskId)?.has(folder)
 
@@ -380,6 +408,7 @@ export function createPermissionLayer(deps: {
       alwaysLabel?: string | null
       laptopOnly: boolean
       category?: RemoteCategory | null
+      remotePlan?: boolean
       /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
       elsewhere?: Promise<boolean>
     }
@@ -402,6 +431,7 @@ export function createPermissionLayer(deps: {
         taskId: ctx.taskId,
         laptopOnly: input.laptopOnly,
         category: input.laptopOnly ? (input.category ?? null) : null,
+        remotePlan: input.laptopOnly && input.remotePlan === true,
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -511,7 +541,8 @@ export function createPermissionLayer(deps: {
     const ask = async (
       asked: string,
       elsewhere?: Promise<boolean>,
-      picture?: ComputerPicture
+      picture?: ComputerPicture,
+      kind?: ComputerCardKind
     ): Promise<boolean> => {
       // A final step's label may show an amount: the money rule reads it (decisions §77).
       const rules = services.rules?.get()
@@ -527,6 +558,11 @@ export function createPermissionLayer(deps: {
         args: picture ? { picture: store.addPicture(ctx.taskId, picture) } : {},
         canAlways: false,
         laptopOnly: true,
+        // Where a paired device may answer after a second factor (decisions §89.6): the plan
+        // card of a task that device started; a final step when the user switched that on
+        // for actions outside. Every other card is answered on the laptop.
+        ...(kind === 'final' ? { category: 'external' as const } : {}),
+        ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
       return answer === 'approve' || answer === 'always'
@@ -576,9 +612,17 @@ export function createPermissionLayer(deps: {
       ? needService(services.browser, 'The browser').forTask(ctx.taskId, net)
       : denied<BrowserAccess>('the browser')
 
-    const computer: ComputerAccess = p.computer
-      ? needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask)
-      : denied<ComputerAccess>('desktop apps')
+    // Never in a task a chat channel, a schedule or a trigger started (decisions §89.6).
+    const origin = p.computer ? originOf(ctx.taskId) : null
+    const computer: ComputerAccess = !p.computer
+      ? denied<ComputerAccess>('desktop apps')
+      : origin === 'chat' || origin === 'automation'
+        ? refusing<ComputerAccess>(
+            origin === 'chat'
+              ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+              : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+          )
+        : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask)
 
     const memory: MemoryAccess = p.memory
       ? createMemoryAccess({

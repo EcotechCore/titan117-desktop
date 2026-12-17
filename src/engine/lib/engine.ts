@@ -178,6 +178,11 @@ export interface EngineOptions {
   speech?: SpeechEngine
   /** The internet came back (1.24): the shell renews the licence lease. */
   onOnline?: () => void
+  /**
+   * A task that a paired browser or phone started now uses desktop apps (decisions §89.6):
+   * the laptop and the user's other devices are told, whatever the notification setting.
+   */
+  onRemoteDesktop?: (note: { title: string; body: string; taskId: string }) => void
   /** A task is using the desktop (decisions §89.5): the shell keeps our own windows out of screen pictures. */
   onDesktop?: (using: boolean) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
@@ -714,6 +719,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       if (options.onNotify && getMeta<boolean>(db, 'notifications', true))
         options.onNotify({ ...note, taskId: 'view:automations' })
     },
+    started: (taskId) => store.markStartedFrom(taskId, 'automation'),
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'automations' }),
     onError: (error, context) => void log.capture('automation', error, context)
@@ -1159,6 +1165,17 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
   stopTask = (taskId) => runtime.cancel(taskId)
+  // A plan approved in a task started from the web or phone (decisions §89.6): each start notifies.
+  computer.onStarted((taskId, apps) => {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    if (task?.startedFrom !== 'device') return
+    options.onRemoteDesktop?.({
+      title: 'Titan is using your desktop apps',
+      body: `${apps.slice(0, 3).join(', ')}${apps.length > 3 ? ' and more' : ''}, in a task started from the web or phone: ${task.title}`,
+      taskId: task.id
+    })
+  })
   // A locked laptop can't be used (decisions §89.5): the task says so and waits.
   lockedTask = (taskId, locked) => {
     if (store.getTask(taskId))

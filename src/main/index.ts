@@ -302,6 +302,11 @@ function startEngine(): void {
       } else if (message?.type === 'awake' && isAwakeMode(message.mode)) {
         awakeMode = message.mode
         keepAwake()
+      } else if (message?.type === 'remoteDesktop' && message.note) {
+        // A task started from the web or phone now uses desktop apps (decisions §89.6):
+        // the laptop is told even with the window in front, and so are the other devices.
+        notify(message.note, true)
+        remoteHooks?.desktopStarted(message.note)
       } else if (message?.type === 'notify' && message.note) {
         notify(message.note)
         remoteHooks?.notice(message.note)
@@ -356,9 +361,9 @@ function quietNotice(title: string, body: string): void {
 }
 
 /** Done, failed, paused or needs approval (1.9): only when the window isn't in front. */
-function notify(note: { title: string; body: string; taskId: string }): void {
+function notify(note: { title: string; body: string; taskId: string }, always = false): void {
   const [window] = BrowserWindow.getAllWindows()
-  if (window?.isFocused() || !Notification.isSupported()) return
+  if ((window?.isFocused() && !always) || !Notification.isSupported()) return
   const shown = new Notification({
     title: note.title.slice(0, 80),
     body: note.body.slice(0, 200),

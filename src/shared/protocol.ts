@@ -18,6 +18,13 @@ export type Risk =
 
 export type TaskStatus = 'running' | 'waiting' | 'done' | 'stopped' | 'error'
 
+/**
+ * Where a task was started when not at the laptop (decisions §89.6): a paired browser or
+ * phone, a chat channel, or a schedule or trigger. Desktop apps are used only in a task
+ * started on the laptop or from a paired device.
+ */
+export type TaskOrigin = 'device' | 'chat' | 'automation'
+
 export interface Task {
   id: string
   title: string
@@ -36,6 +43,8 @@ export interface Task {
   syncedFrom?: string | null
   /** The allowed folder the task first worked in (decisions §67), for the sidebar; null until then. */
   folder?: string | null
+  /** Null or absent: started on the laptop. */
+  startedFrom?: TaskOrigin | null
   createdAt: number
   updatedAt: number
 }

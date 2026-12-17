@@ -1572,6 +1572,16 @@ export function createApi(deps: {
       }
 
       case 'POST tasks': {
+        // The shell's remote bridge says when a paired device or a chat started it (decisions
+        // §89.6); the mark is set before the task's first step can reach a tool.
+        const from = field(body, 'startedFrom')
+        const started = (task: Task): { task: Task } => {
+          if (from === 'device' || from === 'chat') {
+            store.markStartedFrom(task.id, from)
+            return { task: store.getTask(task.id) ?? task }
+          }
+          return { task }
+        }
         // A simple request to Titan runs free, unless the user wants AI (decisions §73).
         const text = field(body, 'text')
         const agent = field(body, 'agent')
@@ -1587,20 +1597,20 @@ export function createApi(deps: {
           const match = deps.actions?.match(text)
           if (match) {
             const model = field(body, 'model')
-            return { task: match.start(model ? modelId(model) : null) }
+            return started(match.start(model ? modelId(model) : null))
           }
         }
         const model = modelId(field(body, 'model'))
         const pictures = await picturesFor(body, model)
-        return {
-          task: runtime.start(
+        return started(
+          runtime.start(
             field(body, 'text') as string,
             model,
             field(body, 'mode') === 'research' ? 'research' : 'normal',
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
             pictures
           )
-        }
+        )
       }
 
       case 'GET tasks/:id': {
@@ -1700,7 +1710,8 @@ export function createApi(deps: {
         if (answer !== 'approve' && answer !== 'deny')
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve or deny.')
         // The shell checked Convex's signed proof of a fresh second factor (decisions §65.7);
-        // the permission layer still accepts it only for a category switched on here.
+        // the permission layer still accepts it only for a category switched on here, or for
+        // the plan card of a computer-use task a paired device started (decisions §89.6).
         permissions.answer(
           id,
           answer,

@@ -17,6 +17,7 @@ import type {
   Risk,
   StoredMessage,
   Task,
+  TaskOrigin,
   TaskStatus
 } from '../shared/protocol'
 import type { Db } from './lib/db'
@@ -41,6 +42,10 @@ function toTask(r: Row): Task {
     parentId: (r.parent_id as string | null) ?? null,
     syncedFrom: (r.synced_from as string | null) ?? null,
     folder: (r.folder as string | null) ?? null,
+    startedFrom:
+      r.started_from === 'device' || r.started_from === 'chat' || r.started_from === 'automation'
+        ? r.started_from
+        : null,
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number
   }
@@ -87,6 +92,8 @@ export interface Store {
     mode?: Task['mode']
     parentId?: string | null
   }): Task
+  /** Where a task was started, when not at the laptop (decisions §89.6). Set once, as it starts. */
+  markStartedFrom(id: string, from: TaskOrigin): void
   getTask(id: string): Task | null
   listTasks(): Task[]
   /**
@@ -192,6 +199,10 @@ export function createStore(db: Db, emit: Emit): Store {
       const task = store.getTask(id)!
       emit({ type: 'task', task })
       return task
+    },
+
+    markStartedFrom(id, from) {
+      db.prepare('update tasks set started_from = ? where id = ?').run(from, id)
     },
 
     getTask(id) {

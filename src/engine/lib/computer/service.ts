@@ -80,11 +80,18 @@ export interface ComputerHost {
       summary: string,
       elsewhere?: Promise<boolean>,
       /** Shown on the card: the spot a click would land on, when its control can't be read. */
-      picture?: ComputerPicture
+      picture?: ComputerPicture,
+      /**
+       * `plan`: the plan card. `final`: a final step (it may send, pay, publish or delete).
+       * The permission layer decides from this whether a paired device may answer (§89.6).
+       */
+      kind?: ComputerCardKind
     ) => Promise<boolean>
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
+  /** Told each time a plan was approved and a task starts using its apps (decisions §89.6: each start notifies). */
+  onStarted(listener: (taskId: string, apps: string[]) => void): void
   /**
    * For Settings → Computer use (§89.4), which only the laptop's window reaches: the apps
    * that are open, each with the level our list gives it and the level it has now.
@@ -94,6 +101,8 @@ export interface ComputerHost {
   inspect(path: string): Promise<OpenApp>
   close(): void
 }
+
+export type ComputerCardKind = 'plan' | 'final'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -245,6 +254,7 @@ export function createComputerHost(deps: {
   // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
   let locked = false
   let unlockWaiters: (() => void)[] = []
+  const startedListeners: ((taskId: string, apps: string[]) => void)[] = []
   let helper: ComputerHelper | null = null
   const facts = new Map<string, AppFacts>()
 
@@ -369,17 +379,20 @@ export function createComputerHost(deps: {
   }
 
   return {
+    onStarted: (listener) => void startedListeners.push(listener),
+
     forTask(taskId, ask) {
       /** A card the user answers with their own mouse: that isn't taking over. */
       async function card(
         summary: string,
         elsewhere?: Promise<boolean>,
-        picture?: ComputerPicture
+        picture?: ComputerPicture,
+        kind?: ComputerCardKind
       ): Promise<boolean> {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         try {
-          return await ask(summary, elsewhere, picture)
+          return await ask(summary, elsewhere, picture, kind)
         } finally {
           if (active && !active.stopped) {
             active.paused = false
@@ -555,7 +568,10 @@ export function createComputerHost(deps: {
         const type = String(control.type ?? '')
         if (name && FINAL_STEP.test(name)) {
           const yes = await card(
-            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
+            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`,
+            undefined,
+            undefined,
+            'final'
           )
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
@@ -665,7 +681,10 @@ export function createComputerHost(deps: {
               'Apps:',
               ...lines,
               'Buttons that send, pay, delete or publish will still ask each time. Your other windows are hidden while it works; press Esc twice or move your mouse to stop it.'
-            ].join('\n')
+            ].join('\n'),
+            undefined,
+            undefined,
+            'plan'
           )
           if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
           const session: Session = {
@@ -684,6 +703,8 @@ export function createComputerHost(deps: {
           await h.call('hide')
           await h.call('bar', { text: barText(session) })
           await h.call('watch', { on: true })
+          const names = [...chosen.values()].map((a) => a.name)
+          for (const listener of startedListeners) listener(taskId, names)
           return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
         },
 
@@ -848,7 +869,7 @@ export function createComputerHost(deps: {
             if (final)
               question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
           }
-          if (question && !(await card(question)))
+          if (question && !(await card(question, undefined, undefined, 'final')))
             throw new PermissionError("You didn't approve that key. Nothing was pressed.")
           await theHelper().call('key', { keys: combo })
           return `Pressed ${combo} in ${app.name}`

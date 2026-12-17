@@ -48,6 +48,8 @@ export interface RemoteHooks {
   teams: TeamSync
   /** An engine notification (1.9): a schedule's result also goes to the phone and the chat (decisions §61.5). */
   notice(note: { title: string; body: string; taskId: string }): void
+  /** A task started from the web or phone now uses desktop apps (decisions §89.6): every paired device hears. */
+  desktopStarted(note: { title: string; body: string }): void
 }
 
 export function startRemote(w: RemoteWiring): RemoteHooks {
@@ -479,5 +481,9 @@ ${note.body}`.slice(0, 1000)
     r.setScheduleResults(on === true)
     return r.view()
   })
-  return { remote, telegram, slack, sync, teams, notice }
+  const desktopStarted = (note: { title: string; body: string }): void => {
+    if (!r.view().confirmed) return
+    r.broadcast({ type: 'alert', text: `${note.title}: ${note.body}`.slice(0, 1000) })
+  }
+  return { remote, telegram, slack, sync, teams, notice, desktopStarted }
 }

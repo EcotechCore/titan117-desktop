@@ -812,3 +812,144 @@ describe('a locked laptop, Store apps and several screens (decisions §89.5)', (
     expect(computer.using).toEqual([true, false])
   })
 })
+
+describe('where computer use may start (decisions §89.6)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  const planThenStop = (): ReturnType<typeof scripted> =>
+    scripted([
+      { toolCalls: [{ name: 'computer_plan', input: { plan: 'Tidy up', apps: ['Notes'] } }] },
+      { toolCalls: [{ name: 'computer_click', input: { x: 75, y: 10 } }] },
+      { text: 'Done.' }
+    ])
+  const pendingOf = (taskId: string) => () =>
+    engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0]
+  const remoteCard = async (id: string): Promise<{ laptopOnly: boolean; secondFactor: boolean }> =>
+    (await call(engine!, 'GET', '/v1/remote')).body.approvals.find(
+      (a: { id: string }) => a.id === id
+    )
+
+  it('lets the paired device that started the task approve the plan after a second factor', async () => {
+    const computer = fakeComputer(someWindows())
+    const notes: { title: string; body: string }[] = []
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host,
+      onRemoteDesktop: (note) => notes.push(note)
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL,
+      startedFrom: 'device'
+    })
+    expect(body.task.startedFrom).toBe('device')
+    const taskId = body.task.id as string
+    const plan = await until(pendingOf(taskId), 10_000)
+    expect(await remoteCard(plan.id)).toMatchObject({ laptopOnly: true, secondFactor: true })
+    // Without the checked second factor it stays a laptop-only card.
+    const plain = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve'
+    })
+    expect(plain.status).toBe(403)
+    const proven = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(proven.status).toBe(200)
+    // The final step ("Send" in Notes) is still answered on the laptop only.
+    const final = await until(
+      () => (pendingOf(taskId)()?.id !== plan.id ? pendingOf(taskId)() : undefined),
+      10_000
+    )
+    expect(final.summary).toMatch(/final step/)
+    expect(await remoteCard(final.id)).toMatchObject({ laptopOnly: true, secondFactor: false })
+    const refusedFinal = await call(engine, 'POST', `/v1/remote-approvals/${final.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(refusedFinal.status).toBe(403)
+    // Unless the user switched "actions outside" to a second factor.
+    await call(engine, 'PUT', '/v1/remote-settings', { secondFactor: ['external'] })
+    expect(await remoteCard(final.id)).toMatchObject({ laptopOnly: true, secondFactor: true })
+    await call(engine, 'POST', `/v1/approvals/${final.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    // Each start tells the laptop and the other devices.
+    expect(notes).toHaveLength(1)
+    expect(notes[0].title).toBe('Titan is using your desktop apps')
+    expect(notes[0].body).toMatch(/Notes.*started from the web or phone/)
+  })
+
+  it('keeps the plan card on the laptop for a task started there, and tells no one', async () => {
+    const computer = fakeComputer(someWindows())
+    const notes: unknown[] = []
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host,
+      onRemoteDesktop: (note) => notes.push(note)
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Tidy up', model: MODEL })
+    expect(body.task.startedFrom ?? null).toBeNull()
+    const taskId = body.task.id as string
+    const plan = await until(pendingOf(taskId), 10_000)
+    expect(await remoteCard(plan.id)).toMatchObject({ laptopOnly: true, secondFactor: false })
+    const proven = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(proven.status).toBe(403)
+    await call(engine, 'POST', `/v1/approvals/${plan.id}`, { answer: 'approve' })
+    const final = await until(
+      () => (pendingOf(taskId)()?.id !== plan.id ? pendingOf(taskId)() : undefined),
+      10_000
+    )
+    await call(engine, 'POST', `/v1/approvals/${final.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(notes).toEqual([])
+  })
+
+  it('never uses desktop apps in a task a chat started', async () => {
+    const computer = fakeComputer(someWindows())
+    const model = planThenStop()
+    engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL,
+      startedFrom: 'chat'
+    })
+    const taskId = body.task.id as string
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(engine.parts.store.listApprovals({ taskId })).toEqual([])
+    expect(computer.actions).toEqual([])
+    const refusals = engine.parts.store
+      .listMessages(taskId)
+      .map(({ message }) => (message.role === 'tool' ? message.output : ''))
+      .filter(Boolean)
+    expect(refusals[0]).toMatch(/can’t be used in a task started from a chat/)
+  })
+
+  it('never uses desktop apps in a task a schedule started, or in a part of one', async () => {
+    const computer = fakeComputer(someWindows())
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host
+    })
+    const { store, runtime } = engine.parts
+    const task = runtime.start('Tidy up Notes', MODEL)
+    store.markStartedFrom(task.id, 'automation')
+    await until(() => !runtime.isRunning(task.id), 20_000)
+    expect(store.listApprovals({ taskId: task.id })).toEqual([])
+    expect(computer.actions).toEqual([])
+    const outputs = store
+      .listMessages(task.id)
+      .map(({ message }) => (message.role === 'tool' ? message.output : ''))
+      .filter(Boolean)
+    expect(outputs[0]).toMatch(/a schedule or a trigger started/)
+  })
+})
