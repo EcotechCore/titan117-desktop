@@ -1,5 +1,7 @@
 // The model router and its two sources (features 2.1–2.5), budgets (4.8),
 // the engine's own network limits, and the marking of outside content (4.9).
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { ChatMessage } from '../src/shared/protocol'
@@ -218,6 +220,18 @@ describe('local models', () => {
       expect(entry.licenceChecked).toMatch(/huggingface\.co\/.+, \d+ \w+ \d{4}/)
       expect(entry.uri).toMatch(/^hf:/)
     }
+  })
+
+  it('doesn’t list UI-TARS until pictures work locally and its GGUF is checked (decisions §89.7)', () => {
+    // Checked 17 Dec 2026: node-llama-cpp takes text only, and ByteDance publishes no GGUF.
+    // When this fails because the library gained picture input, do the check again.
+    expect(LOCAL_CATALOGUE.some((e) => /ui-?tars/i.test(`${e.id} ${e.name} ${e.uri}`))).toBe(false)
+    const types = readFileSync(
+      join(process.cwd(), 'node_modules', 'node-llama-cpp', 'dist', 'types.d.ts'),
+      'utf8'
+    )
+    const user = /export type ChatUserMessage = \{([^}]*)\}/.exec(types)?.[1] ?? ''
+    expect(user.replace(/\s+/g, ' ').trim()).toBe('type: "user"; text: string;')
   })
 
   it('marks each model for this laptop', () => {
