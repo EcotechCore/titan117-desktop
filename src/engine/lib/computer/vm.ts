@@ -13,11 +13,14 @@
 import { spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'fs/promises'
-import { basename, dirname, join } from 'path'
+import { join, win32 } from 'path'
 import { PermissionError } from '../folders'
 import type { ComputerHelper, HelperEvent } from './helper'
 import type { ComputerSettings } from './levels'
 import { createComputerHost, type ComputerAccess, type ComputerHost } from './service'
+
+// The virtual machine is Windows: its paths are Windows paths wherever this code runs.
+const { basename, dirname } = win32
 
 const IN_VM = 'C:\\Titan117'
 const VM_DESKTOP = 'C:\\Users\\WDAGUtilityAccount\\Desktop'
