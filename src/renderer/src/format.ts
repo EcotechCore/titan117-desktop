@@ -3,6 +3,7 @@ import {
   CLOUD_MODEL_PREFIX,
   FREE_MODEL,
   LOCAL_MODEL_PREFIX,
+  OWN_KEY_PREFIXES,
   type EngineState
 } from '../../shared/protocol'
 
@@ -28,6 +29,9 @@ export function modelName(id: string | null, engine: EngineState | null): string
     const local = engine?.localModels.find((m) => LOCAL_MODEL_PREFIX + m.id === id)
     return local ? `${local.name} · local` : 'Local model'
   }
+  // A model on the user's own key (`anthropic:claude-sonnet-5-5`): its name at the provider.
+  const own = Object.values(OWN_KEY_PREFIXES).find((prefix) => id.startsWith(prefix))
+  if (own) return id.slice(own.length)
   return id.slice(CLOUD_MODEL_PREFIX.length)
 }
 

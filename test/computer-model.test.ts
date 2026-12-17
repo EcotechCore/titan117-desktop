@@ -305,3 +305,12 @@ describe('a task that starts using desktop apps', () => {
     expect(done.model).toBe(MODEL)
   })
 })
+
+describe('the model named in the task panel', () => {
+  it('names a model on the user’s own key in full', async () => {
+    const { modelName } = await import('../src/renderer/src/format')
+    expect(modelName(SONNET, null)).toBe('claude-sonnet-5-5')
+    expect(modelName(OPENAI, null)).toBe('gpt-6-luna')
+    expect(modelName(LUNA, null)).toBe('openai/gpt-6-luna')
+  })
+})
