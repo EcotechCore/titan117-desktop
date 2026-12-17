@@ -443,6 +443,9 @@
 .cu-money input {
   width: 72px;
 }
+.cu-model {
+  max-width: 260px;
+}
 .set-kbd {
   font: 12px var(--font);
   color: var(--soft);

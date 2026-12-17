@@ -104,7 +104,8 @@ describe('app levels', () => {
     expect(readSettings({ raised: ['C:\\x\\chrome.exe'], never: [7, { path: '' }] })).toEqual({
       raised: [{ path: 'C:\\x\\chrome.exe', signer: '', name: '' }],
       never: [],
-      taskLimitUsd: 1
+      taskLimitUsd: 1,
+      model: null
     })
     expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)
     expect(readSettings({ taskLimitUsd: 2.5 }).taskLimitUsd).toBe(2.5)

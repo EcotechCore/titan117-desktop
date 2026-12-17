@@ -4,16 +4,24 @@
  *
  *   - a view-only app (a browser, a banking app) may be raised to full, after its warning;
  *   - any app may be put on the Never list; our own Never list can't be changed;
- *   - what one computer-use task may spend before it stops and asks.
+ *   - what one computer-use task may spend before it stops and asks;
+ *   - the model a computer-use task runs on: the default is shown, and any pick wins (§89.7).
  */
 import { useEffect, useState } from 'react'
 
-import type {
-  ComputerAppView,
-  ComputerSettingsState,
-  ComputerUseSettings
+import {
+  CLOUD_MODEL_PREFIX,
+  COMPUTER_MODEL_OF_TASK,
+  LOCAL_MODEL_PREFIX,
+  type CloudModel,
+  type ComputerAppView,
+  type ComputerSettingsState,
+  type ComputerUseSettings,
+  type EngineState,
+  type OwnKeyModel
 } from '../../shared/protocol'
 import type { EngineClient } from './engine'
+import { modelName } from './format'
 
 const LEVEL: Record<ComputerAppView['level'], string> = {
   full: 'Full: click, type and shortcuts',
@@ -30,9 +38,16 @@ function Signer({ signer }: { signer: string }): React.JSX.Element {
 
 export function ComputerUse({
   client,
+  engine,
+  cloud,
+  own,
   onProblem
 }: {
   client: EngineClient | null
+  engine: EngineState
+  /** The models to pick from: through credits, and with the user's own keys. */
+  cloud: CloudModel[]
+  own: OwnKeyModel[]
   onProblem(error: unknown): void
 }): React.JSX.Element {
   const [state, setState] = useState<ComputerSettingsState | null>(null)
@@ -80,6 +95,15 @@ export function ComputerUse({
   const { settings, apps, problem, stale } = state
   const typed = Number(limit)
   const limitChanged = Number.isFinite(typed) && typed !== settings.taskLimitUsd
+  const byDefault = state.defaultModel
+  const localReady = engine.localModels.filter((m) => m.state === 'ready')
+  const picked = settings.model ?? ''
+  const listed =
+    picked === '' ||
+    picked === COMPUTER_MODEL_OF_TASK ||
+    localReady.some((m) => LOCAL_MODEL_PREFIX + m.id === picked) ||
+    own.some((m) => m.id === picked) ||
+    cloud.some((m) => CLOUD_MODEL_PREFIX + m.id === picked)
 
   return (
     <>
@@ -88,6 +112,70 @@ export function ComputerUse({
           {refused}
         </p>
       )}
+
+      <section className="set-section">
+        <h2 className="set-h">Model</h2>
+        <div className="set-card">
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">Model for desktop apps</div>
+              <div className="set-help">
+                {byDefault
+                  ? `A task on your own Anthropic key goes on with ${byDefault.name} once you approve its plan: desktop work is many small steps, and it does them for less. Pick any model here and it is used instead, whichever provider it is from.`
+                  : 'A task keeps the model it was started with. With your own Anthropic key, the default is Claude Sonnet 5.5. Pick any model here and it is used instead, whichever provider it is from.'}
+              </div>
+            </div>
+            <select
+              className="cu-model"
+              value={picked}
+              disabled={busy}
+              aria-label="Model for desktop apps"
+              onChange={(e) => void change({ action: 'model', model: e.target.value || null })}
+            >
+              <option value="">
+                Default: {byDefault ? byDefault.name : 'the model of the task'}
+              </option>
+              {(byDefault || picked === COMPUTER_MODEL_OF_TASK) && (
+                <option value={COMPUTER_MODEL_OF_TASK}>The model of the task</option>
+              )}
+              {!listed && (
+                <option value={picked}>
+                  {picked.startsWith(LOCAL_MODEL_PREFIX) || picked.startsWith(CLOUD_MODEL_PREFIX)
+                    ? modelName(picked, engine)
+                    : picked.slice(picked.indexOf(':') + 1)}
+                </option>
+              )}
+              {own.length > 0 && (
+                <optgroup label="Your own keys">
+                  {own.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {localReady.length > 0 && (
+                <optgroup label="On this laptop">
+                  {localReady.map((m) => (
+                    <option key={m.id} value={LOCAL_MODEL_PREFIX + m.id}>
+                      {m.name} · local
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+              {cloud.length > 0 && (
+                <optgroup label="Through credits">
+                  {cloud.map((m) => (
+                    <option key={m.id} value={CLOUD_MODEL_PREFIX + m.id}>
+                      {m.name}
+                    </option>
+                  ))}
+                </optgroup>
+              )}
+            </select>
+          </div>
+        </div>
+      </section>
 
       <section className="set-section">
         <h2 className="set-h">Cost</h2>

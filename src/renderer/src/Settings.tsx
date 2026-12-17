@@ -6,7 +6,7 @@
 import { useEffect, useState } from 'react'
 
 import type { AccountView } from '../../preload/index.d'
-import type { EngineState, SetupState } from '../../shared/protocol'
+import type { CloudModel, EngineState, OwnKeyModel, SetupState } from '../../shared/protocol'
 import { shortcutLabel } from '../../shared/shortcut'
 import { BrowserProfiles } from './BrowserProfiles'
 import { ComputerUse } from './ComputerUse'
@@ -143,6 +143,8 @@ export function SettingsPageView({
   client,
   engine,
   account,
+  cloud,
+  own,
   changed,
   onFix,
   onProblem
@@ -150,6 +152,8 @@ export function SettingsPageView({
   page?: SettingsPage
   client: EngineClient | null
   engine: EngineState
+  cloud: CloudModel[]
+  own: OwnKeyModel[]
   account: AccountView | null
   changed: number
   onFix: FixHandler
@@ -201,7 +205,15 @@ export function SettingsPageView({
       {page === 'plan' && <Plan account={account} client={client} changed={changed} />}
       {page === 'screen' && <ScreenAskRow />}
       {page === 'profiles' && <BrowserProfiles />}
-      {page === 'computer' && <ComputerUse client={client} onProblem={onProblem} />}
+      {page === 'computer' && (
+        <ComputerUse
+          client={client}
+          engine={engine}
+          cloud={cloud}
+          own={own}
+          onProblem={onProblem}
+        />
+      )}
       {page === 'updates' && <Updates version={engine.appVersion} />}
     </div>
   )

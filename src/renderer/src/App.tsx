@@ -847,6 +847,8 @@ function App(): React.JSX.Element {
                 client={api}
                 engine={engine}
                 account={account}
+                cloud={state.cloud}
+                own={state.own}
                 changed={(state.changed.connectors ?? 0) + (state.changed.reports ?? 0)}
                 onFix={fix}
                 onProblem={fail}

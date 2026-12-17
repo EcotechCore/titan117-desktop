@@ -29,6 +29,7 @@ import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
 import { readSettings } from './computer/levels'
+import { computerModel } from './computer/model'
 import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
 import { createComputerVm, withVm, type ComputerVm } from './computer/vm'
@@ -1176,6 +1177,22 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     budget: options.budget,
     limits,
     computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
+    // Claude Sonnet 5.5 on the user's Anthropic key unless they picked a model (decisions §89.7).
+    computerModel: (taskModel, agentModel) =>
+      computerModel({
+        taskModel,
+        agentModel,
+        picked: readSettings(getMeta<unknown>(db, 'computerSettings', null)).model,
+        hasAnthropicKey: !!ownKeys.anthropic,
+        reachable(model) {
+          try {
+            const { source } = router.route(model)
+            return source === 'local' || source === 'openrouter' || !!ownKeys[source]
+          } catch {
+            return false
+          }
+        }
+      }),
     memory,
     skills,
     records,
@@ -2203,7 +2220,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       read: () => getMeta<unknown>(db, 'computerSettings', null),
       write: (next) => setMeta(db, 'computerSettings', next),
       host: computer,
-      problem: () => helperProblem(options.computerHelper)
+      problem: () => helperProblem(options.computerHelper),
+      hasAnthropicKey: () => !!ownKeys.anthropic
     }),
     rules,
     library,

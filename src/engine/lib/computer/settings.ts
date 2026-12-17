@@ -6,11 +6,13 @@
  *
  *   - a view-only app may be raised to full, one app at a time, after its warning;
  *   - any app may be added to Never; our own Never list and Titan117 itself stay;
- *   - what one computer-use task may spend before it stops and asks.
+ *   - what one computer-use task may spend before it stops and asks;
+ *   - the model a computer-use task runs on (§89.7): the default, or the user's pick.
  */
-import type { ComputerSettingsState } from '../../../shared/protocol'
+import { COMPUTER_MODEL_OF_TASK, type ComputerSettingsState } from '../../../shared/protocol'
 import type { ComputerHost, OpenApp } from './service'
 import { readSettings, stillThe, type AppChoice, type ComputerSettings } from './levels'
+import { COMPUTER_DEFAULT_MODEL, COMPUTER_DEFAULT_NAME, isModelId } from './model'
 
 export class ComputerSettingsError extends Error {
   constructor(message: string) {
@@ -32,6 +34,8 @@ export type ComputerSettingsChange =
   | { action: 'never'; path: string }
   | { action: 'allow'; path: string }
   | { action: 'limit'; usd: number }
+  /** null: the default again. `COMPUTER_MODEL_OF_TASK`: the task's own. Otherwise a model's id. */
+  | { action: 'model'; model: string | null }
 
 export interface ComputerSettingsService {
   get(): ComputerSettings
@@ -53,6 +57,13 @@ export function checkChange(body: unknown): ComputerSettingsChange {
       )
     return { action, usd: Math.round(usd * 100) / 100 }
   }
+  if (action === 'model') {
+    const model = from['model']
+    if (model === null || model === '') return { action, model: null }
+    if (model !== COMPUTER_MODEL_OF_TASK && !isModelId(model))
+      throw new ComputerSettingsError('Choose a model from the list.')
+    return { action, model }
+  }
   if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
     throw new ComputerSettingsError('Unknown change.')
   const path = from['path']
@@ -67,6 +78,8 @@ export function createComputerSettings(deps: {
   write(next: ComputerSettings): void
   host: ComputerHost
   problem(): string | null
+  /** Whether the user's own Anthropic key is there: with it, the default is Claude Sonnet 5.5. */
+  hasAnthropicKey?(): boolean
 }): ComputerSettingsService {
   const get = (): ComputerSettings => readSettings(deps.read())
   const choice = (app: OpenApp): AppChoice => ({
@@ -74,6 +87,8 @@ export function createComputerSettings(deps: {
     signer: app.signer,
     name: app.name
   })
+  const defaultModel = (): ComputerSettingsView['defaultModel'] =>
+    deps.hasAnthropicKey?.() ? { id: COMPUTER_DEFAULT_MODEL, name: COMPUTER_DEFAULT_NAME } : null
 
   return {
     get,
@@ -81,7 +96,7 @@ export function createComputerSettings(deps: {
     async view() {
       const settings = get()
       const problem = deps.problem()
-      if (problem) return { problem, settings, apps: [], stale: [] }
+      if (problem) return { problem, settings, apps: [], stale: [], defaultModel: defaultModel() }
       try {
         const apps = await deps.host.openApps()
         const stale: string[] = []
@@ -93,10 +108,16 @@ export function createComputerSettings(deps: {
           )
             stale.push(raised.path)
         }
-        return { problem: null, settings, apps, stale }
+        return { problem: null, settings, apps, stale, defaultModel: defaultModel() }
       } catch (error) {
         // The helper didn't start (Windows may block an unsigned build): the lists still show.
-        return { problem: (error as Error).message, settings, apps: [], stale: [] }
+        return {
+          problem: (error as Error).message,
+          settings,
+          apps: [],
+          stale: [],
+          defaultModel: defaultModel()
+        }
       }
     },
 
@@ -104,6 +125,10 @@ export function createComputerSettings(deps: {
       const settings = get()
       if (change.action === 'limit') {
         deps.write({ ...settings, taskLimitUsd: change.usd })
+        return get()
+      }
+      if (change.action === 'model') {
+        deps.write({ ...settings, model: change.model })
         return get()
       }
       // Taking a change back needs nothing read: only the list gets shorter.
