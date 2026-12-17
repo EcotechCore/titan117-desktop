@@ -1,7 +1,7 @@
 // Computer use on the desktop (features 8.8, 8.9; decisions §89): app levels,
 // the plan card, what asks and what never happens, taking over, and how a
 // screenshot reaches each kind of model.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatMessage, PictureRef } from '../src/shared/protocol'
 import { toAnthropic } from '../src/engine/lib/anthropic'
 import {
@@ -25,6 +25,7 @@ import { toHistory } from '../src/engine/lib/llama'
 import { toWire } from '../src/engine/lib/openrouter'
 import { latestPictures } from '../src/engine/lib/pictures'
 import { fakeComputer, someWindows, type FakeComputer } from './fakes'
+import { call, MODEL, scripted, tempFolder, testEngine, until, type TestEngine } from './helpers'
 
 const app = (path: string, product = '', original = ''): AppFacts => ({
   path,
@@ -553,4 +554,94 @@ describe('Settings → Computer use', () => {
       /Windows blocked it/
     )
   })
+})
+
+describe('what a computer-use task may spend (decisions §89.8)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  const plan = { name: 'computer_plan', input: { plan: 'Read the note', apps: ['Notes'] } }
+  const look = { name: 'computer_controls', input: { app: 'Notes' } }
+
+  /** A task whose every step costs `cost`; `answers` are given to the cards in turn. */
+  async function spend(
+    cost: number,
+    answers: ('approve' | 'deny')[],
+    limits?: { task: number }
+  ): Promise<{ note: string | null; costUsd: number; asked: string[]; steps: number }> {
+    let n = 0
+    const fetchCostly: typeof fetch = (input, init) => {
+      if (String(input).endsWith('/models')) return scripted([]).fetch(input, init)
+      n += 1
+      // The same call again and again would be a loop: each step reads something else.
+      return scripted([
+        {
+          cost,
+          toolCalls: [n === 1 ? plan : { ...look, input: { app: n % 2 ? 'Notes' : 'notes' } }]
+        }
+      ]).fetch(input, init)
+    }
+    engine = await testEngine({
+      fetch: fetchCostly,
+      folder: tempFolder(),
+      computer: fakeComputer(someWindows()).host
+    })
+    if (limits)
+      await call(engine, 'PUT', '/v1/limits', {
+        ...limits,
+        scheduled: null,
+        day: null,
+        takeover: null
+      })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Read the note that is open in Notes',
+      model: MODEL
+    })
+    const taskId = body.task.id as string
+    const asked: string[] = []
+    for (const answer of answers) {
+      const approval = await until(
+        () => engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0],
+        10_000
+      )
+      asked.push(approval.summary)
+      await call(engine, 'POST', `/v1/approvals/${approval.id}`, { answer })
+    }
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    const task = engine.parts.store.getTask(taskId)!
+    return { note: task.note, costUsd: task.costUsd, asked, steps: task.steps }
+  }
+
+  it('goes past the usual limit for a task, then stops and asks at $1', async () => {
+    const done = await spend(0.3, ['approve', 'deny'])
+    // Four steps of $0.30: over the usual $0.50 without stopping, asked at $1.20.
+    expect(done.asked[1]).toMatch(/has spent \$1\.20 using your desktop apps.*up to \$1\.00 more/)
+    expect(done.note).toMatch(
+      /Stopped at \$1\.20 \(180 credits\), the limit for a task that uses your desktop apps/
+    )
+    expect(done.costUsd).toBeCloseTo(1.2)
+  })
+
+  it('spends that much again after a yes, and asks again', async () => {
+    const done = await spend(0.3, ['approve', 'approve', 'deny'])
+    expect(done.asked).toHaveLength(3)
+    expect(done.asked[2]).toMatch(/has spent \$2\.40/)
+    expect(done.costUsd).toBeCloseTo(2.4)
+  })
+
+  it("keeps the user's own limit for one task as the hard stop", async () => {
+    // 225 credits are $1.50: the card at $1.20 is answered yes, and the task still stops at $1.50.
+    const done = await spend(0.3, ['approve', 'approve'], { task: 225 })
+    expect(done.note).toMatch(/the cost limit for one task/)
+    expect(done.costUsd).toBeCloseTo(1.5)
+  })
+
+  it('gets more steps than a task that only reads and writes', async () => {
+    const done = await spend(0.001, ['approve'])
+    expect(done.note).toMatch(/Stopped after 150 steps/)
+    expect(done.steps).toBe(150)
+  }, 60_000)
 })

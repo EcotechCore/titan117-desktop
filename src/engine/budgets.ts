@@ -29,12 +29,22 @@ export const RESEARCH_BUDGET: Budget = {
   maxRepeats: 3
 }
 
+/**
+ * A task that uses the desktop (decisions §89.8): every click is a step, so it gets more
+ * steps and more time. What it may spend is the user's limit for one computer-use task
+ * ($1 unless they chose another), asked about when it is reached, on top of §72's limits.
+ */
+export const COMPUTER_STEPS = 150
+export const COMPUTER_SECONDS = 45 * 60
+
 export interface BudgetMeter {
   /** Call before each model step. Returns why the task must stop, or null. */
   beforeStep(): string | null
   addCost(usd: number): void
   /** Call for each tool call. Returns why the task must stop, or null. */
   onToolCall(call: ToolCall): string | null
+  /** The task turned out to need more room (it uses the desktop): steps and time only grow. */
+  widen(more: { maxSteps: number; maxSeconds: number; maxCostUsd: number }): void
   /** Time spent waiting for the user doesn't count. */
   pause(): void
   resume(): void
@@ -52,7 +62,8 @@ function stable(value: unknown): string {
   return JSON.stringify(value)
 }
 
-export function createBudgetMeter(budget: Budget, now: () => number = Date.now): BudgetMeter {
+export function createBudgetMeter(from: Budget, now: () => number = Date.now): BudgetMeter {
+  let budget = from
   let steps = 0
   let costUsd = 0
   let activeMs = 0
@@ -85,6 +96,14 @@ export function createBudgetMeter(budget: Budget, now: () => number = Date.now):
       return repeats >= budget.maxRepeats
         ? `Stopped: the agent repeated the same step ${budget.maxRepeats} times (${call.name}).`
         : null
+    },
+    widen(more) {
+      budget = {
+        ...budget,
+        maxSteps: Math.max(budget.maxSteps, more.maxSteps),
+        maxSeconds: Math.max(budget.maxSeconds, more.maxSeconds),
+        maxCostUsd: more.maxCostUsd
+      }
     },
     pause() {
       if (since !== null) {

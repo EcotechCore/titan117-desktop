@@ -1146,6 +1146,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     onBusy: options.onBusy,
     budget: options.budget,
     limits,
+    computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
     memory,
     skills,
     records,

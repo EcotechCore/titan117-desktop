@@ -20,9 +20,23 @@ import {
   type Values
 } from './learn/recipe'
 import type { Recipe, ToolCall } from '../shared/protocol'
-import { FREE_MODEL, type AgentDef, type ChatMessage, type Task } from '../shared/protocol'
+import {
+  CREDITS_PER_USD,
+  FREE_MODEL,
+  type AgentDef,
+  type ChatMessage,
+  type Task
+} from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
-import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET, type Budget } from './budgets'
+import {
+  COMPUTER_SECONDS,
+  COMPUTER_STEPS,
+  createBudgetMeter,
+  DEFAULT_BUDGET,
+  RESEARCH_BUDGET,
+  type Budget
+} from './budgets'
+import { DEFAULT_TASK_LIMIT_USD } from './lib/computer/levels'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
@@ -333,6 +347,8 @@ export function createRuntime(deps: {
   budget?: Budget
   /** Cost limits the user set (decisions §72). */
   limits?: LimitService
+  /** What one computer-use task may spend before it stops and asks, in US dollars (decisions §89.8). */
+  computerLimit?: () => number
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
@@ -400,13 +416,13 @@ export function createRuntime(deps: {
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
-    const meter = createBudgetMeter(
-      deps.limits?.budget(
-        base,
-        rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
-      ) ?? base,
-      deps.now
-    )
+    const kind = rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
+    const meter = createBudgetMeter(deps.limits?.budget(base, kind) ?? base, deps.now)
+    // The user's own limit for one task (decisions §72), which a computer-use task keeps too.
+    const ownCap =
+      deps.limits?.budget({ ...base, maxCostUsd: Infinity }, kind).maxCostUsd ?? Infinity
+    /** Set once this run uses the desktop: what it may spend before it asks (decisions §89.8). */
+    let desktopCapUsd: number | null = null
     const startCost = store.getTask(taskId)?.costUsd ?? 0
     const startSteps = store.getTask(taskId)?.steps ?? 0
     const agent = agentOf(taskId)
@@ -458,6 +474,33 @@ export function createRuntime(deps: {
         // Locked mid-task: stop at this checkpoint, between steps, never halfway through one.
         const lock = deps.locked?.()
         if (lock) return finish('stopped', `${lock} Then send a message to continue this task.`)
+
+        // A computer-use task at its limit stops and asks; a yes lets it spend that much again.
+        if (desktopCapUsd !== null && meter.costUsd >= desktopCapUsd) {
+          const limit = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
+          meter.pause()
+          const more = await permissions.askSpend(
+            { taskId, agent: agentName, model: store.getTask(taskId)?.model ?? '', signal },
+            `This task has spent $${meter.costUsd.toFixed(2)} using your desktop apps, its limit. Let it spend up to $${limit.toFixed(2)} more?`
+          )
+          meter.resume()
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          if (!more) {
+            const note = `Stopped at $${meter.costUsd.toFixed(2)} (${Math.ceil(meter.costUsd * CREDITS_PER_USD)} credits), the limit for a task that uses your desktop apps. You can raise it in Settings, under Computer use.`
+            store.log({
+              taskId,
+              kind: 'budget',
+              agent: agentName,
+              model: null,
+              tool: null,
+              summary: note,
+              costUsd: 0,
+              approvedBy: null
+            })
+            return finish('stopped', note)
+          }
+          desktopCapUsd = meter.costUsd + limit
+        }
 
         const over = meter.beforeStep()
         if (over) {
@@ -629,6 +672,19 @@ export function createRuntime(deps: {
                 })
           meter.resume()
           if (outcome.status !== 'done') stepFailed = true
+          // The plan was approved: from here it is a computer-use task (decisions §89.8).
+          if (
+            outcome.status === 'done' &&
+            call.name === 'computer_plan' &&
+            desktopCapUsd === null
+          ) {
+            desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
+            meter.widen({
+              maxSteps: COMPUTER_STEPS,
+              maxSeconds: COMPUTER_SECONDS,
+              maxCostUsd: ownCap
+            })
+          }
           // A search through credits counts towards the task's budget (16.12).
           if (outcome.status === 'done' && outcome.costUsd) {
             meter.addCost(outcome.costUsd)

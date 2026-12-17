@@ -109,6 +109,9 @@ export type CallOutcome =
   /** The tool ran and failed. */
   | { status: 'failed'; output: string }
 
+/** The name an approval about a task's spending carries: not a tool an agent can call. */
+export const COST_LIMIT = 'cost_limit'
+
 export interface PermissionLayer {
   execute(call: ToolCall, ctx: CallContext): Promise<CallOutcome>
   /**
@@ -128,6 +131,11 @@ export interface PermissionLayer {
    * with a fresh second factor (decisions §65.7); false for everything else.
    */
   secondFactorAllowed(approvalId: string): boolean
+  /**
+   * A computer-use task reached what it may spend (decisions §89.8): ask whether it may
+   * spend more. Never "always"; it can be answered wherever the task can be followed.
+   */
+  askSpend(ctx: CallContext, summary: string): Promise<boolean>
   /** Give up on a task's waiting approvals (the task was cancelled). */
   cancelTask(taskId: string): void
   /** The user wrote a message: the sites it names join the task's site list. */
@@ -1669,6 +1677,27 @@ export function createPermissionLayer(deps: {
     },
 
     isLocalOnly: localOnlyTask,
+
+    async askSpend(ctx, summary) {
+      const answer = await waitFor(ctx, {
+        callId: `spend-${ctx.taskId}-${Date.now()}`,
+        tool: COST_LIMIT,
+        risk: 'read',
+        summary,
+        args: {},
+        canAlways: false,
+        laptopOnly: false
+      })
+      const yes = answer === 'approve' || answer === 'always'
+      activity(
+        ctx,
+        yes ? 'approval' : 'refused',
+        COST_LIMIT,
+        yes ? 'You let the task spend more' : "You didn't let the task spend more",
+        yes ? 'you' : null
+      )
+      return yes
+    },
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.
