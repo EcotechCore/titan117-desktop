@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "client-replies",
+  "title": "Client replies",
+  "version": "1.0.0",
+  "description": "Drafts replies to customer emails from your FAQ and past answers, and points out the messages you should answer yourself.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/reply-from-faq.md", "skills/when-to-hand-over.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "The mail folders or labels you name, if your mail is connected (read only)",
+      "Your FAQ and policies: refunds, delivery, prices, opening hours",
+      "Your past replies to similar questions"
+    ],
+    "gives": [
+      "A draft reply for each message, ready for you to check and send",
+      "The messages it shouldn't answer alone, and why",
+      "New questions and answers for your FAQ, for you to approve"
+    ],
+    "never": [
+      "Sends a reply or any other mail",
+      "Promises a refund, discount or date outside your policy",
+      "Archives, moves, labels or deletes your mail",
+      "Saves anything to memory without asking you"
+    ],
+    "worksWith": ["Gmail or Outlook (read only)", "Your FAQ document"]
+  }
+}

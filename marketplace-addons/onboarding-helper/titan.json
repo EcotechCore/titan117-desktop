@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "onboarding-helper",
+  "title": "Onboarding helper",
+  "version": "1.0.0",
+  "description": "Plans a new person's first week from your handbook and procedures: a day-by-day plan, a checklist of the accounts, keys and equipment to give them (names only), and a welcome note for you to send.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/first-week-plan.md"],
+  "page": {
+    "category": "people",
+    "reads": [
+      "Your handbook, procedures and policies (documents you choose)",
+      "The role, the start date and who the new person will work with"
+    ],
+    "gives": [
+      "A day-by-day plan for the first week",
+      "A checklist of accounts, keys and equipment to give, with who gives each (names only)",
+      "A welcome note, as a draft",
+      "The questions your handbook doesn't answer yet"
+    ],
+    "never": [
+      "Creates accounts or gives access to anything",
+      "Sends the welcome pack or writes to the new person",
+      "Asks for, writes down or stores passwords or codes",
+      "Keeps the new person's personal details in memory"
+    ],
+    "worksWith": ["Your handbook in Word, PDF or Markdown"]
+  }
+}

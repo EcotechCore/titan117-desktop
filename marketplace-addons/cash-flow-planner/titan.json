@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "cash-flow-planner",
+  "title": "Cash-flow planner",
+  "version": "1.0.0",
+  "description": "A 13-week cash forecast from your bank export, open invoices and regular bills, with the tight weeks marked and what would ease them.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/thirteen-week-forecast.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "Your bank's export (CSV or Excel), for the starting balance and past patterns",
+      "Open invoices you've sent and bills you've received",
+      "The regular payments you list: rent, salaries, loans, subscriptions, taxes"
+    ],
+    "gives": [
+      "A week-by-week table for the next 13 weeks: money in, money out, balance",
+      "The tight weeks marked, and the lines that cause them",
+      "What would move them: earlier collections, later payments, smaller costs",
+      "Every assumption listed apart from the results"
+    ],
+    "never": [
+      "Moves, pays or requests money",
+      "Gives investment or tax advice",
+      "Contacts your bank, clients or suppliers"
+    ],
+    "worksWith": ["Your bank's CSV export", "Your invoice folder or sheet"]
+  }
+}

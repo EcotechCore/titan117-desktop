@@ -1,0 +1,34 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "lead-researcher",
+  "title": "Lead researcher",
+  "version": "1.0.0",
+  "description": "Before a sales call, gathers public facts about the prospect company into a one-page brief, with a source next to every fact.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/company-profile-brief.md"],
+  "page": {
+    "category": "sales",
+    "reads": [
+      "The prospect company's own website",
+      "Public business registers and published annual accounts",
+      "News, press releases and public announcements about the company",
+      "What you sell, from memory, to spot likely needs"
+    ],
+    "gives": [
+      "A one-page brief: what the company does, its size, recent news",
+      "Its likely needs and questions for your call",
+      "A source link next to every fact",
+      "What it couldn't find or confirm"
+    ],
+    "never": [
+      "Contacts the company or anyone who works there",
+      "Looks at private people's personal social media profiles",
+      "Guesses or builds email addresses",
+      "Adds people or companies to your CRM or any list",
+      "States a fact without its source"
+    ],
+    "worksWith": ["Public websites and business registers"]
+  }
+}

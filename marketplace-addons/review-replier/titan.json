@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "review-replier",
+  "title": "Review replier",
+  "version": "1.0.0",
+  "description": "Drafts a reply to each public review in your voice, for you to post yourself, and shows the complaints that keep coming back.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/review-reply.md", "skills/complaint-patterns.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "Reviews you paste into the chat",
+      "Your public review page you name (Google, Facebook, Tripadvisor and similar), read as a visitor",
+      "Your voice and policies, from memory"
+    ],
+    "gives": [
+      "A reply for each review, in your voice, ready to paste",
+      "The complaints that keep coming back, with how often and an example",
+      "The reviews to answer first"
+    ],
+    "never": [
+      "Posts a reply; you post it yourself",
+      "Offers money, refunds or gifts in a reply",
+      "Asks anyone to change or remove a rating",
+      "Writes reviews, or asks anyone to write one for you",
+      "Reveals a customer's private details in a public reply"
+    ],
+    "worksWith": ["Google Business Profile (you post)", "Any public review page"]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "invoice-chaser",
+  "title": "Invoice chaser",
+  "version": "1.0.0",
+  "description": "Finds unpaid invoices, sorts them by how late they are, and drafts a reminder for each, a little firmer at each stage.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/overdue-list.md", "skills/reminder-ladder.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "Your invoices in a folder or a sheet you choose (PDF, Excel, CSV)",
+      "Stripe invoices, if connected (read only)",
+      "Your sent mail, to see which reminders already went out"
+    ],
+    "gives": [
+      "A list of overdue invoices, oldest and largest first",
+      "A drafted reminder for each, firmer at each stage",
+      "The invoices that need a call or your decision, not another email"
+    ],
+    "never": [
+      "Sends a reminder (you send it)",
+      "Charges a card or requests a payment",
+      "Adds a late fee or interest that isn't in your own terms",
+      "Writes to anyone who isn't on the invoice"
+    ],
+    "worksWith": ["Your invoice folder or sheet", "Stripe (optional)", "Your mail (read only)"]
+  }
+}

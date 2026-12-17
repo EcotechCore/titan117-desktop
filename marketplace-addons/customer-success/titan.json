@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "customer-success",
+  "title": "Customer success",
+  "version": "1.0.0",
+  "description": "Spots customers who have gone quiet or are up for renewal, says why, and drafts a check-in for each.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/quiet-customer-signals.md", "skills/check-in-draft.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "Your customer list, or your CRM if connected (read only)",
+      "Orders or invoices per customer",
+      "Recent mail with each customer, if your mail is connected (read only)"
+    ],
+    "gives": [
+      "A list of customers to contact, with the reason for each",
+      "Renewals and contract ends coming up",
+      "A drafted check-in for each, for you to check and send"
+    ],
+    "never": [
+      "Sends a check-in or any other mail",
+      "Offers a discount or deal you didn't set",
+      "Adds, changes or deletes anything in your CRM"
+    ],
+    "worksWith": ["Your CRM, if connected (read only)", "Gmail or Outlook (read only)"]
+  }
+}

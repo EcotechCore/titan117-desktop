@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "quote-comparer",
+  "title": "Quote comparer",
+  "version": "1.0.0",
+  "description": "Puts supplier quotes side by side, like for like: price, what's included, delivery and terms in one table, with the gaps marked and the questions to ask each supplier. You choose; it never orders.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/like-for-like.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "Supplier quotes you give it (PDF, Word or Excel)",
+      "Quotes in your mail, if connected (read only)",
+      "What you need: items, quantities, dates and must-haves"
+    ],
+    "gives": [
+      "One table: price, what's included, delivery, payment terms, validity",
+      "Prices on the same basis (per unit, before and after VAT), with the sums shown",
+      "What each quote leaves out or doesn't say",
+      "Questions to ask each supplier, as a list"
+    ],
+    "never": [
+      "Orders, accepts or signs a quote",
+      "Writes to a supplier",
+      "Bargains or promises anything on your behalf",
+      "Chooses the supplier for you"
+    ],
+    "worksWith": ["Quotes as PDF, Word or Excel", "Your mail, if connected (read only)"]
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "offer-writer",
+  "title": "Offer writer",
+  "version": "1.0.0",
+  "description": "Turns a client's request into a priced offer from your own price list, with scope, terms and the questions to ask first.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/scope-from-request.md", "skills/offer-structure.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "The client's request (an email or a note you paste)",
+      "Your price list (sheet, PDF or document)",
+      "Your past offers, for wording and terms"
+    ],
+    "gives": [
+      "The questions to ask the client before pricing",
+      "A scope: what's included and what isn't",
+      "An offer with prices from your list, totals, terms and validity, as a draft"
+    ],
+    "never": [
+      "Sends the offer (you send it)",
+      "Invents a price that isn't on your list",
+      "Promises a date or a discount you didn't give"
+    ],
+    "worksWith": ["Your price list", "Your mail (read only, optional)"]
+  }
+}

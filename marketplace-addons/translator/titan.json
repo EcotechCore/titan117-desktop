@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "translator",
+  "title": "Translator",
+  "version": "1.0.0",
+  "description": "Translates your documents into a new file next to the original, keeping the layout, numbers, names and your company's own word list.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/glossary-keeper.md", "skills/layout-safe-translation.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "The document you give it (Word, PDF, text, slides, spreadsheets)",
+      "Your company's glossary: names and terms and how you translate them",
+      "What memory says about your company's voice"
+    ],
+    "gives": [
+      "The translation as a new file next to the original, same layout",
+      "A list of terms it wasn't sure of, with its choice and the options",
+      "A growing glossary you approve, term by term",
+      "A note when a sworn or certified translation is needed instead"
+    ],
+    "never": [
+      "Overwrites or changes the original file",
+      "Presents its work as a sworn or certified translation",
+      "Sends the translation to anyone",
+      "Changes numbers, amounts, dates or names"
+    ],
+    "worksWith": []
+  }
+}

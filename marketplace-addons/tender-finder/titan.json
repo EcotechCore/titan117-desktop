@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "tender-finder",
+  "title": "Tender finder",
+  "version": "1.0.0",
+  "description": "Finds public tenders that fit your services on the EU's TED and your national portal, with buyer, value, deadline and a link to the official notice.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/tender-fit.md"],
+  "page": {
+    "category": "sales",
+    "reads": [
+      "Public notices on TED, the EU's tender portal (ted.europa.eu)",
+      "The public pages of the national portal you name (Romania: SEAP/SICAP, e-licitatie.ro)",
+      "Your company profile: services, regions, past contracts, certificates"
+    ],
+    "gives": [
+      "A shortlist of open tenders that fit, with buyer, value and deadline",
+      "The link to each official notice; deadlines and values copied from it",
+      "Why each one fits or not, line by line against the notice",
+      "A weekly watch on the portals, if you agree"
+    ],
+    "never": [
+      "Creates an account or logs in on a procurement portal",
+      "Downloads paid tender documents",
+      "Applies, bids or submits anything",
+      "Gives a deadline or value that isn't copied from the official notice"
+    ],
+    "worksWith": ["TED (ted.europa.eu)", "SEAP/SICAP (e-licitatie.ro)", "Your national procurement portal"]
+  }
+}

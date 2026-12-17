@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "financial-controller",
+  "title": "Financial controller",
+  "version": "1.0.0",
+  "description": "A monthly profit-and-loss review: margins and trends month by month, budget against actual with the biggest gaps explained, and the questions worth asking.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/monthly-pnl-review.md", "skills/budget-vs-actual.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "Your accounting export: profit and loss, trial balance (Excel, CSV or PDF)",
+      "Your budget for the year (a sheet)",
+      "Earlier months' exports, for trends"
+    ],
+    "gives": [
+      "Margins and trends month by month, in one sheet",
+      "Budget against actual, with the biggest gaps first and their likely causes",
+      "Three questions worth asking your accountant or team",
+      "Scenarios for the rest of the year, kept apart from the actual figures"
+    ],
+    "never": [
+      "Changes your books or posts an entry",
+      "Gives tax or investment advice",
+      "Sends the review to anyone"
+    ],
+    "worksWith": ["Your accounting program's export", "Your budget sheet"]
+  }
+}
