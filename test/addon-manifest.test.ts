@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 
 import {
   addonHost,
+  addonSkillNames,
   describeAddon,
   parseAddonManifest,
+  parseAddonPage,
   safeAddonPath
 } from '../src/shared/addon-manifest'
 
@@ -179,5 +181,136 @@ describe('titan.json: MCP servers and workflows', () => {
         workflow: { when: { kind: 'interval', minutes: 60 } }
       }).ok
     ).toBe(false)
+  })
+})
+
+describe('titan.json: the page (decisions §86.15)', () => {
+  const agent = {
+    titan: 1,
+    type: 'agent',
+    name: 'bookkeeper',
+    version: '1.0.0',
+    description: 'Sorts receipts.',
+    agent: 'agent.md',
+    skills: ['skills/monthly-close.md']
+  }
+  const page = {
+    category: 'money',
+    reads: ['Receipts in a folder you choose', "  Your bank's\u0007CSV export  "],
+    gives: ['A monthly spreadsheet'],
+    never: ['Pays or moves money'],
+    worksWith: ['Stripe or PayPal (optional)']
+  }
+
+  it('leaves a manifest without a page as it was', () => {
+    const r = parseAddonManifest(agent)
+    expect(r.ok && r.manifest.page).toBe(null)
+    // A page that says nothing counts as absent.
+    for (const empty of [
+      {},
+      { reads: [], gives: [], never: [], worksWith: [] },
+      { reads: ['  '] }
+    ]) {
+      const e = parseAddonManifest({ ...agent, page: empty })
+      expect(e.ok && e.manifest.page).toBe(null)
+    }
+  })
+
+  it('reads a full page as plain, cleaned text', () => {
+    const r = parseAddonManifest({ ...agent, page })
+    expect(r.ok && r.manifest.page).toEqual({
+      category: 'money',
+      reads: ['Receipts in a folder you choose', "Your bank's CSV export"],
+      gives: ['A monthly spreadsheet'],
+      never: ['Pays or moves money'],
+      worksWith: ['Stripe or PayPal (optional)']
+    })
+    // A skill has a page too; a part left out is empty.
+    const skill = parseAddonManifest({
+      titan: 1,
+      type: 'skill',
+      name: 'polite-no',
+      version: '1.0.0',
+      description: 'd',
+      skills: ['skills/polite-no.md'],
+      page: { gives: ['A kind no'] }
+    })
+    expect(skill.ok && skill.manifest.page).toEqual({
+      category: null,
+      reads: [],
+      gives: ['A kind no'],
+      never: [],
+      worksWith: []
+    })
+  })
+
+  it('refuses too many lines and cuts a long one', () => {
+    const seven = parseAddonManifest({
+      ...agent,
+      page: { ...page, reads: Array.from({ length: 7 }, (_, i) => `Line ${i}`) }
+    })
+    expect(seven.ok).toBe(false)
+    if (!seven.ok) expect(seven.error).toBe('"page.reads" lists up to 6 lines.')
+    const five = parseAddonManifest({
+      ...agent,
+      page: { ...page, worksWith: ['a', 'b', 'c', 'd', 'e'] }
+    })
+    expect(!five.ok && five.error).toBe('"page.worksWith" lists up to 4 lines.')
+    const long = parseAddonManifest({
+      ...agent,
+      page: { ...page, never: ['n'.repeat(200)], worksWith: ['w'.repeat(200)] }
+    })
+    expect(long.ok && long.manifest.page?.never[0].length).toBe(120)
+    expect(long.ok && long.manifest.page?.worksWith[0].length).toBe(60)
+  })
+
+  it("refuses a category we don't have, a page that isn't one, and a page on another type", () => {
+    const wrong = parseAddonManifest({ ...agent, page: { ...page, category: 'crypto' } })
+    expect(!wrong.ok && wrong.error).toContain(
+      '"page.category" must be one of: money, customers, sales, people, operations, growth.'
+    )
+    for (const bad of [
+      'text',
+      ['a'],
+      { reads: 'one line' },
+      { gives: [1] },
+      { never: [{ text: 'x' }] }
+    ])
+      expect(parseAddonManifest({ ...agent, page: bad }).ok).toBe(false)
+    const onTool = parseAddonManifest({ ...tool, page })
+    expect(!onTool.ok && onTool.error).toBe('An add-on of type "tool" can\'t have "page".')
+    expect(
+      parseAddonManifest({
+        titan: 1,
+        type: 'workflow',
+        name: 'wf',
+        version: '1.0.0',
+        description: 'd',
+        workflow: { when: { kind: 'daily', time: '08:00' }, prompt: 'x' },
+        page
+      }).ok
+    ).toBe(false)
+  })
+
+  it("reads a listing's page with the same limits", () => {
+    expect(parseAddonPage(undefined)).toEqual({ ok: true, page: null })
+    expect(parseAddonPage(null)).toEqual({ ok: true, page: null })
+    expect(parseAddonPage({ category: 'sales' })).toEqual({
+      ok: true,
+      page: { category: 'sales', reads: [], gives: [], never: [], worksWith: [] }
+    })
+    expect(parseAddonPage({ reads: new Array(7).fill('x') }).ok).toBe(false)
+  })
+
+  it('names the skills an add-on comes with from its own files', () => {
+    expect(
+      addonSkillNames([
+        'skills/monthly-close.md',
+        'skills/receipt_sorting.md',
+        'ro-tax-calendar.MD',
+        'skills/monthly-close.md'
+      ])
+    ).toEqual(['Monthly close', 'Receipt sorting', 'Ro tax calendar'])
+    expect(addonSkillNames([])).toEqual([])
   })
 })

@@ -558,6 +558,85 @@
   line-height: 1.5;
   color: var(--soft);
 }
+/* The page's parts (decisions §86.15): what it reads, what you get, comes with, works with. */
+.mk-part {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mk-part-title {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.mk-lines li {
+  position: relative;
+  padding-left: 14px;
+  overflow-wrap: anywhere;
+}
+.mk-lines li::before {
+  content: '';
+  position: absolute;
+  left: 2px;
+  top: 0.62em;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--line);
+}
+.mk-never-lines {
+  margin-top: 6px;
+  color: var(--ink);
+}
+.mk-never-lines li::before {
+  background: rgba(255, 99, 71, 0.55);
+}
+.mk-never-small {
+  margin-top: 8px;
+  font-size: 12px;
+}
+.mk-skills {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mk-skill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--soft);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.mk-skill .icon {
+  width: 13px;
+  height: 13px;
+}
+.mk-works {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
 .mk-sheet-note {
   margin: 0;
   font-size: 12px;
