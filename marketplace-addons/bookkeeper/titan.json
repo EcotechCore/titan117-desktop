@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "bookkeeper",
+  "title": "Bookkeeper",
+  "version": "1.0.0",
+  "description": "Sorts receipts and bank exports into a monthly ledger, and lists what's missing for your accountant.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/receipt-sorting.md", "skills/monthly-close.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "Receipts and invoices in a folder you choose (PDF, photos, scans)",
+      "Your bank's export for the month (CSV or Excel)",
+      "Stripe or PayPal payouts, fees and refunds, if connected (read only)"
+    ],
+    "gives": [
+      "A monthly spreadsheet: every bank line, its category and its receipt",
+      "Totals per category, money in and money out",
+      "A list of payments with no receipt, most money first",
+      "A short note for your accountant, as a draft"
+    ],
+    "never": [
+      "Pays, moves or requests money",
+      "Sends anything to your accountant or anyone else",
+      "Renames, moves or deletes your files",
+      "Files a tax return or says what is deductible"
+    ],
+    "worksWith": ["Your bank's CSV export", "Stripe or PayPal (optional)"]
+  }
+}
