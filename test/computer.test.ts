@@ -63,7 +63,8 @@ describe('app levels', () => {
     const raised = {
       raised: [choice(chrome.path.toUpperCase()), choice(cmd.path), choice(code.path)],
       never: [choice(excel.path)],
-      taskLimitUsd: 1
+      taskLimitUsd: 1,
+      model: null
     }
     expect(levelFor(chrome, NO_SETTINGS)).toBe('view')
     expect(levelFor(chrome, raised)).toBe('full')
@@ -623,6 +624,107 @@ describe('the card for a control that cannot be read (decisions §89.3)', () => 
     await call(engine, 'POST', `/v1/approvals/${card.id}`, { answer: 'deny' })
     await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
     expect(computer.actions).toEqual([])
+  })
+})
+
+describe("the activity log's picture of a click (decisions §89.10)", () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  /** Save in Notes is at (50, 20) on the screen: (25, 10) in the picture. */
+  const save = { x: 25, y: 10 }
+  const crops = (computer: FakeComputer): number =>
+    computer.commands.filter((c) => c === 'crop').length
+
+  it('takes a small picture of the spot just before an allowed click', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Save the note', ['Notes'])
+    const done = await t.access.click(save)
+    expect(done.text).toBe('Clicked "Save" in Notes')
+    expect(done.crop).toMatchObject({ mime: 'image/jpeg', width: 160, height: 160 })
+    expect(done.crop!.data.toString()).toBe('crop 50,20')
+    // The picture is asked for before the click, so it shows what was clicked.
+    expect(computer.commands.slice(-2)).toEqual(['crop', 'click'])
+    // No picture can be made: the click still happens, and says so in words only.
+    computer.noCrop = true
+    expect((await t.access.click(save)).crop).toBeUndefined()
+    expect(computer.actions).toEqual(['click 50,20', 'click 50,20'])
+  })
+
+  it('takes none in a Never app, a view-only app or a window that was not approved', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Look around', ['Notes', 'Chrome'])
+    // PowerShell (never), Chrome (view only), Mail (not on the plan; the card is answered no).
+    expect(await refused(t.access.click({ x: 500, y: 400 }))).toMatch(/never used/)
+    expect(await refused(t.access.click({ x: 825, y: 10 }))).toMatch(/view only/)
+    expect(await refused(t.access.click({ x: 450, y: 60 }))).toMatch(/didn't allow Mail/)
+    // A final step the user says no to.
+    expect(await refused(t.access.click({ x: 75, y: 10 }))).toMatch(/didn't approve "Delete note"/)
+    expect(crops(computer)).toBe(0)
+    // A control that can't be read: its card has its own picture (in Notes, which is approved),
+    // and a no leaves no second one for the log.
+    expect(await refused(t.access.click({ x: 125, y: 10 }))).toMatch(/didn't approve that click/)
+    expect(crops(computer)).toBe(1)
+    expect(computer.actions).toEqual([])
+    // Before any plan, nothing is looked at either.
+    const other = fakeComputer(someWindows())
+    await refused(task(other).access.click(save))
+    expect(crops(other)).toBe(0)
+  })
+
+  it('shows it in the task’s activity, keeps it from the model, and deletes it with the task', async () => {
+    const computer = fakeComputer(someWindows())
+    const model = scripted([
+      { toolCalls: [{ name: 'computer_plan', input: { plan: 'Save it', apps: ['Notes'] } }] },
+      { toolCalls: [{ name: 'computer_click', input: save }] },
+      { text: 'Saved.' }
+    ])
+    engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Save the note',
+      model: MODEL
+    })
+    const taskId = body.task.id as string
+    const plan = await until(
+      () => engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0],
+      10_000
+    )
+    await call(engine, 'POST', `/v1/approvals/${plan.id}`, { answer: 'approve' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+
+    const shown = (await call(engine, 'GET', `/v1/tasks/${taskId}`)).body.activity as {
+      tool: string | null
+      summary: string
+      picture?: { id: string; mime: string; width: number; height: number }
+    }[]
+    const click = shown.find((a) => a.tool === 'computer_click')!
+    expect(click.summary).toBe('Clicked "Save" in Notes')
+    expect(click.picture).toMatchObject({ mime: 'image/jpeg', width: 160, height: 160 })
+    // Only clicks carry one.
+    expect(shown.filter((a) => a.picture)).toHaveLength(1)
+    const bytes = Buffer.from('crop 50,20').toString('base64')
+    const picture = await call(engine, 'GET', `/v1/tasks/${taskId}/picture?id=${click.picture!.id}`)
+    expect(picture.body.dataUrl).toBe(`data:image/jpeg;base64,${bytes}`)
+
+    // Never sent anywhere: no request to the model has it, and no message of the task names it.
+    expect(JSON.stringify(model.requests)).not.toContain(bytes)
+    expect(JSON.stringify(engine.parts.store.listMessages(taskId))).not.toContain(click.picture!.id)
+
+    // Deleted with the task.
+    expect(engine.parts.store.getPicture(taskId, click.picture!.id)).not.toBeNull()
+    engine.parts.db.prepare('delete from tasks where id = ?').run(taskId)
+    expect(engine.parts.store.getPicture(taskId, click.picture!.id)).toBeNull()
+    const rows = engine.parts.db
+      .prepare('select count(*) as n from chat_pictures where task_id = ?')
+      .get(taskId) as { n: number }
+    expect(rows.n).toBe(0)
   })
 })
 

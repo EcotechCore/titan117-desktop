@@ -80,7 +80,21 @@ function toActivity(r: Row): Activity {
     tool: (r.tool as string | null) ?? null,
     summary: r.summary as string,
     costUsd: r.cost_usd as number,
-    approvedBy: (r.approved_by as string | null) ?? null
+    approvedBy: (r.approved_by as string | null) ?? null,
+    ...pictureOf(r.picture)
+  }
+}
+
+/** The picture of a click, as it was saved; nothing when the row has none. */
+function pictureOf(saved: unknown): { picture?: PictureRef } {
+  if (typeof saved !== 'string' || !saved) return {}
+  try {
+    const p = JSON.parse(saved) as Partial<PictureRef>
+    return typeof p.id === 'string' && typeof p.mime === 'string'
+      ? { picture: { id: p.id, mime: p.mime, width: Number(p.width), height: Number(p.height) } }
+      : {}
+  } catch {
+    return {}
   }
 }
 
@@ -560,8 +574,8 @@ export function createStore(db: Db, emit: Emit): Store {
       const summary = redact(entry.summary).slice(0, 500)
       db.prepare(
         `insert into activity
-           (id, task_id, at, kind, agent, model, tool, summary, cost_usd, approved_by)
-         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+           (id, task_id, at, kind, agent, model, tool, summary, cost_usd, approved_by, picture)
+         values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         entry.taskId,
@@ -572,7 +586,8 @@ export function createStore(db: Db, emit: Emit): Store {
         entry.tool,
         summary,
         entry.costUsd,
-        entry.approvedBy
+        entry.approvedBy,
+        entry.picture ? JSON.stringify(entry.picture) : null
       )
       const activity: Activity = { ...entry, id, at, summary }
       emit({ type: 'activity', activity })

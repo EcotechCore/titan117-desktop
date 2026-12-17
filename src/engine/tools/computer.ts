@@ -188,7 +188,12 @@ export const computerClick = defineTool<{
       input.clicks ?? (input.double ? 2 : 1),
       input.hold
     )
-    return { output: `${done}. Look again to see what changed.`, summary: done }
+    return {
+      output: `${done.text}. Look again to see what changed.`,
+      summary: done.text,
+      // For the activity log only: the model never gets it.
+      ...(done.crop ? { logPicture: done.crop } : {})
+    }
   }
 })
 

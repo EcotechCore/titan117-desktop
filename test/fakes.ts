@@ -245,7 +245,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     stopped: [],
     lockNotes: [],
     using: [],
-    settings: { raised: [], never: [], taskLimitUsd: 1 }
+    settings: { raised: [], never: [], taskLimitUsd: 1, model: null }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,

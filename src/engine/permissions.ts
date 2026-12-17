@@ -12,7 +12,7 @@
  * makes the task private, and its passages may not leave in a web request.
  */
 import { dirname } from 'node:path'
-import type { ApprovalAnswer, Risk, TaskOrigin, ToolCall } from '../shared/protocol'
+import type { ApprovalAnswer, PictureRef, Risk, TaskOrigin, ToolCall } from '../shared/protocol'
 import type { BrowserAccess, BrowserHost } from './lib/browser'
 import type {
   ComputerAccess,
@@ -376,8 +376,17 @@ export function createPermissionLayer(deps: {
     tool: string,
     summary: string,
     approvedBy: string | null = null,
-    costUsd = 0
+    costUsd = 0,
+    /** The spot a click landed on (decisions §89.10): stays on the laptop, with the task. */
+    picture?: ComputerPicture
   ): void {
+    let kept: PictureRef | undefined
+    if (picture)
+      try {
+        kept = store.addPicture(ctx.taskId, picture)
+      } catch {
+        // No picture then: the line still says what was clicked.
+      }
     store.log({
       taskId: ctx.taskId,
       kind,
@@ -386,7 +395,8 @@ export function createPermissionLayer(deps: {
       tool,
       summary: ctx.via === 'script' && kind === 'tool' ? `${summary} (from a script)` : summary,
       costUsd,
-      approvedBy
+      approvedBy,
+      ...(kept ? { picture: kept } : {})
     })
   }
 
@@ -1620,7 +1630,7 @@ export function createPermissionLayer(deps: {
       try {
         const result = await tool.run(call.input, toolContext(tool, ctx, call.id))
         const costUsd = result.costUsd && result.costUsd > 0 ? result.costUsd : 0
-        activity(ctx, 'tool', tool.name, result.summary, approvedBy, costUsd)
+        activity(ctx, 'tool', tool.name, result.summary, approvedBy, costUsd, result.logPicture)
         // Model steps are counted where they are made; these are paid for by the tool itself.
         const p = tool.permissions
         if (p.media || p.search || p.sites) services.limits?.spent(costUsd)

@@ -547,6 +547,11 @@ const MIGRATIONS: string[] = [
   -- Where a task was started when not at the laptop (decisions §89.6): 'device', 'chat' or
   -- 'automation'. Desktop apps are used only in a task started on the laptop or a paired device.
   alter table tasks add column started_from text;
+  `,
+  `
+  -- A click in a desktop app keeps a small picture of the spot (decisions §89.10): the id of
+  -- a row in chat_pictures, which is on this laptop only and goes with its task.
+  alter table activity add column picture text;
   `
 ]
 

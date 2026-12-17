@@ -140,6 +140,12 @@ export interface Activity {
   summary: string
   costUsd: number
   approvedBy: string | null
+  /**
+   * A small picture of the screen around a click in a desktop app (decisions §89.10). Only
+   * its id is here: the picture is kept on this laptop with the task, never sent to a model
+   * or anywhere else, and deleted with the task.
+   */
+  picture?: PictureRef
 }
 
 export type ModelFit = 'runs well' | 'runs slowly' | 'too big'
