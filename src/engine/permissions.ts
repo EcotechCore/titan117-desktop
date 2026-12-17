@@ -372,6 +372,8 @@ export function createPermissionLayer(deps: {
       alwaysLabel?: string | null
       laptopOnly: boolean
       category?: RemoteCategory | null
+      /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
+      elsewhere?: Promise<boolean>
     }
   ): Promise<ApprovalAnswer | 'cancelled'> {
     const approval = store.createApproval({
@@ -395,6 +397,11 @@ export function createPermissionLayer(deps: {
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
+      void input.elsewhere?.then((yes) => {
+        if (!waiting.has(approval.id)) return
+        store.answerApproval(approval.id, yes ? 'approved' : 'denied', 'window')
+        resolve(yes ? 'approve' : 'deny')
+      })
     })
     waiting.delete(approval.id)
     if (answer === 'cancelled') store.answerApproval(approval.id, 'expired', 'task cancelled')
@@ -493,7 +500,7 @@ export function createPermissionLayer(deps: {
     const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
-    const ask = async (asked: string): Promise<boolean> => {
+    const ask = async (asked: string, elsewhere?: Promise<boolean>): Promise<boolean> => {
       // A final step's label may show an amount: the money rule reads it (decisions §77).
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
@@ -506,7 +513,8 @@ export function createPermissionLayer(deps: {
         summary,
         args: {},
         canAlways: false,
-        laptopOnly: true
+        laptopOnly: true,
+        ...(elsewhere ? { elsewhere } : {})
       })
       return answer === 'approve' || answer === 'always'
     }

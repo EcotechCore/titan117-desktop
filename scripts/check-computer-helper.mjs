@@ -33,6 +33,8 @@ try {
   console.log(`Windows didn't let the unsigned helper start here (${error.code}); skipped.`)
   process.exit(0)
 }
+let gone = false
+child.on('exit', () => (gone = true))
 const waiting = new Map()
 let next = 0
 createInterface({ input: child.stdout }).on('line', (line) => {
@@ -43,6 +45,7 @@ createInterface({ input: child.stdout }).on('line', (line) => {
 })
 const call = (cmd, more = {}) =>
   new Promise((resolve, reject) => {
+    if (gone) return reject(new Error(`${cmd}: the helper has stopped`))
     const id = ++next
     const timer = setTimeout(() => reject(new Error(`${cmd}: no answer in 20 seconds`)), 20_000)
     waiting.set(id, (message) => {
@@ -100,7 +103,7 @@ try {
   check('the helper answers every command', false, error.message)
 }
 child.stdin.end()
-await new Promise((resolve) => child.on('exit', resolve))
+if (child.exitCode === null) await new Promise((resolve) => child.on('exit', resolve))
 check('it leaves when the engine closes its input', child.exitCode === 0)
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed.`)

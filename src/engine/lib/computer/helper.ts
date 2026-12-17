@@ -10,8 +10,11 @@ import { createInterface } from 'readline'
 import { PermissionError } from '../folders'
 
 export interface HelperEvent {
-  /** `took-over`: the user used their own mouse or keyboard. `stop`: Esc twice or the bar's Stop. */
-  event: 'took-over' | 'stop'
+  /**
+   * `took-over`: the user used their own mouse or keyboard. `continue`: they pressed Continue
+   * on the paused bar. `stop`: Esc twice or the bar's Stop.
+   */
+  event: 'took-over' | 'continue' | 'stop'
   why: string
 }
 

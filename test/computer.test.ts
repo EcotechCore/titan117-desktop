@@ -209,6 +209,47 @@ describe('a computer-use task', () => {
     expect(other.actions).toEqual([])
   })
 
+  it('goes on when the user presses Continue on the paused bar, with no card', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Write a note', ['Notes'])
+    computer.emit({ event: 'took-over', why: 'mouse' })
+    computer.emit({ event: 'continue', why: 'button' })
+    await t.access.click({ x: 25, y: 10 })
+    expect(t.asked).toHaveLength(1)
+    expect(computer.actions).toEqual(['click 50,20'])
+  })
+
+  it('lets the paused bar answer the card that is waiting in the window', async () => {
+    const computer = fakeComputer(someWindows())
+    const asked: string[] = []
+    // A card nobody answers in the window: only the bar can settle it.
+    const access = computer.host.forTask('t1', (summary, elsewhere) => {
+      asked.push(summary)
+      return asked.length === 1
+        ? Promise.resolve(true)
+        : (elsewhere ?? new Promise(() => undefined))
+    })
+    await access.plan('Write a note', ['Notes'])
+    computer.emit({ event: 'took-over', why: 'mouse' })
+    const click = access.click({ x: 25, y: 10 })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(computer.actions).toEqual([])
+    computer.emit({ event: 'continue', why: 'button' })
+    await click
+    expect(computer.actions).toEqual(['click 50,20'])
+
+    // Stop on the bar, or Esc twice, while the card waits: the task ends and nothing is clicked.
+    computer.emit({ event: 'took-over', why: 'keyboard' })
+    const next = access.click({ x: 25, y: 10 })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    computer.emit({ event: 'stop', why: 'esc' })
+    expect(await refused(next)).toMatch(/chose not to continue|stopped/)
+    expect(computer.stopped).toContain('t1')
+    expect(computer.actions).toEqual(['click 50,20'])
+  })
+
   it('types in a full app only, one line at a time', async () => {
     const computer = fakeComputer(someWindows())
     const t = task(computer)

@@ -22,8 +22,8 @@ namespace Titan117.Computer
     {
         static IntPtr keyHook = IntPtr.Zero, mouseHook = IntPtr.Zero;
         static Native.HookProc keyProc, mouseProc;
-        static volatile bool on, paused;
-        static long lastEsc;
+        static volatile bool on, paused, active;
+        static long lastEsc, quietUntil;
         static Native.POINT moveStart;
         static long moveStartAt;
 
@@ -50,20 +50,36 @@ namespace Titan117.Computer
         {
             on = watching;
             if (watching) paused = false;
-            lastEsc = 0;
             moveStartAt = 0;
+        }
+
+        /** A task is using the desktop (its bar shows): Esc twice stops it, paused or not. */
+        public static void Active(bool using_)
+        {
+            active = using_;
+            if (!using_) { on = false; paused = false; }
+            lastEsc = 0;
+        }
+
+        /** Continue was pressed on the bar. The hand leaving the mouse isn't taking over again. */
+        public static void Resume()
+        {
+            quietUntil = Environment.TickCount + 1500;
+            moveStartAt = 0;
+            paused = false;
         }
 
         static void TookOver(string why)
         {
-            if (!on || paused) return;
+            if (!on || paused || Environment.TickCount < quietUntil) return;
             paused = true;
+            Program.Paused();
             Program.Event("took-over", why);
         }
 
         static IntPtr KeyEvent(int code, IntPtr wParam, IntPtr lParam)
         {
-            if (code >= 0 && on)
+            if (code >= 0 && (on || active))
             {
                 Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
                 int message = wParam.ToInt32();
@@ -74,6 +90,7 @@ namespace Titan117.Computer
                     {
                         paused = true;
                         on = false;
+                        lastEsc = 0;
                         Program.Event("stop", "esc");
                     }
                     else
@@ -107,11 +124,16 @@ namespace Titan117.Computer
         }
     }
 
-    /** "Titan is using Excel" with Stop, always on top, never in a screenshot, never taking the focus. */
+    /**
+     * "Titan is using Excel" with Stop, always on top, never in a screenshot, never taking the focus.
+     * When the user takes over it becomes "Paused: you took over" with Continue and Stop (decisions §89.5).
+     */
     internal class Bar : Form
     {
         readonly Label label = new Label();
         readonly Button stop = new Button();
+        readonly Button go = new Button();
+        string using_ = "";
 
         public Bar()
         {
@@ -132,7 +154,22 @@ namespace Titan117.Computer
             stop.Size = new Size(64, 26);
             stop.TabStop = false;
             stop.Click += delegate { Program.Event("stop", "button"); };
+            go.Text = "Continue";
+            go.FlatStyle = FlatStyle.Flat;
+            go.ForeColor = Color.White;
+            go.BackColor = Color.FromArgb(60, 64, 67);
+            go.FlatAppearance.BorderSize = 0;
+            go.Size = new Size(88, 26);
+            go.TabStop = false;
+            go.Visible = false;
+            go.Click += delegate
+            {
+                Watch.Resume();
+                Show_(using_, false);
+                Program.Event("continue", "button");
+            };
             Controls.Add(label);
+            Controls.Add(go);
             Controls.Add(stop);
         }
 
@@ -154,12 +191,28 @@ namespace Titan117.Computer
             Native.SetWindowDisplayAffinity(Handle, Native.WDA_EXCLUDEFROMCAPTURE);
         }
 
+        public string Using { get { return using_; } }
+
         public void Say(string text)
         {
+            using_ = text ?? "";
+            Show_(using_, false);
+        }
+
+        /** The user took over: nothing more happens until they choose. */
+        public void Pause()
+        {
+            if (using_.Length > 0) Show_(using_, true);
+        }
+
+        void Show_(string text, bool paused)
+        {
             if (string.IsNullOrEmpty(text)) { Hide(); return; }
-            label.Text = text + "  ·  Esc twice stops it";
-            Width = label.PreferredWidth + 16 + 24 + stop.Width + 12;
+            label.Text = paused ? "Paused: you took over" : text + "  ·  Esc twice stops it";
+            go.Visible = paused;
+            Width = label.PreferredWidth + 16 + 24 + stop.Width + 12 + (paused ? go.Width + 8 : 0);
             stop.Location = new Point(Width - stop.Width - 8, 7);
+            go.Location = new Point(stop.Left - go.Width - 8, 7);
             Rectangle screen = Screen.PrimaryScreen.WorkingArea;
             Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + 6);
             if (!Visible) Show();
@@ -183,6 +236,11 @@ namespace Titan117.Computer
             }
         }
 
+        public static void Paused()
+        {
+            bar.BeginInvoke((MethodInvoker)delegate { bar.Pause(); });
+        }
+
         public static void Event(string name, string why)
         {
             Dictionary<string, object> message = new Dictionary<string, object>();
@@ -196,7 +254,7 @@ namespace Titan117.Computer
         {
             Native.SetProcessDPIAware();
             json.MaxJsonLength = int.MaxValue;
-            Console.InputEncoding = new UTF8Encoding(false);
+            // A program without a console window: only the pipes the engine gave us, read and written as UTF-8.
             Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)));
             Application.EnableVisualStyles();
             bar = new Bar();
@@ -360,14 +418,20 @@ namespace Titan117.Computer
                     result["restored"] = Actions.RestoreOthers();
                     return result;
                 case "watch":
-                    Watch.Set(Convert.ToBoolean(c["on"]));
+                {
+                    bool watching = Convert.ToBoolean(c["on"]);
+                    Watch.Set(watching);
+                    // Answered in Titan117 instead of on the bar: the bar goes back to normal.
+                    if (watching) bar.BeginInvoke((MethodInvoker)delegate { bar.Say(bar.Using); });
                     return result;
+                }
                 case "status":
                     result["paused"] = Watch.Paused;
                     return result;
                 case "bar":
                 {
                     string text = Str(c, "text");
+                    Watch.Active(text.Length > 0);
                     bar.BeginInvoke((MethodInvoker)delegate { bar.Say(text); });
                     return result;
                 }

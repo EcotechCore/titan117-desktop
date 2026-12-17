@@ -56,8 +56,14 @@ export interface ComputerAccess {
 }
 
 export interface ComputerHost {
-  /** `ask` shows a laptop-only card and resolves true on yes. */
-  forTask(taskId: string, ask: (summary: string) => Promise<boolean>): ComputerAccess
+  /**
+   * `ask` shows a laptop-only card and resolves true on yes. `elsewhere` answers the same
+   * card from outside the window: the paused bar's Continue and Stop.
+   */
+  forTask(
+    taskId: string,
+    ask: (summary: string, elsewhere?: Promise<boolean>) => Promise<boolean>
+  ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
   close(): void
@@ -97,6 +103,8 @@ interface Session {
   controls: Control[]
   paused: boolean
   stopped: boolean
+  /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
+  bar: { answer: Promise<boolean>; settle(yes: boolean): void } | null
 }
 
 /** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
@@ -174,9 +182,20 @@ export function createComputerHost(deps: {
     helper = deps.helper()
     helper.onEvent((event) => {
       if (!active) return
-      if (event.event === 'took-over') active.paused = true
-      else if (event.event === 'stop') {
+      if (event.event === 'took-over') {
+        if (active.paused) return
+        active.paused = true
+        let settle: (yes: boolean) => void = () => undefined
+        const answer = new Promise<boolean>((resolve) => (settle = resolve))
+        active.bar = { answer, settle }
+      } else if (event.event === 'continue') {
+        active.paused = false
+        active.bar?.settle(true)
+        active.bar = null
+      } else if (event.event === 'stop') {
         active.stopped = true
+        active.bar?.settle(false)
+        active.bar = null
         deps.onStop?.(active.taskId)
       }
     })
@@ -235,14 +254,15 @@ export function createComputerHost(deps: {
   return {
     forTask(taskId, ask) {
       /** A card the user answers with their own mouse: that isn't taking over. */
-      async function card(summary: string): Promise<boolean> {
+      async function card(summary: string, elsewhere?: Promise<boolean>): Promise<boolean> {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         try {
-          return await ask(summary)
+          return await ask(summary, elsewhere)
         } finally {
           if (active && !active.stopped) {
             active.paused = false
+            active.bar = null
             await h.call('watch', { on: true }).catch(() => undefined)
           }
         }
@@ -259,9 +279,14 @@ export function createComputerHost(deps: {
           )
         if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
         if (session.paused) {
-          const yes = await card('You took over the mouse or keyboard. Let Titan continue?')
+          // The paused bar asks the same thing; whichever is answered first counts.
+          const yes = await card(
+            'Paused: you took over the mouse or keyboard. Let Titan continue?',
+            session.bar?.answer
+          )
           if (!yes) {
             session.stopped = true
+            deps.onStop?.(taskId)
             throw new PermissionError('The user took over and chose not to continue. Stop here.')
           }
         }
@@ -482,7 +507,8 @@ export function createComputerHost(deps: {
             view: null,
             controls: [],
             paused: false,
-            stopped: false
+            stopped: false,
+            bar: null
           }
           active = session
           const h = theHelper()
