@@ -32,6 +32,30 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Phase 13: computer use on the desktop, first slice (decisions §89)
+
+- **The helper** (`helper/computer/`, C# for .NET Framework 4.8, built with Windows' own compiler by `pnpm build:helper`, shipped in `resources/helper`). It handles:
+  - screenshots showing only approved apps;
+  - UI Automation controls;
+  - mouse and keys;
+  - the bar with Stop;
+  - the user's own input;
+  - hiding and restoring windows.
+  It checks the window again before every action.
+- **Ten `computer_*` tools** in a new group, through a new `computer` permission:
+  - app levels (`src/engine/lib/computer/levels.ts`);
+  - one plan card, laptop-only;
+  - every time: final-step controls, unnamed controls, new apps and risky shortcuts ask;
+  - never: a password typed or the Windows key pressed;
+  - one task at a time; taking over pauses it; Esc twice or Stop cancels it.
+- **Screenshots in tool results:** Claude gets them in `tool_result`, OpenRouter as a picture message after the tool answers, local models as a note. The latest 3 are sent.
+- **Checked:**
+  - typecheck and lint are clean;
+  - new denial tests for the ten tools, `test/computer.test.ts` and a computer-use injection test all pass;
+  - `test/remote-files.test.ts` fails only inside a `.claude/worktrees` folder (that feature skips `.claude`) and passes in the main checkout.
+- **Not run for real yet:** Smart App Control blocks the unsigned helper on the owner's laptop. The Windows CI job now runs `pnpm check:helper` against the real helper.
+- **Left:** the Settings page, remote start, the $1 cap, Claude's toolset mapping, desktop recordings and the VM. On the owner checklist: Esc twice (stop or pause).
+
 ### 17 Dec 2026 · Phase 13: computer use and desktop recordings planned (decisions §89, docs copy)
 
 - **Copied from `titan117-web`:** decision §89, the owner's answers on computer use (8.7–8.9) and recording other desktop apps (8.6). What it decides:
