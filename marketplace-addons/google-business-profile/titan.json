@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "google-business-profile",
+  "title": "Google Business Profile",
+  "version": "1.0.0",
+  "description": "A checklist you follow in your own Google Business Profile: categories, services, hours, photos, posts, questions and review replies, with drafted texts ready to paste.",
+  "license": "MIT",
+  "skills": ["skills/google-business-profile.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "Your public Google Business Profile, as a public page",
+      "Your website and what Titan knows about your company",
+      "Reviews you paste or that are public"
+    ],
+    "gives": [
+      "A checklist of what to fill in or fix, most useful first",
+      "Drafted texts to paste: description, services, posts, review replies",
+      "Where each change is made in your profile"
+    ],
+    "never": [
+      "Signs in to or changes your profile; you make every change",
+      "Posts a review reply or an update",
+      "Suggests fake, paid or filtered reviews"
+    ],
+    "worksWith": ["SEO agent", "Local SEO skill"]
+  }
+}

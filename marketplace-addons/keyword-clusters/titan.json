@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "keyword-clusters",
+  "title": "Keyword clusters",
+  "version": "1.0.0",
+  "description": "Groups your keywords by intent and by the pages that come up for them into hub and detail pages, with a plan for internal links. No scraping of search engines.",
+  "license": "MIT",
+  "skills": ["skills/keyword-clusters.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "Keywords from your Search Console or keyword tool export, or a list you give",
+      "A small number of web searches, read as public pages",
+      "Your site and its existing pages"
+    ],
+    "gives": [
+      "Keywords grouped by intent and shared results",
+      "A hub page and its detail pages for each group",
+      "Which existing page each group belongs to, or a new page to write",
+      "An internal link plan, and pages that compete with each other"
+    ],
+    "never": [
+      "Scrapes search engines or invents search volumes",
+      "Publishes or changes pages without your yes"
+    ],
+    "worksWith": ["SEO agent", "Google Search Console (optional)"]
+  }
+}

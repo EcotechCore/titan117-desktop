@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "seo-content-brief",
+  "title": "SEO content brief",
+  "version": "1.0.0",
+  "description": "A content brief for a new or existing page: search intent, what the top pages cover and miss, an outline, title and description, what's new in ours, proof of experience and internal links.",
+  "license": "MIT",
+  "skills": ["skills/seo-content-brief.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "Your site, its pages and services",
+      "The pages that come up for the topic, through a web search, read as public pages",
+      "Your Search Console or keyword tool export, if you give it"
+    ],
+    "gives": [
+      "The search intent and who the page is for",
+      "What the top pages cover, what they miss, and what's new in yours",
+      "An outline with headings, title, description and address",
+      "Proof of experience to add, and internal links to your pages"
+    ],
+    "never": [
+      "Publishes a page; you approve and publish",
+      "Scrapes search engines or invents search volumes",
+      "Suggests topics your company can't truly write about"
+    ],
+    "worksWith": ["SEO agent", "Google Search Console (optional)"]
+  }
+}

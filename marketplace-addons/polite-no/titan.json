@@ -1,0 +1,28 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "polite-no",
+  "title": "Polite no",
+  "version": "1.0.0",
+  "description": "Drafts a clear, kind no to a customer or supplier (a request, a discount, a deadline, an offer) that keeps the relationship and offers what you can do instead.",
+  "license": "MIT",
+  "skills": ["skills/polite-no.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "The request you want to turn down (a mail or a note)",
+      "Your policy or the reason, as you give it",
+      "What you could offer instead, if anything"
+    ],
+    "gives": [
+      "A short, warm reply that says no clearly",
+      "One alternative you approved, or a next step",
+      "A firmer version, if the request comes back"
+    ],
+    "never": [
+      "Sends the reply; you send it",
+      "Promises a refund, discount or compensation outside your policy",
+      "Gives a reason you didn't give"
+    ]
+  }
+}

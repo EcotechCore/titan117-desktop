@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "complaint-handling",
+  "title": "Complaint handling",
+  "version": "1.0.0",
+  "description": "Answers a customer complaint in three steps: acknowledge it, say what you'll do within your policy, and follow up. Drafts the reply and the follow-up for you to send.",
+  "license": "MIT",
+  "skills": ["skills/complaint-handling.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "The complaint (a mail, a message or a review you paste)",
+      "Your returns, refunds or service policy",
+      "The order or invoice it is about, if you give it"
+    ],
+    "gives": [
+      "A reply that acknowledges the problem and says what happens next",
+      "The facts to check before replying, and questions for the customer",
+      "A follow-up message for when it's fixed",
+      "A one-line note of the cause, to spot complaints that repeat"
+    ],
+    "never": [
+      "Sends a reply or a follow-up; you send them",
+      "Promises a refund, replacement or compensation outside your policy",
+      "Admits fault or liability for you"
+    ]
+  }
+}

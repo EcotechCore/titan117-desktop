@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "local-seo",
+  "title": "Local SEO",
+  "version": "1.0.0",
+  "description": "A local SEO review in six parts: Google Business Profile, reviews, local pages, name/address/phone consistency, LocalBusiness schema and local links, with quick wins first.",
+  "license": "MIT",
+  "skills": ["skills/local-seo.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "Your website, through a site audit",
+      "Your public Google Business Profile and listings, as public pages",
+      "Up to three local competitors you name"
+    ],
+    "gives": [
+      "A review in six parts, each marked good, partial or missing",
+      "Quick wins first, then bigger jobs, each with the exact change",
+      "LocalBusiness schema for your site, as a draft",
+      "A checklist for your Google Business Profile, for you to follow"
+    ],
+    "never": [
+      "Changes your Google Business Profile or listings; you do that",
+      "Publishes changes to your site without your yes",
+      "Scrapes search engines or invents rankings or figures"
+    ],
+    "worksWith": ["SEO agent", "Google Search Console (optional)"]
+  }
+}

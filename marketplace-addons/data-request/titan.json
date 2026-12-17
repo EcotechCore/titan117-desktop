@@ -1,0 +1,31 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "data-request",
+  "title": "Data request",
+  "version": "1.0.0",
+  "description": "Helps you answer a person's GDPR request to see or delete their data: a checklist with the deadline, a proportionate identity check, and a drafted reply. Deleting or exporting data stays your step.",
+  "license": "MIT",
+  "skills": ["skills/data-request.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "The request (a mail or letter you give it)",
+      "Where you keep customer data, as you describe it",
+      "The GDPR text and official guidance (EUR-Lex, EDPB, your national authority)"
+    ],
+    "gives": [
+      "A checklist: what was asked, the deadline, identity, where the data is",
+      "A drafted reply, with every point linked to the GDPR article",
+      "A drafted note if you need more time, with the reasons",
+      "A short record of the request and what you did"
+    ],
+    "never": [
+      "Deletes, exports or sends anyone's data; you do that",
+      "Sends the reply",
+      "Says you are compliant or gives legal advice",
+      "Asks for more ID than the request needs"
+    ],
+    "worksWith": ["GDPR text on EUR-Lex", "EDPB guidelines"]
+  }
+}

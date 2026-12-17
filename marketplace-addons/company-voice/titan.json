@@ -1,0 +1,28 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "company-voice",
+  "title": "Company voice",
+  "version": "1.0.0",
+  "description": "Writes in your company's own voice, taken from your brand kit and what Titan already knows about you, so every agent sounds like the same company.",
+  "license": "MIT",
+  "skills": ["skills/company-voice.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "Your brand kit (tone, words to use and avoid), if you have one",
+      "What Titan already knows about your company",
+      "A few texts you like that you wrote yourself"
+    ],
+    "gives": [
+      "Texts that sound like your company: mails, posts, pages, replies",
+      "A short voice guide, as a draft, if you don't have one yet",
+      "A note when a text had to step outside your usual voice, and why"
+    ],
+    "never": [
+      "Changes your brand kit or memory without asking",
+      "Invents facts, prices or promises to make a text sound better"
+    ],
+    "worksWith": ["Brand kit in Titan's Marketing tools"]
+  }
+}
