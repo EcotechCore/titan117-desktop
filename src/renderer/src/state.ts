@@ -61,8 +61,11 @@ export type View =
   | { kind: 'remote' }
   /** Teams (phase 17, decisions §68): joining a team's key and what it shares. */
   | { kind: 'team' }
-  /** The brand kit, the content calendar and promo videos (phase 14). */
-  | { kind: 'marketing' }
+  /**
+   * The brand kit, the content calendar and promo videos (phase 14); with a
+   * saved video's id, its timeline editor (15.15).
+   */
+  | { kind: 'marketing'; video?: string }
   /** A sidebar app (6.2), by its id. */
   | { kind: 'sidebar-app'; id: string }
   /** Layout v3 (decisions §86.10): Settings as a full screen, on one of its own pages. */

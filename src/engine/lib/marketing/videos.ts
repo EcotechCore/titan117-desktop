@@ -151,7 +151,16 @@ export function createVideoStore(deps: {
       return rows
         .map(build)
         .filter((v): v is SavedVideo => !!v)
-        .map(({ project: _project, versions: _versions, ...row }) => row)
+        .map((v) => ({
+          id: v.id,
+          title: v.title,
+          formats: v.formats,
+          scenes: v.scenes,
+          seconds: v.seconds,
+          version: v.version,
+          createdAt: v.createdAt,
+          updatedAt: v.updatedAt
+        }))
     },
 
     get(id) {

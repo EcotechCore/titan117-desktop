@@ -1802,9 +1802,17 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
       async make(input: unknown, format: string) {
         const project = marketing.checkProject({ ...(input as object), formats: [format] })
-        const { formats, folder: _folder, ...rest } = project
-        const video = await marketing.video({ ...rest, format: formats[0] }, async (path) =>
-          readFile(await resolveAllowed(policy(), path))
+        const { formats } = project
+        const video = await marketing.video(
+          {
+            title: project.title,
+            format: formats[0],
+            scenes: project.scenes,
+            voiceover: project.voiceover,
+            captions: project.captions,
+            look: project.look
+          },
+          async (path) => readFile(await resolveAllowed(policy(), path))
         )
         const name = project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'promo'
         return {

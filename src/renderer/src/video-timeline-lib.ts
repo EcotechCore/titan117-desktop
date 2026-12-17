@@ -40,6 +40,15 @@ export function commit<T>(history: History<T>, next: T): History<T> {
   }
 }
 
+/**
+ * The same change, carried on (typing in one field, dragging one edge): the
+ * present is replaced, so one Ctrl Z takes back the whole of it.
+ */
+export function amend<T>(history: History<T>, next: T): History<T> {
+  if (!history.past.length) return commit(history, next)
+  return { past: history.past, present: next, future: [] }
+}
+
 export function undo<T>(history: History<T>): History<T> {
   if (!history.past.length) return history
   return {

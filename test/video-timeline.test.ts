@@ -7,6 +7,7 @@ import { openDb } from '../src/engine/lib/db'
 import { createMarketing } from '../src/engine/lib/marketing/service'
 import { MAX_VERSIONS, checkProject, createVideoStore } from '../src/engine/lib/marketing/videos'
 import {
+  amend,
   blocksOf,
   clampSeconds,
   clampTime,
@@ -87,6 +88,18 @@ describe('undo and redo', () => {
     expect(h.future).toEqual([])
     expect(redo(h)).toBe(h)
     expect(undo(h).present).toBe('b')
+  })
+
+  it('takes back a whole run of typing in one step', () => {
+    let h = startHistory('')
+    h = amend(h, 'F')
+    h = amend(h, 'Fr')
+    h = amend(h, 'Fresh')
+    expect(h.past).toEqual([''])
+    expect(undo(h).present).toBe('')
+    h = commit(h, 'Fresh bread')
+    h = amend(h, 'Fresh bread!')
+    expect(undo(h).present).toBe('Fresh')
   })
 
   it('keeps the last hundred steps', () => {
