@@ -7,7 +7,9 @@
 // here changes the ask before sending, paying or deleting (§29).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
-import { useAutomations, type Listing, type RecordingRow } from './automations-data'
+import { useAutomations, type Listing, type RecordingRow, type Send } from './automations-data'
+import { isAppLogin } from '../../shared/app-logins'
+import { AppLogins } from './AppLogins'
 import type { EngineClient } from './engine'
 import {
   addStep,
@@ -225,6 +227,8 @@ export function RecordingsView({
           onProblem={onProblem}
           changed={changed}
           profiles={profiles}
+          recordings={data.recordings}
+          send={send}
         />
       </div>
     )
@@ -1150,7 +1154,9 @@ function Logins({
   profile: initialProfile,
   onProblem,
   changed,
-  profiles
+  profiles,
+  recordings,
+  send
 }: {
   site?: string
   /** The profile of the recording that needs the login: it is filled in only there (§82.4). */
@@ -1158,10 +1164,15 @@ function Logins({
   onProblem(error: unknown): void
   changed: number
   profiles: { id: string; label: string }[]
+  /** For Desktop apps: which app each saved password belongs to, and which are waited for. */
+  recordings: RecordingRow[]
+  send: Send
 }): React.JSX.Element {
   const [saved, setSaved] = useState<{ site: string; username: string; profile: string }[]>([])
   const [profile, setProfile] = useState(initialProfile ?? 'default')
-  const [site, setSite] = useState(initialSite ?? '')
+  // A desktop app's password has its own place below; only a site goes in the site form.
+  const forApp = initialSite && isAppLogin(initialSite) ? initialSite : undefined
+  const [site, setSite] = useState(forApp ? '' : (initialSite ?? ''))
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
@@ -1170,6 +1181,8 @@ function Logins({
     window.titan117.logins.saved().then(setSaved).catch(onProblem)
   }, [onProblem])
   useEffect(load, [load, changed])
+
+  const sites = saved.filter((l) => !isAppLogin(l.site))
 
   async function add(): Promise<void> {
     const result = await window.titan117.logins.save(site, username, password, profile)
@@ -1185,20 +1198,14 @@ function Logins({
     <div className="rd-page">
       <h1 className="rd-title">Saved logins</h1>
       <p className="rd-help rd-lead">
-        For recordings that sign in. Kept in this computer’s keychain, on the browser profile that
-        uses them, never in a recording, never shown to an AI model and never sent to us. A login is
-        filled in only on its own site.
+        For recordings that sign in. Kept in this computer’s keychain, never in a recording, never
+        shown to an AI model and never sent to us. A login is filled in only on its own site, on the
+        browser profile that uses it; a desktop app’s password only in that app.
       </p>
-      {initialSite?.endsWith('.desktop-app') && (
-        <p className="rd-help rd-lead">
-          This one is the password for a desktop app: keep the name under “Site” as it is. The user
-          name is only for you to recognise it; the password is filled in only into that app’s
-          password field.
-        </p>
-      )}
-      <section className="rd-card">
-        {saved.length === 0 && <p className="rd-help">No saved logins yet.</p>}
-        {saved.map((l) => (
+      <section className="rd-card" aria-label="Websites">
+        <h2>Websites</h2>
+        {sites.length === 0 && <p className="rd-help">No saved logins yet.</p>}
+        {sites.map((l) => (
           <div key={`${l.profile}:${l.site}`} className="rd-login">
             <span className="rd-tile grey" aria-hidden="true">
               <Icon name="shield" />
@@ -1274,6 +1281,14 @@ function Logins({
           </button>
         </div>
       </section>
+      <AppLogins
+        saved={saved}
+        recordings={recordings}
+        wanted={forApp}
+        send={send}
+        onChanged={load}
+        onProblem={onProblem}
+      />
     </div>
   )
 }

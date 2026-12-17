@@ -723,3 +723,33 @@
   display: grid;
   transform: rotate(180deg);
 }
+
+/* Saved logins → Desktop apps (decisions §89.17): one row per app, with change and remove. */
+.rd-app-login {
+  align-items: flex-start;
+}
+.rd-app-login > .btn {
+  flex: none;
+}
+.rd-app-change {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.rd-app-change .rd-in {
+  max-width: 240px;
+}
+.rd-app-add {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.rd-sub-h {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}

@@ -20,6 +20,7 @@ import { isProfileId, profileForNewRecording } from '../browser-profiles'
 import type { Locator, Page } from 'playwright-core'
 
 import { AutomationError } from './schedule'
+import { appLoginKey } from '../../../shared/app-logins'
 
 export const MAX_STEPS = 200
 export const MAX_RECORDINGS = 100
@@ -77,11 +78,7 @@ export interface DesktopEvent {
 }
 
 /** The name a desktop app's saved password is kept under, shaped like a site's so the keychain takes it. */
-export function appLoginKey(path: string): string {
-  const file = (path.split(/[\\/]/).pop() ?? '').toLowerCase()
-  const clean = file.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
-  return `${clean.slice(0, 40) || 'app'}.desktop-app`
-}
+export { appLoginKey }
 
 export type Step =
   | { action: 'goto'; url: string }

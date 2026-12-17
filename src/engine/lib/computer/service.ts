@@ -1219,7 +1219,7 @@ export function createComputerHost(deps: {
                   const login = hooks.login(s.site)
                   if (!login)
                     throw new Error(
-                      `There is no saved password for ${name}. Add it under Recordings, Saved logins, as ${s.site}.`
+                      `There is no saved password for ${name}. Add it under Recordings, Saved logins, Desktop apps.`
                     )
                   // Only into a password field of this app: the helper checks both again.
                   const filled = await step<Found>('fill', {
