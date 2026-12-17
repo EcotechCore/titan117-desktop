@@ -40,8 +40,10 @@ import {
   timeline,
   type RenderDeps,
   type RenderedVideo,
+  type VideoLook,
   type VideoSpec
 } from './video'
+import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -87,6 +89,16 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /** Saved videos and their versions, for the timeline editor (15.15). */
+  videos: VideoStore
+  /** A video the editor or an agent sends, checked against the brand kit's look. */
+  checkProject(input: unknown): VideoProject
+  /**
+   * A line read aloud by the system voice, for the editor's preview: how long
+   * it is, and its samples (16-bit mono at 48 kHz, base64). Null where the
+   * laptop has no voice. Kept in memory, so the same words aren't read twice.
+   */
+  voice(text: string): Promise<{ seconds: number; pcm: string } | null>
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -145,6 +157,33 @@ export function createMarketing(deps: {
   const { db } = deps
   const changed = deps.onChange ?? (() => undefined)
   const posts = createPostStore({ db, onChange: changed, now: deps.now })
+  const videos = createVideoStore({ db, onChange: changed, now: deps.now })
+  /** What the system voice has read lately, by its words (the editor asks again on every change). */
+  const spoken = new Map<string, Float32Array>()
+  async function speak(text: string): Promise<Float32Array> {
+    const known = spoken.get(text)
+    if (known) return known
+    const speech = deps.speech
+    if (!speech) throw new MarketingError('There is no voice on this laptop for a voiceover.')
+    const wav = readWav(await speech.synthesize(text))
+    const samples = resample(wav.samples, wav.rate, AUDIO_RATE)
+    spoken.set(text, samples)
+    if (spoken.size > 80) spoken.delete(spoken.keys().next().value!)
+    return samples
+  }
+  /** The brand kit as a video's look. */
+  function brandLook(): Partial<VideoLook> {
+    const brand = getBrand()
+    return brand
+      ? {
+          primary: brand.primary,
+          accent: brand.accent,
+          font: brand.headingFont,
+          name: brand.name,
+          logo: brand.logo
+        }
+      : {}
+  }
   let timer: ReturnType<typeof setInterval> | null = null
   const mail = createMailer({
     db,
@@ -253,13 +292,10 @@ export function createMarketing(deps: {
 
       const voices: (Float32Array | null)[] = spec.scenes.map(() => null)
       if (spec.voiceover && spec.scenes.some((s) => s.say)) {
-        const speech = deps.speech
-        if (!speech) throw new MarketingError('There is no voice on this laptop for a voiceover.')
         for (const [i, scene] of spec.scenes.entries()) {
           if (!scene.say) continue
           if (options.signal?.aborted) throw new MarketingError('The video was stopped.')
-          const wav = readWav(await speech.synthesize(scene.say))
-          voices[i] = resample(wav.samples, wav.rate, AUDIO_RATE)
+          voices[i] = await speak(scene.say)
         }
       }
       const timed = timeline(
@@ -273,6 +309,19 @@ export function createMarketing(deps: {
         { signal: options.signal, launch: deps.launch }
       )
       return { ...video, voiced }
+    },
+
+    videos,
+    checkProject: (input) => checkProject(input, brandLook()),
+
+    async voice(text) {
+      const clean = text.replace(/\s+/g, ' ').trim().slice(0, 600)
+      if (!clean || !deps.speech) return null
+      const samples = await speak(clean)
+      const out = Buffer.alloc(samples.length * 2)
+      for (let i = 0; i < samples.length; i++)
+        out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
+      return { seconds: samples.length / AUDIO_RATE, pcm: out.toString('base64') }
     },
 
     async shareable(read) {

@@ -1746,7 +1746,73 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         due: marketing.posts.due().map((p) => p.id),
         platforms: Object.values(PLATFORM_INFO),
         folders: folders(),
-        mail: marketing.mail.state()
+        mail: marketing.mail.state(),
+        videos: marketing.videos.list()
+      }
+    },
+    /** Saved promo videos and the timeline editor (15.15). Files are read only inside the allowed folders. */
+    videos: {
+      get(id: string) {
+        const video = marketing.videos.get(id)
+        if (!video) throw new MarketingError('That video isn’t saved here any more.')
+        return video
+      },
+      version(id: string, n: number) {
+        const project = marketing.videos.version(id, n)
+        if (!project) throw new MarketingError('That version isn’t kept any more.')
+        return { project }
+      },
+      async save(id: string | null, input: unknown) {
+        const project = marketing.checkProject(input)
+        for (const scene of project.scenes) {
+          if (scene.kind === 'image') await resolveAllowed(policy(), scene.image)
+          if (scene.kind === 'clip') await resolveAllowed(policy(), scene.video)
+        }
+        return marketing.videos.save(project, 'you', id ?? undefined)
+      },
+      remove: (id: string) => marketing.videos.remove(id),
+      /** A scene's picture or clip, or the logo, for the editor's preview. */
+      async asset(path: string) {
+        const ext = (/\.([a-z0-9]+)$/i.exec(path)?.[1] ?? '').toLowerCase()
+        const type = (
+          {
+            png: 'image/png',
+            jpg: 'image/jpeg',
+            jpeg: 'image/jpeg',
+            webp: 'image/webp',
+            svg: 'image/svg+xml',
+            mp4: 'video/mp4',
+            m4v: 'video/mp4',
+            webm: 'video/webm'
+          } as Record<string, string>
+        )[ext]
+        if (!type) throw new MarketingError(`"${path}" isn't a picture or a clip a video can show.`)
+        const real = await resolveAllowed(policy(), path)
+        const info = await stat(real)
+        if (info.size > (type.startsWith('video/') ? 40_000_000 : 20_000_000))
+          throw new MarketingError(`"${path}" is too large for a video.`)
+        return { path: real, mediaType: type, base64: (await readFile(real)).toString('base64') }
+      },
+      /** Each line read aloud by the system voice; null where there is no voice or nothing to say. */
+      async voices(texts: string[]) {
+        const out: ({ seconds: number; pcm: string } | null)[] = []
+        for (const text of texts) out.push(await marketing.voice(text).catch(() => null))
+        return out
+      },
+      /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
+      async make(input: unknown, format: string) {
+        const project = marketing.checkProject({ ...(input as object), formats: [format] })
+        const { formats, folder: _folder, ...rest } = project
+        const video = await marketing.video({ ...rest, format: formats[0] }, async (path) =>
+          readFile(await resolveAllowed(policy(), path))
+        )
+        const name = project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'promo'
+        return {
+          name: `${name.slice(0, 60)}-${formats[0]}.mp4`,
+          base64: video.mp4.toString('base64'),
+          seconds: video.seconds,
+          sound: video.sound
+        }
       }
     },
     async saveBrand(next: unknown) {

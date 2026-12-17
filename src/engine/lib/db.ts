@@ -522,6 +522,26 @@ const MIGRATIONS: string[] = [
     url text
   );
   create index recording_runs_name on recording_runs(recording, started_at);
+  `,
+  // Saved promo videos for the timeline editor (15.15; decisions §63): each save is a version.
+  // Local only; the last 40 versions per video, removed with it.
+  `
+  create table videos (
+    id text primary key,
+    title text not null,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create table video_versions (
+    video_id text not null references videos(id) on delete cascade,
+    n integer not null,
+    -- "you" for the editor, or the agent that made it.
+    by text not null,
+    at integer not null,
+    -- The whole video as JSON: its scenes, shapes, look, voiceover and captions.
+    project text not null,
+    primary key (video_id, n)
+  );
   `
 ]
 

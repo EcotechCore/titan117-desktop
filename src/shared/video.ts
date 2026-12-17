@@ -76,6 +76,18 @@ export interface VideoSpec {
   look: VideoLook
 }
 
+/** A video as the timeline editor keeps it: the scenes once, for every shape it is made in. */
+export interface VideoProject {
+  title: string
+  formats: VideoFormat[]
+  scenes: Scene[]
+  voiceover: boolean
+  captions: boolean
+  look: VideoLook
+  /** Where its MP4 files were saved last, inside the allowed folders; may be empty. */
+  folder: string
+}
+
 export const SCENE_KINDS: Scene['kind'][] = ['title', 'points', 'image', 'clip', 'quote', 'outro']
 export const DEFAULT_SECONDS: Record<Scene['kind'], number> = {
   title: 4,

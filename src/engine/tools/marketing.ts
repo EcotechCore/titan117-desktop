@@ -586,8 +586,10 @@ export const promoVideo = defineTool<VideoInput>({
         `${path} (${video.width}×${video.height}, ${Math.round(video.seconds)} s, ${(video.mp4.length / 1_000_000).toFixed(1)} MB${video.sound ? `, voiceover on ${video.voiced} scene(s)` : ', no sound'})`
       )
     }
+    // Its scenes are kept too, so the user can change it in the timeline editor.
+    const saved = ctx.marketing.saveVideo({ ...input, formats, folder })
     return {
-      output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them. To change a scene, call promo_video again with the changed scenes.`,
+      output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
       summary: `Made the promo video ${slug(String(input.title), 'promo')} (${formats.join(', ')})`
     }
   }

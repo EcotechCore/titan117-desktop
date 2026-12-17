@@ -892,6 +892,11 @@ export function createPermissionLayer(deps: {
           video(spec, load) {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
+          },
+          saveVideo(input) {
+            marketWrite()
+            const saved = market().videos.save(market().checkProject(input), madeBy())
+            return { id: saved.id, title: saved.title, version: saved.version }
           }
         }
       : denied<MarketingAccess>('the brand kit, posts and videos')

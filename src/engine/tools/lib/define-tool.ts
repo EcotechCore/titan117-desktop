@@ -140,6 +140,8 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
+  saveVideo(input: unknown): { id: string; title: string; version: number }
 }
 
 /** Schedules, web watches and recordings (5.5, 5.6, §8; decisions §61). */
