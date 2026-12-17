@@ -107,7 +107,7 @@ Feature numbers point to the feature map.
 - QA tester (5.2); SEO agent with audit, speed, fixes, Search Console, ranks, keywords, content, competitors, languages, local SEO, AI visibility, re-audits (5.8, §14).
 
 ### 13 · Automation
-- Scheduler with schedules in plain words (8.10), web watcher, recorder and replay, logins from the keychain, computer use in a VM and on the user's desktop, recording other desktop apps (5.5, 5.6, §8).
+- Scheduler with schedules in plain words (8.10), web watcher, recorder and replay, logins from the keychain, computer use on the user's desktop and then in a VM, recording other desktop apps (5.5, 5.6, §8; decisions §89).
 
 ### 14 · Marketing and video
 - Brand kit, promo video, social posts, content calendar, ready to post with reminders (15.4, no platform APIs, decisions §24), newsletters, sequences, landing pages, images, analytics, reports, lead finding, ad drafts, monitoring (5.1, 5.9, §15). Video on our own engine in the laptop's browser (decisions §62; Revideo, Motion Canvas and FFmpeg not shipped); X is a bring-your-own connector with guided setup (decisions §15). Apply for the LinkedIn, Meta and TikTok app reviews early.

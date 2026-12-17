@@ -32,6 +32,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Phase 13: computer use and desktop recordings planned (decisions §89, docs copy)
+
+- **Copied from `titan117-web`:** decision §89, the owner's answers on computer use (8.7–8.9) and recording other desktop apps (8.6). What it decides:
+  - the user's own desktop first, then Windows Sandbox;
+  - one card for the plan and its apps; final steps and unreadable controls ask every time;
+  - app levels: full, view only, click only, never;
+  - Esc twice or the user's own mouse stops it;
+  - started at the laptop or from the web and phone apps;
+  - Claude's toolset with the user's key, OpenRouter through credits, or local UI-TARS, with a $1 cap per task;
+  - desktop recordings replay by UI Automation control names without AI by default.
+- **Also copied:** the guardrail, the accepted risk in security B7, the registers and the owner checklist.
+- **Nothing is built in this repo yet.** §89 ends with the list for the Fable coding session: our own C# helper, the Computer use tool group, the plan card, the bar and stop, remote start, desktop recordings, then the VM. It waits for the owner's go.
+
 ### 17 Dec 2026 · Phase 5: a crashed window becomes a report (decisions §88)
 
 - **Built in PR #108** (with web #103 and portal #82): the shell reopens a crashed window, at most 3 times in 10 minutes, and the engine keeps the crash as a caught "window crash"; the reopened window asks once (`POST /v1/report-crash`) and shows "Something went wrong" to review and send, only when the setting is "always ask". Crash dumps stay on the laptop. Seen working in the running app with a scratch data folder.
