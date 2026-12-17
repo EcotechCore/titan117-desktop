@@ -180,7 +180,7 @@ Our own admin app ([security.md](security.md) B6), in its own repo `titan117-pop
 - **Every view and change logged** in `adminAudit` (who, what, when), append-only.
 - Read-only by default; a change to a user's account asks for a reason; credit corrections are new ledger rows.
 
-*Enforced by:* every portal function uses `adminQuery`/`adminMutation`, which check the role, a second factor on the session, and write the audit row; denial tests; a test that `adminAudit` has no update or delete path.
+*Enforced by:* every portal function uses `adminQuery`/`adminMutation`, which check the role and a second factor on the session; `adminMutation` writes the audit row for each change (its action named in the type), and the portal logs each view through `adminAudit.logView` before reading, since a Convex query can't write (decisions §88.4); denial tests; a test that `adminAudit` has no update or delete path.
 
 ## 13. Releases
 
