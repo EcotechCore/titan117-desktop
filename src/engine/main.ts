@@ -17,6 +17,8 @@ type FromShell =
   | { type: 'shutdown' }
   /** The engine before this one stopped unexpectedly (19.1): kept as a caught error. */
   | { type: 'crashed'; code: number }
+  /** The window's page crashed and was reopened (19.1): kept as a caught error. */
+  | { type: 'windowCrashed'; message: string }
 
 function env(name: string): string {
   const value = process.env[name]
@@ -66,6 +68,8 @@ async function main(): Promise<void> {
           'engine crash',
           new Error(`The engine stopped unexpectedly (exit code ${data.code}) and was restarted.`)
         )
+      else if (data.type === 'windowCrashed')
+        engine.parts.log.capture('window crash', new Error(String(data.message).slice(0, 200)))
       else if (data.type === 'shutdown') void engine.close().finally(() => process.exit(0))
     } catch (error) {
       engine.parts.log.capture('engine', error, { message: data.type })

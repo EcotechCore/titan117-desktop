@@ -89,8 +89,14 @@ export interface ReportService {
   flush(): Promise<void>
   /** Ask which sent reports a release has fixed (19.5). */
   checkFixed(): Promise<void>
-  /** A caught error, for "send automatically". */
-  onCaptured(errorId: string): void
+  /** A caught error, for "send automatically", and a crash to offer once the window is back. */
+  onCaptured(errorId: string, source?: string): void
+  /**
+   * The last crash (the engine's or the window's) not offered yet, once: a
+   * reopened window missed the event, so it asks for it as it connects.
+   * Nothing when the setting isn't "always ask".
+   */
+  takeCrash(): { errorId: string; source: string } | null
   close(): void
 }
 
@@ -108,6 +114,7 @@ export function createReportService(deps: {
   const { db } = deps
   const now = deps.now ?? Date.now
   let lastAuto = 0
+  let crash: { errorId: string; source: string } | null = null
   let flushing: Promise<void> | null = null
 
   function row(id: string): QueuedReport {
@@ -294,7 +301,8 @@ export function createReportService(deps: {
       }
     },
 
-    onCaptured(errorId) {
+    onCaptured(errorId, source) {
+      if (source?.endsWith('crash')) crash = { errorId, source }
       if (service.mode() !== 'auto' || now() - lastAuto < AUTO_GAP_MS) return
       lastAuto = now()
       try {
@@ -303,6 +311,12 @@ export function createReportService(deps: {
       } catch {
         // A report about a report failing would loop; it stays in the local log.
       }
+    },
+
+    takeCrash() {
+      const found = crash
+      crash = null
+      return found && service.mode() === 'ask' ? found : null
     },
 
     close() {

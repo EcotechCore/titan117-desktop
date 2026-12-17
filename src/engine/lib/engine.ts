@@ -923,7 +923,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // Every caught error: the window may offer a report (19.2); "send automatically" sends it.
   log.onCapture((errorId, source) => {
     emit({ type: 'error', errorId, source })
-    reports.onCaptured(errorId)
+    reports.onCaptured(errorId, source)
   })
 
   const shares = createShareService({

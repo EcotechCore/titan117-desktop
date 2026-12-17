@@ -226,6 +226,17 @@ function App(): React.JSX.Element {
           .get<{ mode: ReportMode }>('/v1/reports')
           .then((r) => setReportMode(r.mode))
           .catch(() => undefined)
+        // A crash this window missed (it was reopened, or the engine restarted): offer it (19.1).
+        void api
+          .send<{ crash: { errorId: string; source: string } | null }>(
+            'POST',
+            '/v1/report-crash',
+            {}
+          )
+          .then((r) => {
+            if (r.crash) dispatch({ type: 'event', event: { type: 'error', ...r.crash } })
+          })
+          .catch(() => undefined)
         void api
           .get<{ done: boolean }>('/v1/setup')
           .then((s) => setWizard(!s.done))
