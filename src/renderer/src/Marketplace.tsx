@@ -6,8 +6,11 @@
 // Ideas only from OpenBot's preview; nothing of theirs is copied (§4).
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import type { AddonCategory } from '../../shared/addon-manifest'
 import { CATALOGUE, type CatalogueEntry } from '../../shared/connector-catalogue'
 import {
+  categoriesOf,
+  CATEGORY_TITLE,
   CONNECTOR_GROUPS,
   connectorGroup,
   installAddress,
@@ -68,6 +71,7 @@ export function MarketplaceView({
   const [connectors, setConnectors] = useState<Connector[]>([])
   const [starters, setStarters] = useState<Starter[]>([])
   const [open, setOpen] = useState<ShelfItem | null>(null)
+  const [category, setCategory] = useState<AddonCategory | null>(null)
 
   const loadConnectors = useCallback(() => {
     client
@@ -101,8 +105,21 @@ export function MarketplaceView({
     templates: starters.length + items.filter((i) => shelfOf(i) === 'templates').length
   }
   const q = find.trim()
+  const categories = categoriesOf(items.filter((i) => shelfOf(i) === shelf))
+  // A category this shelf doesn't have (after a refresh) shows everything.
+  const picked = category && categories.includes(category) ? category : null
   const onShelf = items.filter(
-    (i) => shelfOf(i) === shelf && (!q || matches(q, i.title, i.description, i.name))
+    (i) =>
+      shelfOf(i) === shelf &&
+      (!picked || i.page?.category === picked) &&
+      (!q ||
+        matches(
+          q,
+          i.title,
+          i.description,
+          i.name,
+          i.page?.category ? CATEGORY_TITLE[i.page.category] : ''
+        ))
   )
 
   return (
@@ -136,6 +153,7 @@ export function MarketplaceView({
               className={s === shelf ? 'mk-tab on' : 'mk-tab'}
               onClick={() => {
                 setFind('')
+                setCategory(null)
                 onView({ kind: 'marketplace', shelf: s })
               }}
             >
@@ -150,6 +168,29 @@ export function MarketplaceView({
 
           {(shelf === 'agents' || shelf === 'skills') && (
             <>
+              {categories.length > 1 && (
+                <div className="mk-chips" role="radiogroup" aria-label="Categories">
+                  <button
+                    role="radio"
+                    aria-checked={picked === null}
+                    className={picked === null ? 'mk-chip on' : 'mk-chip'}
+                    onClick={() => setCategory(null)}
+                  >
+                    All
+                  </button>
+                  {categories.map((c) => (
+                    <button
+                      key={c}
+                      role="radio"
+                      aria-checked={picked === c}
+                      className={picked === c ? 'mk-chip on' : 'mk-chip'}
+                      onClick={() => setCategory(c)}
+                    >
+                      {CATEGORY_TITLE[c]}
+                    </button>
+                  ))}
+                </div>
+              )}
               {onShelf.length > 0 ? (
                 <div className="mk-grid">
                   {onShelf.map((item) => (
@@ -157,7 +198,9 @@ export function MarketplaceView({
                   ))}
                 </div>
               ) : q && items.some((i) => shelfOf(i) === shelf) ? (
-                <p className="mk-empty-line">Nothing on this shelf matches “{q}”.</p>
+                <p className="mk-empty-line">
+                  Nothing {picked ? `in ${CATEGORY_TITLE[picked]}` : 'on this shelf'} matches “{q}”.
+                </p>
               ) : (
                 <ComingSoon shelf={shelf} signedIn={signedIn} reachable={!!listing?.reachable} />
               )}
@@ -319,6 +362,7 @@ function ItemCard({ item, onOpen }: { item: ShelfItem; onOpen(): void }): React.
       <p className="mk-card-what">{item.description}</p>
       <div className="mk-card-foot">
         <span className="mk-kind">
+          {item.page?.category && `${CATEGORY_TITLE[item.page.category]} · `}
           {item.installs > 0 ? `${item.installs} teams` : `Version ${item.version}`}
           {item.rating !== null && ` · ★ ${item.rating}`}
         </span>
@@ -327,9 +371,26 @@ function ItemCard({ item, onOpen }: { item: ShelfItem; onOpen(): void }): React.
   )
 }
 
+/** One part of the page: its heading and the author's lines, as plain text. */
+function PageList({ title, lines }: { title: string; lines: string[] }): React.JSX.Element | null {
+  if (lines.length === 0) return null
+  return (
+    <section className="mk-part">
+      <h3 className="mk-part-title">{title}</h3>
+      <ul className="mk-lines">
+        {lines.map((line) => (
+          <li key={line}>{line}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 /**
- * One agent's (or skill's) page: what it is, what it never does without your
- * yes, and Add to your team, which opens the permissions card first.
+ * One agent's (or skill's) page (decisions §86.15): what it is, what it reads,
+ * what you get, what it never does without your yes, the skills it comes with
+ * and what it works with, then Add to your team, which opens the permissions
+ * card first.
  */
 function AgentSheet({
   item,
@@ -347,6 +408,7 @@ function AgentSheet({
   const [problem, setProblem] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const agent = item.type === 'agent'
+  const page = item.page
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
@@ -404,7 +466,8 @@ function AgentSheet({
               {item.title}
             </h2>
             <p className="mk-sheet-sub">
-              <Icon name="check" /> by Titan117 · version {item.version}
+              <Icon name="check" /> by Titan117
+              {page?.category ? ` · ${CATEGORY_TITLE[page.category]}` : ''} · version {item.version}
               {item.license ? ` · ${item.license}` : ''}
             </p>
           </div>
@@ -418,16 +481,50 @@ function AgentSheet({
 
           {!inspection && (
             <>
+              <PageList title="What it reads" lines={page?.reads ?? []} />
+              <PageList
+                title={agent ? 'What you get' : 'What it’s for'}
+                lines={page?.gives ?? []}
+              />
               <div className="mk-never">
                 <p className="mk-never-title">
                   <Icon name="shield" /> Never without your yes
                 </p>
-                <p className="mk-never-text">
+                {page && page.never.length > 0 && (
+                  <ul className="mk-lines mk-never-lines">
+                    {page.never.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+                <p
+                  className={
+                    page && page.never.length > 0 ? 'mk-never-text mk-never-small' : 'mk-never-text'
+                  }
+                >
                   {agent
                     ? 'It works through your approvals, like every agent: it reads only the folders you allow, and sending, paying, deleting or changing anything waits for you.'
                     : 'A skill is know-how, not a program: the agent using it still asks before sending, paying, deleting or changing anything.'}
                 </p>
               </div>
+              {agent && item.comesWith.length > 0 && (
+                <section className="mk-part">
+                  <h3 className="mk-part-title">Comes with</h3>
+                  <ul className="mk-skills" aria-label="Skills it comes with">
+                    {item.comesWith.map((name) => (
+                      <li key={name} className="mk-skill">
+                        <Icon name="book" /> {name}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+              {page && page.worksWith.length > 0 && (
+                <section className="mk-part">
+                  <h3 className="mk-part-title">Works with</h3>
+                  <p className="mk-works">{page.worksWith.join(' · ')}</p>
+                </section>
+              )}
               <p className="mk-sheet-note">
                 Before anything is added you see what it may do, its licence and our checks.
               </p>

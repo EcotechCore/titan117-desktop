@@ -5,6 +5,12 @@
  * catalogue, grouped by what it's for; App templates are the app builder's
  * starters. No React and no Node here: the engine and the window share it.
  */
+import {
+  ADDON_CATEGORIES,
+  parseAddonPage,
+  type AddonCategory,
+  type AddonPage
+} from './addon-manifest'
 import type { CatalogueEntry } from './connector-catalogue'
 
 export const SHELVES = ['agents', 'skills', 'connectors', 'templates'] as const
@@ -29,6 +35,43 @@ export interface ShelfItem {
   commit: string
   installs: number
   rating: number | null
+  /** What its page says (decisions §86.15), in its author's lines; null when it says nothing. */
+  page: AddonPage | null
+  /** The skills it comes with, by name: its own skill files, never a claim. */
+  comesWith: string[]
+}
+
+/** The category chips above the Agents and Skills shelves (decisions §86.15). */
+export const CATEGORY_TITLE: Record<AddonCategory, string> = {
+  money: 'Money',
+  customers: 'Customers',
+  sales: 'Sales',
+  people: 'People',
+  operations: 'Operations',
+  growth: 'Growth'
+}
+
+/** The categories these items have, in the shelves' own order. */
+export function categoriesOf(items: ShelfItem[]): AddonCategory[] {
+  return ADDON_CATEGORIES.filter((c) => items.some((i) => i.page?.category === c))
+}
+
+const MAX_COMES_WITH = 20
+
+/** The listing's page, checked again with the manifest's limits: a bad page is dropped, the item stays. */
+function pageOf(raw: unknown): AddonPage | null {
+  const parsed = parseAddonPage(raw)
+  return parsed.ok ? parsed.page : null
+}
+
+function comesWith(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return []
+  const names: string[] = []
+  for (const value of raw.slice(0, MAX_COMES_WITH)) {
+    const name = text(value, 60)
+    if (name && !names.includes(name)) names.push(name)
+  }
+  return names
 }
 
 const FULL_NAME = /^[A-Za-z0-9-]{1,39}\/[A-Za-z0-9._-]{1,100}$/
@@ -70,7 +113,9 @@ export function shelfItems(input: unknown): ShelfItem[] {
       license: text(r.license, 40) || null,
       commit: r.commit,
       installs: typeof r.installs === 'number' && r.installs >= 0 ? Math.floor(r.installs) : 0,
-      rating: typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 5 ? r.rating : null
+      rating: typeof r.rating === 'number' && r.rating >= 1 && r.rating <= 5 ? r.rating : null,
+      page: pageOf(r.page),
+      comesWith: comesWith(r.comesWith)
     })
   }
   return out

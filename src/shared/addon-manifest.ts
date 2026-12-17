@@ -20,6 +20,27 @@ export type AddonType = (typeof ADDON_TYPES)[number];
 export const ADDON_RISKS = ["read", "write", "external"] as const;
 export type AddonRisk = (typeof ADDON_RISKS)[number];
 
+/** The marketplace's categories for an agent's or a skill's page (decisions §86.15). */
+export const ADDON_CATEGORIES = ["money", "customers", "sales", "people", "operations", "growth"] as const;
+export type AddonCategory = (typeof ADDON_CATEGORIES)[number];
+
+/**
+ * What an agent's or a skill's page says, in its author's own lines (decisions
+ * §86.15): plain text, never Markdown or links. `never` is a promise the
+ * agent's file must keep; it grants and removes nothing by itself.
+ */
+export interface AddonPage {
+  category: AddonCategory | null;
+  /** "What it reads". */
+  reads: string[];
+  /** "What you get" ("What it's for" on a skill). */
+  gives: string[];
+  /** "Never without your yes". */
+  never: string[];
+  /** "Works with". */
+  worksWith: string[];
+}
+
 export interface AddonParam {
   type: "string" | "number" | "boolean";
   description: string;
@@ -59,6 +80,8 @@ export interface AddonManifest {
   mcp: { url: string; npm: null; args: string[]; secrets: string[] } | { url: null; npm: string; args: string[]; secrets: string[] } | null;
   /** type "workflow" (decisions §66.21): a schedule that starts a task for an agent. */
   workflow: { when: AddonWhen; agent: string; prompt: string } | null;
+  /** type "agent" or "skill": what its page says (decisions §86.15); null when it says nothing. */
+  page: AddonPage | null;
 }
 
 /** When a workflow runs: the schedule kinds an add-on may bring (no folders, no one-offs). */
@@ -66,6 +89,8 @@ export type AddonWhen =
   | { kind: "interval"; minutes: number }
   | { kind: "daily"; time: string; days?: number[] }
   | { kind: "monthly"; day: number; time: string };
+
+export type PageResult = { ok: true; page: AddonPage | null } | { ok: false; error: string };
 
 export type ManifestResult = { ok: true; manifest: AddonManifest } | { ok: false; error: string };
 
@@ -78,6 +103,13 @@ const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/
 const MAX_TOOLS = 20;
 const MAX_HOSTS = 10;
 const MAX_SKILLS = 20;
+/** The page's lists: the most lines each takes, and the longest a line may be. */
+const PAGE_LISTS = [
+  ["reads", 6, 120],
+  ["gives", 6, 120],
+  ["never", 6, 120],
+  ["worksWith", 4, 60],
+] as const;
 const SECRET_NAME = /^[A-Z][A-Z0-9_]{1,40}$/;
 const ARG = /^[A-Za-z0-9_\-./:=@]{1,100}$/;
 const NPM_PINNED = /^(@[a-z0-9][a-z0-9._-]{0,60}\/)?[a-z0-9][a-z0-9._-]{0,100}@\d{1,6}\.\d{1,6}\.\d{1,8}(-[0-9A-Za-z.-]{1,30})?$/;
@@ -108,6 +140,52 @@ function text(value: unknown, max: number): string {
 
 function fail(error: string): ManifestResult {
   return { ok: false, error };
+}
+
+/**
+ * Check a manifest's `page` (decisions §86.15). Too many lines or a category
+ * we don't have refuses it; a long line is cut; a page that says nothing is
+ * null. Also used on a listing's `page` as it arrives, with the same limits.
+ */
+export function parseAddonPage(raw: unknown): PageResult {
+  if (raw === undefined || raw === null) return { ok: true, page: null };
+  if (typeof raw !== "object" || Array.isArray(raw)) return { ok: false, error: '"page" must be an object.' };
+  const p = raw as Record<string, unknown>;
+  const page: AddonPage = { category: null, reads: [], gives: [], never: [], worksWith: [] };
+  if (p.category !== undefined && p.category !== null) {
+    if (!ADDON_CATEGORIES.includes(p.category as AddonCategory))
+      return { ok: false, error: `"page.category" must be one of: ${ADDON_CATEGORIES.join(", ")}.` };
+    page.category = p.category as AddonCategory;
+  }
+  for (const [field, maxLines, maxChars] of PAGE_LISTS) {
+    const list = p[field];
+    if (list === undefined || list === null) continue;
+    if (!Array.isArray(list) || list.length > maxLines)
+      return { ok: false, error: `"page.${field}" lists up to ${maxLines} lines.` };
+    for (const line of list) {
+      if (typeof line !== "string") return { ok: false, error: `Each line of "page.${field}" is text.` };
+      const cleaned = text(line, maxChars);
+      if (cleaned) page[field].push(cleaned);
+    }
+  }
+  const empty = !page.category && PAGE_LISTS.every(([field]) => page[field].length === 0);
+  return { ok: true, page: empty ? null : page };
+}
+
+/**
+ * "Comes with" on an add-on's page (decisions §86.15): its own skill files by
+ * name (`skills/monthly-close.md` is "Monthly close"), so a page can't claim a
+ * skill that isn't there.
+ */
+export function addonSkillNames(skills: readonly string[]): string[] {
+  const names: string[] = [];
+  for (const path of skills.slice(0, MAX_SKILLS)) {
+    const file = path.split("/").pop() ?? "";
+    const words = text(file.replace(/\.md$/i, "").replace(/[-_]+/g, " "), 60);
+    const name = words.charAt(0).toUpperCase() + words.slice(1);
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
 }
 
 /** Names that act outside are "external" whatever the tool says (decisions §28, §66.6). */
@@ -184,19 +262,20 @@ export function parseAddonManifest(raw: unknown): ManifestResult {
     app: null,
     mcp: null,
     workflow: null,
+    page: null,
   };
 
   // Fields a type can't have are refused, so nothing is asked for silently.
   const allowed: Record<AddonType, string[]> = {
-    agent: ["agent", "skills"],
-    skill: ["skills"],
+    agent: ["agent", "skills", "page"],
+    skill: ["skills", "page"],
     tool: ["tool"],
     "app-template": ["app"],
     "sidebar-app": ["app"],
     "mcp-server": ["mcp"],
     workflow: ["workflow"],
   };
-  for (const field of ["agent", "skills", "tool", "app", "mcp", "workflow"])
+  for (const field of ["agent", "skills", "tool", "app", "mcp", "workflow", "page"])
     if (m[field] !== undefined && !allowed[type].includes(field))
       return fail(`An add-on of type "${type}" can't have "${field}".`);
 
@@ -215,6 +294,12 @@ export function parseAddonManifest(raw: unknown): ManifestResult {
     manifest.agent = path;
   }
   if (type === "skill" && manifest.skills.length === 0) return fail('A skill add-on lists its files in "skills".');
+
+  if (m.page !== undefined) {
+    const page = parseAddonPage(m.page);
+    if (!page.ok) return fail(page.error);
+    manifest.page = page.page;
+  }
 
   if (type === "tool") {
     const t = (m.tool ?? null) as Record<string, unknown> | null;
