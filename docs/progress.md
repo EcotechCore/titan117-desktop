@@ -32,6 +32,22 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Phase 13: the rest of computer use (decisions §89, desktop #112; docs copied from web)
+
+- **Built on Fable in #112** (no progress entry then; written now on Opus from the coding session's hand-over):
+  - Settings → Computer use (raise a view-only app, add Never apps, the task limit), with levels by the program's signer;
+  - the $1 limit per computer-use task ($0.10–$50), 150 steps and 45 minutes;
+  - Claude's `computer_toolset_20260801` on Claude 5 models, mapped onto our checked tools; held Ctrl, Alt or Shift, triple click, key repeat, `computer_wait`;
+  - the unreadable-control card's picture; the locked laptop, Store apps, several screens, Titan117's windows kept out of screen pictures;
+  - remote start with the plan card's second factor and notifications (`tasks.started_from`);
+  - desktop recordings (record in apps at level Full, replay through UI Automation, schedules with the 10-second notice);
+  - Windows Sandbox: `computer_vm_start` and `computer_vm_stop`, the helper's folder mode (`--exchange`);
+  - UI-TARS checked and not listed (`src/engine/lib/llama.ts`, `test/models.test.ts`).
+- **Checks:** lint and typecheck clean; tests 1,365 passed, 13 failed (the known ones in `test/remote-files.test.ts`); `node scripts/check-computer-helper.mjs` passed on the owner's laptop with the unsigned helper.
+- **Never run on a real desktop or service:** allowed actions in a real app, recording and replay, the lock screen, a Store app, a second screen, a real Anthropic or credits call, a remote start end to end, and Windows Sandbox (off on the laptop). Each is a check in the owner checklist.
+- **The owner's answers (§89.17):** all readings kept as built; the Sonnet 5.5 default is still to build, with the user's own pick winning. That, the activity log's crop and a per-app saved-passwords screen are next for Fable.
+- Docs copied from web: decisions §89, external-services, the feature map, the owner checklist.
+
 ### 17 Dec 2026 · Phase 13: computer use on the desktop, first slice (decisions §89)
 
 - **The helper** (`helper/computer/`, C# for .NET Framework 4.8, built with Windows' own compiler by `pnpm build:helper`, shipped in `resources/helper`). It handles:

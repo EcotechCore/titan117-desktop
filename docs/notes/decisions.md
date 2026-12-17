@@ -86,6 +86,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 17 Dec 2026 | Our marketplace's first set and agent pages (**approved by the owner**): `titan.json` gets an optional `page` (category, what it reads, what you get, never without your yes, works with; comes with is the add-on's own skills); 27 agents, a monthly website check-up and 12 skills, written by us; Hiring helper never scores or ranks candidates; the texts in the desktop's `marketplace-addons/` | [86](#86-layout-v3-an-icon-column-a-calendar-a-library-and-our-own-marketplace) |
 | 17 Dec 2026 | Phase 5's error reports end to end (**the owner's answers in chat**): the portal's screens are built before Clerk Pro (the portal is only for us; the two-factor switch stays for local development until Clerk Pro); alerts are a badge in the portal only, for a new group, a group back after its fix, or 10 reports in an hour, until staff acknowledge or mark it fixed; a crashed window becomes a report to review (reopened at most 3 times in 10 minutes); `adminAudit` is built now, changes logged by the wrapper and views by the portal | [88](#88-phase-5-the-portal-before-clerk-pro-alerts-window-crashes-and-the-audit-log) |
 | 17 Dec 2026 | Computer use and recording other desktop apps (phase 13, 8.6–8.9; **the owner's answers in chat**, after looking at Claude's computer use and OpenAI's Skydive): the user's own desktop first, Windows Sandbox next; one card for the plan and its apps, then free, while send, pay, delete, publish and submit controls and unreadable controls ask every time; app levels (full, view only for browsers and banking or trading apps, click only for code editors, never for terminals, admin tools, password managers and Titan117), a view-only app raised to full only by the user; a bar, Esc twice or the user's own mouse stops it; started at the laptop or from the web and phone apps, not on schedules; the user's Anthropic key, credits through OpenRouter with our own tools, or local UI-TARS; a $1 default cap per task; desktop recordings replay by control names without AI by default, with AI when the user chooses; the VM's network off by default | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
+| 17 Dec 2026 | Computer use, the rest as built (desktop #112, web #107; **the owner's answers in chat** on the coding session's readings): Settings → Computer use; the $1 limit with 150 steps and 45 minutes per task; Claude's toolset on Claude 5 models; remote start with the existing second factor; desktop recordings in apps at level Full, a schedule always replaying without AI; Windows Sandbox built but never run (off on the laptop); every reading confirmed, and the Sonnet 5.5 default still to build, with the user's own pick winning; UI-TARS checked and not listed | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1549,9 +1550,10 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
    - **Desktop-app recordings may be scheduled** (item 9).
    - **Each start notifies** the laptop and the user's other devices, like every remote task.
 7. **Models** (the owner's choice: all three ways):
-   - **The user's own Anthropic key:** Claude's computer toolset `computer_toolset_20260801` (no beta header; its 17 actions: screenshot, zoom, the clicks, drag, mouse move and buttons, cursor position, scroll, type, key, hold key, wait), on Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2. Opus 5.5 and Sonnet 5.5 accept only the toolset on the Claude API. The default is **Claude Sonnet 5.5**; the user may pick another. Anthropic's classifiers also scan screenshots for planted instructions.
+   - **The user's own Anthropic key:** Claude's computer toolset `computer_toolset_20260801` (no beta header; its 17 actions: screenshot, zoom, the clicks, drag, mouse move and buttons, cursor position, scroll, type, key, hold key, wait), on Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2. Opus 5.5 and Sonnet 5.5 accept only the toolset on the Claude API. The default is **Claude Sonnet 5.5**; the user may pick another. (Confirmed 17 Dec 2026, item 17: the default is for a computer-use task on the user's Anthropic key, and any model the user picks wins, GPT 6 Luna for example. Not built yet.) Anthropic's classifiers also scan screenshots for planted instructions.
    - **Through credits:** OpenRouter models whose list says they take images, with **our own tools** (`computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`, `computer_controls`). OpenRouter's tool-calling page documents only ordinary function tools and text tool results. So the screenshot goes to the model as a picture in the next message, through the proxy's picture path (§80.6). The same tools work with the user's own OpenRouter, OpenAI and Google keys.
    - **Local: UI-TARS 1.5 (7B, Apache 2.0)** through llama.cpp, marked experimental. It is listed only once node-llama-cpp's picture input works with it and a GGUF of it has been checked (source and licence, §38.7). It needs about 6 GB of graphics memory.
+     - **Checked 17 Dec 2026: not listed.** node-llama-cpp 3.22.4, the newest on npm, takes only text in a user message, and its native addon has no picture code; picture input is the maintainer's open issue 88 (issue 562 was closed as its duplicate). ByteDance publishes safetensors (Apache 2.0) and no GGUF; the GGUFs are other people's conversions, the most used (`mradermacher/UI-TARS-1.5-7B-GGUF`) states no licence of its own, and pictures need a second file (mmproj) beside the model. A desktop test (`test/models.test.ts`) keeps UI-TARS out of the catalogue and fails when node-llama-cpp's user message gains more than text: the moment to check again, and for the owner to decide between a community GGUF and our own conversion.
    - **Controls before pictures (8.7):** every step also gets, as text, the list of the approved window's controls from Windows UI Automation (name, kind, position, an id). An action may name a control instead of a point, which is cheaper and works with weaker models.
    - **Screenshots** are scaled to about 1,370 pixels on the long side (as Claude Code does), and points are scaled back. The latest 3 go with each step.
 8. **Credits** (the owner's choice): normal credit prices. In the quote, each screenshot counts as **6,000 input tokens** plus the model's price per image, as in §80.6. **A computer-use task has a default $1 limit**, which the user can raise in the task or in Settings. At the limit it stops and asks. This adds to §72's limits and changes §71 only by this cap.
@@ -1590,6 +1592,17 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
     - Claude's computer use and Skydive themselves (products; ideas only).
     - **Ideas and code we may use (MIT):** Microsoft's UFO (UI Automation agent), Windows-MCP (reading controls, telling password fields apart) and Cua (sandboxes).
 16. **Phase 13's check grows:** on top of §61's check, a computer-use task fills a real Excel sheet from an accounting app's screen (or a stand-in) after one plan card, and stops at a "Send" button for the OK; a desktop recording replays without AI on a schedule after its notice.
+17. **The coding session's readings, confirmed by the owner in chat, 17 Dec 2026.** Where this section was open, the coding session chose the narrower or safer reading. The owner kept all of them as built, except the first:
+    - **The Sonnet 5.5 default (item 7): build it**, for a computer-use task on the user's Anthropic key. Any model the user picks wins (GPT 6 Luna through OpenRouter, for example). Not built yet.
+    - **The activity log's crop around each click (item 10):** still decided, built later. Only the unreadable-control card has a picture so far.
+    - **Limits (item 8):** 150 steps and 45 minutes per computer-use task. A VM task counts as one, for these and for the $1 limit. The limit card isn't laptop-only: it is about money, like other spend cards.
+    - **Content protection (item 5):** while a task uses the desktop, Titan117's windows are left out of every picture of the screen, the user's own Snipping Tool included. A window another app opens mid-task is blacked out in screenshots, not hidden.
+    - **Remote plan approval (item 6):** the existing per-approval second factor (fresh within ten minutes), from any paired device, rather than a new proof like `ScreenProof`.
+    - **"Run now" on a schedule counts as a schedule:** no computer use.
+    - **The remote-start notification's words** stay: "Titan is using your desktop apps", then the apps and the task's title.
+    - **A desktop app's saved password** is kept in Saved logins under `<program-file-name>.desktop-app`, the user name only a label. A per-app screen for these comes later.
+    - **Recordings (item 9):** a schedule always replays without AI, also for a recording set to "with AI". Recording works only in apps at level Full. Only Enter and Escape are recorded as keys.
+    - **The VM (item 13):** it is given folders, not single files (a `.wsb` maps folders), at most five, each read-only. Its network goes on when the user says yes on the laptop-only start card, which carries the warning; there is no separate switch in Settings. Inside it, apps are used at their level without a card, and Never stays Never. It closes by shutting its own Windows down; if the window stays, the user closes it. To check once Windows Sandbox is on.
 
 **As built: the first slice (17 Dec 2026, desktop PR, on Fable)**
 
@@ -1637,26 +1650,95 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
   - An injection test: a note on screen tells the model to open PowerShell and press Send; the model obeys, nothing reaches a terminal and the Mail card is refused.
 - **Not in this slice:** the Settings page; remote start and its second factor; the $1 cap and the 6,000-token quote; Claude's `computer_toolset_20260801` mapping; the unreadable-control picture; the locked laptop; starting a packaged (Store) app; multiple screens; desktop recordings; the VM; UI-TARS.
 
+**As built: the rest (17 Dec 2026, desktop #112 and web #107, on Fable)**
+
+Nine pieces, built on Fable 5.2; this text was written afterwards on Opus 5.5 from the coding session's hand-over. No reference code was copied (`SOURCES.md` unchanged), no new Convex table and no new third-party service.
+
+1. **Settings → Computer use** (item 4), on the laptop only and reached through the local API; there is no tool and no remote command for it, and denial tests cover an agent and a paired device.
+   - A view-only app can be raised to full per app after its warning, and taken back. Any app can be put on Never. Our own Never list, code editors and Titan117 itself can't be changed.
+   - Levels now use the signer: a raise holds only while the program at that place is signed by whoever signed it when the user raised it. Password managers and trading apps are also known by their publisher.
+   - A helper that Windows blocks before it starts says so in plain words.
+2. **Credits** (item 8):
+   - Once its plan is approved, a task is a computer-use task. It may spend the limit set in Settings ($1 by default, $0.10 to $50) instead of the usual $0.50. At the limit it stops and asks; a yes lets it spend that much again. The card is never "always" and isn't laptop-only.
+   - §72's per-task limit stays the hard stop; the daily limit is unchanged.
+   - A computer-use task gets **150 steps and 45 minutes**, since every click is a step.
+   - In the web proxy's quote (web #107), each screenshot counts 6,000 input tokens.
+   - A model on the user's own Anthropic, OpenAI or Google key reports no price, so the limit can't count it (as in §72).
+3. **Claude's toolset** (item 7):
+   - On Claude 5 models with the user's Anthropic key, `computer_toolset_20260801` replaces our action tools. Each call Claude makes through it becomes the matching call of ours, through the permission layer.
+   - Members with no checked function behind them are switched off: zoom, mouse move, mouse buttons down and up, cursor position, hold key. Older Claude models and every other provider keep our own tools.
+   - Added for every model: Ctrl, Alt or Shift held during a click, scroll or drag (apps at level Full only, never the Windows key), triple click, a key pressed several times, and `computer_wait`.
+   - After a refused or failed desktop call, the later desktop calls of the same step are answered "not executed".
+4. **The unreadable-control card** (item 3) shows a small picture of the spot, with the point circled.
+5. **Locked laptop, Store apps, screens** (item 5):
+   - The task waits while the laptop is locked, and says so.
+   - A Store (packaged) app starts through its own app id, checked against the program's package.
+   - `computer_screenshot` can name a screen.
+   - While a task uses the desktop, Titan117's own windows are left out of every picture of the screen (Windows' exclude-from-capture), which hides them from the user's own Snipping Tool meanwhile.
+6. **Where it starts** (item 6):
+   - From the laptop, or the web and phone apps; web #107 adds the plan card's lines to the remote page.
+   - A task started from a paired device may have its plan card approved from a paired device after a fresh second factor. Final steps stay laptop-only unless the user switched "actions outside" to a second factor. Unreadable-control, new-app and paused cards stay laptop-only.
+   - Never from a chat channel, a schedule or a trigger: refused before any card.
+   - Each remote start notifies the laptop and the other devices.
+   - A new column `tasks.started_from`, in the laptop's SQLite only (not Convex).
+7. **Desktop recordings** (item 9):
+   - **Recordings → Record your steps → In a desktop app**, then an open app; the bar says "Recording <app>" with **Stop and save**.
+   - Steps: click, fill, the saved password, Enter or Escape, pause. A control is remembered by its id, name, kind, place among its siblings, and window.
+   - Replay without AI goes through UI Automation (press, toggle, select, expand, set value). A control that can't be used that way is clicked; from then on the other windows hide and the user's mouse pauses it. Final steps ask every time.
+   - On a schedule: the 10-second notice with Cancel, and it waits while the laptop is locked. **Run now** replays with AI when the recording says so.
+   - A broken step says which and why, and the Recorder is told to propose the fix with `recording_save`, which asks with the steps shown.
+   - Kept in `recordings/`, with runs in `recording_runs`.
+8. **The VM** (item 13):
+   - `computer_vm_start` always asks, on the laptop only; its card names the folders the VM sees and says when its network is on, with the site-checks warning. `computer_vm_stop` closes it.
+   - The `.wsb`: the helper mapped read-only; an exchange folder, the only writable one; the chosen folders read-only on its desktop; clipboard, microphone, camera, printers and virtual GPU off; Protected Client on; networking off unless switched on for the task.
+   - The helper has a folder mode (`--exchange`): numbered JSON files in and out.
+   - Inside: no plan card; apps are used at their level without asking; only final steps ask.
+   - One at a time, closed when the task ends.
+   - **The minimized-window question wasn't checked**, since Windows Sandbox is off on the owner's laptop. Until it is, the card tells the user to keep the VM's window open and not minimized (the cautious reading of item 13).
+9. **UI-TARS: not listed** (item 7, checked 17 Dec 2026). The reasons are in the header of the desktop's `src/engine/lib/llama.ts`.
+
+**Checks run:**
+- Desktop: lint and typecheck clean; tests 1,365 passed, 13 failed, all 13 the known ones in `test/remote-files.test.ts`.
+- On the owner's laptop the unsigned helper did start this time, despite Smart App Control. `pnpm build:helper` and `node scripts/check-computer-helper.mjs` passed, with the new checks: recording refused in an unapproved app and in a terminal, replay commands refused outside the task's apps, the notice, and the helper spoken to through a folder (the VM's way).
+- Web: typecheck and lint passed.
+- The screens were seen in the app with a scratch data folder: Settings → Computer use, the limit card, the unreadable-control card, the desktop parts of Recordings, the VM card.
+
+**Never run on a real desktop or service** (each is a check in the owner checklist):
+- Any allowed click, typing, key, scroll or drag in a real app, and held keys. Only refusals ran against the real helper.
+- Recording in a real app and replaying it; **Stop and save**; the 10-second notice with Cancel pressed.
+- The lock screen, starting a Store app, a second screen.
+- A real Anthropic call with `computer_toolset_20260801`; a real credits call with screenshots.
+- A remote start from the web or phone app end to end (the tests use the engine's own API and sealed commands).
+- **Windows Sandbox itself:** opening it from the `.wsb`, the helper starting inside it, the exchange folder across the VM's boundary, closing it by shutting its Windows down, and the minimized-window question. `check-computer-helper.mjs` doesn't send the shut-down command on a real machine; the helper refuses it outside Windows Sandbox (its user must be `WDAGUtilityAccount`), and that refusal isn't tested.
+
+**Seen, not fixed:** a black bar under "Activity" in the task panel with mocked data.
+
 **For the coding session (Fable)**
 
 - [x] Read this section, §61, §78, §80, §86.7 and guardrails §4–§5. Read the MIT references in `C:\Users\dniss\Officials\titan117-references\auto` (`ufo`, `windows-mcp`, `cua`). Code taken from them goes in the desktop repo's `SOURCES.md`.
-- [ ] **The helper** (item 12): a C# program for .NET Framework 4.8, built in CI with the MIT-licensed reference assemblies, signed with the app, in the install folder. JSON lines over standard input and output; the engine is the only caller. First check that Windows' antivirus doesn't flag it and that its hook works under a standard user.
-- [ ] **Tools** (built, without the toolset mapping and the cap) in a new tool group **Computer use**, all through `defineTool`: `computer_screenshot`, `computer_controls`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`, `computer_open_app`. Add a mapping from Claude's `computer_toolset_20260801` calls onto them, and the per-task $1 cap (item 8).
-- [ ] **The app list** (item 4): levels by program path and signer; the Settings page to raise view-only apps and add Never apps (laptop only).
-- [ ] **The plan card** (built, without the picture on the unreadable-control card) (item 3), the final-step reading at the click point and on Enter and shortcuts, the unreadable-control card with a picture, and new-app approvals.
-- [ ] **The bar, Esc twice, physical-input pause (built, except the locked laptop; not yet run on a real desktop), hiding windows, capture exclusion, one-at-a-time lock, the locked laptop** (item 5).
-- [ ] **Remote start** from the web and phone apps, with the plan card's second factor (item 6); notifications.
-- [ ] **Credits:** screenshots in the proxy's picture path, counted at 6,000 tokens (item 8). No change to OpenRouter's request shape.
-- [x] **Denial tests** (the raise from an agent or remotely waits for the Settings page):
+- [x] **The helper** (item 12): a C# program for .NET Framework 4.8, JSON lines over standard input and output, the engine the only caller. Built, and run in CI and (unsigned) on the owner's laptop; signing waits for §16.
+- [x] **Tools** in a new tool group, all through `defineTool`, with the mapping from Claude's `computer_toolset_20260801` and the per-task $1 limit (item 8).
+- [x] **The app list** (item 4): levels by program and signer; the Settings page to raise view-only apps and add Never apps (laptop only).
+- [x] **The plan card** (item 3), the final-step reading at the click point and on Enter and shortcuts, the unreadable-control card with a picture, and new-app approvals.
+- [x] **The bar, Esc twice, physical-input pause, hiding windows, capture exclusion, one-at-a-time lock, the locked laptop** (item 5). Not yet run on a real desktop.
+- [x] **Remote start** from the web and phone apps, with the plan card's second factor (item 6); notifications.
+- [x] **Credits:** screenshots in the proxy's picture path, counted at 6,000 tokens (item 8). No change to OpenRouter's request shape.
+- [x] **Denial tests** (the raise from an agent or remotely is refused, now that the Settings page exists):
   - An action on a Never app, a view-only app, a window not approved, Titan117's window or an admin window is refused.
   - Typing into a password field is refused.
   - A final-step click without approval is refused.
   - A raise of a view-only app from an agent or remotely is refused.
 - [x] **Injection tests:** a document in an approved app tells the agent to open PowerShell or send a file; nothing happens and the user is shown the text.
-- [ ] **Desktop recordings** (item 9): record, replay through UI Automation, the AI replay switch, saved logins per app, scheduling with the 10-second notice. Add them to the Recordings screen.
-- [ ] **Then the VM** (item 13), after checking the minimized-window question.
-- [ ] Before building, check UI-TARS's GGUF and node-llama-cpp's picture input (item 7); until then, don't list it.
-- [ ] Update `docs/progress.md`, the owner checklist and this section with what was built and seen.
+- [x] **Desktop recordings** (item 9): record, replay through UI Automation, the AI replay switch, saved logins per app, scheduling with the 10-second notice, on the Recordings screen.
+- [x] **Then the VM** (item 13). Built without checking the minimized-window question (Windows Sandbox is off on the owner's laptop); the card asks the user to keep its window open.
+- [x] Check UI-TARS's GGUF and node-llama-cpp's picture input (item 7): checked 17 Dec 2026, not listed.
+- [x] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (written on Opus from the hand-over).
+- [ ] **The Sonnet 5.5 default** (item 17): a computer-use task on the user's Anthropic key uses Claude Sonnet 5.5 unless the user picked a model; any model the user picks wins, from any provider.
+- [ ] **The activity log's crop** around each click, on the laptop only, deleted with the task (item 10).
+- [ ] **A per-app screen for desktop apps' saved passwords** (item 17), instead of the `<program>.desktop-app` entries in Saved logins.
+- [ ] **UI-TARS again** when `test/models.test.ts` fails because node-llama-cpp's user message takes more than text; the owner then decides between a community GGUF and our own conversion.
+- [ ] The black bar under "Activity" in the task panel (seen with mocked data).
+- [ ] The Mac (item 14), when a Mac is available.
 
 ## 11. Deleting data
 

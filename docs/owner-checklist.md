@@ -130,7 +130,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 
 ## Computer use and desktop recordings (17 Dec 2026)
 
-Planned on Opus; a Fable session builds it from decisions §89. Nothing here blocks other work.
+Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 and web #107; decisions §89, "As built"). Nothing here blocks other work. Most of it has never run on a real desktop, so the checks below are the first time.
 
 - [ ] **Decisions §89** (your answers in chat, 17 Dec 2026). Confirm them as written:
   - the desktop first, the VM next;
@@ -141,15 +141,24 @@ Planned on Opus; a Fable session builds it from decisions §89. Nothing here blo
   - the three ways to pay for models, with a $1 cap per task;
   - desktop recordings replay without AI by default;
   - the VM's network is off by default.
-- [ ] **Schedules:** I read your answer as "recordings of desktop apps may run on a schedule (with a 10-second notice), but computer use itself is started by you, at the laptop or from the phone". Say if computer use itself should also run on a schedule.
-- [x] ~~**Say go** for the Fable coding session~~ Said 17 Dec 2026; the first slice is built (decisions §89, "As built").
+- [x] ~~**Schedules**~~ Answered 17 Dec 2026: computer use itself never runs on a schedule, "Run now" on a schedule included; desktop recordings may, always without AI (§89.17).
+- [x] ~~**The coding session's 17 readings**~~ Answered 17 Dec 2026 (§89.17): all kept as built; the Sonnet 5.5 default is still to build, with your own pick winning (GPT 6 Luna, for example). The activity log's crop and a per-app saved-passwords screen come later.
+- [x] ~~**Say go** for the Fable coding session~~ Said 17 Dec 2026; built in two slices (decisions §89, "As built").
 - [x] ~~**Esc twice: stop or pause?**~~ Decided 17 Dec 2026: your own mouse or keys pause it, and a box with **Continue** and **Stop** shows while paused; Esc twice stops it (decisions §89.5).
-- [ ] **See the helper run.** Smart App Control blocks the unsigned helper on your laptop, so it has only been checked in GitHub's Windows build (`pnpm check:helper`). It passed there on 17 Dec 2026, but only refusals were checked. Once the app is signed, open Notepad and ask Titan: "Use Notepad to write a short note". Approve the plan card and watch the bar. Then move your mouse: the bar should say "Paused: you took over" with Continue and Stop. Press Continue, then try Esc twice, which should end the task.
-- [ ] **When it's built, try it at the laptop:**
+- [ ] **See the helper act.** The unsigned helper started on your laptop on 17 Dec 2026 and passed its checks, but those check only refusals: no allowed click or typing has run on a real desktop. Open Notepad and ask Titan: "Use Notepad to write a short note". Approve the plan card and watch the bar. Then move your mouse: the bar should say "Paused: you took over" with Continue and Stop. Press Continue, then try Esc twice, which should end the task.
+- [ ] **Try a real task at the laptop:**
   - Ask Titan to copy a few rows from one app into Excel. Approve the plan card. Check that Edge stays view only, that a "Send" button asks, and that Esc twice and moving your mouse stop it.
-  - Record a desktop app, replay it, then schedule it and watch the 10-second notice.
-- [ ] **For the VM later:** switch on Windows Sandbox (Turn Windows features on or off → Windows Sandbox), as for phase 9.
-- [ ] **An Anthropic key of your own** to try Claude's computer toolset (the default model is Claude Sonnet 5.5). Credits work with OpenRouter models that see images.
+  - Ask for a Ctrl+click or a Shift+click, and a triple click (held keys never ran).
+  - Lock the laptop (Windows+L) mid-task: the task should say it waits, and go on when you're back.
+  - Start a Store app (Calculator, for example) in a task.
+  - With a second screen plugged in, ask for a screenshot of that screen.
+  - While a task runs, try your Snipping Tool: Titan117's windows should be missing from the picture (your choice, §89.17).
+  - Set the limit to $0.10 in **Settings → Computer use** and watch the task stop and ask.
+- [ ] **Record a desktop app and replay it:** Recordings → Record your steps → **In a desktop app**, choose an app (only apps at level Full are listed), do a few steps with some typing, press **Stop and save**. Replay it. Then schedule it: the 10-second notice should show; press Cancel once, and let it run once.
+- [ ] **Claude's toolset and credits for real:** with an Anthropic key of your own, run one task on a Claude 5 model (`computer_toolset_20260801`); with credits, one task on an OpenRouter model that sees images, and check the quote and the charge for its screenshots.
+- [ ] **A remote start:** with remote control on, start a computer-use task from the web or phone app and approve its plan card there after the second factor. Check that the laptop and your other devices show "Titan is using your desktop apps", and that a "Send" step still asks on the laptop.
+- [ ] **Windows Sandbox (the VM), never run:** switch it on first (Turn Windows features on or off → Windows Sandbox, then restart), as for phase 9. Then ask Titan for a job in the VM with one folder: the card should name the folder and say the network is off. Check that the Sandbox window opens, that the helper works inside it, and that it closes when the task ends (if the window stays, close it and tell Claude). Then **minimize the Sandbox window once** and say whether the task goes on (§89.13's open question; until then the card asks you to keep it open).
+- [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 
 ## Phase 5 · Error reports end to end (17 Dec 2026)
 
