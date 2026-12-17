@@ -3,6 +3,8 @@
 // without AI through UI Automation, final steps that ask, and the notice
 // before a scheduled replay.
 import { afterEach, describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
   appLoginKey,
   checkRecording,
@@ -13,7 +15,10 @@ import {
 } from '../src/engine/lib/automation/recorder'
 import type { DesktopReplayHooks } from '../src/engine/lib/computer/service'
 import { fakeComputer, someWindows, type FakeComputer } from './fakes'
-import { call, MODEL, scripted, testEngine, until, type TestEngine } from './helpers'
+import { SiteLogins } from '../src/main/lib/site-logins'
+import { appLoginChoices, appLoginRows } from '../src/renderer/src/recordings-lib'
+import { appLoginFile, isAppLogin } from '../src/shared/app-logins'
+import { call, MODEL, scripted, tempFolder, testEngine, until, type TestEngine } from './helpers'
 
 const NOTES = { path: 'C:\\Apps\\Notes\\notes.exe', name: 'Notes' }
 
@@ -181,7 +186,7 @@ describe('replaying it without AI (decisions §89.9)', () => {
     expect(typed.error).toMatch(/only the saved password/)
     // No saved password: it says where to add one.
     const none = await access.replay(recording([password]), hooks())
-    expect(none.error).toMatch(/no saved password for Notes.*notes-exe\.desktop-app/)
+    expect(none.error).toMatch(/no saved password for Notes.*Saved logins, Desktop apps/)
     expect(JSON.stringify(computer.actions)).not.toContain('hunter2')
   })
 
@@ -410,5 +415,94 @@ describe('desktop recordings in the app (decisions §89.9)', () => {
     expect(engine.parts.store.getTask(taskId)?.model).toBe(MODEL)
     // Nothing was replayed by control names.
     expect(computer.actions).toEqual([])
+  })
+})
+
+describe('Saved logins → Desktop apps (decisions §89.17)', () => {
+  const keychain = {
+    encrypt: (text: string) => Buffer.from(text, 'utf8').reverse(),
+    decrypt: (data: Buffer) => Buffer.from(data).reverse().toString('utf8')
+  }
+  const EXCEL = { path: 'C:\\Program Files\\Office\\EXCEL.EXE', name: 'Microsoft Excel' }
+  // eslint-disable-next-line @typescript-eslint/explicit-function-return-type
+  const signIn = (app: { path: string; name: string }, title: string, missing: boolean) => ({
+    title,
+    app,
+    steps: [
+      {
+        action: 'fill_login' as const,
+        target: { name: 'Password', kind: 'Edit' },
+        field: 'password' as const,
+        site: appLoginKey(app.path)
+      }
+    ],
+    missingLogins: missing ? [appLoginKey(app.path)] : []
+  })
+
+  it('names each app, apart from the website logins, and says which recordings use it', () => {
+    const saved = [
+      { site: 'portal.example', username: 'ana', profile: 'default' },
+      { site: appLoginKey(NOTES.path), username: 'Work account', profile: 'default' },
+      { site: 'ledger-exe.desktop-app', username: 'Ledger', profile: 'default' }
+    ]
+    const rows = appLoginRows({
+      saved,
+      recordings: [signIn(NOTES, 'Open my notes', false)],
+      open: []
+    })
+    expect(rows).toEqual([
+      // No recording and no open window names it: its program file does.
+      {
+        key: 'ledger-exe.desktop-app',
+        name: 'ledger.exe',
+        label: 'Ledger',
+        profile: 'default',
+        usedBy: []
+      },
+      {
+        key: 'notes-exe.desktop-app',
+        name: 'Notes',
+        label: 'Work account',
+        profile: 'default',
+        usedBy: ['Open my notes']
+      }
+    ])
+    expect(JSON.stringify(rows)).not.toContain('portal.example')
+    expect(isAppLogin('portal.example')).toBe(false)
+    expect(appLoginFile('my-app-2-exe.desktop-app')).toBe('my-app-2.exe')
+  })
+
+  it('offers the apps a recording waits for first, then the open ones, never one that has a password', () => {
+    const choices = appLoginChoices({
+      saved: [{ site: appLoginKey(NOTES.path), username: 'Notes', profile: 'default' }],
+      recordings: [signIn(NOTES, 'Open my notes', false), signIn(EXCEL, 'Fill the sheet', true)],
+      open: [NOTES, { path: 'C:\\Apps\\Mail\\mail.exe', name: 'Mail' }]
+    })
+    expect(choices).toEqual([
+      { key: 'excel-exe.desktop-app', name: 'Microsoft Excel', needed: true },
+      { key: 'mail-exe.desktop-app', name: 'Mail', needed: false }
+    ])
+  })
+
+  it('adds, changes and removes an app’s password in the keychain, and never hands it back', () => {
+    const dir = tempFolder('titan117-app-logins-')
+    const logins = new SiteLogins(dir, keychain)
+    const key = appLoginKey(EXCEL.path)
+    // Add.
+    expect(logins.set(key, 'Microsoft Excel', 'first-not-real')).toEqual({ ok: true })
+    expect(logins.saved()).toEqual([{ site: key, username: 'Microsoft Excel', profile: 'default' }])
+    // Change: the same app, a new password; still one entry.
+    expect(logins.set(key, 'Microsoft Excel', 'second-not-real')).toEqual({ ok: true })
+    expect(logins.saved()).toHaveLength(1)
+    expect(new SiteLogins(dir, keychain).all()[key].password).toBe('second-not-real')
+    // What the window gets never has a password, and the file isn't readable as text.
+    expect(JSON.stringify(logins.saved())).not.toMatch(/not-real/)
+    expect(readFileSync(join(dir, 'site-logins.bin'), 'utf8')).not.toMatch(/not-real/)
+    // Remove.
+    expect(logins.remove(key)).toBe(true)
+    expect(logins.saved()).toEqual([])
+    expect(new SiteLogins(dir, keychain).all()).toEqual({})
+    // Without a keychain nothing is kept at all.
+    expect(new SiteLogins(dir, null).set(key, 'Microsoft Excel', 'x').ok).toBe(false)
   })
 })

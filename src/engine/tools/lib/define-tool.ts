@@ -496,6 +496,11 @@ export interface ToolResult {
   costUsd?: number
   /** Pictures for the model (a screenshot, decisions §89.7): kept on the laptop with the task. */
   pictures?: ComputerPicture[]
+  /**
+   * A picture for the activity log only (the spot a click landed on, decisions §89.10): kept
+   * on the laptop with the task, never given to a model.
+   */
+  logPicture?: ComputerPicture
 }
 
 /**

@@ -44,6 +44,13 @@ export interface ComputerPicture {
   data: Buffer
 }
 
+/** What a click did, in words, with a small picture of the spot for the activity log (§89.10). */
+export interface ClickDone {
+  text: string
+  /** Taken just before the click, inside the approved app only; none when it couldn't be taken. */
+  crop?: ComputerPicture
+}
+
 /** A point in the last screenshot, or a control's number from the last list. */
 export type Target = { x: number; y: number } | { control: number }
 
@@ -130,7 +137,7 @@ export interface ComputerAccess {
     button?: 'left' | 'right' | 'middle',
     count?: number,
     hold?: string
-  ): Promise<string>
+  ): Promise<ClickDone>
   type(text: string): Promise<string>
   key(keys: string): Promise<string>
   scroll(
@@ -262,6 +269,8 @@ const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ct
 const NEAR = 150
 /** The side of the picture on a card about a control that can't be read, in screen pixels. */
 const SPOT = 240
+/** The side of the activity log's picture of a click, in screen pixels (§89.10): a small crop. */
+const CLICK_CROP = 160
 /** The longest one wait lasts, in seconds. */
 const MAX_WAIT = 30
 
@@ -644,12 +653,19 @@ export function createComputerHost(deps: {
         return approved
       }
 
-      /** A small picture of the screen around a point, with the point circled, for a card. */
-      async function spot(at: { x: number; y: number }): Promise<ComputerPicture | undefined> {
+      /**
+       * A small picture of the screen around a point, with the point circled: for a card, and
+       * for the activity log's line about a click. The helper takes it only in one of this
+       * task's apps, and whatever else is in the area stays black.
+       */
+      async function spot(
+        at: { x: number; y: number },
+        size = SPOT
+      ): Promise<ComputerPicture | undefined> {
         try {
           const crop = await theHelper().call<{ jpeg?: string; width: number; height: number }>(
             'crop',
-            { ...at, size: SPOT }
+            { ...at, size }
           )
           if (!crop.jpeg) return undefined
           return {
@@ -949,13 +965,18 @@ export function createComputerHost(deps: {
                   : 'Click'
           mayHold(app, keys)
           const name = await mayPress(at, app, what)
+          // Only now, when the click is allowed: a refused click leaves no picture.
+          const crop = await spot(at, CLICK_CROP)
           await theHelper().call('click', {
             ...at,
             button,
             count: clicks,
             ...(keys ? { hold: keys } : {})
           })
-          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}`
+          return {
+            text: `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}`,
+            ...(crop ? { crop } : {})
+          }
         },
 
         async type(text) {
@@ -1198,7 +1219,7 @@ export function createComputerHost(deps: {
                   const login = hooks.login(s.site)
                   if (!login)
                     throw new Error(
-                      `There is no saved password for ${name}. Add it under Recordings, Saved logins, as ${s.site}.`
+                      `There is no saved password for ${name}. Add it under Recordings, Saved logins, Desktop apps.`
                     )
                   // Only into a password field of this app: the helper checks both again.
                   const filled = await step<Found>('fill', {

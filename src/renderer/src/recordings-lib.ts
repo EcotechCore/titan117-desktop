@@ -4,6 +4,8 @@
 // in Node. The engine checks every save again (`checkRecording`); this only
 // shapes what the user edits.
 
+import { appLoginFile, appLoginKey, isAppLogin } from '../../shared/app-logins'
+
 /** How an element is found again (the engine's `Target`). */
 export interface Target {
   role?: string
@@ -475,4 +477,88 @@ export function hostOf(url: string): string {
   } catch {
     return url
   }
+}
+
+// ---------- desktop apps' saved passwords (decisions §89.9, §89.17) ----------
+
+/** One desktop app's saved password as the Saved logins screen lists it. Never the password. */
+export interface AppLoginRow {
+  /** The name it is kept under: `notes-exe.desktop-app`. */
+  key: string
+  /** The app's own name when a recording or an open window tells it, else its program file. */
+  name: string
+  /** What the user wrote to recognise it. */
+  label: string
+  /** The browser profile an older build filed it under; the engine finds it in any. */
+  profile: string
+  /** The recordings that fill it in. */
+  usedBy: string[]
+}
+
+/** An app a password can be added for. */
+export interface AppLoginChoice {
+  key: string
+  name: string
+  /** A recording is waiting for it. */
+  needed: boolean
+}
+
+interface AppLoginSources {
+  saved: { site: string; username: string; profile: string }[]
+  recordings: {
+    title: string
+    app?: { path: string; name: string }
+    steps: Step[]
+    missingLogins: string[]
+  }[]
+  /** The apps that are open now and may be recorded in. */
+  open: { path: string; name: string }[]
+}
+
+function appNames(from: AppLoginSources): Map<string, string> {
+  const names = new Map<string, string>()
+  for (const app of from.open) names.set(appLoginKey(app.path), app.name)
+  // A recording's own name for its app wins: it is what the user saw when recording.
+  for (const r of from.recordings) if (r.app) names.set(appLoginKey(r.app.path), r.app.name)
+  return names
+}
+
+function usesAppLogin(r: AppLoginSources['recordings'][number], key: string): boolean {
+  return r.steps.some((s) => s.action === 'fill_login' && s.site === key)
+}
+
+/** The desktop apps with a saved password, by name. Website logins are left out. */
+export function appLoginRows(from: AppLoginSources): AppLoginRow[] {
+  const names = appNames(from)
+  return from.saved
+    .filter((l) => isAppLogin(l.site))
+    .map((l) => ({
+      key: l.site,
+      name: names.get(l.site) ?? appLoginFile(l.site),
+      label: l.username,
+      profile: l.profile,
+      usedBy: from.recordings.filter((r) => usesAppLogin(r, l.site)).map((r) => r.title)
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/**
+ * The apps a password can be added for: those a recording is waiting for first, then the
+ * open ones. An app that already has one isn't offered: its row has Change.
+ */
+export function appLoginChoices(from: AppLoginSources): AppLoginChoice[] {
+  const names = appNames(from)
+  const have = new Set(from.saved.filter((l) => isAppLogin(l.site)).map((l) => l.site))
+  const needed = new Set(
+    from.recordings.flatMap((r) => r.missingLogins.filter((site) => isAppLogin(site)))
+  )
+  const keys = new Set([...needed, ...names.keys()])
+  return [...keys]
+    .filter((key) => !have.has(key))
+    .map((key) => ({
+      key,
+      name: names.get(key) ?? appLoginFile(key),
+      needed: needed.has(key)
+    }))
+    .sort((a, b) => Number(b.needed) - Number(a.needed) || a.name.localeCompare(b.name))
 }

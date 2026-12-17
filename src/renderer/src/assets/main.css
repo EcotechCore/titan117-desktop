@@ -1408,6 +1408,14 @@ progress::-webkit-progress-value {
   color: #a1a1aa;
   flex: none;
 }
+/* Where a click landed in a desktop app (decisions §89.10): a small picture under its line. */
+.log-picture {
+  display: block;
+  max-width: 160px;
+  height: auto;
+  margin: 4px 0 2px;
+  border-radius: 8px;
+}
 .log-approval,
 .log-budget {
   color: #9cc3ff;

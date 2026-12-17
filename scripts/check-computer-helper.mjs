@@ -123,6 +123,8 @@ try {
   await call('watch', { on: true })
   for (const [what, cmd, args] of [
     ['a click outside the task’s apps', 'click', { x: 200, y: 200 }],
+    // The activity log's picture of a click (decisions §89.10): never of another app's window.
+    ['a picture of a spot outside the task’s apps', 'crop', { x: 200, y: 200, size: 160 }],
     ['typing outside the task’s apps', 'type', { text: 'x' }],
     ['a key outside the task’s apps', 'key', { keys: 'enter' }],
     ['a scroll outside the task’s apps', 'scroll', { x: 200, y: 200, dy: 1 }],

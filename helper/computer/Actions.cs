@@ -107,7 +107,11 @@ namespace Titan117.Computer
             }
         }
 
-        /** A small picture around a point, for the card that asks about an unnamed control. */
+        /**
+         * A small picture around a point: for the card that asks about an unnamed control, and
+         * for the activity log's picture of a click. Like a screenshot, it shows only this task's
+         * apps: whatever else is in the area (another app's window on top) stays black.
+         */
         public static Dictionary<string, object> Crop(int x, int y, int size)
         {
             WindowInfo w = Windows.RootAt(x, y);
@@ -118,11 +122,27 @@ namespace Titan117.Computer
             area.Intersect(Rectangle.FromLTRB(w.Rect.Left, w.Rect.Top, w.Rect.Right, w.Rect.Bottom));
             area.Intersect(screen);
             if (area.Width <= 0 || area.Height <= 0) throw new Refused("That point isn't on the screen.");
+            List<WindowInfo> windows = Windows.OnScreen(false);
+            using (Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
             using (Bitmap crop = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
             {
+                using (Graphics g = Graphics.FromImage(shot))
+                    g.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
                 using (Graphics g = Graphics.FromImage(crop))
                 {
-                    g.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
+                    g.Clear(Color.Black);
+                    // From the back to the front, as in a screenshot: an approved window is drawn,
+                    // any other is black, also where it covers an approved one.
+                    for (int i = windows.Count - 1; i >= 0; i--)
+                    {
+                        WindowInfo each = windows[i];
+                        Rectangle r = Rectangle.FromLTRB(each.Rect.Left - area.Left, each.Rect.Top - area.Top,
+                            each.Rect.Right - area.Left, each.Rect.Bottom - area.Top);
+                        r.Intersect(new Rectangle(0, 0, area.Width, area.Height));
+                        if (r.Width <= 0 || r.Height <= 0) continue;
+                        if (Windows.LevelOf(each.App) != null) g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
+                        else g.FillRectangle(Brushes.Black, r);
+                    }
                     using (Pen pen = new Pen(Color.Red, 2))
                         g.DrawEllipse(pen, x - area.Left - 9, y - area.Top - 9, 18, 18);
                 }

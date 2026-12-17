@@ -4,7 +4,14 @@
 // the sites it reached.
 import { useEffect, useState } from 'react'
 
-import type { Artifact, CloudModel, EngineState, Task, TaskDetail } from '../../shared/protocol'
+import type {
+  Artifact,
+  CloudModel,
+  EngineState,
+  PictureRef,
+  Task,
+  TaskDetail
+} from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { clock, folderName, modelName, usd } from './format'
 import {
@@ -169,6 +176,7 @@ export function RightPanel({
         )}
         {shown === 'task' && detail && (
           <TaskInfo
+            client={client}
             detail={detail}
             engine={engine}
             cloud={cloud}
@@ -185,7 +193,43 @@ export function RightPanel({
   )
 }
 
+/**
+ * The spot a click landed on in a desktop app (decisions §89.10): a small picture read from
+ * this laptop's own store. Nothing shows when it is gone (it goes with the task).
+ */
+function ClickPicture({
+  client,
+  taskId,
+  picture
+}: {
+  client: EngineClient
+  taskId: string
+  picture: PictureRef
+}): React.JSX.Element | null {
+  const [src, setSrc] = useState<string | null>(null)
+  useEffect(() => {
+    let live = true
+    client
+      .get<{ dataUrl: string }>(`/v1/tasks/${taskId}/picture?id=${encodeURIComponent(picture.id)}`)
+      .then((r) => live && setSrc(r.dataUrl))
+      .catch(() => live && setSrc(null))
+    return () => {
+      live = false
+    }
+  }, [client, taskId, picture.id])
+  return src ? (
+    <img
+      className="log-picture"
+      src={src}
+      width={picture.width}
+      height={picture.height}
+      alt="Where it clicked: a small part of the app's window, kept on this computer only"
+    />
+  ) : null
+}
+
 function TaskInfo({
+  client,
   detail,
   engine,
   cloud,
@@ -196,6 +240,7 @@ function TaskInfo({
   onOpenTask,
   onReport
 }: {
+  client: EngineClient | null
   detail: TaskDetail
   engine: EngineState
   cloud: CloudModel[]
@@ -338,18 +383,26 @@ function TaskInfo({
         </>
       )}
       <p className="info-label">Activity</p>
-      <ol className="log">
-        {detail.activity.map((a) => (
-          <li key={a.id} className={`log-${a.kind}`}>
-            <span className="log-time">{clock(a.at)}</span>
-            <span>
-              {a.summary}
-              {a.costUsd > 0 && ` · ${usd(a.costUsd)}`}
-              {a.approvedBy && ` · approved by ${a.approvedBy}`}
-            </span>
-          </li>
-        ))}
-      </ol>
+      {/* Only with something in it: an empty log would show as a black bar. */}
+      {detail.activity.length === 0 ? (
+        <p className="hint">Nothing yet.</p>
+      ) : (
+        <ol className="log">
+          {detail.activity.map((a) => (
+            <li key={a.id} className={`log-${a.kind}`}>
+              <span className="log-time">{clock(a.at)}</span>
+              <span>
+                {a.summary}
+                {a.costUsd > 0 && ` · ${usd(a.costUsd)}`}
+                {a.approvedBy && ` · approved by ${a.approvedBy}`}
+                {a.picture && client && (
+                  <ClickPicture client={client} taskId={a.taskId} picture={a.picture} />
+                )}
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   )
 }

@@ -140,6 +140,12 @@ export interface Activity {
   summary: string
   costUsd: number
   approvedBy: string | null
+  /**
+   * A small picture of the screen around a click in a desktop app (decisions §89.10). Only
+   * its id is here: the picture is kept on this laptop with the task, never sent to a model
+   * or anywhere else, and deleted with the task.
+   */
+  picture?: PictureRef
 }
 
 export type ModelFit = 'runs well' | 'runs slowly' | 'too big'
@@ -364,7 +370,15 @@ export interface ComputerUseSettings {
   never: ComputerAppChoice[]
   /** What one computer-use task may spend before it stops and asks, in US dollars (§89.8). */
   taskLimitUsd: number
+  /**
+   * The model for a computer-use task (§89.7): null for the default, `COMPUTER_MODEL_OF_TASK`
+   * to keep the model the task started with, or the id of the model the user picked.
+   */
+  model: string | null
 }
+
+/** In `ComputerUseSettings.model`: always the model the task itself was started with. */
+export const COMPUTER_MODEL_OF_TASK = 'task'
 
 /** An open app as Settings → Computer use shows it. */
 export interface ComputerAppView {
@@ -388,6 +402,11 @@ export interface ComputerSettingsState {
   apps: ComputerAppView[]
   /** Raised apps whose program has changed since: the raise is off. */
   stale: string[]
+  /**
+   * The model a computer-use task uses when the user picked none (§89.7): Claude Sonnet 5.5
+   * with the user's own Anthropic key, null without one (the task's own model is kept).
+   */
+  defaultModel: { id: string; name: string } | null
 }
 
 export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [

@@ -41,7 +41,8 @@ export const DEFAULT_TASK_LIMIT_USD = 1
 export const NO_SETTINGS: ComputerSettings = {
   raised: [],
   never: [],
-  taskLimitUsd: DEFAULT_TASK_LIMIT_USD
+  taskLimitUsd: DEFAULT_TASK_LIMIT_USD,
+  model: null
 }
 
 /** Settings as they were saved, whatever an older build or a damaged value left there. */
@@ -64,7 +65,8 @@ export function readSettings(raw: unknown): ComputerSettings {
   return {
     raised: list(from['raised']),
     never: list(from['never']),
-    taskLimitUsd: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_TASK_LIMIT_USD
+    taskLimitUsd: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_TASK_LIMIT_USD,
+    model: typeof from['model'] === 'string' && from['model'] ? from['model'] : null
   }
 }
 

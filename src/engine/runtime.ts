@@ -37,6 +37,7 @@ import {
   type Budget
 } from './budgets'
 import { DEFAULT_TASK_LIMIT_USD } from './lib/computer/levels'
+import { COMPUTER_DEFAULT_NAME, type ComputerModelChoice } from './lib/computer/model'
 import { NOT_EXECUTED } from './lib/computer/toolset'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
@@ -350,6 +351,11 @@ export function createRuntime(deps: {
   limits?: LimitService
   /** What one computer-use task may spend before it stops and asks, in US dollars (decisions §89.8). */
   computerLimit?: () => number
+  /**
+   * The model a task uses once it uses desktop apps (decisions §89.7): Claude Sonnet 5.5 on
+   * the user's Anthropic key unless they picked one. `agentModel`: the agent's own, if any.
+   */
+  computerModel?: (taskModel: string, agentModel: string | null) => ComputerModelChoice
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
@@ -698,6 +704,7 @@ export function createRuntime(deps: {
               maxSeconds: COMPUTER_SECONDS,
               maxCostUsd: ownCap
             })
+            switchToComputerModel(taskId, agentName, agent.def.model)
           }
           // A search through credits counts towards the task's budget (16.12).
           if (outcome.status === 'done' && outcome.costUsd) {
@@ -769,6 +776,42 @@ export function createRuntime(deps: {
       })
       finish('error', note)
     }
+  }
+
+  /**
+   * A task that just became a computer-use task goes on with the model for that (decisions
+   * §89.7): the user's pick in Settings, or Claude Sonnet 5.5 on their Anthropic key when
+   * they picked none. The log says so, and where to change it.
+   */
+  function switchToComputerModel(
+    taskId: string,
+    agentName: string,
+    agentModel: string | null
+  ): void {
+    const task = store.getTask(taskId)
+    if (!task || !deps.computerModel) return
+    const next = deps.computerModel(task.model, agentModel)
+    if (next.why === 'kept' || next.model === task.model) return
+    try {
+      router.route(next.model)
+    } catch {
+      // It can't be reached after all: the task goes on with the model it has.
+      return
+    }
+    store.updateTask(taskId, { model: next.model })
+    store.log({
+      taskId,
+      kind: 'task',
+      agent: agentName,
+      model: next.model,
+      tool: null,
+      summary:
+        next.why === 'default'
+          ? `Using ${COMPUTER_DEFAULT_NAME} from here, the default for desktop apps on your Anthropic key. You can pick another model in Settings, under Computer use.`
+          : 'Using the model you picked for desktop apps from here (Settings, Computer use).',
+      costUsd: 0,
+      approvedBy: null
+    })
   }
 
   function launch(taskId: string): void {

@@ -315,7 +315,9 @@ describe('what the toolset brought to every model', () => {
     const t = task(computer)
     t.answers.push(true)
     await t.access.plan('Pick two lines', ['Notes', 'Visual Studio Code'])
-    expect(await t.access.click({ x: 200, y: 150 }, 'left', 1, 'Shift')).toMatch(/holding shift/)
+    expect((await t.access.click({ x: 200, y: 150 }, 'left', 1, 'Shift')).text).toMatch(
+      /holding shift/
+    )
     expect(computer.actions).toEqual(['click 400,300 holding shift'])
     // A code editor is click only: no key is held there.
     expect(await refused(t.access.click({ x: 25, y: 310 }, 'left', 1, 'ctrl'))).toMatch(
@@ -336,7 +338,7 @@ describe('what the toolset brought to every model', () => {
     const t = task(computer)
     t.answers.push(true)
     await t.access.plan('Tidy up', ['Notes'])
-    expect(await t.access.click({ x: 200, y: 150 }, 'left', 3)).toMatch(/^Triple-clicked/)
+    expect((await t.access.click({ x: 200, y: 150 }, 'left', 3)).text).toMatch(/^Triple-clicked/)
     // "Delete note" is at (150, 20) on the screen: (75, 10) in the picture.
     expect(await refused(t.access.click({ x: 75, y: 10 }, 'left', 3))).toMatch(/Delete note/)
     expect(computer.actions).toHaveLength(1)
