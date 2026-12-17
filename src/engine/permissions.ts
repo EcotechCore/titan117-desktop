@@ -613,16 +613,22 @@ export function createPermissionLayer(deps: {
       : denied<BrowserAccess>('the browser')
 
     // Never in a task a chat channel, a schedule or a trigger started (decisions §89.6).
+    // A recording's replay without AI isn't computer use itself: a schedule may start it.
     const origin = p.computer ? originOf(ctx.taskId) : null
-    const computer: ComputerAccess = !p.computer
+    const whole: ComputerAccess = !p.computer
       ? denied<ComputerAccess>('desktop apps')
-      : origin === 'chat' || origin === 'automation'
+      : origin === 'chat' || (origin === 'automation' && !tool.desktopReplay)
         ? refusing<ComputerAccess>(
             origin === 'chat'
               ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
               : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
           )
         : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask)
+    // On a schedule the replay shows its ten-second notice first (decisions §89.9).
+    const computer: ComputerAccess =
+      p.computer && origin === 'automation' && tool.desktopReplay
+        ? { ...whole, replay: (r, hooks) => whole.replay(r, { ...hooks, notice: true }) }
+        : whole
 
     const memory: MemoryAccess = p.memory
       ? createMemoryAccess({

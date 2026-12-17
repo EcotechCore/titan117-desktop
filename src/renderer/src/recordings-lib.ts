@@ -11,6 +11,11 @@ export interface Target {
   label?: string
   text?: string
   css?: string
+  /** In a desktop app (decisions §89.9): the control's own id, its kind, its place and its window. */
+  id?: string
+  kind?: string
+  index?: number
+  window?: string
 }
 
 export type Step =
@@ -53,6 +58,8 @@ export interface Draft {
   variables: Variable[]
   steps: Step[]
   profile?: string
+  app?: { path: string; name: string }
+  ai?: boolean
 }
 
 export const KEYS = [
@@ -73,7 +80,7 @@ const VAR = /\{\{([a-z0-9_]+)\}\}/g
 
 /** The words that name an element: its name, label, text, or the CSS as a last resort. */
 export function targetWords(t: Target): string {
-  return t.name || t.label || t.text || t.css || 'an element'
+  return t.name || t.label || t.text || t.css || t.id || 'an element'
 }
 
 /**
@@ -89,6 +96,8 @@ export function withTargetWords(t: Target, words: string): Target {
     if (t.label === t.name) next.label = w
     next.name = w
   } else if (t.label) next.label = w
+  // A control in a desktop app is found by its name.
+  else if (t.kind || t.id) next.name = w
   else next.text = w
   return next
 }
@@ -171,7 +180,9 @@ export function stepParts(step: Step): {
       return {
         verb: 'Fill',
         join: null,
-        after: `with the saved ${step.field} for ${step.site}`
+        after: step.site.endsWith('.desktop-app')
+          ? 'with the saved password for this app'
+          : `with the saved ${step.field} for ${step.site}`
       }
     case 'select':
       return { verb: 'Choose', join: 'in', valueFirst: true }
@@ -311,7 +322,12 @@ export function removeStep(draft: Draft, index: number): Draft {
 export function addStep(draft: Draft, kind: 'pause' | 'wait_text', after?: number): Draft {
   const step: Step =
     kind === 'pause'
-      ? { action: 'pause', note: 'Finish this step yourself in the browser window.' }
+      ? {
+          action: 'pause',
+          note: draft.app
+            ? `Finish this step yourself in ${draft.app.name}.`
+            : 'Finish this step yourself in the browser window.'
+        }
       : { action: 'wait_text', text: '' }
   const at = after === undefined ? draft.steps.length : after + 1
   return { ...draft, steps: [...draft.steps.slice(0, at), step, ...draft.steps.slice(at)] }
@@ -325,7 +341,8 @@ export function draftOf(r: Draft): Draft {
     url: r.url,
     variables: r.variables.map((v) => ({ ...v })),
     steps: r.steps.map((s) => (hasTarget(s) ? { ...s, target: { ...s.target } } : { ...s })),
-    ...(r.profile && r.profile !== 'default' ? { profile: r.profile } : {})
+    ...(r.profile && r.profile !== 'default' ? { profile: r.profile } : {}),
+    ...(r.app ? { app: { ...r.app }, ...(r.ai ? { ai: true } : {}) } : {})
   }
 }
 

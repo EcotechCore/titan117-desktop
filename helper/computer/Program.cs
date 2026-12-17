@@ -80,6 +80,12 @@ namespace Titan117.Computer
 
         static IntPtr KeyEvent(int code, IntPtr wParam, IntPtr lParam)
         {
+            if (code >= 0 && Recorder.On)
+            {
+                Native.KBDLLHOOKSTRUCT r = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+                int m = wParam.ToInt32();
+                if ((r.flags & Native.LLKHF_INJECTED) == 0 && (m == Native.WM_KEYDOWN || m == Native.WM_SYSKEYDOWN)) Recorder.KeyDown(r.vkCode);
+            }
             if (code >= 0 && (on || active))
             {
                 Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
@@ -106,6 +112,11 @@ namespace Titan117.Computer
 
         static IntPtr MouseEvent(int code, IntPtr wParam, IntPtr lParam)
         {
+            if (code >= 0 && Recorder.On && wParam.ToInt32() == Native.WM_LBUTTONDOWN)
+            {
+                Native.MSLLHOOKSTRUCT r = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
+                if ((r.flags & Native.LLMHF_INJECTED) == 0) Recorder.Click(r.pt.X, r.pt.Y);
+            }
             if (code >= 0 && on && !paused)
             {
                 Native.MSLLHOOKSTRUCT m = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
@@ -179,6 +190,8 @@ namespace Titan117.Computer
         readonly Button stop = new Button();
         readonly Button go = new Button();
         string using_ = "";
+        /** What the red button reports: "stop" for a task, or a recording's or a notice's own event. */
+        string stopEvent = "stop";
 
         public Bar()
         {
@@ -198,7 +211,7 @@ namespace Titan117.Computer
             stop.FlatAppearance.BorderSize = 0;
             stop.Size = new Size(64, 26);
             stop.TabStop = false;
-            stop.Click += delegate { Program.Event("stop", "button"); };
+            stop.Click += delegate { Program.BarButton(stopEvent); };
             go.Text = "Continue";
             go.FlatStyle = FlatStyle.Flat;
             go.ForeColor = Color.White;
@@ -238,8 +251,21 @@ namespace Titan117.Computer
 
         public string Using { get { return using_; } }
 
+        /** "Recording Excel" with Stop and save, or "Titan is about to use Excel" with Cancel (decisions §89.9). */
+        public void SayAs(string text, string button, string reports)
+        {
+            stop.Text = button;
+            stop.Width = TextRenderer.MeasureText(button, Font).Width + 24;
+            stopEvent = reports;
+            using_ = text ?? "";
+            Show_(using_, false);
+        }
+
         public void Say(string text)
         {
+            stop.Text = "Stop";
+            stop.Width = 64;
+            stopEvent = "stop";
             using_ = text ?? "";
             Show_(using_, false);
         }
@@ -253,7 +279,7 @@ namespace Titan117.Computer
         void Show_(string text, bool paused)
         {
             if (string.IsNullOrEmpty(text)) { Hide(); return; }
-            label.Text = paused ? "Paused: you took over" : text + "  ·  Esc twice stops it";
+            label.Text = paused ? "Paused: you took over" : stopEvent == "stop" ? text + "  ·  Esc twice stops it" : text;
             go.Visible = paused;
             Width = label.PreferredWidth + 16 + 24 + stop.Width + 12 + (paused ? go.Width + 8 : 0);
             stop.Location = new Point(Width - stop.Width - 8, 7);
@@ -292,6 +318,30 @@ namespace Titan117.Computer
             message["event"] = name;
             message["why"] = why;
             ThreadPool.QueueUserWorkItem(delegate { Write(message); });
+        }
+
+        /** An event that carries more than a word: a recorded step. */
+        public static void EventData(string name, Dictionary<string, object> data)
+        {
+            Dictionary<string, object> message = new Dictionary<string, object>(data);
+            message["event"] = name;
+            message["why"] = "";
+            // In order: steps are written down as they were done.
+            Write(message);
+        }
+
+        static readonly ManualResetEvent noticeCancelled = new ManualResetEvent(false);
+
+        public static void BarButton(string reports)
+        {
+            if (reports == "notice-cancel") noticeCancelled.Set();
+            else Event(reports, "button");
+        }
+
+        static Dictionary<string, object> Target(Dictionary<string, object> c)
+        {
+            object value;
+            return c.TryGetValue("target", out value) ? value as Dictionary<string, object> : null;
         }
 
         [STAThread]
@@ -483,6 +533,44 @@ namespace Titan117.Computer
                     Watch.Active(text.Length > 0);
                     bar.BeginInvoke((MethodInvoker)delegate { bar.Say(text); });
                     return result;
+                }
+                case "record":
+                {
+                    // Recording one app (decisions §89.9): the user's own clicks and keys while it is in front.
+                    if (Convert.ToBoolean(c["on"]))
+                    {
+                        Recorder.Start(Str(c, "path"));
+                        string text = Str(c, "text");
+                        bar.BeginInvoke((MethodInvoker)delegate { bar.SayAs(text, "Stop and save", "record-stop"); });
+                    }
+                    else
+                    {
+                        Recorder.Stop();
+                        bar.BeginInvoke((MethodInvoker)delegate { bar.Say(""); });
+                    }
+                    return result;
+                }
+                case "notice":
+                {
+                    // Before a scheduled replay: "Titan is about to use Excel" with Cancel, for some seconds.
+                    string text = Str(c, "text");
+                    int seconds = Math.Max(0, Math.Min(Int(c, "seconds", 10), 60));
+                    noticeCancelled.Reset();
+                    bar.BeginInvoke((MethodInvoker)delegate { bar.SayAs(text, "Cancel", "notice-cancel"); });
+                    bool cancelled = noticeCancelled.WaitOne(seconds * 1000);
+                    bar.BeginInvoke((MethodInvoker)delegate { bar.Say(""); });
+                    result["cancelled"] = cancelled;
+                    return result;
+                }
+                case "peek":
+                    return Replay.Peek(Str(c, "path"), Target(c));
+                case "press":
+                    return Replay.Press(Str(c, "path"), Target(c));
+                case "fill":
+                {
+                    object secret;
+                    return Replay.Fill(Str(c, "path"), Target(c), Str(c, "text"),
+                        c.TryGetValue("secret", out secret) && secret != null && Convert.ToBoolean(secret));
                 }
                 default:
                     throw new Refused("Unknown command: " + name);

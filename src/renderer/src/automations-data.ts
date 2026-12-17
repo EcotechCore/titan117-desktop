@@ -27,6 +27,10 @@ export interface RecordingRow {
   stepsText: string[]
   /** The browser profile that recorded it (decisions §82): `default` is Titan's. */
   profile: string
+  /** The desktop app it was made in (decisions §89.9); a browser recording has none. */
+  app?: { path: string; name: string }
+  /** Replays with AI: computer use follows the steps. Without AI is the default. */
+  ai?: boolean
   /** Which steps stop for the user: a final step (send, pay, delete…) or a pause. */
   asks: ('final' | 'pause' | null)[]
   missingLogins: string[]
@@ -51,6 +55,14 @@ export interface Listing {
   watches: WatchRow[]
   recordings: RecordingRow[]
   session: { url: string; startedAt: number; events: number } | null
+  /** A recording being made in a desktop app; `stopped` after "Stop and save" on its bar. */
+  appSession: {
+    app: string
+    path: string
+    startedAt: number
+    events: number
+    stopped: boolean
+  } | null
   agents: string[]
   /** Learned tasks that are ready to schedule. */
   recipes: string[]

@@ -82,6 +82,7 @@ namespace Titan117.Computer
         public const uint MOUSEEVENTF_ABSOLUTE = 0x8000, MOUSEEVENTF_VIRTUALDESK = 0x4000;
         public const uint KEYEVENTF_KEYUP = 0x2, KEYEVENTF_UNICODE = 0x4, KEYEVENTF_EXTENDEDKEY = 0x1;
         public const int WH_KEYBOARD_LL = 13, WH_MOUSE_LL = 14;
+        public const int WM_LBUTTONDOWN = 0x201;
         public const int WM_MOUSEMOVE = 0x200, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
         public const uint LLKHF_INJECTED = 0x10, LLMHF_INJECTED = 0x1;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, SYNCHRONIZE = 0x100000;

@@ -124,6 +124,21 @@ try {
     check(`${what} is refused`, refused(answer), answer.error)
   }
   await call('watch', { on: false })
+  // Recordings in a desktop app (decisions §89.9): only in an app the user allowed.
+  const save = { name: 'Save', kind: 'Button' }
+  for (const [what, cmd, args] of [
+    ['recording in an app that isn’t approved', 'record', { on: true, path: notepad, text: 'x' }],
+    ['recording in a terminal', 'record', { on: true, path: join(system, 'cmd.exe'), text: 'x' }],
+    ['looking for a control outside the task’s apps', 'peek', { path: notepad, target: save }],
+    ['pressing a control outside the task’s apps', 'press', { path: notepad, target: save }],
+    ['filling a field outside the task’s apps', 'fill', { path: notepad, target: save, text: 'x' }]
+  ]) {
+    const answer = await call(cmd, args)
+    check(`${what} is refused`, refused(answer), answer.error)
+  }
+  check('stopping a recording that never began is fine', (await call('record', { on: false })).ok)
+  const notice = await call('notice', { text: 'Checking the notice', seconds: 0 })
+  check('a notice nobody cancelled says so', notice.ok === true && notice.cancelled === false)
 } catch (error) {
   check('the helper answers every command', false, error.message)
 }

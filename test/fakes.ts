@@ -5,7 +5,7 @@ import type { ComputerSettings } from '../src/engine/lib/computer/levels'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
-import type { FileAccess } from '../src/engine/lib/folders'
+import { PermissionError, type FileAccess } from '../src/engine/lib/folders'
 import type { SpeechAccess } from '../src/engine/lib/speech'
 import type { TaskNet } from '../src/engine/lib/web'
 
@@ -172,6 +172,10 @@ export interface FakeControl {
   rect: [number, number, number, number]
   password?: boolean
   value?: string
+  /** The control's own id, as UI Automation gives it. */
+  id?: string
+  /** UI Automation can't press or fill it: a replay has to click it. */
+  noPattern?: boolean
 }
 
 export interface FakeWindow {
@@ -204,6 +208,8 @@ export interface FakeComputer {
   noCrop?: boolean
   /** The lock screen is up, as the helper's `status` reports it. */
   locked?: boolean
+  /** The user presses Cancel on the notice before a scheduled replay. */
+  cancelNotice?: boolean
   /** How many screens there are (default one), and which the last screenshot asked for. */
   screens?: number
   /** The tasks told to wait for the lock (true) and to go on (false), in order. */
@@ -326,6 +332,53 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               `launch ${String(args['path'])}${args['aumid'] ? ` as ${String(args['aumid'])}` : ''}`
             )
             return {}
+          case 'peek':
+          case 'press':
+          case 'fill': {
+            // A recording's replay: the control is found again by its id, or its name and kind.
+            const target = (args['target'] ?? {}) as { id?: string; name?: string; kind?: string }
+            const wanted = String(args['path']).toLowerCase()
+            for (const w of state.windows.filter((each) => each.path.toLowerCase() === wanted)) {
+              const c = w.controls.find(
+                (each) =>
+                  (target.id && each.id === target.id) ||
+                  (target.name &&
+                    each.name === target.name &&
+                    (!target.kind || each.type === target.kind))
+              )
+              if (!c) continue
+              const found = { ...control(c), hwnd: w.hwnd }
+              if (cmd === 'peek') return found
+              if (cmd === 'press') {
+                if (!c.noPattern) state.actions.push(`press ${c.name}`)
+                return { ...found, done: !c.noPattern }
+              }
+              if (c.password && !args['secret'])
+                throw new PermissionError(
+                  'That is a password field: only the saved password for this app goes in it.'
+                )
+              if (args['secret'] && !c.password)
+                throw new PermissionError(
+                  "That isn't a password field any more: the saved password wasn't typed."
+                )
+              if (!c.noPattern)
+                state.actions.push(
+                  args['secret']
+                    ? `fill ${c.name} with the saved password`
+                    : `fill ${c.name} ${String(args['text'])}`
+                )
+              return { ...found, done: !c.noPattern }
+            }
+            throw new PermissionError(
+              `Couldn't find "${target.name ?? target.id}" in the app's windows.`
+            )
+          }
+          case 'record':
+            state.actions.push(args['on'] ? `record ${String(args['text'])}` : 'record off')
+            return {}
+          case 'notice':
+            state.actions.push(`notice ${String(args['text'])} ${String(args['seconds'])}s`)
+            return { cancelled: state.cancelNotice ?? false }
           case 'click':
             state.actions.push(
               `click ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
@@ -363,7 +416,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     onLocked: (taskId, locked) =>
       void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
     onUsing: (using) => void state.using.push(using),
-    lockPollMs: 20
+    lockPollMs: 20,
+    stepSettleMs: 1,
+    launchWaitMs: 50
   })
   return state
 }

@@ -325,6 +325,9 @@ export function createApi(deps: {
     removeWatch(id: string): void
     checkWatch(id: string): unknown
     startRecording(url: string, profile?: string): Promise<unknown>
+    /** Recording in a desktop app (decisions §89.9): the apps it can be made in, and starting one. */
+    recordableApps(): Promise<unknown>
+    startAppRecording(path: string): Promise<unknown>
     stopRecording(input: { name?: unknown; title?: unknown; discard?: boolean }): Promise<unknown>
     saveRecording(input: unknown): unknown
     removeRecording(name: string): void
@@ -742,7 +745,13 @@ export function createApi(deps: {
         break
       case 'watch-check':
         return { task: a.checkWatch(text('id')), ...(a.list() as object) }
+      case 'record-apps':
+        return { apps: await a.recordableApps(), ...(a.list() as object) }
       case 'record-start': {
+        if (typeof field(body, 'app') === 'string') {
+          await a.startAppRecording(text('app'))
+          break
+        }
         const profile = field(body, 'profile')
         await a.startRecording(text('url'), typeof profile === 'string' ? profile : undefined)
         break

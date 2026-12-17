@@ -784,6 +784,11 @@ export function createAutomation(deps: {
         logins = { ...all }
       },
       get(site) {
+        // A desktop app's saved password (decisions §89.9) belongs to no browser profile.
+        if (site.endsWith('.desktop-app')) {
+          const key = Object.keys(logins).find((k) => decodeLoginKey(k).site === site)
+          return key ? logins[key] : null
+        }
         // A replay looks up the profile that recorded it. Anywhere else, Titan's.
         return lookupLogin(logins, site)
       },

@@ -13,9 +13,10 @@ export interface HelperEvent {
   /**
    * `took-over`: the user used their own mouse or keyboard. `continue`: they pressed Continue
    * on the paused bar. `stop`: Esc twice or the bar's Stop. `locked` and `unlocked`: the
-   * laptop's lock screen came up or went away.
+   * laptop's lock screen came up or went away. `recorded`: a step the user did while
+   * recording in a desktop app (it carries the step). `record-stop`: the bar's "Stop and save".
    */
-  event: 'took-over' | 'continue' | 'stop' | 'locked' | 'unlocked'
+  event: 'took-over' | 'continue' | 'stop' | 'locked' | 'unlocked' | 'recorded' | 'record-stop'
   why: string
 }
 
