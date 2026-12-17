@@ -57,6 +57,14 @@
   width: 240px;
   background: var(--hover);
 }
+/* A card's picture: the spot a desktop click would land on (decisions §89.3). */
+.approval-picture {
+  margin: 8px 0 2px;
+}
+.approval-picture .bubble-picture {
+  max-width: min(100%, 240px);
+  max-height: 240px;
+}
 .bubble-picture-gone {
   color: var(--faint);
   font-size: 12px;

@@ -112,7 +112,8 @@ export function RecordingsPanel({
 }): React.JSX.Element {
   const { data } = useAutomations(client, changed, onProblem)
   const open = openName(view, data)
-  const session = data?.session ?? null
+  const appSession = data?.appSession ?? null
+  const session = data?.session ?? appSession
 
   return (
     <nav className="side rd-panel" aria-label="Recordings">
@@ -123,7 +124,11 @@ export function RecordingsPanel({
         onClick={() => onView({ kind: 'recordings', page: 'record' })}
       >
         {session ? <span className="rd-rec-dot" aria-hidden="true" /> : <Icon name="video" />}
-        {session ? `Recording… ${session.events} seen` : 'Record your steps'}
+        {appSession?.stopped
+          ? 'Stopped: name it to save'
+          : session
+            ? `Recording… ${session.events} seen`
+            : 'Record your steps'}
       </button>
       <p className="rd-panel-help">
         Do it once while Titan117 watches. It writes the steps down and can repeat them later.
@@ -203,7 +208,7 @@ export function RecordingsView({
   const { data, load, post, send } = useAutomations(client, changed, onProblem)
   const profiles = useProfiles()
   // While recording, the count of actions seen keeps up.
-  const recording = !!data?.session
+  const recording = !!data?.session || !!data?.appSession
   useEffect(() => {
     if (!recording) return
     const timer = setInterval(load, 2000)
@@ -225,7 +230,7 @@ export function RecordingsView({
     )
   const name = openName(view, data)
   const chosen = name ? data.recordings.find((r) => r.name === name) : null
-  if (view.page === 'record' || data.session || !chosen)
+  if (view.page === 'record' || data.session || data.appSession || !chosen)
     return (
       <div className="rd-screen">
         <RecordPage
@@ -276,6 +281,20 @@ function RecordPage({
   const [title, setTitle] = useState('')
   const [busy, setBusy] = useState(false)
   const [problem, setProblem] = useState<string | null>(null)
+  // In the browser, or in a desktop app that is open (decisions §89.9).
+  const [where, setWhere] = useState<'browser' | 'app'>('browser')
+  const [apps, setApps] = useState<{ path: string; name: string }[] | null>(null)
+  const [appPath, setAppPath] = useState('')
+  const chosenApp = apps?.some((a) => a.path === appPath) ? appPath : (apps?.[0]?.path ?? '')
+  const lookForApps = (): void => {
+    setApps(null)
+    send<{ apps: { path: string; name: string }[] }>('record-apps', {})
+      .then((result) => setApps(result.apps))
+      .catch((error: unknown) => {
+        setApps([])
+        setProblem(error instanceof Error ? error.message : 'That didn’t work.')
+      })
+  }
   const name = recordingName(
     title,
     data.recordings.map((r) => r.name)
@@ -299,21 +318,39 @@ function RecordPage({
   }
 
   const session = data.session
+  const appSession = data.appSession
+  const seen = session?.events ?? appSession?.events ?? 0
   return (
     <div className="rd-page">
       <h1 className="rd-title">Record your steps</h1>
       {gone && <p className="rd-note">That recording isn’t here any more.</p>}
-      {session ? (
+      {session || appSession ? (
         <section className="rd-card rd-live" aria-live="polite">
           <p className="rd-live-head">
-            <span className="rd-rec-dot" aria-hidden="true" />
-            Recording… {session.events} action{session.events === 1 ? '' : 's'} seen
+            {!appSession?.stopped && <span className="rd-rec-dot" aria-hidden="true" />}
+            {appSession?.stopped ? 'Stopped.' : 'Recording…'} {seen} action{seen === 1 ? '' : 's'}{' '}
+            seen
           </p>
-          <p className="rd-help">
-            Do your steps in the browser window that opened ({hostOf(session.url)}), then come back
-            here. Stop before a final button (send, pay, delete) if you only want it prepared: a
-            replay asks you before those anyway. A password is never recorded.
-          </p>
+          {session ? (
+            <p className="rd-help">
+              Do your steps in the browser window that opened ({hostOf(session.url)}), then come
+              back here. Stop before a final button (send, pay, delete) if you only want it
+              prepared: a replay asks you before those anyway. A password is never recorded.
+            </p>
+          ) : appSession?.stopped ? (
+            <p className="rd-help">
+              Nothing more is recorded in {appSession?.app}. Say what it does and save it, or
+              discard it.
+            </p>
+          ) : (
+            <p className="rd-help">
+              Do your steps in {appSession?.app}, then come back here or press “Stop and save” on
+              the bar. Only what you do in {appSession?.app} is recorded: clicks on its buttons and
+              fields by their names, what you type, Enter and Escape. Stop before a final button
+              (send, pay, delete) if you only want it prepared: a replay asks you before those
+              anyway. A password is never recorded.
+            </p>
+          )}
           <label className="rd-field">
             What it does
             <input
@@ -353,62 +390,167 @@ function RecordPage({
                 })
               }
             >
-              Stop and save
+              {appSession?.stopped ? 'Save' : 'Stop and save'}
             </button>
           </div>
         </section>
       ) : (
         <section className="rd-card">
-          <p className="rd-help">
-            Titan117 opens a browser window at the address you give. Click and type there as you
-            always do; each click, what you type, each choice and Enter become a step you can read
-            and edit. Sites you signed into in that profile stay signed in. A password is never
-            recorded: the step says “the saved password for this site”, and the password comes from
-            Saved logins when it runs.
-          </p>
-          <label className="rd-field">
-            Where it starts
-            <input
-              autoFocus
-              value={url}
-              placeholder="https://portal.example.com"
-              onChange={(e) => setUrl(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && url.trim()) void act('record-start', { url, profile })
-              }}
-            />
-          </label>
-          <label className="rd-field">
-            Browser profile
-            <select value={profile} onChange={(e) => setProfile(e.target.value)}>
-              {profiles.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="rd-help">
-            The recording stays on this profile, with its sign-ins and saved logins.
-          </p>
-          {problem && (
-            <p className="warn" role="alert">
-              {problem}
-            </p>
-          )}
-          <div className="rd-actions">
-            <button
-              className="btn btn-primary"
-              disabled={busy || !url.trim()}
-              onClick={() => void act('record-start', { url, profile })}
-            >
-              <span className="rd-rec-dot still" aria-hidden="true" />
-              Start recording
-            </button>
+          <div className="segmented" role="radiogroup" aria-label="Where to record">
+            {(
+              [
+                ['browser', 'In the browser'],
+                ['app', 'In a desktop app']
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={where === id}
+                className={where === id ? 'seg on' : 'seg'}
+                onClick={() => {
+                  setWhere(id)
+                  setProblem(null)
+                  if (id === 'app') lookForApps()
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
+          {where === 'app' ? (
+            <>
+              <p className="rd-help">
+                Titan117 watches what you do in one app that is open: each click on a button or
+                field, what you type and Enter become a step you can read and edit. A replay finds
+                those buttons and fields again by their names, without AI. A password is never
+                recorded: the step says “the saved password for this app”, and the password comes
+                from Saved logins when it runs.
+              </p>
+              <label className="rd-field">
+                The app
+                <select
+                  value={chosenApp}
+                  disabled={!apps || apps.length === 0}
+                  onChange={(e) => setAppPath(e.target.value)}
+                >
+                  {!apps && <option value="">Looking…</option>}
+                  {apps?.length === 0 && <option value="">No app to record in</option>}
+                  {apps?.map((a) => (
+                    <option key={a.path} value={a.path}>
+                      {a.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p className="rd-help">
+                Open the app first. Only apps Titan may click and type in are listed; choose those
+                under Settings, Computer use. Browsers are view only: record a site with “In the
+                browser”.{' '}
+                <button className="link" disabled={busy} onClick={lookForApps}>
+                  Look again
+                </button>
+              </p>
+              {problem && (
+                <p className="warn" role="alert">
+                  {problem}
+                </p>
+              )}
+              <div className="rd-actions">
+                <button
+                  className="btn btn-primary"
+                  disabled={busy || !chosenApp}
+                  onClick={() => void act('record-start', { app: chosenApp })}
+                >
+                  <span className="rd-rec-dot still" aria-hidden="true" />
+                  Start recording
+                </button>
+              </div>
+            </>
+          ) : (
+            <BrowserStart
+              url={url}
+              setUrl={setUrl}
+              profile={profile}
+              setProfile={setProfile}
+              profiles={profiles}
+              problem={problem}
+              busy={busy}
+              onStart={() => void act('record-start', { url, profile })}
+            />
+          )}
         </section>
       )}
     </div>
+  )
+}
+
+/** Where a browser recording starts, and in which profile. */
+function BrowserStart({
+  url,
+  setUrl,
+  profile,
+  setProfile,
+  profiles,
+  problem,
+  busy,
+  onStart
+}: {
+  url: string
+  setUrl(next: string): void
+  profile: string
+  setProfile(next: string): void
+  profiles: { id: string; label: string }[]
+  problem: string | null
+  busy: boolean
+  onStart(): void
+}): React.JSX.Element {
+  return (
+    <>
+      <p className="rd-help">
+        Titan117 opens a browser window at the address you give. Click and type there as you always
+        do; each click, what you type, each choice and Enter become a step you can read and edit.
+        Sites you signed into in that profile stay signed in. A password is never recorded: the step
+        says “the saved password for this site”, and the password comes from Saved logins when it
+        runs.
+      </p>
+      <label className="rd-field">
+        Where it starts
+        <input
+          autoFocus
+          value={url}
+          placeholder="https://portal.example.com"
+          onChange={(e) => setUrl(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && url.trim()) onStart()
+          }}
+        />
+      </label>
+      <label className="rd-field">
+        Browser profile
+        <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+          {profiles.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="rd-help">
+        The recording stays on this profile, with its sign-ins and saved logins.
+      </p>
+      {problem && (
+        <p className="warn" role="alert">
+          {problem}
+        </p>
+      )}
+      <div className="rd-actions">
+        <button className="btn btn-primary" disabled={busy || !url.trim()} onClick={onStart}>
+          <span className="rd-rec-dot still" aria-hidden="true" />
+          Start recording
+        </button>
+      </div>
+    </>
   )
 }
 
@@ -469,6 +611,19 @@ function RecordingSheet({
     setBusy(false)
   }
 
+  /** With AI or without, for Run now (decisions §89.9). Saved at once. */
+  async function setAi(ai: boolean): Promise<void> {
+    setBusy(true)
+    setProblem(null)
+    try {
+      await send('recording-save', { recording: { ...draftOf(r), ai } })
+    } catch (error) {
+      setProblem(error instanceof Error ? error.message : 'That didn’t save.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function save(): Promise<void> {
     if (!draft) return
     setBusy(true)
@@ -485,7 +640,7 @@ function RecordingSheet({
 
   const meta = [
     `${r.source.startsWith('you (recorded)') ? 'Recorded' : 'Saved'} ${day(r.updatedAt)}`,
-    `starts at ${hostOf(r.url)}`,
+    r.app ? `in ${r.app.name}` : `starts at ${hostOf(r.url)}`,
     nextRun
       ? `${nextRun.whenText.replace(/^./, (c) => c.toLowerCase())}`
       : r.scheduled.length
@@ -537,12 +692,14 @@ function RecordingSheet({
 
       {r.missingLogins.length > 0 && (
         <p className="rd-warn" role="status">
-          It signs in with a saved login that isn’t here yet:{' '}
+          {r.app
+            ? 'It fills in a saved password that isn’t here yet: '
+            : 'It signs in with a saved login that isn’t here yet: '}
           {r.missingLogins.map((site, i) => (
             <span key={site}>
               {i > 0 && ', '}
               <button className="link" onClick={() => onLogins(site)}>
-                add the login for {site}
+                {r.app ? `add the password for ${r.app.name}` : `add the login for ${site}`}
               </button>
             </span>
           ))}
@@ -574,7 +731,7 @@ function RecordingSheet({
             <i />
             <i />
           </span>
-          <span className="rd-bar-url">{(runFits && run?.url) || r.url}</span>
+          <span className="rd-bar-url">{r.app ? r.app.name : (runFits && run?.url) || r.url}</span>
         </div>
         <div className="rd-track" role="group" aria-label="Steps of the last run">
           <span className="rd-track-line" aria-hidden="true" />
@@ -705,10 +862,12 @@ function RecordingSheet({
                 <Icon name="plus" />
                 Pause for you
               </button>
-              <button className="btn" onClick={() => setDraft(addStep(draft, 'wait_text'))}>
-                <Icon name="plus" />
-                Wait for a text
-              </button>
+              {!draft.app && (
+                <button className="btn" onClick={() => setDraft(addStep(draft, 'wait_text'))}>
+                  <Icon name="plus" />
+                  Wait for a text
+                </button>
+              )}
             </div>
             {draft.variables.length > 0 && (
               <div className="rd-vars">
@@ -752,10 +911,35 @@ function RecordingSheet({
       </section>
 
       <footer className="rd-foot">
-        <p>
-          Recorded in the browser profile <strong>{profileLabel(profiles, r.profile)}</strong>.
-          Saved sign-ins stay in that profile. Nothing is sent, paid or deleted without asking.
-        </p>
+        {r.app ? (
+          <>
+            <p>
+              Recorded in <strong>{r.app.name}</strong>. It replays there by the names of the
+              buttons and fields, while {r.app.name} is an app Titan may click and type in. On a
+              schedule, a notice with Cancel shows for ten seconds first. Nothing is sent, paid or
+              deleted without asking.
+            </p>
+            <label className="choice rd-ai">
+              <input
+                type="checkbox"
+                checked={r.ai === true}
+                disabled={busy || live || editing}
+                onChange={(e) => void setAi(e.target.checked)}
+              />
+              Run now replays with AI
+            </label>
+            <p>
+              With AI, computer use follows the steps: it can get past a button that moved or was
+              renamed, asks you for its plan first, and uses your model. Without AI is quicker and
+              costs nothing; a schedule always replays without AI.
+            </p>
+          </>
+        ) : (
+          <p>
+            Recorded in the browser profile <strong>{profileLabel(profiles, r.profile)}</strong>.
+            Saved sign-ins stay in that profile. Nothing is sent, paid or deleted without asking.
+          </p>
+        )}
         {r.scheduled.length > 0 && (
           <p>
             On the calendar:{' '}
@@ -1005,6 +1189,13 @@ function Logins({
         uses them, never in a recording, never shown to an AI model and never sent to us. A login is
         filled in only on its own site.
       </p>
+      {initialSite?.endsWith('.desktop-app') && (
+        <p className="rd-help rd-lead">
+          This one is the password for a desktop app: keep the name under “Site” as it is. The user
+          name is only for you to recognise it; the password is filled in only into that app’s
+          password field.
+        </p>
+      )}
       <section className="rd-card">
         {saved.length === 0 && <p className="rd-help">No saved logins yet.</p>}
         {saved.map((l) => (

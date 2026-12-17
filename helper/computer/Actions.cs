@@ -22,15 +22,45 @@ namespace Titan117.Computer
          * The primary screen with only the task's apps in it: everything else is
          * black, so a window that isn't approved is never shown to a model.
          */
-        public static Dictionary<string, object> Screenshot(int maxSide)
+        /** The screens in an order that stays the same: the main one first, then left to right, top to bottom. */
+        static Screen[] Screens()
         {
-            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            List<Screen> all = new List<Screen>(Screen.AllScreens);
+            all.Sort(delegate(Screen a, Screen b)
+            {
+                if (a.Primary != b.Primary) return a.Primary ? -1 : 1;
+                if (a.Bounds.Left != b.Bounds.Left) return a.Bounds.Left.CompareTo(b.Bounds.Left);
+                return a.Bounds.Top.CompareTo(b.Bounds.Top);
+            });
+            return all.ToArray();
+        }
+
+        /** The screen asked for, or the one showing the task's app that is furthest in front. */
+        static int Choose(Screen[] screens, int wanted, List<WindowInfo> windows)
+        {
+            if (wanted >= 1 && wanted <= screens.Length) return wanted - 1;
+            if (wanted != 0) throw new Refused("There is no screen " + wanted + ": this computer has " + screens.Length + ".");
+            foreach (WindowInfo w in windows)
+            {
+                if (Windows.LevelOf(w.App) == null) continue;
+                Point middle = new Point((w.Rect.Left + w.Rect.Right) / 2, (w.Rect.Top + w.Rect.Bottom) / 2);
+                for (int i = 0; i < screens.Length; i++)
+                    if (screens[i].Bounds.Contains(middle)) return i;
+            }
+            return 0;
+        }
+
+        public static Dictionary<string, object> Screenshot(int maxSide, int wanted)
+        {
+            Screen[] screens = Screens();
+            List<WindowInfo> windows = Windows.OnScreen(false);
+            int chosen = Choose(screens, wanted, windows);
+            Rectangle screen = screens[chosen].Bounds;
             using (Bitmap shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
             using (Bitmap seen = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
             {
                 using (Graphics g = Graphics.FromImage(shot))
                     g.CopyFromScreen(screen.Left, screen.Top, 0, 0, screen.Size);
-                List<WindowInfo> windows = Windows.OnScreen(false);
                 int shown = 0;
                 using (Graphics g = Graphics.FromImage(seen))
                 {
@@ -65,6 +95,8 @@ namespace Titan117.Computer
                     result["jpeg"] = Convert.ToBase64String(Jpeg(small, 72));
                     result["width"] = width;
                     result["height"] = height;
+                    result["screen"] = chosen + 1;
+                    result["screens"] = screens.Length;
                     result["screenWidth"] = screen.Width;
                     result["screenHeight"] = screen.Height;
                     result["left"] = screen.Left;
@@ -80,7 +112,8 @@ namespace Titan117.Computer
         {
             WindowInfo w = Windows.RootAt(x, y);
             Windows.Require(w, "looking", "full", "click", "view");
-            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            // Every screen: the point may be on a second one.
+            Rectangle screen = SystemInformation.VirtualScreen;
             Rectangle area = new Rectangle(x - size / 2, y - size / 2, size, size);
             area.Intersect(Rectangle.FromLTRB(w.Rect.Left, w.Rect.Top, w.Rect.Right, w.Rect.Bottom));
             area.Intersect(screen);
@@ -262,6 +295,7 @@ namespace Titan117.Computer
             d["minimized"] = w.Minimized;
             d["level"] = Windows.LevelOf(w.App);
             d["own"] = Windows.IsOwn(w.App);
+            if (w.App.Aumid.Length > 0) d["aumid"] = w.App.Aumid;
             return d;
         }
 
@@ -299,49 +333,105 @@ namespace Titan117.Computer
             }
         }
 
-        public static void Click(int x, int y, string button, int count)
+        /** Ctrl, Alt and Shift held around a click, a scroll or a drag. Keyboard input: the app needs full use. */
+        static List<ushort> Held(string hold, int x, int y)
+        {
+            List<ushort> codes = new List<ushort>();
+            if (string.IsNullOrEmpty(hold)) return codes;
+            foreach (string raw in hold.Split('+'))
+            {
+                string part = raw.Trim().ToLowerInvariant();
+                if (part == "ctrl" || part == "control") codes.Add(0x11);
+                else if (part == "alt") codes.Add(0x12);
+                else if (part == "shift") codes.Add(0x10);
+                else throw new Refused("Only Ctrl, Alt and Shift can be held.");
+            }
+            Windows.Require(Windows.RootAt(x, y), "holding keys", "full");
+            return codes;
+        }
+
+        static void Hold(List<ushort> codes)
+        {
+            foreach (ushort code in codes) Send(KeyInput(code, false));
+        }
+
+        /** Always runs, also after a refusal: a key is never left down. */
+        static void Release(List<ushort> codes)
+        {
+            for (int i = codes.Count - 1; i >= 0; i--)
+            {
+                Native.INPUT[] up = new Native.INPUT[] { KeyInput(codes[i], true) };
+                Native.SendInput(1, up, 40);
+            }
+        }
+
+        public static void Click(int x, int y, string button, int count, string hold)
         {
             Watch.RequireRunning();
             WindowInfo w = Windows.RootAt(x, y);
             Windows.Require(w, "clicking", "full", "click");
+            List<ushort> held = Held(hold, x, y);
             uint down = button == "right" ? Native.MOUSEEVENTF_RIGHTDOWN : button == "middle" ? Native.MOUSEEVENTF_MIDDLEDOWN : Native.MOUSEEVENTF_LEFTDOWN;
             uint up = button == "right" ? Native.MOUSEEVENTF_RIGHTUP : button == "middle" ? Native.MOUSEEVENTF_MIDDLEUP : Native.MOUSEEVENTF_LEFTUP;
             Send(MoveTo(x, y));
             Thread.Sleep(60);
             // The window under the pointer is checked again now that the pointer is there.
             Windows.Require(Windows.RootAt(x, y), "clicking", "full", "click");
-            for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
+            try
             {
-                Send(Mouse(down, 0, 0, 0), Mouse(up, 0, 0, 0));
-                Thread.Sleep(70);
+                Hold(held);
+                for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
+                {
+                    Send(Mouse(down, 0, 0, 0), Mouse(up, 0, 0, 0));
+                    Thread.Sleep(70);
+                }
             }
+            finally { Release(held); }
         }
 
-        public static void Drag(int x1, int y1, int x2, int y2)
+        public static void Drag(int x1, int y1, int x2, int y2, string hold)
         {
             Watch.RequireRunning();
             Windows.Require(Windows.RootAt(x1, y1), "dragging", "full");
             Windows.Require(Windows.RootAt(x2, y2), "dragging", "full");
+            List<ushort> held = Held(hold, x1, y1);
             Send(MoveTo(x1, y1));
             Thread.Sleep(80);
-            Send(Mouse(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0));
-            for (int i = 1; i <= 8; i++)
+            bool down = false;
+            try
             {
-                Thread.Sleep(25);
-                Send(MoveTo(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));
+                Hold(held);
+                Send(Mouse(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0));
+                down = true;
+                for (int i = 1; i <= 8; i++)
+                {
+                    Thread.Sleep(25);
+                    Send(MoveTo(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));
+                }
+                Thread.Sleep(80);
             }
-            Thread.Sleep(80);
-            Send(Mouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0));
+            finally
+            {
+                // The button is never left down, whatever stopped the drag.
+                if (down) Native.SendInput(1, new Native.INPUT[] { Mouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0) }, 40);
+                Release(held);
+            }
         }
 
-        public static void Scroll(int x, int y, int dx, int dy)
+        public static void Scroll(int x, int y, int dx, int dy, string hold)
         {
             Watch.RequireRunning();
             Windows.Require(Windows.RootAt(x, y), "scrolling", "full", "click");
+            List<ushort> held = Held(hold, x, y);
             Send(MoveTo(x, y));
             Thread.Sleep(50);
-            if (dy != 0) Send(Mouse(Native.MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(-dy * 120))));
-            if (dx != 0) Send(Mouse(Native.MOUSEEVENTF_HWHEEL, 0, 0, unchecked((uint)(dx * 120))));
+            try
+            {
+                Hold(held);
+                if (dy != 0) Send(Mouse(Native.MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(-dy * 120))));
+                if (dx != 0) Send(Mouse(Native.MOUSEEVENTF_HWHEEL, 0, 0, unchecked((uint)(dx * 120))));
+            }
+            finally { Release(held); }
         }
 
         static WindowInfo RequireKeys(string what)
@@ -445,6 +535,31 @@ namespace Titan117.Computer
         }
 
         // ---- Other windows step aside ----
+
+        /**
+         * A packaged (Store) app can't be started by its file: Windows starts it by its package's name.
+         * The name must be the approved program's own: its package folder carries the same name and publisher.
+         */
+        public static void StartPackaged(string path, string aumid)
+        {
+            int bang = aumid.IndexOf('!');
+            string family = bang > 0 ? aumid.Substring(0, bang) : aumid;
+            int split = family.LastIndexOf('_');
+            if (split <= 0 || split == family.Length - 1) throw new Refused("That isn't a packaged app's name. Nothing was started.");
+            string name = family.Substring(0, split), publisher = family.Substring(split + 1);
+            bool same = false;
+            foreach (string part in path.Split('\\', '/'))
+            {
+                if (string.Equals(part, family, StringComparison.OrdinalIgnoreCase)) same = true;
+                else if (part.StartsWith(name + "_", StringComparison.OrdinalIgnoreCase)
+                    && part.EndsWith("_" + publisher, StringComparison.OrdinalIgnoreCase)) same = true;
+            }
+            if (!same) throw new Refused("That name isn't the approved program's own. Nothing was started.");
+            IApplicationActivationManager manager = (IApplicationActivationManager)new ApplicationActivationManager();
+            uint pid;
+            int hr = manager.ActivateApplication(aumid, null, 0, out pid);
+            if (hr < 0) throw new Refused("Windows couldn't start that app (0x" + hr.ToString("X8") + ").");
+        }
 
         public static int HideOthers()
         {

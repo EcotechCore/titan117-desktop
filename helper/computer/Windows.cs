@@ -18,6 +18,8 @@ namespace Titan117.Computer
         public uint Pid;
         public string Path = "";
         public bool Elevated;
+        /** A packaged (Store) app's name for Windows; empty for an ordinary program. */
+        public string Aumid = "";
     }
 
     internal class WindowInfo
@@ -123,6 +125,9 @@ namespace Titan117.Computer
                 StringBuilder name = new StringBuilder(1024);
                 uint size = (uint)name.Capacity;
                 if (Native.QueryFullProcessImageName(process, 0, name, ref size)) info.Path = name.ToString();
+                StringBuilder id = new StringBuilder(260);
+                uint length = (uint)id.Capacity;
+                if (Native.GetApplicationUserModelId(process, ref length, id) == 0) info.Aumid = id.ToString();
                 IntPtr token;
                 if (Native.OpenProcessToken(process, Native.TOKEN_QUERY, out token))
                 {

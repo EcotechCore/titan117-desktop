@@ -83,8 +83,10 @@ function scheduler(
   started: { kind: string; text: string; allow?: string[] }[]
   clock: { now: number }
   running: Set<string>
+  marked: string[]
 } {
   const clock = { now: options.start ?? at('2026-11-24T10:00:00') }
+  const marked: string[] = []
   const started: { kind: string; text: string; allow?: string[] }[] = []
   const running = new Set<string>()
   const runtime = {
@@ -108,15 +110,16 @@ function scheduler(
     defaultModel: () => MODEL,
     locked: options.locked ?? (() => null),
     folders: () => ({ allowed: options.allowed ?? [], core: [] }),
+    started: (taskId) => void marked.push(taskId),
     onChange: () => undefined,
     now: () => clock.now
   })
-  return { auto, started, clock, running }
+  return { auto, started, clock, running, marked }
 }
 
 describe('the scheduler', () => {
   it('runs what is due, once, and moves on', () => {
-    const { auto, started, clock } = scheduler()
+    const { auto, started, clock, marked } = scheduler()
     const s = auto.schedules.create({
       name: 'Morning briefing',
       when: { kind: 'daily', time: '08:00' },
@@ -135,6 +138,8 @@ describe('the scheduler', () => {
     const after = auto.schedules.get('morning briefing')!
     expect(after.nextAt).toBe(at('2026-11-26T08:00:00'))
     expect(after.lastTaskId).toBe('t1')
+    // Marked as a schedule's task as it starts: it never uses desktop apps (decisions §89.6).
+    expect(marked).toEqual(['t1'])
   })
 
   it('catches up with one run after days off, and says so', () => {

@@ -1,0 +1,158 @@
+/**
+ * Settings → Computer use (decisions §89.4, §89.8): the user's own changes to
+ * what desktop apps may be used. Only the laptop's own window reaches this,
+ * through the local API: no tool writes it, so an agent can't, and no remote
+ * command does, so a phone, a browser or a chat can't.
+ *
+ *   - a view-only app may be raised to full, one app at a time, after its warning;
+ *   - any app may be added to Never; our own Never list and Titan117 itself stay;
+ *   - what one computer-use task may spend before it stops and asks.
+ */
+import type { ComputerSettingsState } from '../../../shared/protocol'
+import type { ComputerHost, OpenApp } from './service'
+import { readSettings, stillThe, type AppChoice, type ComputerSettings } from './levels'
+
+export class ComputerSettingsError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'ComputerSettingsError'
+  }
+}
+
+/** The most a user may set for one computer-use task. */
+export const MAX_TASK_LIMIT_USD = 50
+
+/** `stale`: raised apps whose program was replaced or signed by someone else since; the raise is off. */
+export type ComputerSettingsView = ComputerSettingsState
+
+export type ComputerSettingsChange =
+  /** `confirmed`: the user read the warning and pressed the button under it. */
+  | { action: 'raise'; path: string; confirmed: boolean }
+  | { action: 'lower'; path: string }
+  | { action: 'never'; path: string }
+  | { action: 'allow'; path: string }
+  | { action: 'limit'; usd: number }
+
+export interface ComputerSettingsService {
+  get(): ComputerSettings
+  view(): Promise<ComputerSettingsView>
+  change(change: ComputerSettingsChange): Promise<ComputerSettings>
+}
+
+const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
+/** What the window sent, checked. */
+export function checkChange(body: unknown): ComputerSettingsChange {
+  const from = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>
+  const action = from['action']
+  if (action === 'limit') {
+    const usd = Number(from['usd'])
+    if (!Number.isFinite(usd) || usd < 0.1 || usd > MAX_TASK_LIMIT_USD)
+      throw new ComputerSettingsError(
+        `The limit for one task is between $0.10 and $${MAX_TASK_LIMIT_USD}.`
+      )
+    return { action, usd: Math.round(usd * 100) / 100 }
+  }
+  if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
+    throw new ComputerSettingsError('Unknown change.')
+  const path = from['path']
+  if (typeof path !== 'string' || !path.trim() || path.length > 1024)
+    throw new ComputerSettingsError('Name the program.')
+  if (action === 'raise') return { action, path, confirmed: from['confirmed'] === true }
+  return { action, path }
+}
+
+export function createComputerSettings(deps: {
+  read(): unknown
+  write(next: ComputerSettings): void
+  host: ComputerHost
+  problem(): string | null
+}): ComputerSettingsService {
+  const get = (): ComputerSettings => readSettings(deps.read())
+  const choice = (app: OpenApp): AppChoice => ({
+    path: app.path,
+    signer: app.signer,
+    name: app.name
+  })
+
+  return {
+    get,
+
+    async view() {
+      const settings = get()
+      const problem = deps.problem()
+      if (problem) return { problem, settings, apps: [], stale: [] }
+      try {
+        const apps = await deps.host.openApps()
+        const stale: string[] = []
+        for (const raised of settings.raised) {
+          const now = await deps.host.inspect(raised.path)
+          if (
+            now.builtIn !== 'view' ||
+            !stillThe(raised, { path: now.path, signer: now.signer, original: '', product: '' })
+          )
+            stale.push(raised.path)
+        }
+        return { problem: null, settings, apps, stale }
+      } catch (error) {
+        // The helper didn't start (Windows may block an unsigned build): the lists still show.
+        return { problem: (error as Error).message, settings, apps: [], stale: [] }
+      }
+    },
+
+    async change(change) {
+      const settings = get()
+      if (change.action === 'limit') {
+        deps.write({ ...settings, taskLimitUsd: change.usd })
+        return get()
+      }
+      // Taking a change back needs nothing read: only the list gets shorter.
+      if (change.action === 'lower') {
+        deps.write({
+          ...settings,
+          raised: settings.raised.filter((c) => !same(c.path, change.path))
+        })
+        return get()
+      }
+      if (change.action === 'allow') {
+        deps.write({ ...settings, never: settings.never.filter((c) => !same(c.path, change.path)) })
+        return get()
+      }
+      const problem = deps.problem()
+      if (problem) throw new ComputerSettingsError(problem)
+      const app = await deps.host.inspect(change.path)
+      if (change.action === 'never') {
+        if (app.own) throw new ComputerSettingsError('Titan117 itself is never used already.')
+        if (app.builtIn === 'never')
+          throw new ComputerSettingsError(`${app.name} is never used already.`)
+        deps.write({
+          ...settings,
+          never: [...settings.never.filter((c) => !same(c.path, app.path)), choice(app)],
+          // An app can't be both raised and never.
+          raised: settings.raised.filter((c) => !same(c.path, app.path))
+        })
+        return get()
+      }
+      // A raise: only a view-only app, never one on a Never list, and only after the warning.
+      if (app.own || app.builtIn === 'never')
+        throw new ComputerSettingsError(`${app.name} is never used, and that can't be changed.`)
+      if (settings.never.some((c) => same(c.path, app.path)))
+        throw new ComputerSettingsError(
+          `${app.name} is on your Never list. Take it off that list first.`
+        )
+      if (app.builtIn !== 'view' || !app.raiseWarning)
+        throw new ComputerSettingsError(
+          app.builtIn === 'click'
+            ? `${app.name} is click only (a code editor), and that can't be changed.`
+            : `${app.name} already has full access.`
+        )
+      if (!change.confirmed)
+        throw new ComputerSettingsError(`Read the warning first: ${app.raiseWarning}`)
+      deps.write({
+        ...settings,
+        raised: [...settings.raised.filter((c) => !same(c.path, app.path)), choice(app)]
+      })
+      return get()
+    }
+  }
+}

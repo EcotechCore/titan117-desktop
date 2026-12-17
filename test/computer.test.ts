@@ -1,7 +1,7 @@
 // Computer use on the desktop (features 8.8, 8.9; decisions §89): app levels,
 // the plan card, what asks and what never happens, taking over, and how a
 // screenshot reaches each kind of model.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatMessage, PictureRef } from '../src/shared/protocol'
 import { toAnthropic } from '../src/engine/lib/anthropic'
 import {
@@ -9,14 +9,23 @@ import {
   canRaise,
   levelFor,
   NO_SETTINGS,
+  readSettings,
+  type AppChoice,
   type AppFacts
 } from '../src/engine/lib/computer/levels'
+import {
+  checkChange,
+  ComputerSettingsError,
+  createComputerSettings
+} from '../src/engine/lib/computer/settings'
 import { normalKeys, type ComputerAccess } from '../src/engine/lib/computer/service'
+import { startProblem } from '../src/engine/lib/computer/helper'
 import { PermissionError } from '../src/engine/lib/folders'
 import { toHistory } from '../src/engine/lib/llama'
 import { toWire } from '../src/engine/lib/openrouter'
 import { latestPictures } from '../src/engine/lib/pictures'
 import { fakeComputer, someWindows, type FakeComputer } from './fakes'
+import { call, MODEL, scripted, tempFolder, testEngine, until, type TestEngine } from './helpers'
 
 const app = (path: string, product = '', original = ''): AppFacts => ({
   path,
@@ -50,7 +59,12 @@ describe('app levels', () => {
     const cmd = app('C:\\Windows\\System32\\cmd.exe')
     const code = app('C:\\x\\Code.exe')
     const excel = app('C:\\Office\\EXCEL.EXE')
-    const raised = { raised: [chrome.path.toUpperCase(), cmd.path, code.path], never: [excel.path] }
+    const choice = (path: string): AppChoice => ({ path, signer: '', name: '' })
+    const raised = {
+      raised: [choice(chrome.path.toUpperCase()), choice(cmd.path), choice(code.path)],
+      never: [choice(excel.path)],
+      taskLimitUsd: 1
+    }
     expect(levelFor(chrome, NO_SETTINGS)).toBe('view')
     expect(levelFor(chrome, raised)).toBe('full')
     // A never-app can't be raised; a click-only app stays click only.
@@ -64,10 +78,46 @@ describe('app levels', () => {
     expect(levelFor(excel, NO_SETTINGS, [excel.path.toLowerCase()])).toBe('never')
   })
 
+  it('knows a password manager and a trading app by who signed them', () => {
+    const signed = (path: string, signer: string): AppFacts => ({ ...app(path), signer })
+    // Renamed, with no version information left: the signature still says what it is.
+    expect(builtInLevel(signed('C:\\Temp\\notes.exe', 'AgileBits Inc.'))).toBe('never')
+    expect(builtInLevel(signed('C:\\Temp\\tool.exe', 'Bitwarden Inc.'))).toBe('never')
+    expect(builtInLevel(signed('C:\\Temp\\app.exe', 'MetaQuotes Ltd'))).toBe('view')
+    expect(builtInLevel(signed('C:\\Temp\\app.exe', 'Microsoft Corporation'))).toBe('full')
+  })
+
+  it('keeps a raise only while the same publisher signs the program', () => {
+    const chrome: AppFacts = { ...app('C:\\x\\chrome.exe'), signer: 'Google LLC' }
+    const settings = {
+      ...NO_SETTINGS,
+      raised: [{ path: chrome.path, signer: 'Google LLC', name: 'Google Chrome' }]
+    }
+    expect(levelFor(chrome, settings)).toBe('full')
+    // Another program put in its place, unsigned or signed by someone else, is view only again.
+    expect(levelFor({ ...chrome, signer: '' }, settings)).toBe('view')
+    expect(levelFor({ ...chrome, signer: 'Someone Else Ltd' }, settings)).toBe('view')
+  })
+
+  it('reads settings an older build saved', () => {
+    expect(readSettings(null)).toEqual(NO_SETTINGS)
+    expect(readSettings({ raised: ['C:\\x\\chrome.exe'], never: [7, { path: '' }] })).toEqual({
+      raised: [{ path: 'C:\\x\\chrome.exe', signer: '', name: '' }],
+      never: [],
+      taskLimitUsd: 1
+    })
+    expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)
+    expect(readSettings({ taskLimitUsd: 2.5 }).taskLimitUsd).toBe(2.5)
+  })
+
   it('reads shortcuts the same however they are written', () => {
     expect(normalKeys('Ctrl + Enter')).toBe('ctrl+enter')
     expect(normalKeys('shift+control+S')).toBe('ctrl+shift+s')
     expect(normalKeys('Return')).toBe('enter')
+    // The names Claude's computer toolset writes.
+    expect(normalKeys('Page_Down')).toBe('pagedown')
+    expect(normalKeys('ctrl+BackSpace')).toBe('ctrl+backspace')
+    expect(normalKeys('KP_Enter')).toBe('enter')
   })
 })
 
@@ -270,8 +320,15 @@ describe('a computer-use task', () => {
   it("uses what the user set: a raised browser is full, a never-app can't be planned", async () => {
     const computer = fakeComputer(someWindows())
     computer.settings = {
-      raised: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'],
-      never: ['C:\\Apps\\Notes\\notes.exe']
+      raised: [
+        {
+          path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+          signer: '',
+          name: 'Google Chrome'
+        }
+      ],
+      never: [{ path: 'C:\\Apps\\Notes\\notes.exe', signer: '', name: 'Notes' }],
+      taskLimitUsd: 1
     }
     const t = task(computer)
     expect(await refused(t.access.plan('x', ['Notes']))).toMatch(/never used/)
@@ -354,5 +411,545 @@ describe('a screenshot on its way to a model', () => {
   it('is named, not shown, to a local model', () => {
     const history = toHistory('system', talk.slice(0, 3))
     expect(JSON.stringify(history)).toMatch(/can't see the picture/)
+  })
+})
+
+describe('Settings → Computer use', () => {
+  function page(windows = someWindows()): {
+    computer: FakeComputer
+    service: ReturnType<typeof createComputerSettings>
+    saved(): unknown
+  } {
+    const computer = fakeComputer(windows)
+    let saved: unknown = null
+    const service = createComputerSettings({
+      read: () => saved,
+      write: (next) => {
+        saved = next
+        computer.settings = next
+      },
+      host: computer.host,
+      problem: () => null
+    })
+    return { computer, service, saved: () => saved }
+  }
+  const refusedChange = async (work: Promise<unknown>): Promise<string> => {
+    try {
+      await work
+    } catch (error) {
+      expect(error).toBeInstanceOf(ComputerSettingsError)
+      return (error as Error).message
+    }
+    throw new Error('It was not refused.')
+  }
+  const pathOf = (computer: FakeComputer, title: RegExp): string =>
+    computer.windows.find((w) => title.test(w.title))!.path
+
+  it('lists the open apps with our level, the level now and who signed them', async () => {
+    const { service, computer } = page()
+    computer.windows[2].signer = 'Google LLC'
+    const view = await service.view()
+    expect(view.problem).toBeNull()
+    const chrome = view.apps.find((a) => /chrome/i.test(a.path))!
+    expect(chrome).toMatchObject({ builtIn: 'view', level: 'view', signer: 'Google LLC' })
+    expect(chrome.raiseWarning).toMatch(/won't pass Titan117's site checks/)
+    // A terminal is listed as never, with nothing to raise.
+    const shell = view.apps.find((a) => a.builtIn === 'never')!
+    expect(shell.raiseWarning).toBeNull()
+  })
+
+  it('raises a view-only app only after its warning, and takes it back', async () => {
+    const { service, computer, saved } = page()
+    const chrome = pathOf(computer, /chrome/i)
+    expect(
+      await refusedChange(service.change({ action: 'raise', path: chrome, confirmed: false }))
+    ).toMatch(/Read the warning first/)
+    expect(saved()).toBeNull()
+    await service.change({ action: 'raise', path: chrome, confirmed: true })
+    expect(service.get().raised.map((c) => c.path)).toEqual([chrome])
+    expect((await service.view()).apps.find((a) => a.path === chrome)!.level).toBe('full')
+    await service.change({ action: 'lower', path: chrome })
+    expect(service.get().raised).toEqual([])
+  })
+
+  it('refuses to raise a terminal, a code editor, a full app or a never-listed app', async () => {
+    const { service, computer } = page()
+    const raise = (title: RegExp): Promise<unknown> =>
+      service.change({ action: 'raise', path: pathOf(computer, title), confirmed: true })
+    expect(await refusedChange(raise(/powershell|terminal|cmd/i))).toMatch(/never used/)
+    expect(await refusedChange(raise(/code/i))).toMatch(/click only/)
+    expect(await refusedChange(raise(/notes/i))).toMatch(/already has full access/)
+    const chrome = pathOf(computer, /chrome/i)
+    await service.change({ action: 'never', path: chrome })
+    expect(await refusedChange(raise(/chrome/i))).toMatch(/Never list/)
+    expect(service.get().raised).toEqual([])
+  })
+
+  it('puts an app on Never, which wins over a raise, and takes it off again', async () => {
+    const { service, computer } = page()
+    const chrome = pathOf(computer, /chrome/i)
+    const notes = pathOf(computer, /notes/i)
+    await service.change({ action: 'raise', path: chrome, confirmed: true })
+    await service.change({ action: 'never', path: chrome })
+    await service.change({ action: 'never', path: notes })
+    expect(service.get().raised).toEqual([])
+    const t = task(computer)
+    t.answers.push(true)
+    expect(await refused(t.access.plan('Write', ['Notes']))).toMatch(/never used/)
+    await service.change({ action: 'allow', path: notes })
+    t.answers.push(true)
+    expect(await t.access.plan('Write', ['Notes'])).toHaveLength(1)
+    // Our own Never list and Titan117 itself aren't the user's to add or remove.
+    expect(
+      await refusedChange(
+        service.change({ action: 'never', path: pathOf(computer, /powershell|terminal|cmd/i) })
+      )
+    ).toMatch(/never used already/)
+  })
+
+  it('says a raise is off when the program was replaced', async () => {
+    const { service, computer } = page()
+    const window = computer.windows.find((w) => /chrome/i.test(w.title))!
+    window.signer = 'Google LLC'
+    await service.change({ action: 'raise', path: window.path, confirmed: true })
+    expect((await service.view()).stale).toEqual([])
+    window.signer = ''
+    const view = await service.view()
+    expect(view.stale).toEqual([window.path])
+    expect(view.apps.find((a) => a.path === window.path)!.level).toBe('view')
+  })
+
+  it('takes the limit for one task between $0.10 and $50', async () => {
+    const { service } = page()
+    expect(service.get().taskLimitUsd).toBe(1)
+    await service.change(checkChange({ action: 'limit', usd: 2.5 }))
+    expect(service.get().taskLimitUsd).toBe(2.5)
+    expect(() => checkChange({ action: 'limit', usd: 0 })).toThrow(ComputerSettingsError)
+    expect(() => checkChange({ action: 'limit', usd: 500 })).toThrow(ComputerSettingsError)
+    expect(() => checkChange({ action: 'raise' })).toThrow(/Name the program/)
+    expect(() => checkChange({ action: 'everything', path: 'x' })).toThrow(/Unknown change/)
+    // The warning has to be confirmed by the window itself: anything but true is a no.
+    expect(checkChange({ action: 'raise', path: 'C:\\x.exe', confirmed: 'yes' })).toMatchObject({
+      confirmed: false
+    })
+  })
+
+  it('says in plain words that Windows blocked the helper', () => {
+    const blocked = startProblem(Object.assign(new Error('spawn UNKNOWN'), { code: 'UNKNOWN' }))
+    expect(blocked).toBeInstanceOf(PermissionError)
+    expect(blocked.message).toMatch(/Windows didn't let the part that uses desktop apps start/)
+    expect(
+      startProblem(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })).message
+    ).toMatch(/didn't start: spawn ENOENT/)
+  })
+
+  it("still shows the lists when the helper can't start", async () => {
+    const computer = fakeComputer(someWindows())
+    const service = createComputerSettings({
+      read: () => ({ never: [{ path: 'C:\\x\\a.exe', signer: '', name: 'A' }] }),
+      write: () => undefined,
+      host: computer.host,
+      problem: () => 'Windows blocked it.'
+    })
+    const view = await service.view()
+    expect(view).toMatchObject({ problem: 'Windows blocked it.', apps: [] })
+    expect(view.settings.never).toHaveLength(1)
+    expect(await refusedChange(service.change({ action: 'never', path: 'C:\\x\\b.exe' }))).toMatch(
+      /Windows blocked it/
+    )
+  })
+})
+
+describe('the card for a control that cannot be read (decisions §89.3)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  /** The unnamed button in Notes is at (250, 20) on the screen: (125, 10) in the picture. */
+  const unnamed = { x: 125, y: 10 }
+
+  it('carries a picture of the spot, and still asks in words when there is none', async () => {
+    const computer = fakeComputer(someWindows())
+    const cards: { summary: string; picture?: { width: number; data: Buffer } }[] = []
+    const access = computer.host.forTask('t1', async (summary, _elsewhere, picture) => {
+      cards.push({ summary, picture })
+      return cards.length === 1
+    })
+    await access.plan('Tidy up', ['Notes'])
+    expect(await refused(access.click(unnamed))).toMatch(/didn't approve that click/)
+    expect(cards[1].summary).toMatch(/can't read the name of.*The picture shows the spot/)
+    expect(cards[1].picture?.width).toBe(240)
+    expect(cards[1].picture?.data.toString()).toBe('crop 250,20')
+    computer.noCrop = true
+    await refused(access.click(unnamed))
+    expect(cards[2].summary).toMatch(/can't read the name of/)
+    expect(cards[2].summary).not.toMatch(/picture/)
+    expect(cards[2].picture).toBeUndefined()
+    // A named control that is a final step asks without a picture: its name says what it is.
+    await refused(access.click({ x: 75, y: 10 }))
+    expect(cards[3].picture).toBeUndefined()
+    expect(computer.actions).toEqual([])
+  })
+
+  it('keeps the picture on the laptop with the task, and the card names it', async () => {
+    const computer = fakeComputer(someWindows())
+    const model = scripted([
+      { toolCalls: [{ name: 'computer_plan', input: { plan: 'Tidy up', apps: ['Notes'] } }] },
+      { toolCalls: [{ name: 'computer_click', input: unnamed }] },
+      { text: 'Stopped.' }
+    ])
+    engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL
+    })
+    const taskId = body.task.id as string
+    const pending = (): ReturnType<TestEngine['parts']['store']['listApprovals']>[number] =>
+      engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0]
+    const plan = await until(pending, 10_000)
+    await call(engine, 'POST', `/v1/approvals/${plan.id}`, { answer: 'approve' })
+    const card = await until(() => (pending()?.id !== plan.id ? pending() : undefined), 10_000)
+    const picture = card.input.picture as { id: string; mime: string; width: number }
+    expect(picture).toMatchObject({ mime: 'image/jpeg', width: 240 })
+    // Only the picture's id is on the card; its bytes are read from this laptop's own store.
+    expect(JSON.stringify(card.input)).not.toContain(Buffer.from('crop 250,20').toString('base64'))
+    const shown = await call(engine, 'GET', `/v1/tasks/${taskId}/picture?id=${picture.id}`)
+    expect(shown.body.dataUrl).toBe(
+      `data:image/jpeg;base64,${Buffer.from('crop 250,20').toString('base64')}`
+    )
+    await call(engine, 'POST', `/v1/approvals/${card.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(computer.actions).toEqual([])
+  })
+})
+
+describe('what a computer-use task may spend (decisions §89.8)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  const plan = { name: 'computer_plan', input: { plan: 'Read the note', apps: ['Notes'] } }
+  const look = { name: 'computer_controls', input: { app: 'Notes' } }
+
+  /** A task whose every step costs `cost`; `answers` are given to the cards in turn. */
+  async function spend(
+    cost: number,
+    answers: ('approve' | 'deny')[],
+    limits?: { task: number }
+  ): Promise<{ note: string | null; costUsd: number; asked: string[]; steps: number }> {
+    let n = 0
+    const fetchCostly: typeof fetch = (input, init) => {
+      if (String(input).endsWith('/models')) return scripted([]).fetch(input, init)
+      n += 1
+      // The same call again and again would be a loop: each step reads something else.
+      return scripted([
+        {
+          cost,
+          toolCalls: [n === 1 ? plan : { ...look, input: { app: n % 2 ? 'Notes' : 'notes' } }]
+        }
+      ]).fetch(input, init)
+    }
+    engine = await testEngine({
+      fetch: fetchCostly,
+      folder: tempFolder(),
+      computer: fakeComputer(someWindows()).host
+    })
+    if (limits)
+      await call(engine, 'PUT', '/v1/limits', {
+        ...limits,
+        scheduled: null,
+        day: null,
+        takeover: null
+      })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Read the note that is open in Notes',
+      model: MODEL
+    })
+    const taskId = body.task.id as string
+    const asked: string[] = []
+    for (const answer of answers) {
+      const approval = await until(
+        () => engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0],
+        10_000
+      )
+      asked.push(approval.summary)
+      await call(engine, 'POST', `/v1/approvals/${approval.id}`, { answer })
+    }
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    const task = engine.parts.store.getTask(taskId)!
+    return { note: task.note, costUsd: task.costUsd, asked, steps: task.steps }
+  }
+
+  it('goes past the usual limit for a task, then stops and asks at $1', async () => {
+    const done = await spend(0.3, ['approve', 'deny'])
+    // Four steps of $0.30: over the usual $0.50 without stopping, asked at $1.20.
+    expect(done.asked[1]).toMatch(/has spent \$1\.20 using your desktop apps.*up to \$1\.00 more/)
+    expect(done.note).toMatch(
+      /Stopped at \$1\.20 \(180 credits\), the limit for a task that uses your desktop apps/
+    )
+    expect(done.costUsd).toBeCloseTo(1.2)
+  })
+
+  it('spends that much again after a yes, and asks again', async () => {
+    const done = await spend(0.3, ['approve', 'approve', 'deny'])
+    expect(done.asked).toHaveLength(3)
+    expect(done.asked[2]).toMatch(/has spent \$2\.40/)
+    expect(done.costUsd).toBeCloseTo(2.4)
+  })
+
+  it("keeps the user's own limit for one task as the hard stop", async () => {
+    // 225 credits are $1.50: the card at $1.20 is answered yes, and the task still stops at $1.50.
+    const done = await spend(0.3, ['approve', 'approve'], { task: 225 })
+    expect(done.note).toMatch(/the cost limit for one task/)
+    expect(done.costUsd).toBeCloseTo(1.5)
+  })
+
+  it('gets more steps than a task that only reads and writes', async () => {
+    const done = await spend(0.001, ['approve'])
+    expect(done.note).toMatch(/Stopped after 150 steps/)
+    expect(done.steps).toBe(150)
+  }, 60_000)
+})
+
+describe('a locked laptop, Store apps and several screens (decisions §89.5)', () => {
+  const yes = async (): Promise<boolean> => true
+
+  it('waits while the laptop is locked, says so, and goes on when it is unlocked', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.locked = true
+    computer.emit({ event: 'locked', why: '' })
+    let done = false
+    const typing = access.type('hello').then(() => (done = true))
+    await new Promise((r) => setTimeout(r, 80))
+    expect(done).toBe(false)
+    expect(computer.actions).toEqual([])
+    expect(computer.lockNotes).toEqual(['t1 waits'])
+    computer.locked = false
+    computer.emit({ event: 'unlocked', why: '' })
+    await typing
+    expect(computer.lockNotes).toEqual(['t1 waits', 't1 goes on'])
+    expect(computer.actions).toEqual(['type hello'])
+  })
+
+  it('goes on when the unlock was missed: the helper is asked again', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.emit({ event: 'locked', why: '' })
+    // No "unlocked" comes; the helper's status says the lock screen is gone.
+    await access.type('hello')
+    expect(computer.lockNotes).toEqual(['t1 waits', 't1 goes on'])
+  })
+
+  it('does not show a plan card on a locked laptop: it waits first', async () => {
+    const computer = fakeComputer(someWindows())
+    let asked = 0
+    const access = computer.host.forTask('t1', async () => {
+      asked++
+      return true
+    })
+    computer.locked = true
+    const planning = access.plan('Tidy up', ['Notes'])
+    await new Promise((r) => setTimeout(r, 80))
+    expect(asked).toBe(0)
+    computer.locked = false
+    await planning
+    expect(asked).toBe(1)
+  })
+
+  it('ends the wait when the task is stopped', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    computer.locked = true
+    computer.emit({ event: 'locked', why: '' })
+    const typing = refused(access.type('hello'))
+    await new Promise((r) => setTimeout(r, 40))
+    computer.emit({ event: 'stop', why: 'esc' })
+    expect(await typing).toMatch(/stopped/)
+    expect(computer.actions).toEqual([])
+  })
+
+  it('starts a Store app by its package name, and an ordinary one by its file', async () => {
+    const windows = someWindows()
+    const notes = windows.find((w) => w.title.includes('Notes'))!
+    notes.aumid = 'Contoso.Notes_8wekyb3d8bbwe!App'
+    const computer = fakeComputer(windows)
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes', 'Mail'])
+    // Both were closed since: opening one starts it again.
+    computer.windows.length = 0
+    await access.open('Notes')
+    await access.open('Mail')
+    const launches = computer.actions.filter((a) => a.startsWith('launch'))
+    expect(launches[0]).toBe(`launch ${notes.path} as Contoso.Notes_8wekyb3d8bbwe!App`)
+    expect(launches[1]).toMatch(/^launch /)
+    expect(launches[1]).not.toMatch(/ as /)
+  })
+
+  it('says which screen a picture is of when there are several', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    expect((await access.screenshot()).note).toMatch(/^The screen, 1370×770/)
+    computer.screens = 2
+    expect((await access.screenshot()).note).toMatch(/^Screen 1 of 2, 1370×770/)
+    expect((await access.screenshot(2)).note).toMatch(/^Screen 2 of 2/)
+  })
+
+  it('tells the app to keep its own windows out of pictures while a task uses the desktop', async () => {
+    const computer = fakeComputer(someWindows())
+    const access = computer.host.forTask('t1', yes)
+    await access.plan('Tidy up', ['Notes'])
+    expect(computer.using).toEqual([true])
+    await computer.host.release('t1')
+    expect(computer.using).toEqual([true, false])
+  })
+})
+
+describe('where computer use may start (decisions §89.6)', () => {
+  let engine: TestEngine | null = null
+  afterEach(async () => {
+    await engine?.close()
+    engine = null
+  })
+
+  const planThenStop = (): ReturnType<typeof scripted> =>
+    scripted([
+      { toolCalls: [{ name: 'computer_plan', input: { plan: 'Tidy up', apps: ['Notes'] } }] },
+      { toolCalls: [{ name: 'computer_click', input: { x: 75, y: 10 } }] },
+      { text: 'Done.' }
+    ])
+  const pendingOf = (taskId: string) => () =>
+    engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0]
+  const remoteCard = async (id: string): Promise<{ laptopOnly: boolean; secondFactor: boolean }> =>
+    (await call(engine!, 'GET', '/v1/remote')).body.approvals.find(
+      (a: { id: string }) => a.id === id
+    )
+
+  it('lets the paired device that started the task approve the plan after a second factor', async () => {
+    const computer = fakeComputer(someWindows())
+    const notes: { title: string; body: string }[] = []
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host,
+      onRemoteDesktop: (note) => notes.push(note)
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL,
+      startedFrom: 'device'
+    })
+    expect(body.task.startedFrom).toBe('device')
+    const taskId = body.task.id as string
+    const plan = await until(pendingOf(taskId), 10_000)
+    expect(await remoteCard(plan.id)).toMatchObject({ laptopOnly: true, secondFactor: true })
+    // Without the checked second factor it stays a laptop-only card.
+    const plain = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve'
+    })
+    expect(plain.status).toBe(403)
+    const proven = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(proven.status).toBe(200)
+    // The final step ("Send" in Notes) is still answered on the laptop only.
+    const final = await until(
+      () => (pendingOf(taskId)()?.id !== plan.id ? pendingOf(taskId)() : undefined),
+      10_000
+    )
+    expect(final.summary).toMatch(/final step/)
+    expect(await remoteCard(final.id)).toMatchObject({ laptopOnly: true, secondFactor: false })
+    const refusedFinal = await call(engine, 'POST', `/v1/remote-approvals/${final.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(refusedFinal.status).toBe(403)
+    // Unless the user switched "actions outside" to a second factor.
+    await call(engine, 'PUT', '/v1/remote-settings', { secondFactor: ['external'] })
+    expect(await remoteCard(final.id)).toMatchObject({ laptopOnly: true, secondFactor: true })
+    await call(engine, 'POST', `/v1/approvals/${final.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    // Each start tells the laptop and the other devices.
+    expect(notes).toHaveLength(1)
+    expect(notes[0].title).toBe('Titan is using your desktop apps')
+    expect(notes[0].body).toMatch(/Notes.*started from the web or phone/)
+  })
+
+  it('keeps the plan card on the laptop for a task started there, and tells no one', async () => {
+    const computer = fakeComputer(someWindows())
+    const notes: unknown[] = []
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host,
+      onRemoteDesktop: (note) => notes.push(note)
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Tidy up', model: MODEL })
+    expect(body.task.startedFrom ?? null).toBeNull()
+    const taskId = body.task.id as string
+    const plan = await until(pendingOf(taskId), 10_000)
+    expect(await remoteCard(plan.id)).toMatchObject({ laptopOnly: true, secondFactor: false })
+    const proven = await call(engine, 'POST', `/v1/remote-approvals/${plan.id}`, {
+      answer: 'approve',
+      secondFactor: true
+    })
+    expect(proven.status).toBe(403)
+    await call(engine, 'POST', `/v1/approvals/${plan.id}`, { answer: 'approve' })
+    const final = await until(
+      () => (pendingOf(taskId)()?.id !== plan.id ? pendingOf(taskId)() : undefined),
+      10_000
+    )
+    await call(engine, 'POST', `/v1/approvals/${final.id}`, { answer: 'deny' })
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(notes).toEqual([])
+  })
+
+  it('never uses desktop apps in a task a chat started', async () => {
+    const computer = fakeComputer(someWindows())
+    const model = planThenStop()
+    engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Tidy up Notes',
+      model: MODEL,
+      startedFrom: 'chat'
+    })
+    const taskId = body.task.id as string
+    await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+    expect(engine.parts.store.listApprovals({ taskId })).toEqual([])
+    expect(computer.actions).toEqual([])
+    const refusals = engine.parts.store
+      .listMessages(taskId)
+      .map(({ message }) => (message.role === 'tool' ? message.output : ''))
+      .filter(Boolean)
+    expect(refusals[0]).toMatch(/can’t be used in a task started from a chat/)
+  })
+
+  it('never uses desktop apps in a task a schedule started, or in a part of one', async () => {
+    const computer = fakeComputer(someWindows())
+    engine = await testEngine({
+      fetch: planThenStop().fetch,
+      folder: tempFolder(),
+      computer: computer.host
+    })
+    const { store, runtime } = engine.parts
+    const task = runtime.start('Tidy up Notes', MODEL)
+    store.markStartedFrom(task.id, 'automation')
+    await until(() => !runtime.isRunning(task.id), 20_000)
+    expect(store.listApprovals({ taskId: task.id })).toEqual([])
+    expect(computer.actions).toEqual([])
+    const outputs = store
+      .listMessages(task.id)
+      .map(({ message }) => (message.role === 'tool' ? message.output : ''))
+      .filter(Boolean)
+    expect(outputs[0]).toMatch(/a schedule or a trigger started/)
   })
 })

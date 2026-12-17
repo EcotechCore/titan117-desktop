@@ -49,6 +49,38 @@ export interface Target {
   label?: string
   text?: string
   css?: string
+  /**
+   * In a desktop app (decisions §89.9): the control's own id, its kind (Button, Edit,
+   * ListItem…), its place among its siblings of that kind, and the window it was in. With
+   * `name`, they are tried in turn: the id, then the name and kind, then the place.
+   */
+  id?: string
+  kind?: string
+  index?: number
+  window?: string
+}
+
+/** The desktop app a recording was made in: its program, and the name the user knows it by. */
+export interface RecordedApp {
+  path: string
+  name: string
+}
+
+/** What the helper reports while the user records in a desktop app. */
+export interface DesktopEvent {
+  kind: 'click' | 'fill' | 'press'
+  target?: Target
+  value?: string
+  key?: string
+  /** A password field: its value was never read. */
+  secret?: boolean
+}
+
+/** The name a desktop app's saved password is kept under, shaped like a site's so the keychain takes it. */
+export function appLoginKey(path: string): string {
+  const file = (path.split(/[\\/]/).pop() ?? '').toLowerCase()
+  const clean = file.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return `${clean.slice(0, 40) || 'app'}.desktop-app`
 }
 
 export type Step =
@@ -84,6 +116,13 @@ export interface Recording {
    * Titan's default profile, which is where older recordings were made.
    */
   profile?: string
+  /**
+   * A recording made in a desktop app (decisions §89.9): it has no address, and its steps
+   * are click, fill, fill_login (the saved password for this app), press and pause.
+   */
+  app?: RecordedApp
+  /** The user chose to replay it with AI (computer use follows the steps), at credit prices. */
+  ai?: boolean
 }
 
 /** What the page script reports while the user records. */
@@ -143,11 +182,17 @@ function checkTarget(raw: unknown, step: number, fallback: Record<string, unknow
     ...(str(t.name, 200) ? { name: str(t.name, 200) } : {}),
     ...(str(t.label ?? fallback.label, 200) ? { label: str(t.label ?? fallback.label, 200) } : {}),
     ...(str(t.text ?? fallback.text, 200) ? { text: str(t.text ?? fallback.text, 200) } : {}),
-    ...(str(t.css, 300) ? { css: str(t.css, 300) } : {})
+    ...(str(t.css, 300) ? { css: str(t.css, 300) } : {}),
+    ...(str(t.id, 200) ? { id: str(t.id, 200) } : {}),
+    ...(/^[A-Za-z]{1,40}$/.test(String(t.kind ?? '')) ? { kind: String(t.kind) } : {}),
+    ...(Number.isInteger(t.index) && (t.index as number) >= 0 && (t.index as number) < 10_000
+      ? { index: t.index as number }
+      : {}),
+    ...(str(t.window, 200) ? { window: str(t.window, 200) } : {})
   }
   // The simple form a model writes: {"action":"click","text":"Save","role":"button"}.
   if (target.role && !target.name && target.text) target.name = target.text
-  if (!target.name && !target.label && !target.text && !target.css)
+  if (!target.name && !target.label && !target.text && !target.css && !target.id)
     throw new AutomationError(`Step ${step}: say which element (its text, label or role and name).`)
   return target
 }
@@ -160,9 +205,19 @@ export function checkRecording(input: unknown, source: string): Recording {
     throw new AutomationError(
       'Name the recording in small letters with dashes, like monthly-report.'
     )
+  // A desktop recording (decisions §89.9) names its app instead of an address.
+  const rawApp = value.app as Record<string, unknown> | null | undefined
+  let app: RecordedApp | undefined
+  if (rawApp && typeof rawApp === 'object') {
+    const path = String(rawApp.path ?? '').trim()
+    if (!/^[A-Za-z]:\\[^<>"|?*\n]{1,400}\.exe$/i.test(path))
+      throw new AutomationError('A desktop recording names the program it was made in.')
+    app = { path, name: str(rawApp.name, 80) || (path.split('\\').pop() ?? path) }
+  }
   let url: URL
   try {
-    url = new URL(String(value.url ?? ''))
+    // Only so the steps below have an address to check against: a desktop recording has none.
+    url = new URL(app ? 'https://desktop.invalid/' : String(value.url ?? ''))
   } catch {
     throw new AutomationError('A recording starts at a web address.')
   }
@@ -174,6 +229,10 @@ export function checkRecording(input: unknown, source: string): Recording {
   const steps: Step[] = rawSteps.map((raw, i) => {
     const s = (raw ?? {}) as Record<string, unknown>
     const n = i + 1
+    if (app && !['click', 'fill', 'fill_login', 'press', 'pause'].includes(String(s.action)))
+      throw new AutomationError(
+        `Step ${n}: in a desktop app the action is one of click, fill, fill_login, press, pause.`
+      )
     switch (s.action) {
       case 'goto': {
         const to = String(s.url ?? '').slice(0, 2000)
@@ -195,6 +254,14 @@ export function checkRecording(input: unknown, source: string): Recording {
           value: String(s.value ?? '').slice(0, 5000)
         }
       case 'fill_login': {
+        // In a desktop app: the saved password for this app, and nothing else (decisions §89.9).
+        if (app)
+          return {
+            action: 'fill_login',
+            target: checkTarget(s.target, n, s),
+            field: 'password',
+            site: appLoginKey(app.path)
+          }
         const site = str(s.site, 200).toLowerCase() || url.hostname
         if (!/^[a-z0-9.-]+$/.test(site))
           throw new AutomationError(`Step ${n}: the site is a host name, like portal.example.com.`)
@@ -264,7 +331,8 @@ export function checkRecording(input: unknown, source: string): Recording {
   return {
     name,
     title: str(value.title, 120) || name,
-    url: url.toString(),
+    url: app ? '' : url.toString(),
+    ...(app ? { app, ...(value.ai === true ? { ai: true } : {}) } : {}),
     variables,
     steps,
     source: str(source, 200) || 'you',
@@ -329,16 +397,41 @@ export function stepsFromEvents(events: RecordedEvent[], startUrl: string): Step
   })
 }
 
+/** Turn what the helper reported in a desktop app into steps (decisions §89.9). */
+export function stepsFromDesktopEvents(events: DesktopEvent[], app: RecordedApp): Step[] {
+  const steps: Step[] = []
+  const same = (a: Target, b: Target): boolean =>
+    (a.id ?? '') === (b.id ?? '') && (a.name ?? '') === (b.name ?? '') && a.kind === b.kind
+  for (const e of events) {
+    if (steps.length >= MAX_STEPS) break
+    const last = steps[steps.length - 1]
+    if (e.kind === 'press' && e.key && KEYS.test(e.key)) steps.push({ action: 'press', key: e.key })
+    else if (e.kind === 'click' && e.target && (e.target.id || e.target.name))
+      steps.push({ action: 'click', target: e.target })
+    else if (e.kind === 'fill' && e.target && (e.target.id || e.target.name)) {
+      const step: Step = e.secret
+        ? { action: 'fill_login', target: e.target, field: 'password', site: appLoginKey(app.path) }
+        : { action: 'fill', target: e.target, value: (e.value ?? '').slice(0, 5000) }
+      // The click that put the cursor in the field says nothing new once the field is filled.
+      if (last?.action === 'click' && same(last.target, e.target)) steps[steps.length - 1] = step
+      else steps.push(step)
+    }
+  }
+  return steps
+}
+
 /** One step in plain words, for the list, the approval card and the model. */
 export function describeStep(step: Step): string {
   const what = (t: Target): string =>
-    t.name
-      ? `${t.role ?? 'element'} "${t.name}"`
-      : t.label
-        ? `the field "${t.label}"`
-        : t.text
-          ? `"${t.text}"`
-          : (t.css ?? 'an element')
+    t.kind
+      ? `the ${t.kind.toLowerCase()} "${t.name ?? t.id ?? ''}"`
+      : t.name
+        ? `${t.role ?? 'element'} "${t.name}"`
+        : t.label
+          ? `the field "${t.label}"`
+          : t.text
+            ? `"${t.text}"`
+            : (t.css ?? 'an element')
   switch (step.action) {
     case 'goto':
       return `Open ${step.url}`
@@ -347,7 +440,9 @@ export function describeStep(step: Step): string {
     case 'fill':
       return `Fill ${what(step.target)} with "${step.value.slice(0, 80)}"`
     case 'fill_login':
-      return `Fill ${what(step.target)} with the saved ${step.field} for ${step.site}`
+      return step.site.endsWith('.desktop-app')
+        ? `Fill ${what(step.target)} with the saved password for this app`
+        : `Fill ${what(step.target)} with the saved ${step.field} for ${step.site}`
     case 'select':
       return `Choose "${step.value}" in ${what(step.target)}`
     case 'press':
@@ -520,7 +615,11 @@ export function captureScript(): void {
   )
 }
 
-function fillVariables(text: string, recording: Recording, values: Record<string, string>): string {
+export function fillVariables(
+  text: string,
+  recording: Recording,
+  values: Record<string, string>
+): string {
   return text.replace(/\{\{([a-z0-9_]+)\}\}/g, (_, name: string) => {
     const variable = recording.variables.find((v) => v.name === name)
     const value = values[name] ?? variable?.default ?? ''
@@ -752,7 +851,7 @@ export function createRecordingStore(deps: {
         throw new AutomationError(
           `There are already ${MAX_RECORDINGS} recordings. Remove one first.`
         )
-      const noted = profileForNewRecording(recording.url)
+      const noted = recording.app ? undefined : profileForNewRecording(recording.url)
       const profile = recording.profile ?? noted
       const saved = { ...recording, ...(profile ? { profile } : {}), updatedAt: Date.now() }
       const text = `${JSON.stringify(saved, null, 2)}\n`

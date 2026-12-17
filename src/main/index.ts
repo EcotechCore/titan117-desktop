@@ -282,6 +282,7 @@ function startEngine(): void {
     (message: {
       type?: string
       running?: number
+      using?: unknown
       mode?: unknown
       note?: { title: string; body: string; taskId: string }
       url?: unknown
@@ -292,9 +293,20 @@ function startEngine(): void {
       else if (message?.type === 'busy') {
         tasksRunning = message.running ?? 0
         keepAwake()
+      } else if (message?.type === 'desktop') {
+        // A task is using desktop apps (decisions §89.5): our own windows stay out of every
+        // picture of the screen meanwhile, the helper's included.
+        desktopInUse = message.using === true
+        for (const window of BrowserWindow.getAllWindows())
+          window.setContentProtection(desktopInUse)
       } else if (message?.type === 'awake' && isAwakeMode(message.mode)) {
         awakeMode = message.mode
         keepAwake()
+      } else if (message?.type === 'remoteDesktop' && message.note) {
+        // A task started from the web or phone now uses desktop apps (decisions §89.6):
+        // the laptop is told even with the window in front, and so are the other devices.
+        notify(message.note, true)
+        remoteHooks?.desktopStarted(message.note)
       } else if (message?.type === 'notify' && message.note) {
         notify(message.note)
         remoteHooks?.notice(message.note)
@@ -326,6 +338,8 @@ function startEngine(): void {
 
 // ---------------------------------------------------------------- awake and notifications
 
+/** A task is using desktop apps: Titan117's windows are left out of screen pictures. */
+let desktopInUse = false
 let awakeBlocker: number | null = null
 let awakeMode: AwakeMode = DEFAULT_AWAKE
 let tasksRunning = 0
@@ -347,9 +361,9 @@ function quietNotice(title: string, body: string): void {
 }
 
 /** Done, failed, paused or needs approval (1.9): only when the window isn't in front. */
-function notify(note: { title: string; body: string; taskId: string }): void {
+function notify(note: { title: string; body: string; taskId: string }, always = false): void {
   const [window] = BrowserWindow.getAllWindows()
-  if (window?.isFocused() || !Notification.isSupported()) return
+  if ((window?.isFocused() && !always) || !Notification.isSupported()) return
   const shown = new Notification({
     title: note.title.slice(0, 80),
     body: note.body.slice(0, 200),
@@ -873,6 +887,8 @@ function start(): void {
 
   // F12 opens DevTools in development; reload shortcuts are ignored in production.
   app.on('browser-window-created', (_, window) => {
+    // Opened while a task uses desktop apps: left out of screen pictures like the others.
+    if (desktopInUse) window.setContentProtection(true)
     optimizer.watchWindowShortcuts(window)
   })
 

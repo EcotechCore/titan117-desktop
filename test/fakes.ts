@@ -5,7 +5,7 @@ import type { ComputerSettings } from '../src/engine/lib/computer/levels'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
-import type { FileAccess } from '../src/engine/lib/folders'
+import { PermissionError, type FileAccess } from '../src/engine/lib/folders'
 import type { SpeechAccess } from '../src/engine/lib/speech'
 import type { TaskNet } from '../src/engine/lib/web'
 
@@ -172,6 +172,10 @@ export interface FakeControl {
   rect: [number, number, number, number]
   password?: boolean
   value?: string
+  /** The control's own id, as UI Automation gives it. */
+  id?: string
+  /** UI Automation can't press or fill it: a replay has to click it. */
+  noPattern?: boolean
 }
 
 export interface FakeWindow {
@@ -180,14 +184,20 @@ export interface FakeWindow {
   path: string
   product?: string
   original?: string
+  /** Who signed the program; '' when it isn't signed. */
+  signer?: string
   elevated?: boolean
   own?: boolean
+  /** A packaged (Store) app's name for Windows. */
+  aumid?: string
   rect: [number, number, number, number]
   controls: FakeControl[]
 }
 
 export interface FakeComputer {
   host: ComputerHost
+  /** The helper itself, for a virtual machine built around it. */
+  helper: ComputerHelper
   windows: FakeWindow[]
   /** What reached the mouse and keyboard: "click 10,20", "type hello", "key ctrl+s". */
   actions: string[]
@@ -196,6 +206,18 @@ export interface FakeComputer {
   /** The window in front and the control with the focus. */
   front: number
   focused: FakeControl | null
+  /** The helper can't make a picture of a spot. */
+  noCrop?: boolean
+  /** The lock screen is up, as the helper's `status` reports it. */
+  locked?: boolean
+  /** The user presses Cancel on the notice before a scheduled replay. */
+  cancelNotice?: boolean
+  /** How many screens there are (default one), and which the last screenshot asked for. */
+  screens?: number
+  /** The tasks told to wait for the lock (true) and to go on (false), in order. */
+  lockNotes: string[]
+  /** Whether a task is using the desktop, each time it changed. */
+  using: boolean[]
   /** The user used their own mouse, pressed Esc twice or clicked Stop. */
   emit(event: HelperEvent): void
   stopped: string[]
@@ -213,6 +235,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
   const listeners: ((event: HelperEvent) => void)[] = []
   const state: FakeComputer = {
     host: undefined as unknown as ComputerHost,
+    helper: undefined as unknown as ComputerHelper,
     windows,
     actions: [],
     commands: [],
@@ -220,7 +243,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     focused: null,
     emit: (event) => listeners.forEach((l) => l(event)),
     stopped: [],
-    settings: { raised: [], never: [] }
+    lockNotes: [],
+    using: [],
+    settings: { raised: [], never: [], taskLimitUsd: 1 }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,
@@ -229,7 +254,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     elevated: w.elevated ?? false,
     minimized: false,
     level: null,
-    own: w.own ?? false
+    own: w.own ?? false,
+    ...(w.aumid ? { aumid: w.aumid } : {})
   })
   const control = (c: FakeControl): Record<string, unknown> => ({
     type: c.type,
@@ -250,8 +276,17 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
         switch (cmd) {
           case 'facts': {
             const w = state.windows.find((each) => each.path === args['path'])
-            return { original: w?.original ?? '', product: w?.product ?? '', signer: '' }
+            return {
+              original: w?.original ?? '',
+              product: w?.product ?? '',
+              signer: w?.signer ?? ''
+            }
           }
+          case 'hello':
+            return { version: 1, hooks: true, vm: true }
+          case 'shutdown':
+            state.actions.push('shutdown')
+            return {}
           case 'windows':
             return { windows: state.windows.map(describe) }
           case 'screenshot':
@@ -264,8 +299,12 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               screenHeight: 1540,
               left: 0,
               top: 0,
-              windows: state.windows.length
+              windows: state.windows.length,
+              screen: Number(args['screen'] ?? 1),
+              screens: state.screens ?? 1
             }
+          case 'status':
+            return { paused: false, locked: state.locked ?? false }
           case 'window-at': {
             const w = at()
             return w ? { window: describe(w) } : {}
@@ -278,6 +317,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             const c = at()?.controls.find((each) => inside(each.rect, x, y))
             return c ? control(c) : { type: 'Pane', name: '', password: false, enabled: true }
           }
+          case 'crop':
+            // A stand-in picture of the spot: a few bytes, the size asked for.
+            return state.noCrop
+              ? {}
+              : {
+                  jpeg: Buffer.from(`crop ${x},${y}`).toString('base64'),
+                  width: Number(args['size']),
+                  height: Number(args['size'])
+                }
           case 'focused':
             return state.focused ? { control: control(state.focused) } : {}
           case 'controls': {
@@ -288,10 +336,61 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.front = Number(args['hwnd'])
             return {}
           case 'launch':
-            state.actions.push(`launch ${String(args['path'])}`)
+            state.actions.push(
+              `launch ${String(args['path'])}${args['aumid'] ? ` as ${String(args['aumid'])}` : ''}`
+            )
             return {}
+          case 'peek':
+          case 'press':
+          case 'fill': {
+            // A recording's replay: the control is found again by its id, or its name and kind.
+            const target = (args['target'] ?? {}) as { id?: string; name?: string; kind?: string }
+            const wanted = String(args['path']).toLowerCase()
+            for (const w of state.windows.filter((each) => each.path.toLowerCase() === wanted)) {
+              const c = w.controls.find(
+                (each) =>
+                  (target.id && each.id === target.id) ||
+                  (target.name &&
+                    each.name === target.name &&
+                    (!target.kind || each.type === target.kind))
+              )
+              if (!c) continue
+              const found = { ...control(c), hwnd: w.hwnd }
+              if (cmd === 'peek') return found
+              if (cmd === 'press') {
+                if (!c.noPattern) state.actions.push(`press ${c.name}`)
+                return { ...found, done: !c.noPattern }
+              }
+              if (c.password && !args['secret'])
+                throw new PermissionError(
+                  'That is a password field: only the saved password for this app goes in it.'
+                )
+              if (args['secret'] && !c.password)
+                throw new PermissionError(
+                  "That isn't a password field any more: the saved password wasn't typed."
+                )
+              if (!c.noPattern)
+                state.actions.push(
+                  args['secret']
+                    ? `fill ${c.name} with the saved password`
+                    : `fill ${c.name} ${String(args['text'])}`
+                )
+              return { ...found, done: !c.noPattern }
+            }
+            throw new PermissionError(
+              `Couldn't find "${target.name ?? target.id}" in the app's windows.`
+            )
+          }
+          case 'record':
+            state.actions.push(args['on'] ? `record ${String(args['text'])}` : 'record off')
+            return {}
+          case 'notice':
+            state.actions.push(`notice ${String(args['text'])} ${String(args['seconds'])}s`)
+            return { cancelled: state.cancelNotice ?? false }
           case 'click':
-            state.actions.push(`click ${x},${y}`)
+            state.actions.push(
+              `click ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
+            )
             return {}
           case 'type':
             state.actions.push(`type ${String(args['text'])}`)
@@ -300,7 +399,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.actions.push(`key ${String(args['keys'])}`)
             return {}
           case 'scroll':
-            state.actions.push(`scroll ${x},${y}`)
+            state.actions.push(
+              `scroll ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
+            )
             return {}
           case 'drag':
             state.actions.push(`drag ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`)
@@ -314,12 +415,19 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     onEvent: (listener) => void listeners.push(listener),
     close: () => undefined
   }
+  state.helper = helper
   state.host = createComputerHost({
     helper: () => helper,
     problem: () => null,
     settings: () => state.settings,
     own: () => ['C:\\Program Files\\Titan117\\Titan117.exe'],
-    onStop: (taskId) => void state.stopped.push(taskId)
+    onStop: (taskId) => void state.stopped.push(taskId),
+    onLocked: (taskId, locked) =>
+      void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
+    onUsing: (using) => void state.using.push(using),
+    lockPollMs: 20,
+    stepSettleMs: 1,
+    launchWaitMs: 50
   })
   return state
 }

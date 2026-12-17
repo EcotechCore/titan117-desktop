@@ -4,7 +4,17 @@
 // Runs in the Windows build job; on a laptop where Windows blocks an unsigned
 // program (Smart App Control) it says so and is skipped.
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -85,6 +95,31 @@ try {
     shot.error
   )
   check('with nothing approved, no window is in the screenshot', shot.windows === 0)
+  check(
+    'the screenshot says which screen it is of',
+    shot.screen === 1 && shot.screens >= 1,
+    `screen ${shot.screen} of ${shot.screens}`
+  )
+  const noScreen = await call('screenshot', { maxSide: 1370, screen: 99 })
+  check('a screen that isn’t there is refused', refused(noScreen), noScreen.error)
+  // The lock screen: the helper says whether it is up. On a build machine it shouldn't be;
+  // if it reads as locked there, every refusal below is the lock's and says so.
+  const status = await call('status')
+  check(
+    'it says whether the laptop is locked',
+    typeof status.locked === 'boolean',
+    `locked: ${status.locked}`
+  )
+  // A Store app is started by its package's name, which must be the approved program's own.
+  const notepad = join(system, 'notepad.exe')
+  await call('policy', { apps: [{ path: notepad, level: 'full' }] })
+  const wrongName = await call('launch', { path: notepad, aumid: 'Some.Other_8wekyb3d8bbwe!App' })
+  check(
+    'a package name that isn’t the program’s own starts nothing',
+    refused(wrongName),
+    wrongName.error
+  )
+  await call('policy', { apps: [] })
   await call('watch', { on: true })
   for (const [what, cmd, args] of [
     ['a click outside the task’s apps', 'click', { x: 200, y: 200 }],
@@ -99,12 +134,71 @@ try {
     check(`${what} is refused`, refused(answer), answer.error)
   }
   await call('watch', { on: false })
+  // Recordings in a desktop app (decisions §89.9): only in an app the user allowed.
+  const save = { name: 'Save', kind: 'Button' }
+  for (const [what, cmd, args] of [
+    ['recording in an app that isn’t approved', 'record', { on: true, path: notepad, text: 'x' }],
+    ['recording in a terminal', 'record', { on: true, path: join(system, 'cmd.exe'), text: 'x' }],
+    ['looking for a control outside the task’s apps', 'peek', { path: notepad, target: save }],
+    ['pressing a control outside the task’s apps', 'press', { path: notepad, target: save }],
+    ['filling a field outside the task’s apps', 'fill', { path: notepad, target: save, text: 'x' }]
+  ]) {
+    const answer = await call(cmd, args)
+    check(`${what} is refused`, refused(answer), answer.error)
+  }
+  check('stopping a recording that never began is fine', (await call('record', { on: false })).ok)
+  const notice = await call('notice', { text: 'Checking the notice', seconds: 0 })
+  check('a notice nobody cancelled says so', notice.ok === true && notice.cancelled === false)
 } catch (error) {
   check('the helper answers every command', false, error.message)
 }
 child.stdin.end()
 if (child.exitCode === null) await new Promise((resolve) => child.on('exit', resolve))
 check('it leaves when the engine closes its input', child.exitCode === 0)
+
+// Inside the virtual machine (decisions §89.13) the helper is spoken to through a folder:
+// the same program, started the same way, here on this computer. (Closing the virtual
+// machine's Windows is never tried here.)
+const exchange = mkdtempSync(join(tmpdir(), 'titan117-exchange-'))
+mkdirSync(join(exchange, 'in'))
+mkdirSync(join(exchange, 'out'))
+const inside = spawn(exe, ['--exchange', exchange], { stdio: 'ignore', windowsHide: true })
+let sent = 0
+const ask = async (cmd, more = {}) => {
+  const id = ++sent
+  const name = String(id).padStart(8, '0')
+  writeFileSync(join(exchange, 'in', `${name}.tmp`), JSON.stringify({ id, cmd, ...more }))
+  renameSync(join(exchange, 'in', `${name}.tmp`), join(exchange, 'in', `${name}.json`))
+  for (const until = Date.now() + 20_000; Date.now() < until;) {
+    const files = readdirSync(join(exchange, 'out')).filter((n) => n.endsWith('.json'))
+    for (const file of files.sort()) {
+      const message = JSON.parse(readFileSync(join(exchange, 'out', file), 'utf8'))
+      rmSync(join(exchange, 'out', file))
+      if (message.id === id) return message
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  }
+  throw new Error(`${cmd}: no answer through the folder in 20 seconds`)
+}
+try {
+  const hello = await ask('hello')
+  check('through a folder it starts and answers', hello.ok === true && hello.vm === true)
+  const list = await ask('windows')
+  check('through a folder it lists windows', list.ok === true && Array.isArray(list.windows))
+  const click = await ask('click', { x: 200, y: 200 })
+  check('through a folder a click outside the task’s apps is refused', refused(click), click.error)
+  await ask('leave')
+  if (inside.exitCode === null)
+    await Promise.race([
+      new Promise((resolve) => inside.on('exit', resolve)),
+      new Promise((resolve) => setTimeout(resolve, 5000))
+    ])
+  check('it leaves when the engine says so', inside.exitCode === 0)
+} catch (error) {
+  check('the helper answers through a folder', false, error.message)
+  inside.kill()
+}
+rmSync(exchange, { recursive: true, force: true })
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed.`)
   process.exit(1)

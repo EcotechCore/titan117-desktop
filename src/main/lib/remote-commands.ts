@@ -81,13 +81,22 @@ export class RemoteCommands {
   async run(
     command: RemoteCommand,
     source: string,
-    checked: { secondFactor?: boolean } = {}
+    checked: {
+      secondFactor?: boolean
+      /** Sent by a paired browser or phone, not a chat channel (decisions §89.6). */
+      device?: boolean
+    } = {}
   ): Promise<CommandResult> {
     try {
       switch (command.type) {
         case 'task.start': {
           // The laptop's default model (Models screen), as for a task typed on the laptop.
-          const body: Record<string, unknown> = { text: command.text }
+          // Where it was started decides whether it may use desktop apps (decisions §89.6):
+          // from a paired browser or phone yes, from a chat never.
+          const body: Record<string, unknown> = {
+            text: command.text,
+            startedFrom: checked.device ? 'device' : 'chat'
+          }
           let ownModel: string | null = null
           if (command.agent) {
             const agent = (await this.agents()).find((a) => a.id === command.agent)

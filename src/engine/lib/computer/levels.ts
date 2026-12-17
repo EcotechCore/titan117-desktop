@@ -10,7 +10,13 @@
  *   never  not touched and never shown (terminals, admin tools, password
  *          managers, Titan117 itself)
  */
-export type AppLevel = 'full' | 'click' | 'view' | 'never'
+import type {
+  ComputerAppChoice,
+  ComputerAppLevel,
+  ComputerUseSettings
+} from '../../../shared/protocol'
+
+export type AppLevel = ComputerAppLevel
 
 /** What the helper reads from a program file. */
 export interface AppFacts {
@@ -23,15 +29,44 @@ export interface AppFacts {
   signer: string
 }
 
+/** One app the user chose in Settings: the program and who signed it when they chose it. */
+export type AppChoice = ComputerAppChoice
+
 /** The user's own changes, made only in Settings on the laptop (§89.4). */
-export interface ComputerSettings {
-  /** View-only apps the user raised to full, by program path. */
-  raised: string[]
-  /** Apps the user never wants used, by program path. */
-  never: string[]
+export type ComputerSettings = ComputerUseSettings
+
+/** A computer-use task stops and asks at $1 unless the user chose another amount (§89.8). */
+export const DEFAULT_TASK_LIMIT_USD = 1
+
+export const NO_SETTINGS: ComputerSettings = {
+  raised: [],
+  never: [],
+  taskLimitUsd: DEFAULT_TASK_LIMIT_USD
 }
 
-export const NO_SETTINGS: ComputerSettings = { raised: [], never: [] }
+/** Settings as they were saved, whatever an older build or a damaged value left there. */
+export function readSettings(raw: unknown): ComputerSettings {
+  const from = (raw ?? {}) as Record<string, unknown>
+  const list = (value: unknown): AppChoice[] =>
+    (Array.isArray(value) ? value : [])
+      .map((item): AppChoice | null => {
+        if (typeof item === 'string') return item ? { path: item, signer: '', name: '' } : null
+        const each = (item ?? {}) as Record<string, unknown>
+        if (typeof each['path'] !== 'string' || !each['path']) return null
+        return {
+          path: each['path'],
+          signer: typeof each['signer'] === 'string' ? each['signer'] : '',
+          name: typeof each['name'] === 'string' ? each['name'] : ''
+        }
+      })
+      .filter((item): item is AppChoice => item !== null)
+  const limit = Number(from['taskLimitUsd'])
+  return {
+    raised: list(from['raised']),
+    never: list(from['never']),
+    taskLimitUsd: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_TASK_LIMIT_USD
+  }
+}
 
 const NEVER = new Set([
   // Terminals and shells.
@@ -127,6 +162,17 @@ const MONEY_NAMES = new Set([
 const MONEY_WORDS =
   /\b(bank|banking|trading|trader|broker|brokerage|crypto|wallet|bitcoin|ethereum|binance|coinbase|kraken|metatrader|tradingview|thinkorswim|e-?banking)\b/i
 
+/**
+ * Publishers whose programs are password managers, whatever the file is called
+ * and whatever its version information says (§89.4: known by the signature too).
+ */
+const NEVER_SIGNERS =
+  /\b(agilebits|1password|bitwarden|dashlane|lastpass|keeper security|nordpass|enpass|siber systems|dominik reichl|keepassxc)\b/i
+
+/** Publishers of trading, crypto and wallet programs: view only. */
+const MONEY_SIGNERS =
+  /\b(binance|coinbase|payward|kraken|ledger|satoshilabs|trezor|exodus movement|metaquotes|interactive brokers|tradingview|etoro|revolut|electrum)\b/i
+
 const EDITORS = new Set([
   'code',
   'code - insiders',
@@ -171,10 +217,15 @@ const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCas
 export function builtInLevel(facts: AppFacts): AppLevel {
   const all = names(facts)
   if (all.length === 0) return 'never'
-  if (all.some((n) => NEVER.has(n))) return 'never'
+  if (all.some((n) => NEVER.has(n)) || NEVER_SIGNERS.test(facts.signer)) return 'never'
   if (all.some((n) => BROWSERS.has(n))) return 'view'
   // "terminal64.exe" is MetaTrader's name for itself, not a shell.
-  if (all.some((n) => MONEY_NAMES.has(n)) || MONEY_WORDS.test(facts.product)) return 'view'
+  if (
+    all.some((n) => MONEY_NAMES.has(n)) ||
+    MONEY_WORDS.test(facts.product) ||
+    MONEY_SIGNERS.test(facts.signer)
+  )
+    return 'view'
   if (all.some((n) => EDITORS.has(n))) return 'click'
   return 'full'
 }
@@ -191,9 +242,18 @@ export function levelFor(
   if (own.some((path) => same(path, facts.path))) return 'never'
   const built = builtInLevel(facts)
   if (built === 'never') return 'never'
-  if (settings.never.some((path) => same(path, facts.path))) return 'never'
-  if (built === 'view' && settings.raised.some((path) => same(path, facts.path))) return 'full'
+  // Never goes by the place alone: stricter is always safe.
+  if (settings.never.some((choice) => same(choice.path, facts.path))) return 'never'
+  if (built === 'view' && settings.raised.some((choice) => stillThe(choice, facts))) return 'full'
   return built
+}
+
+/**
+ * A raise holds only while the program at that place is signed by whoever
+ * signed it when the user raised it: another program put there doesn't inherit it.
+ */
+export function stillThe(choice: AppChoice, facts: AppFacts): boolean {
+  return same(choice.path, facts.path) && choice.signer.trim() === facts.signer.trim()
 }
 
 /** Whether the user may raise this app in Settings: only a view-only one. */
@@ -211,6 +271,19 @@ export function reachWarning(facts: AppFacts): string | null {
   if (all.includes('explorer')) return 'can open, change or delete any file, and start programs'
   if (all.includes('systemsettings') || all.includes('control')) return 'can change system settings'
   return null
+}
+
+/** What Settings says before a view-only app is raised (§89.4). */
+export function raiseWarning(facts: AppFacts): string {
+  const unsigned = facts.signer.trim()
+    ? ''
+    : " It isn't signed, so Titan117 knows it only by where it is on this computer."
+  return (
+    (isBrowser(facts)
+      ? "Clicks in this browser won't pass Titan117's site checks; the browser tool does."
+      : 'Titan will be able to click and type in this app, which may move money or change an account.') +
+    unsigned
+  )
 }
 
 export function levelWords(level: AppLevel): string {

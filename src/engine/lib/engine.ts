@@ -28,8 +28,10 @@ import { createMemoryStore, type MemoryStore } from '../memory'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
-import { NO_SETTINGS, type ComputerSettings } from './computer/levels'
+import { readSettings } from './computer/levels'
+import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
+import { createComputerVm, withVm, type ComputerVm } from './computer/vm'
 import { createConnectorHub, type ConnectorHub } from './mcp'
 import { createSkillStore, type SkillStore } from './skills'
 import { createAgentStore, type AgentStore } from './agents'
@@ -128,7 +130,12 @@ import { AndroidError, createAndroidComponent } from './apps/android'
 import { cleanEnv } from './shell'
 import { createAutomation, RECORDER, type SiteLogin } from './automation/service'
 import { AutomationError } from './automation/schedule'
-import { checkRecording, describeStep, stepsFromEvents } from './automation/recorder'
+import {
+  checkRecording,
+  describeStep,
+  stepsFromDesktopEvents,
+  stepsFromEvents
+} from './automation/recorder'
 import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/schedule'
 import type { AppModels } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
@@ -174,9 +181,18 @@ export interface EngineOptions {
   /** Our own helper program for desktop apps (decisions §89.12); null where there is none. */
   computerHelper?: string | null
   computer?: ComputerHost
+  /** The virtual machine for computer use (decisions §89.13); tests give their own. */
+  computerVm?: ComputerVm
   speech?: SpeechEngine
   /** The internet came back (1.24): the shell renews the licence lease. */
   onOnline?: () => void
+  /**
+   * A task that a paired browser or phone started now uses desktop apps (decisions §89.6):
+   * the laptop and the user's other devices are told, whatever the notification setting.
+   */
+  onRemoteDesktop?: (note: { title: string; body: string; taskId: string }) => void
+  /** A task is using the desktop (decisions §89.5): the shell keeps our own windows out of screen pictures. */
+  onDesktop?: (using: boolean) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
   /** When the user wants the computer kept awake: at start, and whenever they change it. */
@@ -580,15 +596,28 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     })
   // Computer use (decisions §89): the helper starts only when a task first uses a desktop app.
   let stopTask: (taskId: string) => void = () => undefined
-  const computer =
+  let lockedTask: (taskId: string, locked: boolean) => void = () => undefined
+  // In a virtual machine instead (decisions §89.13): Windows Sandbox, one at a time.
+  const computerVm =
+    options.computerVm ??
+    createComputerVm({
+      helperPath: () => options.computerHelper ?? null,
+      settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
+      workDir: join(scratchRoot, 'computer-vm'),
+      onStop: (taskId) => stopTask(taskId)
+    })
+  const desktop =
     options.computer ??
     createComputerHost({
       helper: () => startHelper(options.computerHelper ?? ''),
       problem: () => helperProblem(options.computerHelper),
-      settings: () => getMeta<ComputerSettings>(db, 'computerSettings', NO_SETTINGS),
+      settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
       own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
-      onStop: (taskId) => stopTask(taskId)
+      onStop: (taskId) => stopTask(taskId),
+      onLocked: (taskId, locked) => lockedTask(taskId, locked),
+      onUsing: (using) => options.onDesktop?.(using)
     })
+  const computer = withVm(desktop, computerVm)
   const speech =
     options.speech ??
     createSpeechEngine({
@@ -708,6 +737,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       if (options.onNotify && getMeta<boolean>(db, 'notifications', true))
         options.onNotify({ ...note, taskId: 'view:automations' })
     },
+    started: (taskId) => store.markStartedFrom(taskId, 'automation'),
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'automations' }),
     onError: (error, context) => void log.capture('automation', error, context)
@@ -1145,6 +1175,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     onBusy: options.onBusy,
     budget: options.budget,
     limits,
+    computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
     memory,
     skills,
     records,
@@ -1152,6 +1183,28 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
   stopTask = (taskId) => runtime.cancel(taskId)
+  // A plan approved in a task started from the web or phone (decisions §89.6): each start notifies.
+  computer.onStarted((taskId, apps) => {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    if (task?.startedFrom !== 'device') return
+    options.onRemoteDesktop?.({
+      title: 'Titan is using your desktop apps',
+      body: `${apps.slice(0, 3).join(', ')}${apps.length > 3 ? ' and more' : ''}, in a task started from the web or phone: ${task.title}`,
+      taskId: task.id
+    })
+  })
+  // "Stop and save" on the recording bar: the window asks for the recording's name.
+  computer.recorder.onStopped(() => emit({ type: 'changed', what: 'automations' }))
+  // A locked laptop can't be used (decisions §89.5): the task says so and waits.
+  lockedTask = (taskId, locked) => {
+    if (store.getTask(taskId))
+      store.updateTask(taskId, {
+        note: locked
+          ? 'This laptop is locked, so Titan can’t use your desktop apps. It goes on when you unlock it.'
+          : null
+      })
+  }
   runtimeRef = runtime
 
   // Free actions (decisions §73): what the sentence can be about is read only when it may match.
@@ -1670,6 +1723,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
             }))
         })),
         session: browser.recording?.() ?? null,
+        // A recording being made in a desktop app (decisions §89.9).
+        appSession: computer.recorder.session(),
         agents: agents.list().map((a) => a.name),
         // Where events can come from (decisions §76): never a secret, only names and reading tools.
         sources: connectors.list().map((c) => ({
@@ -1692,6 +1747,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     removeWatch: (id: string) => automation.watches.remove(id),
     /** Check now: reading runs without AI; the agent sums up only when something changed. */
     checkWatch: (id: string) => automation.checkWatch(id),
+    recordableApps: () => computer.recorder.apps(),
+    async startAppRecording(path: string) {
+      if (browser.recording?.()) throw new AutomationError('A recording is already being made.')
+      const session = await computer.recorder.start(path)
+      emit({ type: 'changed', what: 'automations' })
+      return session
+    },
     async startRecording(url: string, profile?: string) {
       if (!browser.startRecording) throw new AutomationError('The browser can’t record here.')
       // A recording stays on the profile that made it (decisions §82.4): Titan's unless chosen.
@@ -1704,6 +1766,31 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     },
     /** Stop and save what was recorded, or throw it away. */
     async stopRecording(input: { name?: unknown; title?: unknown; discard?: boolean }) {
+      if (computer.recorder.session()) {
+        // Checked before the recording is stopped, so a bad name loses nothing.
+        if (!input.discard) {
+          if (!/^[a-z0-9][a-z0-9-]{0,59}$/.test(String(input.name ?? '')))
+            throw new AutomationError(
+              'Name the recording in small letters with dashes, like monthly-report.'
+            )
+          if (automation.recordings.get(String(input.name)))
+            throw new AutomationError(
+              `There is already a recording called "${String(input.name)}".`
+            )
+        }
+        const { app, events } = await computer.recorder.stop()
+        emit({ type: 'changed', what: 'automations' })
+        if (input.discard) return { recording: null }
+        const steps = stepsFromDesktopEvents(events, app)
+        if (!steps.length)
+          throw new AutomationError(
+            `Nothing was recorded: no clicks or typing were seen in ${app.name}.`
+          )
+        const recording = automation.recordings.save(
+          checkRecording({ name: input.name, title: input.title, app, steps }, 'you (recorded)')
+        )
+        return { recording }
+      }
       if (!browser.stopRecording) throw new AutomationError('Nothing is being recorded.')
       // Checked before the recording is stopped, so a bad name loses nothing.
       if (!input.discard) {
@@ -1737,6 +1824,30 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     runRecording(name: string, values: Record<string, string>) {
       const recording = automation.recordings.get(name)
       if (!recording) throw new AutomationError('There is no such recording.')
+      // With AI, when the user chose that for this recording (decisions §89.9): computer use
+      // follows the steps as instructions, under its plan card, its asks and its limit.
+      if (recording.app && recording.ai) {
+        const model = getMeta<string | null>(db, 'defaultModel', null)
+        if (!model)
+          throw new AutomationError('Choose a default model first: this recording replays with AI.')
+        const filled = (text: string): string =>
+          text.replace(/\{\{([a-z0-9_]+)\}\}/g, (_, name: string) => {
+            const value =
+              values[name] ?? recording.variables.find((v) => v.name === name)?.default ?? ''
+            if (!value) throw new AutomationError(`Give a value for "${name}".`)
+            return value
+          })
+        return runtime.start(
+          [
+            `Replay the recording "${recording.title}" in the desktop app ${recording.app.name}, with computer use. Do these steps in order, and nothing else. If a step can't be done, stop and say which one and why.`,
+            ...recording.steps.map(
+              (s, i) =>
+                `${i + 1}. ${describeStep(s.action === 'fill' ? { ...s, value: filled(s.value) } : s)}${s.action === 'fill_login' ? ' (you can’t type a password: stop here and ask the user to type it)' : ''}`
+            )
+          ].join('\n'),
+          model
+        )
+      }
       return runtime.runDirect({
         title: `Replay ${recording.title}`,
         agent: RECORDER,
@@ -2087,6 +2198,13 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)
     },
+    // Settings → Computer use (decisions §89.4): changed only from the window.
+    computerSettings: createComputerSettings({
+      read: () => getMeta<unknown>(db, 'computerSettings', null),
+      write: (next) => setMeta(db, 'computerSettings', next),
+      host: computer,
+      problem: () => helperProblem(options.computerHelper)
+    }),
     rules,
     library,
     limits: {

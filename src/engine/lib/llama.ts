@@ -3,6 +3,17 @@
  * (MIT). Models download completely into the components folder and then
  * work with no internet. Only models whose licence we checked are listed
  * (decisions §33); the full catalogue grows with the hardware check.
+ *
+ * Not listed: UI-TARS 1.5 (7B) for computer use (decisions §89.7). Checked on
+ * 17 Dec 2026, and neither condition holds yet:
+ *   - node-llama-cpp 3.22.4 (the newest) takes text only: a user message is
+ *     `{ type: 'user', text }`, and its addon has no picture code. Picture input
+ *     is the maintainer's open issue #88 ("actively working on this", Feb 2026).
+ *   - ByteDance publishes no GGUF of it (huggingface.co/ByteDance-Seed/UI-TARS-1.5-7B
+ *     is safetensors, Apache 2.0). The GGUFs are other people's conversions; the
+ *     most used one states no licence of its own, and the part that reads
+ *     pictures is a second file (mmproj).
+ * A test keeps it out until both are checked again.
  */
 import { execFile } from 'node:child_process'
 import { existsSync, rmSync, mkdirSync } from 'node:fs'

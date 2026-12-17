@@ -31,6 +31,7 @@ namespace Titan117.Computer
 
         public static void RequireRunning()
         {
+            if (Lock.Locked) throw new Refused("The laptop is locked: Windows keeps the mouse and keyboard off the lock screen. Nothing was done.");
             if (paused) throw new Refused("Paused: the user took over the mouse or keyboard. Nothing was done.");
         }
 
@@ -79,6 +80,12 @@ namespace Titan117.Computer
 
         static IntPtr KeyEvent(int code, IntPtr wParam, IntPtr lParam)
         {
+            if (code >= 0 && Recorder.On)
+            {
+                Native.KBDLLHOOKSTRUCT r = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+                int m = wParam.ToInt32();
+                if ((r.flags & Native.LLKHF_INJECTED) == 0 && (m == Native.WM_KEYDOWN || m == Native.WM_SYSKEYDOWN)) Recorder.KeyDown(r.vkCode);
+            }
             if (code >= 0 && (on || active))
             {
                 Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
@@ -105,6 +112,11 @@ namespace Titan117.Computer
 
         static IntPtr MouseEvent(int code, IntPtr wParam, IntPtr lParam)
         {
+            if (code >= 0 && Recorder.On && wParam.ToInt32() == Native.WM_LBUTTONDOWN)
+            {
+                Native.MSLLHOOKSTRUCT r = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
+                if ((r.flags & Native.LLMHF_INJECTED) == 0) Recorder.Click(r.pt.X, r.pt.Y);
+            }
             if (code >= 0 && on && !paused)
             {
                 Native.MSLLHOOKSTRUCT m = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
@@ -124,6 +136,50 @@ namespace Titan117.Computer
         }
     }
 
+    /** The lock screen (decisions §89.5): nothing is tried while it is up, and the engine is told when it comes and goes. */
+    internal static class Lock
+    {
+        static volatile bool locked;
+
+        /** Must be called on the thread that runs the message loop. */
+        public static void Install()
+        {
+            Microsoft.Win32.SystemEvents.SessionSwitch += delegate(object sender, Microsoft.Win32.SessionSwitchEventArgs e)
+            {
+                if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionLock)
+                {
+                    locked = true;
+                    Program.Event("locked", "");
+                }
+                else if (e.Reason == Microsoft.Win32.SessionSwitchReason.SessionUnlock)
+                {
+                    locked = false;
+                    Program.Event("unlocked", "");
+                }
+            };
+        }
+
+        public static bool Locked
+        {
+            get
+            {
+                if (locked) return true;
+                // Asked of Windows too: the helper may have started after the laptop was locked.
+                IntPtr desktop = Native.OpenInputDesktop(0, false, Native.DESKTOP_READOBJECTS);
+                if (desktop == IntPtr.Zero) return true;
+                try
+                {
+                    StringBuilder name = new StringBuilder(256);
+                    int needed;
+                    if (!Native.GetUserObjectInformation(desktop, Native.UOI_NAME, name, 512, out needed)) return false;
+                    // The user's own desktop is "Default"; the lock screen's is another.
+                    return !string.Equals(name.ToString(), "Default", StringComparison.OrdinalIgnoreCase);
+                }
+                finally { Native.CloseDesktop(desktop); }
+            }
+        }
+    }
+
     /**
      * "Titan is using Excel" with Stop, always on top, never in a screenshot, never taking the focus.
      * When the user takes over it becomes "Paused: you took over" with Continue and Stop (decisions §89.5).
@@ -134,6 +190,8 @@ namespace Titan117.Computer
         readonly Button stop = new Button();
         readonly Button go = new Button();
         string using_ = "";
+        /** What the red button reports: "stop" for a task, or a recording's or a notice's own event. */
+        string stopEvent = "stop";
 
         public Bar()
         {
@@ -153,7 +211,7 @@ namespace Titan117.Computer
             stop.FlatAppearance.BorderSize = 0;
             stop.Size = new Size(64, 26);
             stop.TabStop = false;
-            stop.Click += delegate { Program.Event("stop", "button"); };
+            stop.Click += delegate { Program.BarButton(stopEvent); };
             go.Text = "Continue";
             go.FlatStyle = FlatStyle.Flat;
             go.ForeColor = Color.White;
@@ -193,8 +251,21 @@ namespace Titan117.Computer
 
         public string Using { get { return using_; } }
 
+        /** "Recording Excel" with Stop and save, or "Titan is about to use Excel" with Cancel (decisions §89.9). */
+        public void SayAs(string text, string button, string reports)
+        {
+            stop.Text = button;
+            stop.Width = TextRenderer.MeasureText(button, Font).Width + 24;
+            stopEvent = reports;
+            using_ = text ?? "";
+            Show_(using_, false);
+        }
+
         public void Say(string text)
         {
+            stop.Text = "Stop";
+            stop.Width = 64;
+            stopEvent = "stop";
             using_ = text ?? "";
             Show_(using_, false);
         }
@@ -208,7 +279,7 @@ namespace Titan117.Computer
         void Show_(string text, bool paused)
         {
             if (string.IsNullOrEmpty(text)) { Hide(); return; }
-            label.Text = paused ? "Paused: you took over" : text + "  ·  Esc twice stops it";
+            label.Text = paused ? "Paused: you took over" : stopEvent == "stop" ? text + "  ·  Esc twice stops it" : text;
             go.Visible = paused;
             Width = label.PreferredWidth + 16 + 24 + stop.Width + 12 + (paused ? go.Width + 8 : 0);
             stop.Location = new Point(Width - stop.Width - 8, 7);
@@ -226,13 +297,39 @@ namespace Titan117.Computer
         static readonly JavaScriptSerializer json = new JavaScriptSerializer();
         static Bar bar;
 
+        /**
+         * Inside the virtual machine (decisions §89.13) there are no pipes to the engine:
+         * commands and answers are small files in a folder both sides see.
+         */
+        static string exchange;
+        static long written;
+        static volatile bool leaving;
+
         static void Write(Dictionary<string, object> message)
         {
             string line = json.Serialize(message);
             lock (output)
             {
-                Console.Out.WriteLine(line);
-                Console.Out.Flush();
+                if (exchange == null)
+                {
+                    Console.Out.WriteLine(line);
+                    Console.Out.Flush();
+                    return;
+                }
+                try
+                {
+                    // Whole or not at all: written beside, then renamed.
+                    string name = (++written).ToString("D8");
+                    string folder = Path.Combine(exchange, "out");
+                    string beside = Path.Combine(folder, name + ".tmp");
+                    File.WriteAllText(beside, line, new UTF8Encoding(false));
+                    File.Move(beside, Path.Combine(folder, name + ".json"));
+                }
+                catch
+                {
+                    // The folder is gone: the engine closed the virtual machine's side.
+                    leaving = true;
+                }
             }
         }
 
@@ -249,6 +346,30 @@ namespace Titan117.Computer
             ThreadPool.QueueUserWorkItem(delegate { Write(message); });
         }
 
+        /** An event that carries more than a word: a recorded step. */
+        public static void EventData(string name, Dictionary<string, object> data)
+        {
+            Dictionary<string, object> message = new Dictionary<string, object>(data);
+            message["event"] = name;
+            message["why"] = "";
+            // In order: steps are written down as they were done.
+            Write(message);
+        }
+
+        static readonly ManualResetEvent noticeCancelled = new ManualResetEvent(false);
+
+        public static void BarButton(string reports)
+        {
+            if (reports == "notice-cancel") noticeCancelled.Set();
+            else Event(reports, "button");
+        }
+
+        static Dictionary<string, object> Target(Dictionary<string, object> c)
+        {
+            object value;
+            return c.TryGetValue("target", out value) ? value as Dictionary<string, object> : null;
+        }
+
         [STAThread]
         static int Main(string[] args)
         {
@@ -260,7 +381,10 @@ namespace Titan117.Computer
             bar = new Bar();
             IntPtr handle = bar.Handle;
             Watch.Install();
-            Thread reader = new Thread(Read);
+            Lock.Install();
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "--exchange") exchange = Path.GetFullPath(args[i + 1]);
+            Thread reader = new Thread(exchange == null ? (ThreadStart)Read : ReadExchange);
             reader.IsBackground = true;
             reader.SetApartmentState(ApartmentState.MTA);
             reader.Start();
@@ -282,6 +406,53 @@ namespace Titan117.Computer
             while ((line = input.ReadLine()) != null)
             {
                 if (line.Trim().Length == 0) continue;
+                Handle(line);
+            }
+            Leave();
+        }
+
+        /** The same commands, one file each, in the order of their names. */
+        static void ReadExchange()
+        {
+            string folder = Path.Combine(exchange, "in");
+            string done = "";
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Directory.CreateDirectory(Path.Combine(exchange, "out"));
+            }
+            catch { Leave(); }
+            while (!leaving)
+            {
+                string[] files;
+                try { files = Directory.GetFiles(folder, "*.json"); }
+                catch { break; }
+                Array.Sort(files, StringComparer.Ordinal);
+                foreach (string file in files)
+                {
+                    string name = Path.GetFileName(file);
+                    // Never twice, even when a file couldn't be removed.
+                    if (string.CompareOrdinal(name, done) <= 0)
+                    {
+                        try { File.Delete(file); } catch { }
+                        continue;
+                    }
+                    string line;
+                    try { line = File.ReadAllText(file, Encoding.UTF8); }
+                    catch { break; }
+                    done = name;
+                    try { File.Delete(file); } catch { }
+                    if (line.Trim().Length > 0) Handle(line);
+                    if (leaving) break;
+                }
+                Thread.Sleep(40);
+            }
+            Leave();
+        }
+
+        static void Handle(string line)
+        {
+            {
                 Dictionary<string, object> answer = new Dictionary<string, object>();
                 try
                 {
@@ -304,7 +475,6 @@ namespace Titan117.Computer
                 }
                 Write(answer);
             }
-            Leave();
         }
 
         static string Str(Dictionary<string, object> c, string key)
@@ -336,7 +506,27 @@ namespace Titan117.Computer
                 case "hello":
                     result["version"] = 1;
                     result["hooks"] = Watch.Installed;
+                    result["vm"] = exchange != null;
                     return result;
+                case "leave":
+                    // The engine is done with the virtual machine's helper.
+                    if (exchange == null) throw new Refused("Only inside the virtual machine.");
+                    leaving = true;
+                    return result;
+                case "shutdown":
+                {
+                    // Closing the virtual machine: Windows Sandbox goes away when its Windows shuts down.
+                    // Only there: its one user is always WDAGUtilityAccount.
+                    if (exchange == null || Environment.UserName != "WDAGUtilityAccount")
+                        throw new Refused("Only inside the virtual machine.");
+                    ProcessStartInfo off = new ProcessStartInfo(
+                        Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /f /t 0");
+                    off.UseShellExecute = false;
+                    off.CreateNoWindow = true;
+                    Process.Start(off);
+                    leaving = true;
+                    return result;
+                }
                 case "policy":
                 {
                     List<KeyValuePair<string, string>> apps = new List<KeyValuePair<string, string>>();
@@ -362,7 +552,7 @@ namespace Titan117.Computer
                 case "facts":
                     return Windows.Facts(Str(c, "path"));
                 case "screenshot":
-                    return Actions.Screenshot(Int(c, "maxSide", 1370));
+                    return Actions.Screenshot(Int(c, "maxSide", 1370), Int(c, "screen", 0));
                 case "crop":
                     return Actions.Crop(Int(c, "x", 0), Int(c, "y", 0), Int(c, "size", 240));
                 case "controls":
@@ -388,13 +578,13 @@ namespace Titan117.Computer
                     Actions.Activate(Hwnd(c));
                     return result;
                 case "click":
-                    Actions.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1));
+                    Actions.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1), Str(c, "hold"));
                     return result;
                 case "drag":
-                    Actions.Drag(Int(c, "x", 0), Int(c, "y", 0), Int(c, "x2", 0), Int(c, "y2", 0));
+                    Actions.Drag(Int(c, "x", 0), Int(c, "y", 0), Int(c, "x2", 0), Int(c, "y2", 0), Str(c, "hold"));
                     return result;
                 case "scroll":
-                    Actions.Scroll(Int(c, "x", 0), Int(c, "y", 0), Int(c, "dx", 0), Int(c, "dy", 0));
+                    Actions.Scroll(Int(c, "x", 0), Int(c, "y", 0), Int(c, "dx", 0), Int(c, "dy", 0), Str(c, "hold"));
                     return result;
                 case "type":
                     Actions.TypeText(Str(c, "text"));
@@ -408,7 +598,9 @@ namespace Titan117.Computer
                     AppInfo app = new AppInfo();
                     app.Path = path;
                     if (Windows.LevelOf(app) == null) throw new Refused("That app isn't approved for this task.");
-                    Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
+                    string aumid = Str(c, "aumid");
+                    if (aumid.Length > 0) Actions.StartPackaged(path, aumid);
+                    else Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
                     return result;
                 }
                 case "hide":
@@ -427,6 +619,7 @@ namespace Titan117.Computer
                 }
                 case "status":
                     result["paused"] = Watch.Paused;
+                    result["locked"] = Lock.Locked;
                     return result;
                 case "bar":
                 {
@@ -434,6 +627,44 @@ namespace Titan117.Computer
                     Watch.Active(text.Length > 0);
                     bar.BeginInvoke((MethodInvoker)delegate { bar.Say(text); });
                     return result;
+                }
+                case "record":
+                {
+                    // Recording one app (decisions §89.9): the user's own clicks and keys while it is in front.
+                    if (Convert.ToBoolean(c["on"]))
+                    {
+                        Recorder.Start(Str(c, "path"));
+                        string text = Str(c, "text");
+                        bar.BeginInvoke((MethodInvoker)delegate { bar.SayAs(text, "Stop and save", "record-stop"); });
+                    }
+                    else
+                    {
+                        Recorder.Stop();
+                        bar.BeginInvoke((MethodInvoker)delegate { bar.Say(""); });
+                    }
+                    return result;
+                }
+                case "notice":
+                {
+                    // Before a scheduled replay: "Titan is about to use Excel" with Cancel, for some seconds.
+                    string text = Str(c, "text");
+                    int seconds = Math.Max(0, Math.Min(Int(c, "seconds", 10), 60));
+                    noticeCancelled.Reset();
+                    bar.BeginInvoke((MethodInvoker)delegate { bar.SayAs(text, "Cancel", "notice-cancel"); });
+                    bool cancelled = noticeCancelled.WaitOne(seconds * 1000);
+                    bar.BeginInvoke((MethodInvoker)delegate { bar.Say(""); });
+                    result["cancelled"] = cancelled;
+                    return result;
+                }
+                case "peek":
+                    return Replay.Peek(Str(c, "path"), Target(c));
+                case "press":
+                    return Replay.Press(Str(c, "path"), Target(c));
+                case "fill":
+                {
+                    object secret;
+                    return Replay.Fill(Str(c, "path"), Target(c), Str(c, "text"),
+                        c.TryGetValue("secret", out secret) && secret != null && Convert.ToBoolean(secret));
                 }
                 default:
                     throw new Refused("Unknown command: " + name);

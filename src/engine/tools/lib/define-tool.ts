@@ -538,6 +538,11 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
   privateOutput: boolean
   /** Answerable only on the laptop, never remotely (guardrails §9). */
   laptopOnly: boolean
+  /**
+   * Replays a recording in a desktop app without AI (decisions §89.9). That isn't computer
+   * use itself, so a schedule may start it; it then shows its notice first.
+   */
+  desktopReplay?: boolean
   /** One line for the approval card: what will happen. */
   describe(input: Input): string
   /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */

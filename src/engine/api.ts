@@ -63,6 +63,7 @@ import { NodeDownloadError } from './lib/apps/node'
 import { AndroidError } from './lib/apps/android'
 import { GitError } from './lib/git'
 import { PermissionError } from './lib/folders'
+import { checkChange, ComputerSettingsError } from './lib/computer/settings'
 import { AutomationError } from './lib/automation/schedule'
 import { MarketingError } from './lib/marketing/brand'
 import type { SetupInterest, SetupState } from '../shared/protocol'
@@ -158,6 +159,11 @@ export function createApi(deps: {
     run(id: string, values: Record<string, string>, model: string | null): Task
   }
   takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
+  /**
+   * Settings → Computer use (decisions §89.4): app levels and the limit per task. Changed only
+   * from the window: there is no tool and no remote command for it.
+   */
+  computerSettings?: import('./lib/computer/settings').ComputerSettingsService
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   /** The user's own rules (decisions §77): changed only from the window. */
   rules?: import('./lib/rules').RuleService
@@ -319,6 +325,9 @@ export function createApi(deps: {
     removeWatch(id: string): void
     checkWatch(id: string): unknown
     startRecording(url: string, profile?: string): Promise<unknown>
+    /** Recording in a desktop app (decisions §89.9): the apps it can be made in, and starting one. */
+    recordableApps(): Promise<unknown>
+    startAppRecording(path: string): Promise<unknown>
     stopRecording(input: { name?: unknown; title?: unknown; discard?: boolean }): Promise<unknown>
     saveRecording(input: unknown): unknown
     removeRecording(name: string): void
@@ -736,7 +745,13 @@ export function createApi(deps: {
         break
       case 'watch-check':
         return { task: a.checkWatch(text('id')), ...(a.list() as object) }
+      case 'record-apps':
+        return { apps: await a.recordableApps(), ...(a.list() as object) }
       case 'record-start': {
+        if (typeof field(body, 'app') === 'string') {
+          await a.startAppRecording(text('app'))
+          break
+        }
         const profile = field(body, 'profile')
         await a.startRecording(text('url'), typeof profile === 'string' ? profile : undefined)
         break
@@ -1244,6 +1259,16 @@ export function createApi(deps: {
           throw error
         }
         return { rules: need(deps.rules).get() }
+      case 'GET computer-settings':
+        return need(deps.computerSettings).view()
+      case 'PUT computer-settings':
+        try {
+          return { settings: await need(deps.computerSettings).change(checkChange(body)) }
+        } catch (error) {
+          if (error instanceof ComputerSettingsError)
+            throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
       case 'PUT takeover': {
         const mode = field(body, 'mode')
         if (mode !== 'auto' && mode !== 'ask' && mode !== 'never')
@@ -1556,6 +1581,16 @@ export function createApi(deps: {
       }
 
       case 'POST tasks': {
+        // The shell's remote bridge says when a paired device or a chat started it (decisions
+        // §89.6); the mark is set before the task's first step can reach a tool.
+        const from = field(body, 'startedFrom')
+        const started = (task: Task): { task: Task } => {
+          if (from === 'device' || from === 'chat') {
+            store.markStartedFrom(task.id, from)
+            return { task: store.getTask(task.id) ?? task }
+          }
+          return { task }
+        }
         // A simple request to Titan runs free, unless the user wants AI (decisions §73).
         const text = field(body, 'text')
         const agent = field(body, 'agent')
@@ -1571,20 +1606,20 @@ export function createApi(deps: {
           const match = deps.actions?.match(text)
           if (match) {
             const model = field(body, 'model')
-            return { task: match.start(model ? modelId(model) : null) }
+            return started(match.start(model ? modelId(model) : null))
           }
         }
         const model = modelId(field(body, 'model'))
         const pictures = await picturesFor(body, model)
-        return {
-          task: runtime.start(
+        return started(
+          runtime.start(
             field(body, 'text') as string,
             model,
             field(body, 'mode') === 'research' ? 'research' : 'normal',
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
             pictures
           )
-        }
+        )
       }
 
       case 'GET tasks/:id': {
@@ -1684,7 +1719,8 @@ export function createApi(deps: {
         if (answer !== 'approve' && answer !== 'deny')
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve or deny.')
         // The shell checked Convex's signed proof of a fresh second factor (decisions §65.7);
-        // the permission layer still accepts it only for a category switched on here.
+        // the permission layer still accepts it only for a category switched on here, or for
+        // the plan card of a computer-use task a paired device started (decisions §89.6).
         permissions.answer(
           id,
           answer,

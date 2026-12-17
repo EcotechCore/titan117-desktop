@@ -12,13 +12,25 @@
  *   - the user's own mouse or keyboard pauses it; Esc twice or Stop ends it.
  */
 import { PermissionError } from '../folders'
+import {
+  describeStep,
+  fillVariables,
+  type DesktopEvent,
+  type RecordedApp,
+  type Recording,
+  type RunResult
+} from '../automation/recorder'
 import { FINAL_STEP } from '../final-step'
+import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import {
   appName,
+  builtInLevel,
+  canRaise,
   isBrowser,
   levelFor,
   levelWords,
+  raiseWarning,
   reachWarning,
   type AppFacts,
   type AppLevel,
@@ -35,6 +47,57 @@ export interface ComputerPicture {
 /** A point in the last screenshot, or a control's number from the last list. */
 export type Target = { x: number; y: number } | { control: number }
 
+/** What a replay in a desktop app needs from whoever runs it (decisions §89.9). */
+export interface DesktopReplayHooks {
+  values?: Record<string, string>
+  /** The saved password for the app, by the name it is kept under, or null. */
+  login(key: string): { username: string; password: string } | null
+  /** Hand over to the user; resolves when they say to go on, throws when not. */
+  pause(note: string): Promise<void>
+  onStep?(index: number, text: string): void
+  /** On a schedule: "Titan is about to use Excel" with Cancel, ten seconds before anything. */
+  notice?: boolean
+  signal?: AbortSignal
+}
+
+/** Recording the user's own steps in one desktop app, started and stopped from the window. */
+export interface DesktopRecorder {
+  /** The open apps a recording can be made in: those Titan may click and type in. */
+  apps(): Promise<RecordedApp[]>
+  start(path: string): Promise<DesktopRecordingSession>
+  session(): DesktopRecordingSession | null
+  /** Stops, and gives what was seen. */
+  stop(): Promise<{ app: RecordedApp; events: DesktopEvent[] }>
+  /** The bar's "Stop and save" was pressed: the window asks for a name. */
+  onStopped(listener: () => void): void
+}
+
+export interface DesktopRecordingSession {
+  app: string
+  path: string
+  startedAt: number
+  /** How many steps were seen so far. */
+  events: number
+  /** The user pressed "Stop and save" on the bar; nothing more is recorded. */
+  stopped: boolean
+}
+
+/** How long the notice before a scheduled replay shows (decisions §89.9). */
+export const NOTICE_SECONDS = 10
+
+/** A recording's key names as the helper knows them. */
+const REPLAY_KEYS: Record<string, string> = {
+  Enter: 'enter',
+  Tab: 'tab',
+  Escape: 'esc',
+  ArrowDown: 'down',
+  ArrowUp: 'up',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  Space: 'space',
+  Backspace: 'backspace'
+}
+
 export interface ComputerAccess {
   /** The app windows that are open, with what each may be used for. Never-apps are left out. */
   apps(): Promise<{ name: string; title: string; level: AppLevel }[]>
@@ -42,17 +105,43 @@ export interface ComputerAccess {
   plan(plan: string, apps: string[]): Promise<string[]>
   /** Bring one of the task's apps to the front, or start it again if it was closed. */
   open(app: string): Promise<string>
-  screenshot(): Promise<{ picture: ComputerPicture; note: string }>
+  /** `screen`: which one, counted from 1, when there are several. Default: the one showing the app in front. */
+  screenshot(screen?: number): Promise<{ picture: ComputerPicture; note: string }>
   controls(app?: string): Promise<string>
-  click(target: Target, button?: 'left' | 'right' | 'middle', count?: number): Promise<string>
+  /**
+   * Replays a recording made in a desktop app, without AI (decisions §89.9): each step uses
+   * its control through UI Automation; one that can't be reached that way is clicked, and
+   * from then on the other windows hide and the user's own mouse pauses it.
+   */
+  replay(recording: Recording, hooks: DesktopReplayHooks): Promise<RunResult>
+  /**
+   * Opens a virtual machine for this task (decisions §89.13): a fresh Windows with the
+   * given folders shown read-only. From then on this task's computer use happens inside it.
+   */
+  vmStart(options: { folders: string[]; network: boolean }): Promise<{
+    network: boolean
+    folders: { host: string; name: string }[]
+  }>
+  /** Closes this task's virtual machine; false when it has none. */
+  vmStop(): Promise<boolean>
+  /** `hold`: Ctrl, Alt or Shift (joined with +) held during the click, in an app with full use. */
+  click(
+    target: Target,
+    button?: 'left' | 'right' | 'middle',
+    count?: number,
+    hold?: string
+  ): Promise<string>
   type(text: string): Promise<string>
   key(keys: string): Promise<string>
   scroll(
     target: Target,
     direction: 'up' | 'down' | 'left' | 'right',
-    amount: number
+    amount: number,
+    hold?: string
   ): Promise<string>
-  drag(from: Target, to: Target): Promise<string>
+  drag(from: Target, to: Target, hold?: string): Promise<string>
+  /** Give an app time to load. */
+  wait(seconds: number): Promise<string>
 }
 
 export interface ComputerHost {
@@ -62,12 +151,37 @@ export interface ComputerHost {
    */
   forTask(
     taskId: string,
-    ask: (summary: string, elsewhere?: Promise<boolean>) => Promise<boolean>
+    ask: (
+      summary: string,
+      elsewhere?: Promise<boolean>,
+      /** Shown on the card: the spot a click would land on, when its control can't be read. */
+      picture?: ComputerPicture,
+      /**
+       * `plan`: the plan card. `final`: a final step (it may send, pay, publish or delete).
+       * The permission layer decides from this whether a paired device may answer (§89.6).
+       */
+      kind?: ComputerCardKind
+    ) => Promise<boolean>
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
+  recorder: DesktopRecorder
+  /** Told each time a plan was approved and a task starts using its apps (decisions §89.6: each start notifies). */
+  onStarted(listener: (taskId: string, apps: string[]) => void): void
+  /**
+   * For Settings → Computer use (§89.4), which only the laptop's window reaches: the apps
+   * that are open, each with the level our list gives it and the level it has now.
+   */
+  openApps(): Promise<OpenApp[]>
+  /** One program's facts, read again from the file: who signed it and what our list makes of it. */
+  inspect(path: string): Promise<OpenApp>
   close(): void
 }
+
+export type ComputerCardKind = 'plan' | 'final'
+
+/** An app as Settings shows it. */
+export type OpenApp = ComputerAppView
 
 interface Window {
   hwnd: number
@@ -77,6 +191,8 @@ interface Window {
   minimized: boolean
   level: string | null
   own: boolean
+  /** A packaged (Store) app's name for Windows: such an app is started by it, not by its file. */
+  aumid?: string
 }
 
 interface Control {
@@ -93,6 +209,7 @@ interface Approved {
   facts: AppFacts
   level: Exclude<AppLevel, 'never'>
   name: string
+  aumid?: string
 }
 
 interface Session {
@@ -143,9 +260,23 @@ const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ct
 
 /** How far below or above a field a button still counts as that field's button, in screen pixels. */
 const NEAR = 150
+/** The side of the picture on a card about a control that can't be read, in screen pixels. */
+const SPOT = 240
+/** The longest one wait lasts, in seconds. */
+const MAX_WAIT = 30
 
 const key = (path: string): string => path.toLowerCase()
 const quote = (text: string): string => `"${text.slice(0, 80)}"`
+
+/** Other names models use for the same keys (Claude's toolset writes Return, Page_Down, BackSpace). */
+const KEY_NAMES: Record<string, string> = {
+  control: 'ctrl',
+  return: 'enter',
+  kpenter: 'enter',
+  del: 'delete',
+  prior: 'pageup',
+  next: 'pagedown'
+}
 
 /** "Ctrl + S" and "control+s" are the same keys. */
 export function normalKeys(keys: string): string {
@@ -155,10 +286,28 @@ export function normalKeys(keys: string): string {
     .split('+')
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => (p === 'control' ? 'ctrl' : p === 'return' ? 'enter' : p === 'del' ? 'delete' : p))
+    .map((p) => (p.length > 1 ? p.replace(/_/g, '') : p))
+    .map((p) => KEY_NAMES[p] ?? p)
   const mods = order.filter((m) => parts.includes(m))
   const rest = parts.filter((p) => !order.includes(p))
   return [...mods, ...rest].join('+')
+}
+
+const WINDOWS_KEY = /\b(win|windows|meta|cmd|super)\b/
+
+/** The keys held during a click, a scroll or a drag: Ctrl, Alt and Shift only. */
+export function heldKeys(hold: string | undefined): string {
+  const combo = normalKeys(hold ?? '')
+  if (!combo) return ''
+  if (WINDOWS_KEY.test(combo))
+    throw new PermissionError(
+      'The Windows key is never pressed (it opens the Start menu and the Run box).'
+    )
+  if (!combo.split('+').every((k) => k === 'ctrl' || k === 'alt' || k === 'shift'))
+    throw new PermissionError(
+      'Only Ctrl, Alt and Shift can be held during a click, a scroll or a drag.'
+    )
+  return combo
 }
 
 export function createComputerHost(deps: {
@@ -170,8 +319,40 @@ export function createComputerHost(deps: {
   own(): string[]
   /** Esc twice or the bar's Stop: the task is stopped. */
   onStop?(taskId: string): void
+  /** The laptop is locked and the task waits (true), or it was unlocked and goes on (false). */
+  onLocked?(taskId: string, locked: boolean): void
+  /** A task started or stopped using the desktop: Titan117's own windows stay out of pictures meanwhile. */
+  onUsing?(using: boolean): void
+  /** How often a waiting task asks the helper whether the laptop is still locked. */
+  lockPollMs?: number
+  /** Tests: the notice before a scheduled replay, the pause after a step, the wait for an app to open. */
+  noticeSeconds?: number
+  stepSettleMs?: number
+  launchWaitMs?: number
+  /**
+   * This host is a virtual machine (decisions §89.13): there is no plan card, an app is
+   * used at its level without asking, and only final steps ask (§89.3).
+   */
+  vm?: boolean
 }): ComputerHost {
   let active: Session | null = null
+  // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
+  let locked = false
+  let unlockWaiters: (() => void)[] = []
+  const startedListeners: ((taskId: string, apps: string[]) => void)[] = []
+  /** The recording being made in a desktop app (decisions §89.9): one at a time, never during a task. */
+  let recordingNow: {
+    app: RecordedApp
+    startedAt: number
+    events: DesktopEvent[]
+    stopped: boolean
+  } | null = null
+  const stoppedListeners: (() => void)[] = []
+  async function stopRecorder(): Promise<void> {
+    if (!helper) return
+    await helper.call('record', { on: false }).catch(() => undefined)
+    await helper.call('policy', { apps: [], own: deps.own() }).catch(() => undefined)
+  }
   let helper: ComputerHelper | null = null
   const facts = new Map<string, AppFacts>()
 
@@ -181,6 +362,30 @@ export function createComputerHost(deps: {
     if (helper) return helper
     helper = deps.helper()
     helper.onEvent((event) => {
+      if (event.event === 'recorded') {
+        const e = event as unknown as DesktopEvent
+        if (recordingNow && !recordingNow.stopped && recordingNow.events.length < 2000)
+          recordingNow.events.push({
+            kind: e.kind,
+            ...(e.target ? { target: e.target } : {}),
+            ...(typeof e.value === 'string' ? { value: e.value } : {}),
+            ...(typeof e.key === 'string' ? { key: e.key } : {}),
+            ...(e.secret === true ? { secret: true } : {})
+          })
+        return
+      }
+      if (event.event === 'record-stop') {
+        if (recordingNow && !recordingNow.stopped) {
+          recordingNow.stopped = true
+          void stopRecorder().then(() => stoppedListeners.forEach((l) => l()))
+        }
+        return
+      }
+      if (event.event === 'locked') locked = true
+      else if (event.event === 'unlocked') {
+        locked = false
+        for (const wake of unlockWaiters.splice(0)) wake()
+      }
       if (!active) return
       if (event.event === 'took-over') {
         if (active.paused) return
@@ -216,9 +421,47 @@ export function createComputerHost(deps: {
     return clean
   }
 
+  function shown(f: AppFacts): OpenApp {
+    const own = deps.own().some((path) => path.toLowerCase() === f.path.toLowerCase())
+    return {
+      path: f.path,
+      name: appName(f),
+      signer: f.signer,
+      builtIn: own ? 'never' : builtInLevel(f),
+      level: levelFor(f, deps.settings(), deps.own()),
+      raiseWarning: !own && canRaise(f) ? raiseWarning(f) : null,
+      own
+    }
+  }
+
   async function levelOf(path: string): Promise<{ facts: AppFacts; level: AppLevel }> {
     const f = await factsOf(path)
     return { facts: f, level: levelFor(f, deps.settings(), deps.own()) }
+  }
+
+  /** Waits while the laptop is locked. The helper is asked too: an event can be missed. */
+  async function whileLocked(taskId: string, stopped: () => boolean): Promise<void> {
+    if (!locked) return
+    deps.onLocked?.(taskId, true)
+    try {
+      while (locked && !stopped()) {
+        await new Promise<void>((wake) => {
+          const timer = setTimeout(wake, deps.lockPollMs ?? 2000)
+          unlockWaiters.push(() => {
+            clearTimeout(timer)
+            wake()
+          })
+        })
+        if (!locked) break
+        const state = await theHelper()
+          .call<{ locked?: boolean }>('status')
+          .catch(() => null)
+        if (state?.locked === false) locked = false
+      }
+    } finally {
+      unlockWaiters = []
+      deps.onLocked?.(taskId, false)
+    }
   }
 
   async function openWindows(): Promise<Window[]> {
@@ -241,6 +484,7 @@ export function createComputerHost(deps: {
 
   async function end(session: Session): Promise<void> {
     if (active === session) active = null
+    deps.onUsing?.(false)
     if (!helper) return
     for (const [cmd, args] of [
       ['watch', { on: false }],
@@ -252,13 +496,20 @@ export function createComputerHost(deps: {
   }
 
   return {
+    onStarted: (listener) => void startedListeners.push(listener),
+
     forTask(taskId, ask) {
       /** A card the user answers with their own mouse: that isn't taking over. */
-      async function card(summary: string, elsewhere?: Promise<boolean>): Promise<boolean> {
+      async function card(
+        summary: string,
+        elsewhere?: Promise<boolean>,
+        picture?: ComputerPicture,
+        kind?: ComputerCardKind
+      ): Promise<boolean> {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         try {
-          return await ask(summary, elsewhere)
+          return await ask(summary, elsewhere, picture, kind)
         } finally {
           if (active && !active.stopped) {
             active.paused = false
@@ -278,6 +529,8 @@ export function createComputerHost(deps: {
               : 'Show the user your plan with computer_plan first: what you will do and in which apps.'
           )
         if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
+        await whileLocked(taskId, () => session.stopped)
+        if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
         if (session.paused) {
           // The paused bar asks the same thing; whichever is answered first counts.
           const yes = await card(
@@ -294,8 +547,9 @@ export function createComputerHost(deps: {
       }
 
       async function shoot(
-        session: Session
-      ): Promise<{ picture: ComputerPicture; windows: number }> {
+        session: Session,
+        screen?: number
+      ): Promise<{ picture: ComputerPicture; windows: number; screen: number; screens: number }> {
         const shot = await theHelper().call<{
           jpeg: string
           width: number
@@ -305,7 +559,9 @@ export function createComputerHost(deps: {
           left: number
           top: number
           windows: number
-        }>('screenshot', { maxSide: 1370 })
+          screen?: number
+          screens?: number
+        }>('screenshot', { maxSide: 1370, ...(screen ? { screen } : {}) })
         session.view = {
           left: shot.left,
           top: shot.top,
@@ -319,7 +575,9 @@ export function createComputerHost(deps: {
             height: shot.height,
             data: Buffer.from(shot.jpeg, 'base64')
           },
-          windows: shot.windows
+          windows: shot.windows,
+          screen: shot.screen ?? 1,
+          screens: shot.screens ?? 1
         }
       }
 
@@ -363,28 +621,58 @@ export function createComputerHost(deps: {
           )
         const known = session.apps.get(key(window.path))
         if (known) return known
-        return addApp(session, window.path)
+        return addApp(session, window.path, window.aumid)
       }
 
-      async function addApp(session: Session, path: string): Promise<Approved> {
+      async function addApp(session: Session, path: string, aumid?: string): Promise<Approved> {
         const { facts: f, level } = await levelOf(path)
         const name = appName(f)
         if (level === 'never')
           throw new PermissionError(`${name} is never used by Titan117. Nothing was done.`)
         const warning = reachWarning(f)
-        const yes = await card(
-          `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
-        )
+        const yes =
+          deps.vm ||
+          (await card(
+            `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+          ))
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
-        const approved: Approved = { facts: f, level, name }
+        const approved: Approved = { facts: f, level, name, ...(aumid ? { aumid } : {}) }
         session.apps.set(key(path), approved)
         await sendPolicy(session)
         await theHelper().call('bar', { text: barText(session) })
         return approved
       }
 
+      /** A small picture of the screen around a point, with the point circled, for a card. */
+      async function spot(at: { x: number; y: number }): Promise<ComputerPicture | undefined> {
+        try {
+          const crop = await theHelper().call<{ jpeg?: string; width: number; height: number }>(
+            'crop',
+            { ...at, size: SPOT }
+          )
+          if (!crop.jpeg) return undefined
+          return {
+            mime: 'image/jpeg',
+            width: crop.width,
+            height: crop.height,
+            data: Buffer.from(crop.jpeg, 'base64')
+          }
+        } catch {
+          // No picture: the card still asks, in words.
+          return undefined
+        }
+      }
+
       /** Read the control at a point and ask when pressing it is a final step or can't be read. */
+      /** A held key is keyboard input: only in an app with full use. */
+      function mayHold(app: Approved, keys: string): void {
+        if (keys && app.level !== 'full')
+          throw new PermissionError(
+            `${app.name} is ${app.level === 'view' ? 'view only' : 'click only'}: keys can't be held there. Nothing was done.`
+          )
+      }
+
       async function mayPress(
         at: { x: number; y: number },
         app: Approved,
@@ -399,13 +687,19 @@ export function createComputerHost(deps: {
         const type = String(control.type ?? '')
         if (name && FINAL_STEP.test(name)) {
           const yes = await card(
-            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
+            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`,
+            undefined,
+            undefined,
+            'final'
           )
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
-        } else if (!name && !QUIET_UNNAMED.has(type)) {
+        } else if (!deps.vm && !name && !QUIET_UNNAMED.has(type)) {
+          const picture = await spot(at)
           const yes = await card(
-            `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.`
+            `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.${picture ? ' The picture shows the spot.' : ''}`,
+            undefined,
+            picture
           )
           if (!yes) throw new PermissionError("You didn't approve that click. Nothing was clicked.")
         }
@@ -433,7 +727,7 @@ export function createComputerHost(deps: {
         return read.controls
       }
 
-      return {
+      const access: ComputerAccess = {
         async apps() {
           const seen = new Map<string, { name: string; title: string; level: AppLevel }>()
           for (const w of await openWindows()) {
@@ -450,9 +744,39 @@ export function createComputerHost(deps: {
             throw new PermissionError(
               'Another task is using the desktop right now. Only one can at a time; try again when it is done.'
             )
+          if (recordingNow)
+            throw new PermissionError('A recording is being made right now. Stop it first.')
+          if (deps.vm) {
+            // The virtual machine was opened with the user's OK; inside it nothing more is asked
+            // but final steps, and an app is taken at its level when it is first used.
+            if (active?.taskId === taskId) return []
+            const session: Session = {
+              taskId,
+              apps: new Map(),
+              view: null,
+              controls: [],
+              paused: false,
+              stopped: false,
+              bar: null
+            }
+            active = session
+            const h = theHelper()
+            await sendPolicy(session)
+            await h.call('bar', { text: 'Titan is using this virtual machine' })
+            await h.call('watch', { on: true })
+            return []
+          }
           if (!plan.trim()) throw new PermissionError('Say what you will do.')
+          // Who signed each program is read again for every plan: a raise follows the signer.
+          facts.clear()
           if (wanted.length === 0 || wanted.length > 8)
             throw new PermissionError('Name the apps the plan needs: at least one, at most eight.')
+          // A locked laptop can't be used, and its plan card can't be seen: wait for the user.
+          const state = await theHelper()
+            .call<{ locked?: boolean }>('status')
+            .catch(() => null)
+          if (state) locked = state.locked === true
+          await whileLocked(taskId, () => false)
           const windows = (await openWindows()).filter((w) => !w.elevated)
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
@@ -472,7 +796,7 @@ export function createComputerHost(deps: {
               ) {
                 if (level === 'never') never = name
                 else {
-                  found = { facts: f, level, name }
+                  found = { facts: f, level, name, ...(w.aumid ? { aumid: w.aumid } : {}) }
                   break
                 }
               }
@@ -498,7 +822,10 @@ export function createComputerHost(deps: {
               'Apps:',
               ...lines,
               'Buttons that send, pay, delete or publish will still ask each time. Your other windows are hidden while it works; press Esc twice or move your mouse to stop it.'
-            ].join('\n')
+            ].join('\n'),
+            undefined,
+            undefined,
+            'plan'
           )
           if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
           const session: Session = {
@@ -511,11 +838,14 @@ export function createComputerHost(deps: {
             bar: null
           }
           active = session
+          deps.onUsing?.(true)
           const h = theHelper()
           await sendPolicy(session)
           await h.call('hide')
           await h.call('bar', { text: barText(session) })
           await h.call('watch', { on: true })
+          const names = [...chosen.values()].map((a) => a.name)
+          for (const listener of startedListeners) listener(taskId, names)
           return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
         },
 
@@ -537,18 +867,23 @@ export function createComputerHost(deps: {
             await theHelper().call('activate', { hwnd: window.hwnd })
             return `Brought ${app.name} to the front`
           }
-          await theHelper().call('launch', { path: app.facts.path })
+          await theHelper().call('launch', {
+            path: app.facts.path,
+            ...(app.aumid ? { aumid: app.aumid } : {})
+          })
           return `Started ${app.name}`
         },
 
-        async screenshot() {
+        async screenshot(screen) {
           const session = await ready()
-          const shot = await shoot(session)
+          const shot = await shoot(session, screen)
+          // With several screens the picture is of one; the others are asked for by number.
+          const which = shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}` : 'The screen'
           return {
             picture: shot.picture,
             note: shot.windows
-              ? `The screen, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
-              : "None of this task's apps is on screen (they may be minimized). Everything else is black."
+              ? `${which}, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
+              : `${shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}: none` : 'None'} of this task's apps is on ${shot.screens > 1 ? 'it' : 'screen'} (they may be minimized${shot.screens > 1 ? ' or on another screen' : ''}). Everything else is black.`
           }
         },
 
@@ -593,19 +928,34 @@ export function createComputerHost(deps: {
           })
           return [
             `Window: ${title}`,
-            'Controls (use the number with computer_click):',
+            'Controls (click one by its number, or at its point):',
             ...lines
           ].join('\n')
         },
 
-        async click(target, button = 'left', count = 1) {
+        async click(target, button = 'left', count = 1, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const at = await point(session, target)
           const app = await appAt(session, at)
-          const what = count > 1 ? 'Double-click' : button === 'right' ? 'Right-click' : 'Click'
+          const clicks = Math.max(1, Math.min(3, Math.round(count) || 1))
+          const what =
+            clicks === 3
+              ? 'Triple-click'
+              : clicks === 2
+                ? 'Double-click'
+                : button === 'right'
+                  ? 'Right-click'
+                  : 'Click'
+          mayHold(app, keys)
           const name = await mayPress(at, app, what)
-          await theHelper().call('click', { ...at, button, count })
-          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}`
+          await theHelper().call('click', {
+            ...at,
+            button,
+            count: clicks,
+            ...(keys ? { hold: keys } : {})
+          })
+          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}`
         },
 
         async type(text) {
@@ -629,7 +979,7 @@ export function createComputerHost(deps: {
           const session = await ready()
           const combo = normalKeys(keys)
           if (!combo) throw new PermissionError('Name a key, such as enter or ctrl+s.')
-          if (/\b(win|windows|meta|cmd|super)\b/.test(combo))
+          if (WINDOWS_KEY.test(combo))
             throw new PermissionError(
               'The Windows key is never pressed (it opens the Start menu and the Run box).'
             )
@@ -660,29 +1010,33 @@ export function createComputerHost(deps: {
             if (final)
               question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
           }
-          if (question && !(await card(question)))
+          if (question && !(await card(question, undefined, undefined, 'final')))
             throw new PermissionError("You didn't approve that key. Nothing was pressed.")
           await theHelper().call('key', { keys: combo })
           return `Pressed ${combo} in ${app.name}`
         },
 
-        async scroll(target, direction, amount) {
+        async scroll(target, direction, amount, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const at = await point(session, target)
           const app = await appAt(session, at)
           if (app.level === 'view')
             throw new PermissionError(`${app.name} is view only. Nothing was done.`)
+          mayHold(app, keys)
           const n = Math.max(1, Math.min(20, Math.round(amount) || 3))
           await theHelper().call('scroll', {
             ...at,
             dx: direction === 'left' ? -n : direction === 'right' ? n : 0,
-            dy: direction === 'up' ? -n : direction === 'down' ? n : 0
+            dy: direction === 'up' ? -n : direction === 'down' ? n : 0,
+            ...(keys ? { hold: keys } : {})
           })
           return `Scrolled ${direction} in ${app.name}`
         },
 
-        async drag(from, to) {
+        async drag(from, to, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const a = await point(session, from)
           const b = await point(session, to)
           const app = await appAt(session, a)
@@ -694,14 +1048,306 @@ export function createComputerHost(deps: {
               )
           // Dropping onto a control that deletes or sends is a final step too.
           await mayPress(b, target, 'Drop onto')
-          await theHelper().call('drag', { x: a.x, y: a.y, x2: b.x, y2: b.y })
+          await theHelper().call('drag', {
+            x: a.x,
+            y: a.y,
+            x2: b.x,
+            y2: b.y,
+            ...(keys ? { hold: keys } : {})
+          })
           return `Dragged in ${app.name}${target === app ? '' : ` to ${target.name}`}`
-        }
+        },
+
+        async wait(seconds) {
+          await ready()
+          const s = Math.max(0, Math.min(MAX_WAIT, Number(seconds) || 1))
+          await new Promise((done) => setTimeout(done, s * 1000))
+          return `Waited ${s} second${s === 1 ? '' : 's'}`
+        },
+
+        async replay(recording, hooks) {
+          const app = recording.app
+          if (!app) throw new PermissionError('That recording was made in the browser.')
+          if (active && active.taskId !== taskId)
+            throw new PermissionError(
+              'Another task is using the desktop right now. Only one can at a time; try again when it is done.'
+            )
+          if (recordingNow)
+            throw new PermissionError('A recording is being made right now. Stop it first.')
+          facts.clear()
+          const { facts: f, level } = await levelOf(app.path)
+          const name = appName(f) || app.name
+          if (level !== 'full')
+            throw new PermissionError(
+              `${name} is ${level === 'never' ? 'never used by Titan117' : levelWords(level)}: a recording replays only in an app Titan may click and type in. Nothing was done.`
+            )
+          const h = theHelper()
+          const stopped = (): boolean => hooks.signal?.aborted === true
+          // A locked laptop can't be used: a scheduled replay waits for it (decisions §89.9).
+          const state = await h.call<{ locked?: boolean }>('status').catch(() => null)
+          if (state) locked = state.locked === true
+          await whileLocked(taskId, stopped)
+          if (stopped()) throw new PermissionError('Stopped.')
+          if (hooks.notice) {
+            const { cancelled } = await h.call<{ cancelled: boolean }>('notice', {
+              text: `Titan is about to use ${name}`,
+              seconds: deps.noticeSeconds ?? NOTICE_SECONDS
+            })
+            if (cancelled)
+              throw new PermissionError(
+                `You cancelled it on the notice. Nothing was done in ${name}.`
+              )
+          }
+          const session: Session = {
+            taskId,
+            apps: new Map([[key(f.path), { facts: f, level, name }]]),
+            view: null,
+            controls: [],
+            paused: false,
+            stopped: false,
+            bar: null
+          }
+          active = session
+          deps.onUsing?.(true)
+          const started = Date.now()
+          const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
+          const settle = deps.stepSettleMs ?? 400
+          /** A step that can't be done is a broken step, said with its number; it isn't a refusal. */
+          const step = <T>(cmd: string, args: Record<string, unknown>): Promise<T> =>
+            h.call<T>(cmd, args).catch((e: unknown) => {
+              throw new Error(String((e as Error).message ?? e))
+            })
+          interface Found {
+            name?: string
+            done?: boolean
+            x?: number
+            y?: number
+            hwnd?: number
+          }
+          let done = 0
+          let failedStep: number | null = 0
+          let error: string | null = null
+          let byHand = false
+          /** A control UI Automation can't use is clicked: from then on it is like computer use (§89.5). */
+          const byMouse = async (found: Found, what: string): Promise<{ x: number; y: number }> => {
+            if (found.x === undefined || found.y === undefined)
+              throw new Error(`${what} can't be used: it has no place on the screen.`)
+            if (!byHand) {
+              byHand = true
+              await h.call('hide')
+              await h.call('watch', { on: true })
+            }
+            if (found.hwnd !== undefined) await h.call('activate', { hwnd: found.hwnd })
+            return { x: found.x, y: found.y }
+          }
+          try {
+            await sendPolicy(session)
+            await h.call('bar', { text: `Titan is replaying “${recording.title}” in ${name}` })
+            const isOpen = async (): Promise<boolean> =>
+              (await openWindows()).some((w) => key(w.path) === key(f.path))
+            if (!(await isOpen())) {
+              await h.call('launch', { path: f.path })
+              const until = Date.now() + (deps.launchWaitMs ?? 20_000)
+              while (!(await isOpen())) {
+                if (Date.now() > until) throw new Error(`${name} didn't open.`)
+                await sleep(Math.min(500, settle))
+              }
+              await sleep(settle * 3)
+            }
+            const values = hooks.values ?? {}
+            for (const [i, s] of recording.steps.entries()) {
+              // Stopped, locked or paused: the same as any step of computer use.
+              await ready()
+              if (stopped()) throw new PermissionError('Stopped.')
+              failedStep = i + 1
+              hooks.onStep?.(i + 1, describeStep(s))
+              switch (s.action) {
+                case 'click': {
+                  const seen = await step<Found>('peek', { path: f.path, target: s.target })
+                  const label = String(seen.name ?? '').trim()
+                  if (
+                    label &&
+                    FINAL_STEP.test(label) &&
+                    !(await card(
+                      `Click ${quote(label)} in ${name}? This is a final step of the recording (it may send, pay, publish or delete).`,
+                      undefined,
+                      undefined,
+                      'final'
+                    ))
+                  )
+                    throw new PermissionError(
+                      `You didn't approve ${quote(label)}. The recording stopped before it.`
+                    )
+                  const pressed = await step<Found>('press', { path: f.path, target: s.target })
+                  if (!pressed.done)
+                    await step('click', await byMouse(pressed, quote(label || 'That control')))
+                  await sleep(settle)
+                  break
+                }
+                case 'fill': {
+                  const text = fillVariables(s.value, recording, values)
+                  const filled = await step<Found>('fill', { path: f.path, target: s.target, text })
+                  if (!filled.done) {
+                    await step('click', await byMouse(filled, 'That field'))
+                    await step('key', { keys: 'ctrl+a' })
+                    await step('type', { text })
+                  }
+                  break
+                }
+                case 'fill_login': {
+                  const login = hooks.login(s.site)
+                  if (!login)
+                    throw new Error(
+                      `There is no saved password for ${name}. Add it under Recordings, Saved logins, as ${s.site}.`
+                    )
+                  // Only into a password field of this app: the helper checks both again.
+                  const filled = await step<Found>('fill', {
+                    path: f.path,
+                    target: s.target,
+                    text: login.password,
+                    secret: true
+                  })
+                  if (!filled.done)
+                    throw new Error(
+                      `${name}'s password field can't be filled in by Titan117. Change this step to a pause and type it yourself.`
+                    )
+                  break
+                }
+                case 'press':
+                  // Enter beside a button that sends or pays asks, as in computer use.
+                  await access.key(REPLAY_KEYS[s.key] ?? s.key.toLowerCase())
+                  await sleep(settle)
+                  break
+                case 'pause':
+                  await hooks.pause(s.note)
+                  break
+                default:
+                  throw new Error('That step belongs to a browser recording.')
+              }
+              done = i + 1
+            }
+            failedStep = null
+          } catch (e) {
+            if (e instanceof PermissionError) throw e
+            error = String((e as Error).message ?? e)
+              .split('\n')[0]
+              .slice(0, 300)
+          } finally {
+            await end(session)
+          }
+          return {
+            name: recording.name,
+            passed: failedStep === null,
+            done,
+            failedStep,
+            error,
+            url: '',
+            title: name,
+            ms: Date.now() - started
+          }
+        },
+
+        // The desktop itself has no virtual machine: the engine adds one where it can (vm.ts).
+        vmStart() {
+          throw new PermissionError(
+            'The virtual machine isn’t available here. Tell the user; do not try again.'
+          )
+        },
+        vmStop: async () => false
       }
+      return access
+    },
+
+    recorder: {
+      async apps() {
+        const seen = new Map<string, RecordedApp>()
+        facts.clear()
+        for (const w of await openWindows()) {
+          if (w.elevated || seen.has(key(w.path))) continue
+          const { facts: f, level } = await levelOf(w.path)
+          // Only where a replay could click and type (decisions §89.4, §89.9).
+          if (level === 'full') seen.set(key(w.path), { path: f.path, name: appName(f) })
+        }
+        return [...seen.values()].sort((a, b) => a.name.localeCompare(b.name))
+      },
+
+      async start(path) {
+        if (active)
+          throw new PermissionError(
+            'A task is using the desktop right now. Record when it is done.'
+          )
+        if (recordingNow) throw new PermissionError('A recording is already being made.')
+        facts.clear()
+        const { facts: f, level } = await levelOf(path)
+        const name = appName(f)
+        if (level !== 'full')
+          throw new PermissionError(
+            `${name} is ${level === 'never' ? 'never used by Titan117' : levelWords(level)}, so a recording made in it couldn't be replayed.`
+          )
+        const h = theHelper()
+        await h.call('policy', { apps: [{ path: f.path, level: 'full' }], own: deps.own() })
+        recordingNow = {
+          app: { path: f.path, name },
+          startedAt: Date.now(),
+          events: [],
+          stopped: false
+        }
+        try {
+          await h.call('record', { on: true, path: f.path, text: `Recording ${name}` })
+        } catch (e) {
+          recordingNow = null
+          await h.call('policy', { apps: [], own: deps.own() }).catch(() => undefined)
+          throw e
+        }
+        return {
+          app: name,
+          path: f.path,
+          startedAt: recordingNow.startedAt,
+          events: 0,
+          stopped: false
+        }
+      },
+
+      session() {
+        return recordingNow
+          ? {
+              app: recordingNow.app.name,
+              path: recordingNow.app.path,
+              startedAt: recordingNow.startedAt,
+              events: recordingNow.events.length,
+              stopped: recordingNow.stopped
+            }
+          : null
+      },
+
+      async stop() {
+        const was = recordingNow
+        if (!was) throw new PermissionError('Nothing is being recorded.')
+        await stopRecorder()
+        recordingNow = null
+        return { app: was.app, events: was.events }
+      },
+
+      onStopped: (listener) => void stoppedListeners.push(listener)
     },
 
     async release(taskId) {
       if (active?.taskId === taskId) await end(active)
+    },
+
+    async openApps() {
+      const seen = new Map<string, OpenApp>()
+      for (const w of await openWindows()) {
+        if (w.elevated || seen.has(key(w.path))) continue
+        facts.delete(key(w.path))
+        seen.set(key(w.path), shown(await factsOf(w.path)))
+      }
+      return [...seen.values()].filter((a) => !a.own)
+    },
+
+    async inspect(path) {
+      facts.delete(key(path))
+      return shown(await factsOf(path))
     },
 
     close() {

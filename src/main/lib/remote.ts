@@ -523,7 +523,8 @@ export class Remote {
         error: 'That second-factor check didn’t verify. Try again.'
       })
     const result = await this.deps.commands.run(c, device.name, {
-      secondFactor: c.type === 'approval.answer' && !!c.proof
+      secondFactor: c.type === 'approval.answer' && !!c.proof,
+      device: true
     })
     // A refused reply still shows the task as it is now.
     const starts = c.type === 'task.start' && result.ok && result.taskId

@@ -192,6 +192,8 @@ export function createAutomation(deps: {
   }
   /** A notification on this laptop. */
   notify?(note: { title: string; body: string }): void
+  /** A run started this task: it is marked as a schedule's or a trigger's (decisions §89.6). */
+  started?(taskId: string): void
   /** Why the app is locked, or null. Nothing runs while it is. */
   locked(): string | null
   onChange(): void
@@ -397,6 +399,18 @@ export function createAutomation(deps: {
 
   /** Start one run; returns the task and a note for the list. */
   function run(
+    schedule: Schedule,
+    late: boolean,
+    files?: string[],
+    items?: EventItem[]
+  ): { taskId: string | null; note: string; done?: boolean } {
+    const result = runOnce(schedule, late, files, items)
+    // Marked before the task's first step can reach a tool: it never uses desktop apps.
+    if (result.taskId) deps.started?.(result.taskId)
+    return result
+  }
+
+  function runOnce(
     schedule: Schedule,
     late: boolean,
     files?: string[],
@@ -770,6 +784,11 @@ export function createAutomation(deps: {
         logins = { ...all }
       },
       get(site) {
+        // A desktop app's saved password (decisions §89.9) belongs to no browser profile.
+        if (site.endsWith('.desktop-app')) {
+          const key = Object.keys(logins).find((k) => decodeLoginKey(k).site === site)
+          return key ? logins[key] : null
+        }
         // A replay looks up the profile that recorded it. Anywhere else, Titan's.
         return lookupLogin(logins, site)
       },

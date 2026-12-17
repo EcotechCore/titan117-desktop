@@ -542,6 +542,11 @@ const MIGRATIONS: string[] = [
     project text not null,
     primary key (video_id, n)
   );
+  `,
+  `
+  -- Where a task was started when not at the laptop (decisions §89.6): 'device', 'chat' or
+  -- 'automation'. Desktop apps are used only in a task started on the laptop or a paired device.
+  alter table tasks add column started_from text;
   `
 ]
 

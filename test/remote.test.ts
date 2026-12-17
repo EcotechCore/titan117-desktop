@@ -86,6 +86,8 @@ describe('remote commands on the engine', () => {
     expect(started.ok).toBe(true)
     const taskId = started.ok ? started.taskId! : ''
     expect(alerts[0]).toMatch(/started from Telegram/)
+    // A chat's task is marked as one: it never uses desktop apps (decisions §89.6).
+    expect(engine.parts.store.getTask(taskId)?.startedFrom).toBe('chat')
 
     const state = await until(async () => {
       const s = await commands.state()
@@ -196,8 +198,11 @@ describe('remote commands on the engine', () => {
       notify: (title, body) => notes.push(`${title}: ${body}`),
       alertOthers: () => undefined
     })
-    const started = await commands.run({ type: 'task.start', text: 'write one' }, 'Phone')
+    const started = await commands.run({ type: 'task.start', text: 'write one' }, 'Phone', {
+      device: true
+    })
     const taskId = started.ok ? started.taskId! : ''
+    expect(engine.parts.store.getTask(taskId)?.startedFrom).toBe('device')
     const asked = async (): Promise<string> =>
       (
         await until(async () => {
@@ -338,8 +343,10 @@ function fakeCommands(): { commands: RemoteCommands; ran: string[] } {
     run: async (
       c: { type: string; text?: string },
       source: string,
-      checked: { secondFactor?: boolean } = {}
+      checked: { secondFactor?: boolean; device?: boolean } = {}
     ) => {
+      // Everything a paired browser or phone sends is marked as a device's.
+      if (!checked.device) ran.push(`not marked as a device: ${c.type}`)
       ran.push(`${source}:${c.type}:${c.text ?? ''}${checked.secondFactor ? ':second-factor' : ''}`)
       return { ok: true, taskId: 't_1' }
     },

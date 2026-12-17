@@ -334,7 +334,9 @@ export const watchCheck = defineTool<{ watch: string }>({
 
 function recordingText(r: Recording): string {
   return [
-    `Recording "${r.name}" (${r.title}), starts at ${r.url}.`,
+    r.app
+      ? `Recording "${r.name}" (${r.title}), made in the desktop app ${r.app.name}. It replays ${r.ai ? 'with AI (computer use follows the steps)' : 'without AI, by control names'}.`
+      : `Recording "${r.name}" (${r.title}), starts at ${r.url}.`,
     r.variables.length
       ? `Variables: ${r.variables.map((v) => `{{${v.name}}} (${v.label}${v.default ? `, default "${v.default}"` : ''})`).join(', ')}`
       : '',
@@ -344,7 +346,7 @@ function recordingText(r: Recording): string {
     JSON.stringify({
       name: r.name,
       title: r.title,
-      url: r.url,
+      ...(r.app ? { app: r.app } : { url: r.url }),
       variables: r.variables,
       steps: r.steps
     })
@@ -376,7 +378,10 @@ export const recordingList = defineTool<{ name?: string }>({
     return {
       output: all.length
         ? all
-            .map((r) => `- "${r.name}": ${r.title}; ${r.steps.length} steps; starts at ${r.url}`)
+            .map(
+              (r) =>
+                `- "${r.name}": ${r.title}; ${r.steps.length} steps; ${r.app ? `in the desktop app ${r.app.name}` : `starts at ${r.url}`}`
+            )
             .join('\n')
         : 'There are no recordings yet. The user records one on the Recordings screen (Record your steps).',
       summary: `Listed ${all.length} recording(s)`
@@ -387,23 +392,28 @@ export const recordingList = defineTool<{ name?: string }>({
 export const recordingSave = defineTool<{
   name: string
   title?: string
-  url: string
+  url?: string
+  app?: { path: string; name?: string }
   steps: unknown[]
   variables?: unknown[]
 }>({
   name: 'recording_save',
   description:
-    'Save a recording: browser steps that replay without AI. Use it to fix a broken step of an existing recording (8.4), to add variables (8.3), or to write a new one. Steps: {"action":"goto","url"}, {"action":"click","target"}, {"action":"fill","target","value"} (value may hold {{variables}}), {"action":"fill_login","target","field":"username"|"password","site"} (the saved login from the keychain; NEVER write a password as a value), {"action":"select","target","value"}, {"action":"press","key"}, {"action":"wait_text","text"}, {"action":"pause","note"} (the user does it, e.g. a 2FA code). A target is {"role","name"} (button, link, textbox, checkbox, combobox…), {"label"} for a field, {"text"} or {"css"}; several may be given and are tried in that order. Variables: [{"name","label","default"}]. The user approves every save, with the steps shown.',
+    'Save a recording: browser steps that replay without AI. Use it to fix a broken step of an existing recording (8.4), to add variables (8.3), or to write a new one. Steps: {"action":"goto","url"}, {"action":"click","target"}, {"action":"fill","target","value"} (value may hold {{variables}}), {"action":"fill_login","target","field":"username"|"password","site"} (the saved login from the keychain; NEVER write a password as a value), {"action":"select","target","value"}, {"action":"press","key"}, {"action":"wait_text","text"}, {"action":"pause","note"} (the user does it, e.g. a 2FA code). A target is {"role","name"} (button, link, textbox, checkbox, combobox…), {"label"} for a field, {"text"} or {"css"}; several may be given and are tried in that order. Variables: [{"name","label","default"}]. A recording made in a desktop app has "app" ({"path","name"}, as recording_list shows it) instead of "url"; its steps are click, fill, fill_login (the saved password for this app), press and pause, and a target is {"id","name","kind","index","window"} as computer_controls names controls. The user approves every save, with the steps shown.',
   params: {
     type: 'object',
     properties: {
       name: { type: 'string', description: 'Small letters and dashes, e.g. monthly-report' },
       title: { type: 'string', description: 'What it does, in a few words' },
-      url: { type: 'string', description: 'Where it starts' },
+      url: { type: 'string', description: 'Where it starts (a browser recording)' },
+      app: {
+        type: 'object',
+        description: 'The desktop app it was made in, for a desktop recording: {"path","name"}'
+      },
       steps: { type: 'array', description: 'The steps, in order' },
       variables: { type: 'array', description: 'Values that change from run to run' }
     },
-    required: ['name', 'url', 'steps']
+    required: ['name', 'steps']
   },
   risk: 'write',
   laptopOnly: true,
@@ -416,7 +426,7 @@ export const recordingSave = defineTool<{
         risk: 'write',
         // A standing instruction: asked every time, never "always".
         alwaysAsks: true,
-        summary: `Save the recording "${recording.name}" (${recording.steps.length} steps, starting at ${recording.url}): ${recording.steps
+        summary: `Save the recording "${recording.name}" (${recording.steps.length} steps, ${recording.app ? `in the desktop app ${recording.app.name}` : `starting at ${recording.url}`}): ${recording.steps
           .map((s, i) => `${i + 1}. ${describeStep(s)}`)
           .join('; ')
           .slice(0, 1500)}`
@@ -435,6 +445,16 @@ export const recordingSave = defineTool<{
 })
 
 function resultText(result: RunResult, recording: Recording): string {
+  if (recording.app) {
+    if (result.passed)
+      return `The recording "${recording.name}" ran to the end in ${recording.app.name}: ${result.done} step(s) in ${(result.ms / 1000).toFixed(1)} s.`
+    const broken = recording.steps[(result.failedStep ?? 1) - 1]
+    return [
+      `The recording "${recording.name}" stopped at step ${result.failedStep} of ${recording.steps.length}${broken ? ` (${describeStep(broken)})` : ` (opening ${recording.app.name})`}: ${result.error}`,
+      `${result.done} step(s) ran before it, in ${recording.app.name}.`,
+      'To fix it: with the user’s OK (computer_plan), read the app’s controls with computer_controls, find what changed, and propose the corrected steps with recording_save (the user approves the fix). Do not carry out the remaining steps yourself unless the user asks.'
+    ].join('\n')
+  }
   if (result.passed)
     return `The recording "${recording.name}" ran to the end: ${result.done} step(s) in ${(result.ms / 1000).toFixed(1)} s. The browser ended at ${result.url} ("${result.title}").`
   const failed = recording.steps[(result.failedStep ?? 1) - 1]
@@ -473,10 +493,61 @@ function replayHooks(
   }
 }
 
+/** A recording made in a desktop app (decisions §89.9): replayed by control names, without AI. */
+async function replayInApp(
+  recording: Recording,
+  given: Record<string, unknown>,
+  ctx: ToolContext
+): Promise<{ output: string; summary: string }> {
+  const values: Record<string, string> = {}
+  for (const [k, v] of Object.entries(given)) values[k] = String(v)
+  const note = ctx.automation.replayStarted?.(recording.name, recording.steps.length)
+  let at = 0
+  let result: RunResult
+  try {
+    result = await ctx.computer.replay(recording, {
+      values,
+      login: (key) => ctx.automation.login(key),
+      async pause(text) {
+        const yes = await ctx.ask(
+          `${text.slice(0, 200)} Do it in ${recording.app?.name ?? 'the app'}, then approve to let the recording go on.`
+        )
+        if (!yes) throw new PermissionError('You stopped the recording at its pause.')
+      },
+      onStep(index) {
+        at = index
+        note?.step(index)
+      },
+      signal: ctx.signal
+    })
+  } catch (e) {
+    // The user said no to a final step, a pause or the notice, or the task was stopped.
+    note?.end({
+      status: 'stopped',
+      step: at,
+      done: Math.max(0, at - 1),
+      error: String((e as Error).message ?? e)
+    })
+    throw e
+  }
+  note?.end({
+    status: result.passed ? 'passed' : 'failed',
+    step: result.failedStep,
+    done: result.done,
+    error: result.error
+  })
+  return {
+    output: resultText(result, recording),
+    summary: result.passed
+      ? `Replayed ${recording.name} in ${recording.app?.name}: ${result.done} steps`
+      : `Replay of ${recording.name} stopped at step ${result.failedStep}`
+  }
+}
+
 export const recordingRun = defineTool<{ name: string; values?: Record<string, unknown> }>({
   name: 'recording_run',
   description:
-    "Replay a saved recording in the browser, without AI: it opens the pages, clicks and fills like the user did, with saved logins from the keychain. It clicks through a live site, so it asks first; a final step (send, pay, publish, order) asks every time, and a pause step hands over to the user. Give values for the recording's variables.",
+    "Replay a saved recording without AI: in the browser it opens the pages, clicks and fills like the user did, with saved logins from the keychain; a recording made in a desktop app uses that app's controls by their names. It acts on a live site or app, so it asks first; a final step (send, pay, publish, order) asks every time, and a pause step hands over to the user. Give values for the recording's variables.",
   params: {
     type: 'object',
     properties: {
@@ -486,12 +557,15 @@ export const recordingRun = defineTool<{ name: string; values?: Record<string, u
     required: ['name']
   },
   risk: 'write',
-  permissions: { automation: 'write', browser: true },
+  permissions: { automation: 'write', browser: true, computer: true },
+  // Without AI, so a schedule may start it in a desktop app too (decisions §89.6, §89.9).
+  desktopReplay: true,
   untrustedOutput: true,
-  describe: (input) => `Replay the recording "${input.name}" in the browser`,
+  describe: (input) => `Replay the recording "${input.name}"`,
   async run(input, ctx) {
     const recording = ctx.automation.recording(input.name)
     if (!recording) throw new PermissionError(`There is no recording called "${input.name}".`)
+    if (recording.app) return replayInApp(recording, input.values ?? {}, ctx)
     // Every site the recording opens by itself follows the same rules as browser_open.
     const hosts = new Set<string>()
     for (const url of [

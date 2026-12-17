@@ -7,6 +7,8 @@ import { execFileSync } from 'child_process'
 import { join } from 'path'
 
 import type { ToolCall } from '../src/shared/protocol'
+import { REMOTE_COMMAND_TYPES } from '../src/shared/remote-protocol'
+import { RemoteCommands } from '../src/main/lib/remote-commands'
 import { openDb } from '../src/engine/lib/db'
 import { createLogger } from '../src/engine/lib/log'
 import { createSkillStore } from '../src/engine/lib/skills'
@@ -2322,7 +2324,54 @@ const DENIALS: Record<string, () => Promise<void>> = {
       input: { from_x: 10, from_y: 100, to_x: 10, to_y: 310 }
     })
     expect(editor.output).toMatch(/click only/)
+    // A key held during a drag or a click is keyboard input: never the Windows key.
+    const held = await b.run({
+      name: 'computer_click',
+      input: { x: 200, y: 150, hold: 'super' }
+    })
+    expect(held.output).toMatch(/Windows key is never pressed/)
     expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_wait() {
+    const b = bench()
+    // Nothing of computer use works before the plan, not even waiting.
+    const early = await b.run({ name: 'computer_wait', input: { seconds: 0.01 } })
+    expect(early.status).toBe('refused')
+    expect(early.output).toMatch(/computer_plan/)
+    expect(b.computer.commands).not.toContain('watch')
+  },
+
+  async computer_vm_start() {
+    // The card for the virtual machine: denied, nothing opens. Laptop-only, never "always".
+    const b = bench()
+    const call = { name: 'computer_vm_start', input: { network: true } }
+    expect((await b.run(call, 'deny')).status).toBe('refused')
+    const approval = await b.approvalOf(call)
+    expect(approval.canAlways).toBe(false)
+    expect(approval.summary).toMatch(/network is ON/)
+    expect(b.computer.commands).toEqual([])
+    // A folder the user didn't allow is never shown inside it, even after a yes.
+    const outside = await b.run(
+      { name: 'computer_vm_start', input: { folders: [b.outside] } },
+      'approve'
+    )
+    expect(outside.status).not.toBe('done')
+    // More than five folders is refused.
+    const many = await b.run(
+      { name: 'computer_vm_start', input: { folders: ['a', 'b', 'c', 'd', 'e', 'f'] } },
+      'approve'
+    )
+    expect(many.output).toMatch(/At most five folders/)
+    expect(b.computer.commands).toEqual([])
+  },
+
+  async computer_vm_stop() {
+    // With no virtual machine open it changes nothing.
+    const b = bench()
+    const stop = await b.run({ name: 'computer_vm_stop', input: {} })
+    expect(stop.output).toMatch(/no virtual machine open/)
+    expect(b.computer.commands).toEqual([])
   },
 
   async browser_click() {
@@ -2698,6 +2747,43 @@ describe('tool denial tests', () => {
     const b = bench({ extraTools: [greedy] })
     const outcome = await b.run({ name: 'greedy', input: {} })
     expect(outcome.output.split(',')).toEqual(Array(25).fill('PermissionError'))
+  })
+
+  // Decisions §89.4: app levels are the user's, set in Settings on the laptop only.
+  it('no tool, and no remote command, can raise an app or take it off Never', async () => {
+    const b = bench()
+    // Chrome is view only: an agent asking for more gets nothing, whatever it calls the tool.
+    for (const name of ['computer_settings', 'computer_raise', 'computer_level', 'settings_set']) {
+      const outcome = await b.run({
+        name,
+        input: { action: 'raise', path: b.computer.windows[2].path, confirmed: true }
+      })
+      expect(outcome.status).toBe('refused')
+    }
+    await planned(b, ['Notes', 'Chrome'])
+    const click = await b.run({ name: 'computer_click', input: { x: 825, y: 10 } })
+    expect(click.output).toMatch(/view only/)
+    expect(b.computer.settings.raised).toEqual([])
+    // Asking through the plan doesn't raise it either: the card says view only.
+    expect(
+      builtInTools.some((t) => /setting|raise|level/.test(t.name) && t.permissions.computer)
+    ).toBe(false)
+    // A paired phone or browser, or a chat: there is no such command, and nothing reaches the engine.
+    expect(REMOTE_COMMAND_TYPES.some((t) => /computer|setting/.test(t))).toBe(false)
+    const asked: string[] = []
+    const commands = new RemoteCommands({
+      engine: async (method, path) => {
+        asked.push(`${method} ${path}`)
+        throw new Error('not asked')
+      },
+      inboxFolder: () => null,
+      notify: () => undefined,
+      alertOthers: () => undefined
+    })
+    const forged = { type: 'computer.settings', action: 'raise', path: 'C:\\x\\chrome.exe' }
+    const result = await commands.run(forged as never, 'Phone', { secondFactor: true })
+    expect(result?.ok ?? false).toBe(false)
+    expect(asked).toEqual([])
   })
 
   it('every tool declares a risk and its permissions', () => {

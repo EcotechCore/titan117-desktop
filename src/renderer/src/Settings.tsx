@@ -9,6 +9,7 @@ import type { AccountView } from '../../preload/index.d'
 import type { EngineState, SetupState } from '../../shared/protocol'
 import { shortcutLabel } from '../../shared/shortcut'
 import { BrowserProfiles } from './BrowserProfiles'
+import { ComputerUse } from './ComputerUse'
 import type { EngineClient } from './engine'
 import { filterSettings, PLAN_NAME, settingsEntryFor } from './frame-lib'
 import { ScreenAskRow } from './ScreenAsk'
@@ -129,6 +130,10 @@ const PAGES: Record<SettingsPage, { title: string; desc: string }> = {
     title: 'Browser profiles',
     desc: 'Each agent signs in to sites in its own profile.'
   },
+  computer: {
+    title: 'Computer use',
+    desc: 'What Titan may do in your desktop apps. Only you can change this, on this computer.'
+  },
   updates: { title: 'Updates', desc: 'Titan117 downloads updates and installs them on restart.' }
 }
 
@@ -196,6 +201,7 @@ export function SettingsPageView({
       {page === 'plan' && <Plan account={account} client={client} changed={changed} />}
       {page === 'screen' && <ScreenAskRow />}
       {page === 'profiles' && <BrowserProfiles />}
+      {page === 'computer' && <ComputerUse client={client} onProblem={onProblem} />}
       {page === 'updates' && <Updates version={engine.appVersion} />}
     </div>
   )
