@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "meeting-notes",
+  "title": "Meeting notes",
+  "version": "1.0.0",
+  "description": "Turns a meeting recording or transcript you give it into notes, decisions, who does what by when, and a drafted follow-up mail.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/meeting-minutes.md", "skills/action-items.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "An audio or video recording you give it, or a transcript",
+      "The meeting's calendar event, if your calendar is connected (read only)",
+      "Your agenda or notes from before the meeting"
+    ],
+    "gives": [
+      "Short notes: what was discussed and what was decided",
+      "A list of who does what by when",
+      "Open questions and what was left undecided",
+      "A drafted follow-up mail, for you to check and send"
+    ],
+    "never": [
+      "Records a meeting or anyone in it; it only reads files you give it",
+      "Sends the follow-up mail",
+      "Shares the notes with anyone",
+      "Adds or changes events and tasks in your calendar or tools"
+    ],
+    "worksWith": ["Audio, video or text files", "Google or Outlook calendar (read only)"]
+  }
+}

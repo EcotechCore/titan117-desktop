@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "economist",
+  "title": "Economist",
+  "version": "1.0.0",
+  "description": "Pricing, unit economics, break-even, market size and what-if scenarios for your company, with every assumption shown and every number traceable.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/pricing-model.md", "skills/break-even.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "Your costs, prices and sales figures (sheets or documents you choose)",
+      "Public statistics (Eurostat, your national statistics institute) when you ask"
+    ],
+    "gives": [
+      "A model sheet with inputs kept apart from results",
+      "Low, expected and high scenarios",
+      "The price or volume where you break even",
+      "Plain-language conclusions, with a source for every figure"
+    ],
+    "never": [
+      "Presents a guess as data",
+      "Gives investment or personal financial advice",
+      "Changes your prices in your shop, sheets or anywhere else"
+    ],
+    "worksWith": ["Your cost and sales sheets", "Eurostat and national statistics (read)"]
+  }
+}

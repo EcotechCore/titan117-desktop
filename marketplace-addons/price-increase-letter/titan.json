@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "price-increase-letter",
+  "title": "Price increase letter",
+  "version": "1.0.0",
+  "description": "Drafts the letter or mail that tells customers about a price rise: what changes, from when, why, and what they can do, in your voice and within your contract terms.",
+  "license": "MIT",
+  "skills": ["skills/price-increase-letter.md"],
+  "page": {
+    "category": "customers",
+    "reads": [
+      "The old and new prices, and the date they start",
+      "Your reason, as you give it",
+      "Your terms or contracts on price changes and notice, if you give them"
+    ],
+    "gives": [
+      "A clear letter or mail: what changes, from when, why, what's next",
+      "A short version for an invoice note or a post",
+      "Answers to the questions customers are likely to ask",
+      "A list of what to check in your contracts before sending"
+    ],
+    "never": [
+      "Sends the letter; you send it",
+      "Invents a reason, a figure or a date",
+      "Says the increase is allowed under your contracts"
+    ]
+  }
+}

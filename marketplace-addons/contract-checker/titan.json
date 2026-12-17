@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "contract-checker",
+  "title": "Contract checker",
+  "version": "1.0.0",
+  "description": "Reads a contract and lists in plain words what it commits you to: obligations, dates, renewal and notice periods, payment terms and unusual clauses, each with its page and clause. Not legal advice.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/contract-summary.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "A contract file you give it (PDF or Word, draft or signed), with its annexes",
+      "Your usual terms, if you give them, to compare against"
+    ],
+    "gives": [
+      "What you must do and what the other side must do, each with page and clause",
+      "Key dates: start, end, renewal and the last day to give notice, worked out",
+      "Payment terms, penalties, liability and other money points",
+      "Unusual or one-sided clauses, quoted, and when to ask a lawyer",
+      "Questions to ask the other side before you sign"
+    ],
+    "never": [
+      "Says a contract is safe, fair or fine to sign",
+      "Gives legal advice or says what the law requires",
+      "Signs, accepts or sends anything",
+      "Changes your contract file"
+    ],
+    "worksWith": ["Contracts as PDF or Word files"]
+  }
+}

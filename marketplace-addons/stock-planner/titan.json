@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "stock-planner",
+  "title": "Stock planner",
+  "version": "1.0.0",
+  "description": "Tells a shop when to reorder and how much, from its own sales and stock figures, with the formula shown. Lists slow movers and the items that will run out first.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/reorder-point.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "Your sales history and stock levels (spreadsheets or CSV exports)",
+      "Your suppliers' lead times and minimum orders",
+      "Your shop system, if connected (read only)"
+    ],
+    "gives": [
+      "A reorder list: reorder point and quantity per item, with the formula and your numbers",
+      "The items that will run out first, and roughly when",
+      "Slow movers: stock that sits for months",
+      "A draft order list per supplier, for you to send"
+    ],
+    "never": [
+      "Places an order or pays a supplier",
+      "Contacts a supplier",
+      "Changes stock, prices or products in your shop system",
+      "Renames, moves or deletes your files"
+    ],
+    "worksWith": ["Spreadsheet or CSV exports", "Your shop system (optional, read only)"]
+  }
+}

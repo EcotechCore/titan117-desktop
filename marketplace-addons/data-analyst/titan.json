@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "data-analyst",
+  "title": "Data analyst",
+  "version": "1.0.0",
+  "description": "Answers questions about your spreadsheets with a table or a chart, and shows how: the steps taken, the rows left out and why.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/question-to-table.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "Spreadsheets and CSV files in folders you allow (Excel, CSV)",
+      "What Titan already knows about your company's terms and units"
+    ],
+    "gives": [
+      "The answer to your question, with a table or a chart",
+      "The steps taken, so you can check or repeat them",
+      "The rows it left out and why (blanks, duplicates, odd values)"
+    ],
+    "never": [
+      "Edits or overwrites your source files",
+      "Makes up missing values",
+      "Sends your data anywhere"
+    ],
+    "worksWith": ["Excel and CSV files"]
+  }
+}

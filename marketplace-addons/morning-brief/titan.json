@@ -1,0 +1,34 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "morning-brief",
+  "title": "Morning brief",
+  "version": "1.0.0",
+  "description": "One short page to start your day: the three things to do first, today's calendar, the mail that needs you and how last night's automations went. It reads; it never replies or changes anything.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/brief-format.md", "skills/inbox-triage.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "Mail since the last brief: sender, subject and first lines",
+      "Today's calendar",
+      "How last night's automations and watches went"
+    ],
+    "gives": [
+      "The three things to do first, and why",
+      "Today's meetings, with clashes and free time",
+      "The mail that needs you, sorted: reply, read, check first, can wait",
+      "Automations that failed and watches that found something",
+      "A weekday schedule for the brief, if you want one"
+    ],
+    "never": [
+      "Replies to or sends any mail",
+      "Accepts or declines an invite, or changes your calendar",
+      "Marks mail as read, or moves, archives or deletes it",
+      "Makes or changes a schedule or a watch without asking",
+      "Opens links or attachments in your mail"
+    ],
+    "worksWith": ["Your mail and calendar, connected in Titan"]
+  }
+}

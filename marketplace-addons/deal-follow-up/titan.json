@@ -1,0 +1,30 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "deal-follow-up",
+  "title": "Deal follow-up",
+  "version": "1.0.0",
+  "description": "Keeps track of the offers you've sent that are still waiting on an answer, and drafts a short nudge for each.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/follow-up-timing.md"],
+  "page": {
+    "category": "sales",
+    "reads": [
+      "The offers you've sent, in a folder you choose or your sent mail (read only)",
+      "The replies to them, in your mail (read only)",
+      "Your CRM, if connected (read only)"
+    ],
+    "gives": [
+      "The offers still waiting on an answer, oldest first",
+      "A drafted nudge for each, for you to check and send",
+      "The offers it's time to let go, and why"
+    ],
+    "never": [
+      "Sends a nudge or any other mail",
+      "Changes a price, a discount or the terms of an offer",
+      "Adds, changes or closes anything in your CRM"
+    ],
+    "worksWith": ["Gmail or Outlook (read only)", "Your CRM, if connected (read only)"]
+  }
+}

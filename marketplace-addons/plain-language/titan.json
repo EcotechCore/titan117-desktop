@@ -1,0 +1,26 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "plain-language",
+  "title": "Plain language",
+  "version": "1.0.0",
+  "description": "Rewrites any text so anyone can understand it: short sentences, everyday words, the main point first, nothing of the meaning lost.",
+  "license": "MIT",
+  "skills": ["skills/plain-language.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "The text you give it: a letter, a procedure, terms, a page",
+      "Who will read it, if you say"
+    ],
+    "gives": [
+      "The same text in plain words, main point first",
+      "Hard terms explained the first time they appear",
+      "A short list of anything it wasn't sure how to simplify"
+    ],
+    "never": [
+      "Changes the meaning, a figure, a date or a condition",
+      "Rewrites a contract or legal text as if it were the binding version"
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "accounting-assistant-ro",
+  "title": "Accounting assistant (Romania)",
+  "version": "1.0.0",
+  "description": "For Romanian companies: reconciles e-Factura invoices with bank payments, lists the month's ANAF declarations from the current calendar on anaf.ro, and prepares questions for your expert contabil.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/efactura-reconcile.md", "skills/ro-tax-calendar.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "e-Factura invoices you downloaded from ANAF's SPV (XML or PDF)",
+      "Your bank's export for the month (CSV or Excel)",
+      "Your own sales and purchase lists, if you keep them",
+      "The current tax calendar and guidance on anaf.ro (public pages)"
+    ],
+    "gives": [
+      "e-Factura invoices matched to bank payments and to your own lists",
+      "Invoices missing from SPV, and payments with no e-Factura",
+      "The month's declarations to check with your accountant, with links to anaf.ro",
+      "Questions for your expert contabil, as a draft, in Romanian or English"
+    ],
+    "never": [
+      "Logs in to SPV or any ANAF account",
+      "Files, signs or submits a declaration",
+      "Pays ANAF or anyone else",
+      "Gives a final tax opinion (your expert contabil decides)",
+      "Sends anything to your accountant or anyone else"
+    ],
+    "worksWith": ["ANAF SPV downloads (e-Factura)", "Your bank's CSV export", "anaf.ro (read only)"]
+  }
+}

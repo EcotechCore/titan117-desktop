@@ -1,0 +1,28 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "meeting-agenda",
+  "title": "Meeting agenda",
+  "version": "1.0.0",
+  "description": "Turns a meeting's purpose into a short agenda: the outcome you want, each item with its owner and minutes, what to read before, and the decisions to take.",
+  "license": "MIT",
+  "skills": ["skills/meeting-agenda.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "What the meeting is for, and how long it is",
+      "Who comes, if you say",
+      "Notes, the last meeting's actions or the calendar event you give it"
+    ],
+    "gives": [
+      "A one-page agenda with the outcome first",
+      "Each item with an owner, minutes and the decision it needs",
+      "What to read or bring before the meeting",
+      "A note if the agenda doesn't fit the time"
+    ],
+    "never": [
+      "Sends the agenda or an invite; you send it",
+      "Changes your calendar"
+    ]
+  }
+}

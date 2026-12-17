@@ -1,0 +1,33 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "process-writer",
+  "title": "Process writer",
+  "version": "1.0.0",
+  "description": "Turns how you do something into a clear step-by-step procedure, ready for your handbook: who does it, when, each step and the checks. From your notes, a voice recording, a transcript or the steps of a screen recording.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/procedure-format.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "Your notes or a written description",
+      "A voice recording or transcript of someone explaining it",
+      "Steps you copy from one of your screen recordings",
+      "Your handbook, to match its style"
+    ],
+    "gives": [
+      "A procedure: purpose, who, when, what you need, numbered steps and checks",
+      "What to do when something goes wrong, from what you described",
+      "The gaps: questions to answer before it's ready",
+      "A short checklist version for daily use"
+    ],
+    "never": [
+      "Changes, replays or deletes a recording",
+      "Changes a schedule or an automation",
+      "Publishes or shares the procedure",
+      "Copies passwords or customers' details into it"
+    ],
+    "worksWith": ["Recordings made in Titan", "Notes in Word, PDF or Markdown"]
+  }
+}

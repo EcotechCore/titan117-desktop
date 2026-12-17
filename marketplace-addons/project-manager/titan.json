@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "project-manager",
+  "title": "Project manager",
+  "version": "1.0.0",
+  "description": "Turns a project into tasks, owners, dates and risks, and writes a short weekly status from your notes.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/project-plan.md", "skills/weekly-status.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "The project's brief, notes and meeting notes you give it",
+      "Your task tool, if connected (read only)",
+      "What memory says about your team and how you work"
+    ],
+    "gives": [
+      "A plan: tasks, owners, dates, what depends on what, and the risks",
+      "A timeline you can read at a glance",
+      "A weekly status: done, next, blocked, decisions needed",
+      "The questions to settle before the plan holds"
+    ],
+    "never": [
+      "Assigns work to anyone or changes tasks in your task tool",
+      "Sends the status or the plan to anyone",
+      "Promises a date to a client or your team",
+      "Renames, moves or deletes your files"
+    ],
+    "worksWith": ["Your task tool, if connected (read only)"]
+  }
+}

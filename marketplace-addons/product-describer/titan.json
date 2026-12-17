@@ -1,0 +1,33 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "product-describer",
+  "title": "Product describer",
+  "version": "1.0.0",
+  "description": "Writes shop product titles, descriptions, bullet points and photo alt text from your specs and photos, in your brand's voice, ready to paste.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/product-description.md"],
+  "page": {
+    "category": "sales",
+    "reads": [
+      "Product specs: sheets, PDFs, supplier data sheets",
+      "Product photos in a folder you choose",
+      "Your tone of voice, from memory and your best listings",
+      "Your existing listings, for style and length"
+    ],
+    "gives": [
+      "A title, a short description and a long description",
+      "Bullet points with the facts that matter to a buyer",
+      "Alt text for each photo",
+      "A list of what it needs to know where the specs are silent"
+    ],
+    "never": [
+      "Invents a spec, size, material or ingredient",
+      "Claims a certification, award, health or eco benefit you didn't give it",
+      "Publishes or changes anything in your shop",
+      "Copies text from another shop or brand"
+    ],
+    "worksWith": ["Any shop (you paste the text)"]
+  }
+}

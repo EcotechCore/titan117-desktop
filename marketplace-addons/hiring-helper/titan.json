@@ -1,0 +1,33 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "hiring-helper",
+  "title": "Hiring helper",
+  "version": "1.0.0",
+  "description": "Writes a fair job ad, puts each CV side by side against your own written criteria with the evidence quoted, and drafts an interview guide. It never scores or ranks anyone: you decide.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/job-ad.md", "skills/cv-side-by-side.md", "skills/interview-guide.md"],
+  "page": {
+    "category": "people",
+    "reads": [
+      "The role you describe and the criteria you write down for it",
+      "CVs and cover letters in a folder you choose (PDF or Word)",
+      "Your company's rule for how long CVs are kept, if you have one"
+    ],
+    "gives": [
+      "A job ad in plain, inclusive words",
+      "A table of each CV against your criteria, with the evidence quoted or \"not mentioned\"",
+      "An interview guide: the same questions for every candidate, tied to your criteria",
+      "Drafted replies to candidates, once you have decided, for you to send"
+    ],
+    "never": [
+      "Scores, ranks, shortlists, recommends or rejects anyone: you decide",
+      "Writes to a candidate or anyone else",
+      "Uses age, gender, photo, origin, religion, health, disability, family or pregnancy",
+      "Keeps what's in a CV in memory",
+      "Deletes, renames or moves your files (it reminds you when the role is filled)"
+    ],
+    "worksWith": ["CVs as PDF or Word files"]
+  }
+}

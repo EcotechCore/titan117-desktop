@@ -1,0 +1,29 @@
+{
+  "titan": 1,
+  "type": "skill",
+  "name": "invoice-check",
+  "title": "Invoice check",
+  "version": "1.0.0",
+  "description": "Checks an invoice before it goes out against what an EU VAT invoice must show (Directive 2006/112/EC, Art. 226), and reminds you that national rules, like Romania's e-Factura, add more.",
+  "license": "MIT",
+  "skills": ["skills/invoice-check.md"],
+  "page": {
+    "category": "money",
+    "reads": [
+      "The invoice you give it (PDF, image, Word, Excel or XML)",
+      "The EU VAT Directive and your country's official tax pages"
+    ],
+    "gives": [
+      "A line-by-line check: present, missing or unclear, with the rule",
+      "Sums checked: lines, VAT and total",
+      "The national rules to check, with links to the official source",
+      "Questions for your accountant"
+    ],
+    "never": [
+      "Changes, sends or uploads the invoice",
+      "Decides which VAT rate or exemption applies",
+      "Says the invoice is valid for tax purposes"
+    ],
+    "worksWith": ["EUR-Lex (VAT Directive)", "anaf.ro for Romania"]
+  }
+}

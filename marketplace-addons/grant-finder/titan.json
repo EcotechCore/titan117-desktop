@@ -1,0 +1,32 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "grant-finder",
+  "title": "Grant finder",
+  "version": "1.0.0",
+  "description": "Finds grants and public funding your company may qualify for on official portals, checks eligibility line by line, and drafts the application text from the call's own criteria.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/eligibility-check.md", "skills/grant-application-draft.md"],
+  "page": {
+    "category": "growth",
+    "reads": [
+      "The EU Funding & Tenders portal and other official EU funding pages",
+      "The official national funding pages you name (for Romania, the ministry's own site)",
+      "Your company profile: what you do, size, region, age, recent figures"
+    ],
+    "gives": [
+      "A shortlist of open calls: who funds it, amount, deadline and a link to the official call",
+      "Eligibility checked line by line: met, not met or unclear, with the rule quoted",
+      "The documents each call asks for, as a checklist",
+      "On request, a first draft of the application text, written to the call's own criteria"
+    ],
+    "never": [
+      "Applies for a grant or submits any form",
+      "Creates an account on a funding portal",
+      "Pays a fee or signs anything for you",
+      "Says your company will certainly qualify or win"
+    ],
+    "worksWith": ["EU Funding & Tenders portal", "Official national funding sites"]
+  }
+}

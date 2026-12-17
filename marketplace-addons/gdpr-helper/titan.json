@@ -1,0 +1,33 @@
+{
+  "titan": 1,
+  "type": "agent",
+  "name": "gdpr-helper",
+  "title": "GDPR helper",
+  "version": "1.0.0",
+  "description": "Drafts a privacy notice, a record of processing activities and a checklist for each data request, every point linked to the GDPR and official guidance. Not legal advice.",
+  "license": "MIT",
+  "agent": "agent.md",
+  "skills": ["skills/privacy-notice.md", "skills/processing-record.md"],
+  "page": {
+    "category": "operations",
+    "reads": [
+      "What you tell it about the personal data your company uses",
+      "Your site's current privacy page, if you have one",
+      "The GDPR text and official guidance (EDPB, your national authority)"
+    ],
+    "gives": [
+      "A draft privacy notice, each point linked to the GDPR article",
+      "A draft record of processing activities, as a spreadsheet",
+      "A checklist and a reply draft for each request to see or delete data",
+      "The gaps you need to decide, and when to ask a lawyer"
+    ],
+    "never": [
+      "Says your company is compliant with the GDPR",
+      "Gives legal advice or replaces a lawyer",
+      "Deletes, changes or exports anyone's personal data",
+      "Contacts the data protection authority or anyone else",
+      "Publishes the privacy notice on your site"
+    ],
+    "worksWith": ["EDPB guidance", "ANSPDCP (Romania) or your national authority"]
+  }
+}
