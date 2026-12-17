@@ -87,6 +87,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 17 Dec 2026 | Phase 5's error reports end to end (**the owner's answers in chat**): the portal's screens are built before Clerk Pro (the portal is only for us; the two-factor switch stays for local development until Clerk Pro); alerts are a badge in the portal only, for a new group, a group back after its fix, or 10 reports in an hour, until staff acknowledge or mark it fixed; a crashed window becomes a report to review (reopened at most 3 times in 10 minutes); `adminAudit` is built now, changes logged by the wrapper and views by the portal | [88](#88-phase-5-the-portal-before-clerk-pro-alerts-window-crashes-and-the-audit-log) |
 | 17 Dec 2026 | Computer use and recording other desktop apps (phase 13, 8.6–8.9; **the owner's answers in chat**, after looking at Claude's computer use and OpenAI's Skydive): the user's own desktop first, Windows Sandbox next; one card for the plan and its apps, then free, while send, pay, delete, publish and submit controls and unreadable controls ask every time; app levels (full, view only for browsers and banking or trading apps, click only for code editors, never for terminals, admin tools, password managers and Titan117), a view-only app raised to full only by the user; a bar, Esc twice or the user's own mouse stops it; started at the laptop or from the web and phone apps, not on schedules; the user's Anthropic key, credits through OpenRouter with our own tools, or local UI-TARS; a $1 default cap per task; desktop recordings replay by control names without AI by default, with AI when the user chooses; the VM's network off by default | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 17 Dec 2026 | Computer use, the rest as built (desktop #112, web #107; **the owner's answers in chat** on the coding session's readings): Settings → Computer use; the $1 limit with 150 steps and 45 minutes per task; Claude's toolset on Claude 5 models; remote start with the existing second factor; desktop recordings in apps at level Full, a schedule always replaying without AI; Windows Sandbox built but never run (off on the laptop); every reading confirmed, and the Sonnet 5.5 default still to build, with the user's own pick winning; UI-TARS checked and not listed | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
+| 17 Dec 2026 | Computer use's follow-ups as built (desktop #113; **the owner's answers in chat**): the model for desktop apps is picked in Settings → Computer use (default Claude Sonnet 5.5 on the user's Anthropic key, "the model of the task" or any model the laptop offers), and a task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet; a 160-pixel picture of each click in the activity log, kept on the laptop; Saved logins → Desktop apps; an empty activity log no longer draws a black bar | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1550,7 +1551,7 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
    - **Desktop-app recordings may be scheduled** (item 9).
    - **Each start notifies** the laptop and the user's other devices, like every remote task.
 7. **Models** (the owner's choice: all three ways):
-   - **The user's own Anthropic key:** Claude's computer toolset `computer_toolset_20260801` (no beta header; its 17 actions: screenshot, zoom, the clicks, drag, mouse move and buttons, cursor position, scroll, type, key, hold key, wait), on Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2. Opus 5.5 and Sonnet 5.5 accept only the toolset on the Claude API. The default is **Claude Sonnet 5.5**; the user may pick another. (Confirmed 17 Dec 2026, item 17: the default is for a computer-use task on the user's Anthropic key, and any model the user picks wins, GPT 6 Luna for example. Not built yet.) Anthropic's classifiers also scan screenshots for planted instructions.
+   - **The user's own Anthropic key:** Claude's computer toolset `computer_toolset_20260801` (no beta header; its 17 actions: screenshot, zoom, the clicks, drag, mouse move and buttons, cursor position, scroll, type, key, hold key, wait), on Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2. Opus 5.5 and Sonnet 5.5 accept only the toolset on the Claude API. The default is **Claude Sonnet 5.5**; the user may pick another. (Confirmed 17 Dec 2026, item 17: the default is for a computer-use task on the user's Anthropic key, and any model the user picks wins, GPT 6 Luna for example. Built in desktop #113; the pick is made in Settings → Computer use, item 18.) Anthropic's classifiers also scan screenshots for planted instructions.
    - **Through credits:** OpenRouter models whose list says they take images, with **our own tools** (`computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`, `computer_controls`). OpenRouter's tool-calling page documents only ordinary function tools and text tool results. So the screenshot goes to the model as a picture in the next message, through the proxy's picture path (§80.6). The same tools work with the user's own OpenRouter, OpenAI and Google keys.
    - **Local: UI-TARS 1.5 (7B, Apache 2.0)** through llama.cpp, marked experimental. It is listed only once node-llama-cpp's picture input works with it and a GGUF of it has been checked (source and licence, §38.7). It needs about 6 GB of graphics memory.
      - **Checked 17 Dec 2026: not listed.** node-llama-cpp 3.22.4, the newest on npm, takes only text in a user message, and its native addon has no picture code; picture input is the maintainer's open issue 88 (issue 562 was closed as its duplicate). ByteDance publishes safetensors (Apache 2.0) and no GGUF; the GGUFs are other people's conversions, the most used (`mradermacher/UI-TARS-1.5-7B-GGUF`) states no licence of its own, and pictures need a second file (mmproj) beside the model. A desktop test (`test/models.test.ts`) keeps UI-TARS out of the catalogue and fails when node-llama-cpp's user message gains more than text: the moment to check again, and for the owner to decide between a community GGUF and our own conversion.
@@ -1593,8 +1594,8 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
     - **Ideas and code we may use (MIT):** Microsoft's UFO (UI Automation agent), Windows-MCP (reading controls, telling password fields apart) and Cua (sandboxes).
 16. **Phase 13's check grows:** on top of §61's check, a computer-use task fills a real Excel sheet from an accounting app's screen (or a stand-in) after one plan card, and stops at a "Send" button for the OK; a desktop recording replays without AI on a schedule after its notice.
 17. **The coding session's readings, confirmed by the owner in chat, 17 Dec 2026.** Where this section was open, the coding session chose the narrower or safer reading. The owner kept all of them as built, except the first:
-    - **The Sonnet 5.5 default (item 7): build it**, for a computer-use task on the user's Anthropic key. Any model the user picks wins (GPT 6 Luna through OpenRouter, for example). Not built yet.
-    - **The activity log's crop around each click (item 10):** still decided, built later. Only the unreadable-control card has a picture so far.
+    - **The Sonnet 5.5 default (item 7): build it**, for a computer-use task on the user's Anthropic key. Any model the user picks wins (GPT 6 Luna through OpenRouter, for example). Built in desktop #113 (item 18).
+    - **The activity log's crop around each click (item 10):** still decided; built in desktop #113 (item 18).
     - **Limits (item 8):** 150 steps and 45 minutes per computer-use task. A VM task counts as one, for these and for the $1 limit. The limit card isn't laptop-only: it is about money, like other spend cards.
     - **Content protection (item 5):** while a task uses the desktop, Titan117's windows are left out of every picture of the screen, the user's own Snipping Tool included. A window another app opens mid-task is blacked out in screenshots, not hidden.
     - **Remote plan approval (item 6):** the existing per-approval second factor (fresh within ten minutes), from any paired device, rather than a new proof like `ScreenProof`.
@@ -1603,6 +1604,41 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
     - **A desktop app's saved password** is kept in Saved logins under `<program-file-name>.desktop-app`, the user name only a label. A per-app screen for these comes later.
     - **Recordings (item 9):** a schedule always replays without AI, also for a recording set to "with AI". Recording works only in apps at level Full. Only Enter and Escape are recorded as keys.
     - **The VM (item 13):** it is given folders, not single files (a `.wsb` maps folders), at most five, each read-only. Its network goes on when the user says yes on the laptop-only start card, which carries the warning; there is no separate switch in Settings. Inside it, apps are used at their level without a card, and Never stays Never. It closes by shutting its own Windows down; if the window stays, the user closes it. To check once Windows Sandbox is on.
+18. **The follow-ups, built in desktop #113 on Fable, and the owner's answers in chat, 17 Dec 2026:**
+    - **The model for desktop apps** (`src/engine/lib/computer/model.ts`). The pick is made in **Settings → Computer use → Model**, "Model for desktop apps", not in the message box: that picker always holds a model, so "nothing picked" can't be read from it (**the owner's choice: keep the Settings pick**). The choices:
+      - **Default:** Claude Sonnet 5.5 when the user has an Anthropic key; otherwise "the model of the task".
+      - **The model of the task:** never switch.
+      - **Any model the laptop offers:** grouped as Your own keys, On this laptop, Through credits.
+    - **The rule, in order:**
+      1. "The model of the task" keeps the task's model.
+      2. A model picked in Settings is used, from any provider. If it can't be reached any more (its key was removed), the task keeps its model.
+      3. An agent the user gave its own model keeps it.
+      4. With no Anthropic key, nothing changes.
+      5. **A task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet** (the owner: "this makes sense"). The default never moves a task between credits and the user's own bill.
+      6. Otherwise, Claude Sonnet 5.5 on the Anthropic key.
+    - **When it switches:** when the plan card is approved (or the VM is opened), and again in each later run of the task. The plan itself is made on the task's model. The activity log says when it switched and where to change it.
+    - **How the default shows:** in Settings and in the activity log, not in the message box's picker. So with the default left alone, a task started on Opus 5.5 or Fable 5.2 on the user's Anthropic key goes on with Sonnet 5.5 after its plan card.
+    - The setting is `computerSettings.model`, changed only from the laptop's own window: no tool and no remote command.
+    - **The click's picture (item 10):**
+      - Just before an allowed click, and only after every check passed, the helper takes a 160 × 160 picture around the point with the point circled. The helper's `crop` now draws only approved windows and blacks out the rest, as a screenshot does; the unreadable-control card uses the same command.
+      - It is kept in `chat_pictures` on the laptop and linked from a new column, `activity.picture`. It shows under the click's line in **Activity**.
+      - It is never sent to a model, and is served only by the laptop's own API; no remote route serves it.
+      - Drags and a recording's replay without AI take no picture. A click whose picture fails still happens.
+    - **Saved logins → Desktop apps:**
+      - Recordings → Saved logins has two groups, **Websites** and **Desktop apps**. Each app is listed with the user's note and the recordings that use it, with **Change password**, **Remove** and **Add a password**.
+      - An app can be chosen only if a recording uses it or it is open now; there is no box to type a program name.
+      - Storage is unchanged: the OS keychain, under `<program>.desktop-app`. No agent or model sees a password.
+      - Remove asks no confirmation, like the website logins.
+    - **The black bar under "Activity"** was the empty activity log, drawn as the one black surface (design.md). An empty log now says "Nothing yet." and draws no box.
+    - Also fixed: the task panel cut the first letter off a model on the user's own key ("laude-sonnet-5-5").
+    - **Checks:** lint and typecheck clean; tests 1,386 passed and 13 failed, the known ones in `test/remote-files.test.ts`; `pnpm build:helper` compiles. `check-computer-helper.mjs` was skipped on the laptop, where Windows didn't let the unsigned helper start this time; GitHub's Windows build runs it.
+    - **Never run for real:**
+      - a real Anthropic call with the switch to Sonnet (seen only against a faked API);
+      - the changed `crop` on a real screen, so "blacked-out regions stay black" holds by construction and is untested;
+      - filling a desktop app's saved password into a real app.
+    - **Not done, seen while building:**
+      - The app has no way to delete a task, so "deleted with the task" doesn't happen in practice, and activity rows aren't tied to their task row.
+      - `test/sync-transport.test.ts` fails now and then by chance (random sealed bytes containing "crm").
 
 **As built: the first slice (17 Dec 2026, desktop PR, on Fable)**
 
@@ -1711,7 +1747,7 @@ Nine pieces, built on Fable 5.2; this text was written afterwards on Opus 5.5 fr
 - A remote start from the web or phone app end to end (the tests use the engine's own API and sealed commands).
 - **Windows Sandbox itself:** opening it from the `.wsb`, the helper starting inside it, the exchange folder across the VM's boundary, closing it by shutting its Windows down, and the minimized-window question. `check-computer-helper.mjs` doesn't send the shut-down command on a real machine; the helper refuses it outside Windows Sandbox (its user must be `WDAGUtilityAccount`), and that refusal isn't tested.
 
-**Seen, not fixed:** a black bar under "Activity" in the task panel with mocked data.
+**Seen, not fixed:** a black bar under "Activity" in the task panel with mocked data (fixed in desktop #113, item 18).
 
 **For the coding session (Fable)**
 
@@ -1733,11 +1769,13 @@ Nine pieces, built on Fable 5.2; this text was written afterwards on Opus 5.5 fr
 - [x] **Then the VM** (item 13). Built without checking the minimized-window question (Windows Sandbox is off on the owner's laptop); the card asks the user to keep its window open.
 - [x] Check UI-TARS's GGUF and node-llama-cpp's picture input (item 7): checked 17 Dec 2026, not listed.
 - [x] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (written on Opus from the hand-over).
-- [ ] **The Sonnet 5.5 default** (item 17): a computer-use task on the user's Anthropic key uses Claude Sonnet 5.5 unless the user picked a model; any model the user picks wins, from any provider.
-- [ ] **The activity log's crop** around each click, on the laptop only, deleted with the task (item 10).
-- [ ] **A per-app screen for desktop apps' saved passwords** (item 17), instead of the `<program>.desktop-app` entries in Saved logins.
+- [x] **The Sonnet 5.5 default** (item 17; built in #113, item 18): a computer-use task on the user's Anthropic key uses Claude Sonnet 5.5 unless the user picked a model; any model the user picks wins, from any provider.
+- [x] **The activity log's crop** around each click, on the laptop only, deleted with the task (item 10).
+- [x] **A per-app screen for desktop apps' saved passwords** (item 17), instead of the `<program>.desktop-app` entries in Saved logins.
 - [ ] **UI-TARS again** when `test/models.test.ts` fails because node-llama-cpp's user message takes more than text; the owner then decides between a community GGUF and our own conversion.
-- [ ] The black bar under "Activity" in the task panel (seen with mocked data).
+- [x] The black bar under "Activity" in the task panel (seen with mocked data).
+- [ ] **Deleting a task** in the app, with its activity rows and pictures (item 18).
+- [ ] Make `test/sync-transport.test.ts` stop failing by chance (item 18).
 - [ ] The Mac (item 14), when a Mac is available.
 
 ## 11. Deleting data
