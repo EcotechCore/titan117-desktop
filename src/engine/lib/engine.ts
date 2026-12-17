@@ -31,6 +31,7 @@ import { helperProblem, startHelper } from './computer/helper'
 import { readSettings } from './computer/levels'
 import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
+import { createComputerVm, withVm, type ComputerVm } from './computer/vm'
 import { createConnectorHub, type ConnectorHub } from './mcp'
 import { createSkillStore, type SkillStore } from './skills'
 import { createAgentStore, type AgentStore } from './agents'
@@ -180,6 +181,8 @@ export interface EngineOptions {
   /** Our own helper program for desktop apps (decisions §89.12); null where there is none. */
   computerHelper?: string | null
   computer?: ComputerHost
+  /** The virtual machine for computer use (decisions §89.13); tests give their own. */
+  computerVm?: ComputerVm
   speech?: SpeechEngine
   /** The internet came back (1.24): the shell renews the licence lease. */
   onOnline?: () => void
@@ -594,7 +597,16 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   // Computer use (decisions §89): the helper starts only when a task first uses a desktop app.
   let stopTask: (taskId: string) => void = () => undefined
   let lockedTask: (taskId: string, locked: boolean) => void = () => undefined
-  const computer =
+  // In a virtual machine instead (decisions §89.13): Windows Sandbox, one at a time.
+  const computerVm =
+    options.computerVm ??
+    createComputerVm({
+      helperPath: () => options.computerHelper ?? null,
+      settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
+      workDir: join(scratchRoot, 'computer-vm'),
+      onStop: (taskId) => stopTask(taskId)
+    })
+  const desktop =
     options.computer ??
     createComputerHost({
       helper: () => startHelper(options.computerHelper ?? ''),
@@ -605,6 +617,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       onLocked: (taskId, locked) => lockedTask(taskId, locked),
       onUsing: (using) => options.onDesktop?.(using)
     })
+  const computer = withVm(desktop, computerVm)
   const speech =
     options.speech ??
     createSpeechEngine({

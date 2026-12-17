@@ -297,13 +297,39 @@ namespace Titan117.Computer
         static readonly JavaScriptSerializer json = new JavaScriptSerializer();
         static Bar bar;
 
+        /**
+         * Inside the virtual machine (decisions §89.13) there are no pipes to the engine:
+         * commands and answers are small files in a folder both sides see.
+         */
+        static string exchange;
+        static long written;
+        static volatile bool leaving;
+
         static void Write(Dictionary<string, object> message)
         {
             string line = json.Serialize(message);
             lock (output)
             {
-                Console.Out.WriteLine(line);
-                Console.Out.Flush();
+                if (exchange == null)
+                {
+                    Console.Out.WriteLine(line);
+                    Console.Out.Flush();
+                    return;
+                }
+                try
+                {
+                    // Whole or not at all: written beside, then renamed.
+                    string name = (++written).ToString("D8");
+                    string folder = Path.Combine(exchange, "out");
+                    string beside = Path.Combine(folder, name + ".tmp");
+                    File.WriteAllText(beside, line, new UTF8Encoding(false));
+                    File.Move(beside, Path.Combine(folder, name + ".json"));
+                }
+                catch
+                {
+                    // The folder is gone: the engine closed the virtual machine's side.
+                    leaving = true;
+                }
             }
         }
 
@@ -356,7 +382,9 @@ namespace Titan117.Computer
             IntPtr handle = bar.Handle;
             Watch.Install();
             Lock.Install();
-            Thread reader = new Thread(Read);
+            for (int i = 0; i + 1 < args.Length; i++)
+                if (args[i] == "--exchange") exchange = Path.GetFullPath(args[i + 1]);
+            Thread reader = new Thread(exchange == null ? (ThreadStart)Read : ReadExchange);
             reader.IsBackground = true;
             reader.SetApartmentState(ApartmentState.MTA);
             reader.Start();
@@ -378,6 +406,53 @@ namespace Titan117.Computer
             while ((line = input.ReadLine()) != null)
             {
                 if (line.Trim().Length == 0) continue;
+                Handle(line);
+            }
+            Leave();
+        }
+
+        /** The same commands, one file each, in the order of their names. */
+        static void ReadExchange()
+        {
+            string folder = Path.Combine(exchange, "in");
+            string done = "";
+            try
+            {
+                Directory.CreateDirectory(folder);
+                Directory.CreateDirectory(Path.Combine(exchange, "out"));
+            }
+            catch { Leave(); }
+            while (!leaving)
+            {
+                string[] files;
+                try { files = Directory.GetFiles(folder, "*.json"); }
+                catch { break; }
+                Array.Sort(files, StringComparer.Ordinal);
+                foreach (string file in files)
+                {
+                    string name = Path.GetFileName(file);
+                    // Never twice, even when a file couldn't be removed.
+                    if (string.CompareOrdinal(name, done) <= 0)
+                    {
+                        try { File.Delete(file); } catch { }
+                        continue;
+                    }
+                    string line;
+                    try { line = File.ReadAllText(file, Encoding.UTF8); }
+                    catch { break; }
+                    done = name;
+                    try { File.Delete(file); } catch { }
+                    if (line.Trim().Length > 0) Handle(line);
+                    if (leaving) break;
+                }
+                Thread.Sleep(40);
+            }
+            Leave();
+        }
+
+        static void Handle(string line)
+        {
+            {
                 Dictionary<string, object> answer = new Dictionary<string, object>();
                 try
                 {
@@ -400,7 +475,6 @@ namespace Titan117.Computer
                 }
                 Write(answer);
             }
-            Leave();
         }
 
         static string Str(Dictionary<string, object> c, string key)
@@ -432,7 +506,27 @@ namespace Titan117.Computer
                 case "hello":
                     result["version"] = 1;
                     result["hooks"] = Watch.Installed;
+                    result["vm"] = exchange != null;
                     return result;
+                case "leave":
+                    // The engine is done with the virtual machine's helper.
+                    if (exchange == null) throw new Refused("Only inside the virtual machine.");
+                    leaving = true;
+                    return result;
+                case "shutdown":
+                {
+                    // Closing the virtual machine: Windows Sandbox goes away when its Windows shuts down.
+                    // Only there: its one user is always WDAGUtilityAccount.
+                    if (exchange == null || Environment.UserName != "WDAGUtilityAccount")
+                        throw new Refused("Only inside the virtual machine.");
+                    ProcessStartInfo off = new ProcessStartInfo(
+                        Path.Combine(Environment.SystemDirectory, "shutdown.exe"), "/s /f /t 0");
+                    off.UseShellExecute = false;
+                    off.CreateNoWindow = true;
+                    Process.Start(off);
+                    leaving = true;
+                    return result;
+                }
                 case "policy":
                 {
                     List<KeyValuePair<string, string>> apps = new List<KeyValuePair<string, string>>();

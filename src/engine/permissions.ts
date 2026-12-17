@@ -1569,6 +1569,17 @@ export function createPermissionLayer(deps: {
         const daily = services.limits?.over()
         if (daily) return refuse(call, ctx, daily)
       }
+      // Computer use never starts from a chat, a schedule or a trigger (decisions §89.6):
+      // refused before any card is shown. (A recording's replay is judged when it runs.)
+      if (tool.permissions.computer && !tool.desktopReplay) {
+        const origin = originOf(ctx.taskId)
+        if (origin === 'chat' || origin === 'automation')
+          return refuse(
+            call,
+            ctx,
+            `desktop apps can’t be used in a task ${origin === 'chat' ? 'started from a chat' : 'a schedule or a trigger started'}. Tell the user to start it on the laptop, or from the Titan117 web or phone app.`
+          )
+      }
 
       const state = stateOf(ctx.taskId)
       let assessment: Assessment

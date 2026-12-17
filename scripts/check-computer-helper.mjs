@@ -4,7 +4,17 @@
 // Runs in the Windows build job; on a laptop where Windows blocks an unsigned
 // program (Smart App Control) it says so and is skipped.
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
@@ -145,6 +155,50 @@ try {
 child.stdin.end()
 if (child.exitCode === null) await new Promise((resolve) => child.on('exit', resolve))
 check('it leaves when the engine closes its input', child.exitCode === 0)
+
+// Inside the virtual machine (decisions §89.13) the helper is spoken to through a folder:
+// the same program, started the same way, here on this computer. (Closing the virtual
+// machine's Windows is never tried here.)
+const exchange = mkdtempSync(join(tmpdir(), 'titan117-exchange-'))
+mkdirSync(join(exchange, 'in'))
+mkdirSync(join(exchange, 'out'))
+const inside = spawn(exe, ['--exchange', exchange], { stdio: 'ignore', windowsHide: true })
+let sent = 0
+const ask = async (cmd, more = {}) => {
+  const id = ++sent
+  const name = String(id).padStart(8, '0')
+  writeFileSync(join(exchange, 'in', `${name}.tmp`), JSON.stringify({ id, cmd, ...more }))
+  renameSync(join(exchange, 'in', `${name}.tmp`), join(exchange, 'in', `${name}.json`))
+  for (const until = Date.now() + 20_000; Date.now() < until;) {
+    const files = readdirSync(join(exchange, 'out')).filter((n) => n.endsWith('.json'))
+    for (const file of files.sort()) {
+      const message = JSON.parse(readFileSync(join(exchange, 'out', file), 'utf8'))
+      rmSync(join(exchange, 'out', file))
+      if (message.id === id) return message
+    }
+    await new Promise((resolve) => setTimeout(resolve, 40))
+  }
+  throw new Error(`${cmd}: no answer through the folder in 20 seconds`)
+}
+try {
+  const hello = await ask('hello')
+  check('through a folder it starts and answers', hello.ok === true && hello.vm === true)
+  const list = await ask('windows')
+  check('through a folder it lists windows', list.ok === true && Array.isArray(list.windows))
+  const click = await ask('click', { x: 200, y: 200 })
+  check('through a folder a click outside the task’s apps is refused', refused(click), click.error)
+  await ask('leave')
+  if (inside.exitCode === null)
+    await Promise.race([
+      new Promise((resolve) => inside.on('exit', resolve)),
+      new Promise((resolve) => setTimeout(resolve, 5000))
+    ])
+  check('it leaves when the engine says so', inside.exitCode === 0)
+} catch (error) {
+  check('the helper answers through a folder', false, error.message)
+  inside.kill()
+}
+rmSync(exchange, { recursive: true, force: true })
 if (failures.length) {
   console.error(`\n${failures.length} check(s) failed.`)
   process.exit(1)

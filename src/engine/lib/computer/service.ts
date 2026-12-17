@@ -114,6 +114,16 @@ export interface ComputerAccess {
    * from then on the other windows hide and the user's own mouse pauses it.
    */
   replay(recording: Recording, hooks: DesktopReplayHooks): Promise<RunResult>
+  /**
+   * Opens a virtual machine for this task (decisions §89.13): a fresh Windows with the
+   * given folders shown read-only. From then on this task's computer use happens inside it.
+   */
+  vmStart(options: { folders: string[]; network: boolean }): Promise<{
+    network: boolean
+    folders: { host: string; name: string }[]
+  }>
+  /** Closes this task's virtual machine; false when it has none. */
+  vmStop(): Promise<boolean>
   /** `hold`: Ctrl, Alt or Shift (joined with +) held during the click, in an app with full use. */
   click(
     target: Target,
@@ -319,6 +329,11 @@ export function createComputerHost(deps: {
   noticeSeconds?: number
   stepSettleMs?: number
   launchWaitMs?: number
+  /**
+   * This host is a virtual machine (decisions §89.13): there is no plan card, an app is
+   * used at its level without asking, and only final steps ask (§89.3).
+   */
+  vm?: boolean
 }): ComputerHost {
   let active: Session | null = null
   // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
@@ -615,9 +630,11 @@ export function createComputerHost(deps: {
         if (level === 'never')
           throw new PermissionError(`${name} is never used by Titan117. Nothing was done.`)
         const warning = reachWarning(f)
-        const yes = await card(
-          `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
-        )
+        const yes =
+          deps.vm ||
+          (await card(
+            `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+          ))
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
         const approved: Approved = { facts: f, level, name, ...(aumid ? { aumid } : {}) }
@@ -677,7 +694,7 @@ export function createComputerHost(deps: {
           )
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
-        } else if (!name && !QUIET_UNNAMED.has(type)) {
+        } else if (!deps.vm && !name && !QUIET_UNNAMED.has(type)) {
           const picture = await spot(at)
           const yes = await card(
             `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.${picture ? ' The picture shows the spot.' : ''}`,
@@ -729,6 +746,26 @@ export function createComputerHost(deps: {
             )
           if (recordingNow)
             throw new PermissionError('A recording is being made right now. Stop it first.')
+          if (deps.vm) {
+            // The virtual machine was opened with the user's OK; inside it nothing more is asked
+            // but final steps, and an app is taken at its level when it is first used.
+            if (active?.taskId === taskId) return []
+            const session: Session = {
+              taskId,
+              apps: new Map(),
+              view: null,
+              controls: [],
+              paused: false,
+              stopped: false,
+              bar: null
+            }
+            active = session
+            const h = theHelper()
+            await sendPolicy(session)
+            await h.call('bar', { text: 'Titan is using this virtual machine' })
+            await h.call('watch', { on: true })
+            return []
+          }
           if (!plan.trim()) throw new PermissionError('Say what you will do.')
           // Who signed each program is read again for every plan: a raise follows the signer.
           facts.clear()
@@ -1208,7 +1245,15 @@ export function createComputerHost(deps: {
             title: name,
             ms: Date.now() - started
           }
-        }
+        },
+
+        // The desktop itself has no virtual machine: the engine adds one where it can (vm.ts).
+        vmStart() {
+          throw new PermissionError(
+            'The virtual machine isn’t available here. Tell the user; do not try again.'
+          )
+        },
+        vmStop: async () => false
       }
       return access
     },

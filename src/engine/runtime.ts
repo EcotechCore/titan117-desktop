@@ -689,7 +689,7 @@ export function createRuntime(deps: {
           // The plan was approved: from here it is a computer-use task (decisions §89.8).
           if (
             outcome.status === 'done' &&
-            call.name === 'computer_plan' &&
+            (call.name === 'computer_plan' || call.name === 'computer_vm_start') &&
             desktopCapUsd === null
           ) {
             desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD

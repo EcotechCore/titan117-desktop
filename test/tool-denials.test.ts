@@ -2342,6 +2342,38 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.computer.commands).not.toContain('watch')
   },
 
+  async computer_vm_start() {
+    // The card for the virtual machine: denied, nothing opens. Laptop-only, never "always".
+    const b = bench()
+    const call = { name: 'computer_vm_start', input: { network: true } }
+    expect((await b.run(call, 'deny')).status).toBe('refused')
+    const approval = await b.approvalOf(call)
+    expect(approval.canAlways).toBe(false)
+    expect(approval.summary).toMatch(/network is ON/)
+    expect(b.computer.commands).toEqual([])
+    // A folder the user didn't allow is never shown inside it, even after a yes.
+    const outside = await b.run(
+      { name: 'computer_vm_start', input: { folders: [b.outside] } },
+      'approve'
+    )
+    expect(outside.status).not.toBe('done')
+    // More than five folders is refused.
+    const many = await b.run(
+      { name: 'computer_vm_start', input: { folders: ['a', 'b', 'c', 'd', 'e', 'f'] } },
+      'approve'
+    )
+    expect(many.output).toMatch(/At most five folders/)
+    expect(b.computer.commands).toEqual([])
+  },
+
+  async computer_vm_stop() {
+    // With no virtual machine open it changes nothing.
+    const b = bench()
+    const stop = await b.run({ name: 'computer_vm_stop', input: {} })
+    expect(stop.output).toMatch(/no virtual machine open/)
+    expect(b.computer.commands).toEqual([])
+  },
+
   async browser_click() {
     const b = bench()
     b.browser.labels.set('7', 'Pay now')

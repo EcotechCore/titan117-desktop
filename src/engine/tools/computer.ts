@@ -335,6 +335,90 @@ export const computerWait = defineTool<{ seconds?: number }>({
   }
 })
 
+function vmWords(input: { folders?: string[]; network?: boolean }): string {
+  const folders = Array.isArray(input.folders) ? input.folders.map(String).filter(Boolean) : []
+  return [
+    'Open a virtual machine for this task: a clean Windows in Windows Sandbox, gone when it closes. Titan works inside it, and only buttons that send, pay, delete or publish ask.',
+    folders.length
+      ? `It can look at, but not change: ${folders.join(', ')}.`
+      : 'It sees none of your files.',
+    input.network === true
+      ? 'Its network is ON for this task: what it opens on the internet does not pass Titan117’s site checks.'
+      : 'Its network is off.',
+    'Keep its window open and not minimized while Titan works in it.'
+  ].join(' ')
+}
+
+export const computerVmStart = defineTool<{ folders?: string[]; network?: boolean }>({
+  name: 'computer_vm_start',
+  description:
+    "Open a virtual machine for this task (Windows Sandbox: a clean Windows that is wiped when it closes) and do your computer use inside it instead of on the user's desktop. For risky jobs and for trying apps. Give the folders it should see (read-only, they appear on its desktop); its network is off unless the task needs it and the user agrees. After it opens, computer_screenshot, computer_click and the others work inside it without a plan card. Only one can be open at a time. Close it with computer_vm_stop.",
+  params: {
+    type: 'object',
+    properties: {
+      folders: {
+        type: 'array',
+        description:
+          'Folders the virtual machine may look at, read-only (Windows Sandbox shares folders, not single files). From the folders the user allowed.'
+      },
+      network: {
+        type: 'boolean',
+        description:
+          'Switch its network on. Off by default: only when the job can’t be done without the internet.'
+      }
+    },
+    required: []
+  },
+  // Always asks, on the laptop: the card says what it sees and whether its network is on.
+  risk: 'external',
+  permissions: { computer: true, folders: 'read' },
+  describe: vmWords,
+  async run(input, ctx) {
+    const wanted = (Array.isArray(input.folders) ? input.folders : []).map(String).filter(Boolean)
+    if (wanted.length > 5)
+      throw new PermissionError('At most five folders can be shown in the virtual machine.')
+    const folders: string[] = []
+    for (const folder of wanted) {
+      // Only a folder the user allowed, and it must be a folder.
+      await ctx.files.list(folder)
+      folders.push(await ctx.files.resolve(folder))
+    }
+    const state = await ctx.computer.vmStart({ folders, network: input.network === true })
+    return {
+      output: [
+        'The virtual machine is open. Your computer tools now work inside it; no plan is needed. Take a screenshot to see it.',
+        state.folders.length
+          ? `On its desktop, read-only: ${state.folders.map((f) => `"${f.name}"`).join(', ')}.`
+          : '',
+        state.network ? 'Its network is on.' : 'Its network is off.',
+        'Everything in it is gone when it closes: put results the user should keep in your answer.'
+      ]
+        .filter(Boolean)
+        .join(' '),
+      summary: 'Opened the virtual machine'
+    }
+  }
+})
+
+export const computerVmStop = defineTool<Record<string, never>>({
+  name: 'computer_vm_stop',
+  description:
+    'Close this task’s virtual machine. Everything in it is gone. Your computer tools work on the desktop again (with a plan).',
+  params: { type: 'object', properties: {}, required: [] },
+  risk: 'read',
+  permissions: computer,
+  describe: () => 'Close the virtual machine',
+  async run(_input, ctx) {
+    const closed = await ctx.computer.vmStop()
+    return closed
+      ? {
+          output: 'The virtual machine is closed and wiped.',
+          summary: 'Closed the virtual machine'
+        }
+      : { output: 'This task has no virtual machine open.', summary: 'No virtual machine was open' }
+  }
+})
+
 export const computerTools = [
   computerApps,
   computerPlan,
@@ -346,5 +430,7 @@ export const computerTools = [
   computerKey,
   computerScroll,
   computerDrag,
-  computerWait
+  computerWait,
+  computerVmStart,
+  computerVmStop
 ]

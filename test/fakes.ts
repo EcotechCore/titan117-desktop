@@ -196,6 +196,8 @@ export interface FakeWindow {
 
 export interface FakeComputer {
   host: ComputerHost
+  /** The helper itself, for a virtual machine built around it. */
+  helper: ComputerHelper
   windows: FakeWindow[]
   /** What reached the mouse and keyboard: "click 10,20", "type hello", "key ctrl+s". */
   actions: string[]
@@ -233,6 +235,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
   const listeners: ((event: HelperEvent) => void)[] = []
   const state: FakeComputer = {
     host: undefined as unknown as ComputerHost,
+    helper: undefined as unknown as ComputerHelper,
     windows,
     actions: [],
     commands: [],
@@ -279,6 +282,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               signer: w?.signer ?? ''
             }
           }
+          case 'hello':
+            return { version: 1, hooks: true, vm: true }
+          case 'shutdown':
+            state.actions.push('shutdown')
+            return {}
           case 'windows':
             return { windows: state.windows.map(describe) }
           case 'screenshot':
@@ -407,6 +415,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     onEvent: (listener) => void listeners.push(listener),
     close: () => undefined
   }
+  state.helper = helper
   state.host = createComputerHost({
     helper: () => helper,
     problem: () => null,
