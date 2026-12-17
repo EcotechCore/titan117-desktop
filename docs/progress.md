@@ -32,6 +32,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Phase 13: computer use's follow-ups (decisions §89.18, desktop #113; docs copied from web)
+
+- **Built on Fable in #113**, alongside that PR's docs:
+  - Settings → Computer use → Model (`src/engine/lib/computer/model.ts`, `computerSettings.model`): Claude Sonnet 5.5 by default on the user's Anthropic key, "the model of the task", or any model the laptop offers. A task on OpenRouter, OpenAI, Google or a local model is never moved.
+  - A 160-pixel picture of each allowed click (`activity.picture`, `chat_pictures`); the helper's `crop` blacks out every window that isn't approved.
+  - Recordings → Saved logins → Desktop apps (`AppLogins.tsx`).
+  - "Nothing yet." in place of the empty black activity box.
+  - A model on the user's own key named without its first letter in the task panel.
+- **Checks:** lint and typecheck clean; tests 1,386 passed and 13 failed (the known `test/remote-files.test.ts`); the helper compiles. `check-computer-helper.mjs` was skipped on the laptop, where Windows blocked the unsigned helper.
+- **The owner's answers:** keep the Settings pick; never move a task off its provider. The smaller choices and the real-desktop checks are in the owner checklist.
+- **Left:** deleting a task in the app; `test/sync-transport.test.ts` fails now and then by chance.
+
 ### 17 Dec 2026 · Phase 13: the rest of computer use (decisions §89, desktop #112; docs copied from web)
 
 - **Built on Fable in #112** (no progress entry then; written now on Opus from the coding session's hand-over):

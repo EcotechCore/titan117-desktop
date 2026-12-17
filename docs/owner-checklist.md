@@ -158,6 +158,19 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
 - [ ] **Claude's toolset and credits for real:** with an Anthropic key of your own, run one task on a Claude 5 model (`computer_toolset_20260801`); with credits, one task on an OpenRouter model that sees images, and check the quote and the charge for its screenshots.
 - [ ] **A remote start:** with remote control on, start a computer-use task from the web or phone app and approve its plan card there after the second factor. Check that the laptop and your other devices show "Titan is using your desktop apps", and that a "Send" step still asks on the laptop.
 - [ ] **Windows Sandbox (the VM), never run:** switch it on first (Turn Windows features on or off → Windows Sandbox, then restart), as for phase 9. Then ask Titan for a job in the VM with one folder: the card should name the folder and say the network is off. Check that the Sandbox window opens, that the helper works inside it, and that it closes when the task ends (if the window stays, close it and tell Claude). Then **minimize the Sandbox window once** and say whether the task goes on (§89.13's open question; until then the card asks you to keep it open).
+- [x] ~~**Where the model for desktop apps is picked**~~ Answered 17 Dec 2026: in Settings → Computer use, not the message box; a task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet (§89.18).
+- [ ] **Confirm the follow-ups' smaller choices** (§89.18):
+  - a model picked in Settings wins over an agent's own model;
+  - the switch to Sonnet 5.5 happens when the plan card is approved;
+  - the click picture is 160 pixels square;
+  - desktop apps' passwords sit in Recordings → Saved logins → Desktop apps;
+  - Remove asks no confirmation;
+  - an app can be chosen for a password only if a recording uses it or it is open.
+- [ ] **See the follow-ups for real** (once the helper is signed):
+  - Run a task on your Anthropic key started on Opus 5.5: after the plan card, Activity should say it switched to Sonnet 5.5.
+  - Pick another model in Settings → Computer use, and check that it is used.
+  - Look at a click's picture in Activity while another app's window overlaps the spot: that part should be black.
+  - Add a desktop app's password, and let a recording fill it.
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 
 ## Phase 5 · Error reports end to end (17 Dec 2026)
