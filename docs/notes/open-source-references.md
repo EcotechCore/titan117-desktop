@@ -210,8 +210,12 @@ Checked on 22 Nov 2026 (axe-core and Lighthouse cloned shallow and sparse). Phas
 | [bytedance/UI-TARS-desktop](https://github.com/bytedance/UI-TARS-desktop) | Computer use: screenshots, actions | Apache 2.0 | Ideas | `auto/ui-tars-desktop` | Apache 2.0 (`LICENSE`); **archived by its owner on 9 Nov 2026**, read-only: ideas only. The model UI-TARS-1.5-7B is Apache 2.0 on its model card | `3ac2cb8d946d` |
 | [nut-tree/nut.js](https://github.com/nut-tree/nut.js) | Mouse and keyboard control | No licence file found | Not used | `auto/nutjs` | No licence file; its README says the public npm packages were removed and pre-built ones are sold by subscription (24 Nov 2026): not used | `e413fa1f19a1` |
 | Open Interpreter | Computer use | AGPL | Ideas | — | | |
+| [microsoft/UFO](https://github.com/microsoft/UFO) | A Windows agent on UI Automation: reading controls, choosing an action, acting on a control instead of a point | MIT | Code | `auto/ufo` | MIT (`LICENSE`, Microsoft, 17 Dec 2026); Python on pywinauto and uiautomation, so ideas for our C# helper, code only if translated and credited | `eae3c0a8d168` |
+| [CursorTouch/Windows-MCP](https://github.com/CursorTouch/Windows-MCP) | Reading a window's controls for a model; telling password fields apart (UI Automation's `IsPassword` and the edit control's password style) | MIT | Code | `auto/windows-mcp` | MIT (`LICENSE.md`, 17 Dec 2026) | `b4733e65edf4` |
+| [trycua/cua](https://github.com/trycua/cua) | Sandboxes for computer use, Windows Sandbox among them | MIT | Ideas | `auto/cua` | MIT (`LICENSE.md`, 17 Dec 2026); its Windows Sandbox support drives Python over the sandbox's network, which our network-off VM can't use (decisions §89.13) | `2afa50dc6156` |
+| [microsoft/OmniParser](https://github.com/microsoft/OmniParser) | Finding controls in a screenshot | CC BY 4.0 (repository) | Not used | — | Repository CC BY 4.0 (GitHub, 17 Dec 2026); its models carry their own licences. Not needed while UI Automation reads controls (decisions §89.15) | |
 
-Checked on 24 Nov 2026. Phase 13's first part reuses no code from these: the schedules, the web watcher, the recorder's page script and the replay are our own (decisions §61). No new dependency.
+Checked on 24 Nov 2026; UFO, Windows-MCP, Cua and OmniParser on 17 Dec 2026 for computer use (decisions §89). Phase 13's first part reuses no code from these: the schedules, the web watcher, the recorder's page script and the replay are our own (decisions §61). No new dependency.
 
 ## Phase 14 · Marketing and video
 

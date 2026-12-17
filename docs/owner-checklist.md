@@ -128,6 +128,27 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **More connectors later (your note, 17 Dec 2026):** you'd like the Connectors shelf to grow to many services by category, as seen in OpenBot's preview (ideas only, §4): chat (Slack, Discord, Telegram, WhatsApp), password managers (1Password, Bitwarden), documents (Google Drive, Docs, Sheets and Slides, Coda, Craft), design and media (Canva, Figma, ElevenLabs and others), research (Context7, Hugging Face, Firecrawl, Brave Search, Ahrefs), data and analytics (PostHog, Airtable and others), email and social posting (Resend, Omnisend and others), coding (GitHub, Linear, Sentry, GitLab, Vercel) and payments and finance (Stripe, RevenueCat, Airwallex, Brex and others). Each one needs its row in `docs/notes/external-services.md` checked against the vendor's own docs before it's added (guardrails §11b), and finance and trading services need a separate decision. Say which come first.
 - [ ] **Sign-in and first launch details:** the waiting card names the site the browser was sent to; **See the browser page** opens the same sign-in page again; Cancel no longer shows "cancelled or took too long" (a timeout still says it took too long); "No account? Create one" opens our `/sign-up` page. First launch's welcome step shows the plan when signed in, and in a build without sign-in says so. The local-model note under This laptop is the engine's own advice. Say what to change.
 
+## Computer use and desktop recordings (17 Dec 2026)
+
+Planned on Opus; a Fable session builds it from decisions §89. Nothing here blocks other work.
+
+- [ ] **Decisions §89** (your answers in chat, 17 Dec 2026). Confirm them as written:
+  - the desktop first, the VM next;
+  - one card for the plan and its apps, with final steps and unreadable controls asking every time;
+  - the app levels, and that only you can raise a view-only app;
+  - Esc twice or your own mouse stops it;
+  - started at the laptop or from the web and phone apps;
+  - the three ways to pay for models, with a $1 cap per task;
+  - desktop recordings replay without AI by default;
+  - the VM's network is off by default.
+- [ ] **Schedules:** I read your answer as "recordings of desktop apps may run on a schedule (with a 10-second notice), but computer use itself is started by you, at the laptop or from the phone". Say if computer use itself should also run on a schedule.
+- [ ] **Say go** for the Fable coding session (desktop first). It starts nothing until you do.
+- [ ] **When it's built, try it at the laptop:**
+  - Ask Titan to copy a few rows from one app into Excel. Approve the plan card. Check that Edge stays view only, that a "Send" button asks, and that Esc twice and moving your mouse stop it.
+  - Record a desktop app, replay it, then schedule it and watch the 10-second notice.
+- [ ] **For the VM later:** switch on Windows Sandbox (Turn Windows features on or off → Windows Sandbox), as for phase 9.
+- [ ] **An Anthropic key of your own** to try Claude's computer toolset (the default model is Claude Sonnet 5.5). Credits work with OpenRouter models that see images.
+
 ## Phase 5 · Error reports end to end (17 Dec 2026)
 
 - [ ] **Decisions §88** (your answers in chat, 17 Dec 2026): the portal built before Clerk Pro, alerts as a badge only, a crashed window becoming a report, and the audit log built now. Confirm them as written.
@@ -235,8 +256,8 @@ Nothing here blocks other phases. Phase 13's first part is merged into `main` (2
 - [ ] **Record something yourself** (it was recorded by a page script while building, not by a person): **Automations → Record new**, give the address where it starts, do your steps in the browser window that opens, come back, name it and press **Stop and save**. Look at **Steps**, press **Run**, and check that a button that sends, pays or publishes waits for your OK. If the site signs in, add its login under **Saved logins** first.
 - [ ] **Try a schedule for a recording:** "Every month on the 1st at 9, replay the recording …". Close the app over a run time and open it again: it should run once and say it caught up.
 - [ ] **Decisions §61** (to be confirmed, now with items 18–21): triggers on new files in an allowed folder; the three ready-made schedules; feeds and reading in the browser for watches; notifications with the outcome; schedules run only while the app is open, with one catch-up run; every new schedule and every recording saved by an agent asks on the laptop; a scheduled replay runs without asking each time, but its final steps always ask; watch checks are free and the agent is asked only when something changed; saved logins are in the keychain and filled in only on their own site; our own recorder instead of Playwright's.
-- [ ] **Decide how computer use is built (8.7–8.9), not built yet:** the proposal is the virtual machine first (Windows Sandbox, which still has to be switched on, see phase 9), then your own desktop with a visible bar, a stop hotkey and a list of allowed apps; Anthropic's computer use tool with your own Anthropic key first (it isn't offered through OpenRouter, so not through credits), a local model later; our own code on Windows' UI Automation, no nut.js (no licence) and no UI-TARS desktop code (archived). Say yes, or what to change.
-- [ ] **Recording other desktop apps (8.6)** follows computer use: say whether it stays in V1 or moves after launch (the feature map already calls it much harder than the browser).
+- [x] ~~**Decide how computer use is built (8.7–8.9)**~~ Decided 17 Dec 2026 in chat (decisions §89): your own desktop first, then the virtual machine. See "Computer use and desktop recordings" above.
+- [x] ~~**Recording other desktop apps (8.6)**~~ Stays in V1, decided 17 Dec 2026 (decisions §89.9).
 
 ## Phase 14 · Marketing and video (started 24 Nov 2026)
 
