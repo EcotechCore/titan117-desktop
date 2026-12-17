@@ -14,6 +14,14 @@ import Anthropic from '@anthropic-ai/sdk'
 
 import type { ChatMessage, OwnKeyModel, ToolCall } from '../../shared/protocol'
 import { ModelError, type ModelProvider, type TurnRequest, type TurnResult } from '../models/types'
+import {
+  COMPUTER_TOOLSET,
+  TOOLSET_NAME,
+  TOOLSET_OFF,
+  TOOLSET_REPLACES,
+  acceptsToolset,
+  fromToolset
+} from './computer/toolset'
 import type { Fetch } from './net'
 import { latestPictures, pictureNote, screenshotNote } from './pictures'
 
@@ -30,6 +38,26 @@ export function prefixOf(system: string, tools: { name: string }[]): string {
     .slice(0, 16)
 }
 
+/** Claude's computer toolset (decisions §89.7), without the members no checked function stands behind. */
+const TOOLSET: Anthropic.ComputerToolset20260801 = {
+  type: COMPUTER_TOOLSET,
+  configs: Object.fromEntries(TOOLSET_OFF.map((member) => [member, { enabled: false }]))
+}
+
+interface ToolsetCall {
+  type: 'tool_use'
+  id: string
+  name: string
+  input: unknown
+  toolset_name: string
+}
+
+/** A call Claude made through its computer toolset, as it came back. */
+function isToolsetCall(block: unknown): block is ToolsetCall {
+  const b = block as Partial<ToolsetCall> | null
+  return b?.type === 'tool_use' && b.toolset_name === TOOLSET_NAME
+}
+
 /**
  * Our conversation in the Messages API's shape. Tool results ride in a user turn.
  *
@@ -37,13 +65,26 @@ export function prefixOf(system: string, tools: { name: string }[]): string {
  * and tools it was made with (preserved thinking). When those changed since
  * (tools found, memories, folders), thinking is left out up to the last turn
  * made under others: leaving out the oldest is allowed, the middle isn't.
+ *
+ * `toolset`: this request offers Claude's computer toolset. Then the calls Claude
+ * made through it go back as they came, and their results name the toolset
+ * (the API refuses one that doesn't). Without it (another model, or the
+ * agent no longer has the tools) those calls are sent as the calls of ours
+ * they were run as.
  */
 export function toAnthropic(
   messages: ChatMessage[],
   prefix?: string,
-  pictures: Record<string, string> = {}
+  pictures: Record<string, string> = {},
+  toolset = false
 ): Anthropic.MessageParam[] {
   const out: Anthropic.MessageParam[] = []
+  const viaToolset = new Set<string>()
+  if (toolset)
+    for (const m of messages)
+      if (m.role === 'assistant' && m.raw?.source === 'anthropic')
+        for (const block of m.raw.content as unknown[])
+          if (isToolsetCall(block)) viaToolset.add(block.id)
   let dropUpTo = -1
   if (prefix !== undefined)
     messages.forEach((m, i) => {
@@ -73,7 +114,15 @@ export function toAnthropic(
       out.push({ role: 'user', content: m.text })
     } else if (m.role === 'assistant') {
       if (m.raw?.source === 'anthropic') {
-        const blocks = m.raw.content as Anthropic.ContentBlockParam[]
+        const blocks = (m.raw.content as Anthropic.ContentBlockParam[]).map((b) =>
+          !toolset && isToolsetCall(b)
+            ? ({
+                type: 'tool_use',
+                id: b.id,
+                ...fromToolset(b.name, (b.input ?? {}) as Record<string, unknown>)
+              } satisfies Anthropic.ToolUseBlockParam)
+            : b
+        )
         const content =
           i > dropUpTo
             ? blocks
@@ -104,7 +153,8 @@ export function toAnthropic(
               )
             ]
           : m.output,
-        ...(m.isError ? { is_error: true } : {})
+        ...(m.isError ? { is_error: true } : {}),
+        ...(viaToolset.has(m.callId) ? { toolset_name: TOOLSET_NAME } : {})
       }
       // All results of one assistant turn go back in one user message.
       const last = out[out.length - 1]
@@ -178,15 +228,31 @@ export function createAnthropic(deps: {
     async turn(request: TurnRequest): Promise<TurnResult> {
       const anthropic = client()
       try {
-        const tools: Anthropic.Tool[] = request.tools.map((t) => ({
-          name: t.name,
-          description: t.description,
-          // Our tool schemas are plain JSON Schema objects; the SDK's type also allows extra keys.
-          input_schema: { ...t.params },
-          // Inputs stream as they're written; the permission layer checks each against its schema.
-          eager_input_streaming: true
-        }))
-        const prefix = prefixOf(request.system, tools)
+        // Claude 5 models get Claude's own computer toolset in place of our action tools (§89.7).
+        const toolset =
+          acceptsToolset(request.model) && request.tools.some((t) => TOOLSET_REPLACES.has(t.name))
+        const tools: Anthropic.ToolUnion[] = []
+        let placed = false
+        for (const t of request.tools) {
+          if (toolset && TOOLSET_REPLACES.has(t.name)) {
+            // Where the first of them stood, so the start of the list stays the same.
+            if (!placed) tools.push(TOOLSET)
+            placed = true
+            continue
+          }
+          tools.push({
+            name: t.name,
+            description: t.description,
+            // Our tool schemas are plain JSON Schema objects; the SDK's type also allows extra keys.
+            input_schema: { ...t.params },
+            // Inputs stream as they're written; the permission layer checks each against its schema.
+            eager_input_streaming: true
+          })
+        }
+        const prefix = prefixOf(
+          request.system,
+          tools.map((t) => ('name' in t ? t : { ...t, name: t.type }))
+        )
         const stream = anthropic.messages.stream(
           {
             model: request.model,
@@ -196,7 +262,7 @@ export function createAnthropic(deps: {
               ? cachedSystem(request.system, request.stableSystem)
               : request.system,
             messages: tools.length
-              ? cachedMessages(toAnthropic(request.messages, prefix, request.pictures))
+              ? cachedMessages(toAnthropic(request.messages, prefix, request.pictures, toolset))
               : toAnthropic(request.messages, prefix, request.pictures),
             ...(tools.length ? { tools } : {})
           },
@@ -205,13 +271,14 @@ export function createAnthropic(deps: {
         stream.on('text', (delta) => request.onText(delta))
         const message = await stream.finalMessage()
 
-        const toolCalls: ToolCall[] = message.content
-          .filter((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use')
-          .map((b) => ({
-            id: b.id,
-            name: b.name,
-            input: (b.input ?? {}) as Record<string, unknown>
-          }))
+        const toolCalls: ToolCall[] = message.content.flatMap((b): ToolCall[] => {
+          if (b.type !== 'tool_use') return []
+          const input = (b.input ?? {}) as Record<string, unknown>
+          // A toolset call becomes the call of ours it stands for; the permission layer runs that.
+          return isToolsetCall(b)
+            ? [{ id: b.id, ...fromToolset(b.name, input) }]
+            : [{ id: b.id, name: b.name, input }]
+        })
         // A tool input cut off by the token limit, or a declined request, is never run.
         if (message.stop_reason === 'max_tokens' && toolCalls.length)
           throw new ModelError(

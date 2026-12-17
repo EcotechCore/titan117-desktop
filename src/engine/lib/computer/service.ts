@@ -48,15 +48,24 @@ export interface ComputerAccess {
   open(app: string): Promise<string>
   screenshot(): Promise<{ picture: ComputerPicture; note: string }>
   controls(app?: string): Promise<string>
-  click(target: Target, button?: 'left' | 'right' | 'middle', count?: number): Promise<string>
+  /** `hold`: Ctrl, Alt or Shift (joined with +) held during the click, in an app with full use. */
+  click(
+    target: Target,
+    button?: 'left' | 'right' | 'middle',
+    count?: number,
+    hold?: string
+  ): Promise<string>
   type(text: string): Promise<string>
   key(keys: string): Promise<string>
   scroll(
     target: Target,
     direction: 'up' | 'down' | 'left' | 'right',
-    amount: number
+    amount: number,
+    hold?: string
   ): Promise<string>
-  drag(from: Target, to: Target): Promise<string>
+  drag(from: Target, to: Target, hold?: string): Promise<string>
+  /** Give an app time to load. */
+  wait(seconds: number): Promise<string>
 }
 
 export interface ComputerHost {
@@ -157,9 +166,21 @@ const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ct
 
 /** How far below or above a field a button still counts as that field's button, in screen pixels. */
 const NEAR = 150
+/** The longest one wait lasts, in seconds. */
+const MAX_WAIT = 30
 
 const key = (path: string): string => path.toLowerCase()
 const quote = (text: string): string => `"${text.slice(0, 80)}"`
+
+/** Other names models use for the same keys (Claude's toolset writes Return, Page_Down, BackSpace). */
+const KEY_NAMES: Record<string, string> = {
+  control: 'ctrl',
+  return: 'enter',
+  kpenter: 'enter',
+  del: 'delete',
+  prior: 'pageup',
+  next: 'pagedown'
+}
 
 /** "Ctrl + S" and "control+s" are the same keys. */
 export function normalKeys(keys: string): string {
@@ -169,10 +190,28 @@ export function normalKeys(keys: string): string {
     .split('+')
     .map((p) => p.trim())
     .filter(Boolean)
-    .map((p) => (p === 'control' ? 'ctrl' : p === 'return' ? 'enter' : p === 'del' ? 'delete' : p))
+    .map((p) => (p.length > 1 ? p.replace(/_/g, '') : p))
+    .map((p) => KEY_NAMES[p] ?? p)
   const mods = order.filter((m) => parts.includes(m))
   const rest = parts.filter((p) => !order.includes(p))
   return [...mods, ...rest].join('+')
+}
+
+const WINDOWS_KEY = /\b(win|windows|meta|cmd|super)\b/
+
+/** The keys held during a click, a scroll or a drag: Ctrl, Alt and Shift only. */
+export function heldKeys(hold: string | undefined): string {
+  const combo = normalKeys(hold ?? '')
+  if (!combo) return ''
+  if (WINDOWS_KEY.test(combo))
+    throw new PermissionError(
+      'The Windows key is never pressed (it opens the Start menu and the Run box).'
+    )
+  if (!combo.split('+').every((k) => k === 'ctrl' || k === 'alt' || k === 'shift'))
+    throw new PermissionError(
+      'Only Ctrl, Alt and Shift can be held during a click, a scroll or a drag.'
+    )
+  return combo
 }
 
 export function createComputerHost(deps: {
@@ -412,6 +451,14 @@ export function createComputerHost(deps: {
       }
 
       /** Read the control at a point and ask when pressing it is a final step or can't be read. */
+      /** A held key is keyboard input: only in an app with full use. */
+      function mayHold(app: Approved, keys: string): void {
+        if (keys && app.level !== 'full')
+          throw new PermissionError(
+            `${app.name} is ${app.level === 'view' ? 'view only' : 'click only'}: keys can't be held there. Nothing was done.`
+          )
+      }
+
       async function mayPress(
         at: { x: number; y: number },
         app: Approved,
@@ -622,19 +669,34 @@ export function createComputerHost(deps: {
           })
           return [
             `Window: ${title}`,
-            'Controls (use the number with computer_click):',
+            'Controls (click one by its number, or at its point):',
             ...lines
           ].join('\n')
         },
 
-        async click(target, button = 'left', count = 1) {
+        async click(target, button = 'left', count = 1, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const at = await point(session, target)
           const app = await appAt(session, at)
-          const what = count > 1 ? 'Double-click' : button === 'right' ? 'Right-click' : 'Click'
+          const clicks = Math.max(1, Math.min(3, Math.round(count) || 1))
+          const what =
+            clicks === 3
+              ? 'Triple-click'
+              : clicks === 2
+                ? 'Double-click'
+                : button === 'right'
+                  ? 'Right-click'
+                  : 'Click'
+          mayHold(app, keys)
           const name = await mayPress(at, app, what)
-          await theHelper().call('click', { ...at, button, count })
-          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}`
+          await theHelper().call('click', {
+            ...at,
+            button,
+            count: clicks,
+            ...(keys ? { hold: keys } : {})
+          })
+          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}`
         },
 
         async type(text) {
@@ -658,7 +720,7 @@ export function createComputerHost(deps: {
           const session = await ready()
           const combo = normalKeys(keys)
           if (!combo) throw new PermissionError('Name a key, such as enter or ctrl+s.')
-          if (/\b(win|windows|meta|cmd|super)\b/.test(combo))
+          if (WINDOWS_KEY.test(combo))
             throw new PermissionError(
               'The Windows key is never pressed (it opens the Start menu and the Run box).'
             )
@@ -695,23 +757,27 @@ export function createComputerHost(deps: {
           return `Pressed ${combo} in ${app.name}`
         },
 
-        async scroll(target, direction, amount) {
+        async scroll(target, direction, amount, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const at = await point(session, target)
           const app = await appAt(session, at)
           if (app.level === 'view')
             throw new PermissionError(`${app.name} is view only. Nothing was done.`)
+          mayHold(app, keys)
           const n = Math.max(1, Math.min(20, Math.round(amount) || 3))
           await theHelper().call('scroll', {
             ...at,
             dx: direction === 'left' ? -n : direction === 'right' ? n : 0,
-            dy: direction === 'up' ? -n : direction === 'down' ? n : 0
+            dy: direction === 'up' ? -n : direction === 'down' ? n : 0,
+            ...(keys ? { hold: keys } : {})
           })
           return `Scrolled ${direction} in ${app.name}`
         },
 
-        async drag(from, to) {
+        async drag(from, to, hold) {
           const session = await ready()
+          const keys = heldKeys(hold)
           const a = await point(session, from)
           const b = await point(session, to)
           const app = await appAt(session, a)
@@ -723,8 +789,21 @@ export function createComputerHost(deps: {
               )
           // Dropping onto a control that deletes or sends is a final step too.
           await mayPress(b, target, 'Drop onto')
-          await theHelper().call('drag', { x: a.x, y: a.y, x2: b.x, y2: b.y })
+          await theHelper().call('drag', {
+            x: a.x,
+            y: a.y,
+            x2: b.x,
+            y2: b.y,
+            ...(keys ? { hold: keys } : {})
+          })
           return `Dragged in ${app.name}${target === app ? '' : ` to ${target.name}`}`
+        },
+
+        async wait(seconds) {
+          await ready()
+          const s = Math.max(0, Math.min(MAX_WAIT, Number(seconds) || 1))
+          await new Promise((done) => setTimeout(done, s * 1000))
+          return `Waited ${s} second${s === 1 ? '' : 's'}`
         }
       }
     },

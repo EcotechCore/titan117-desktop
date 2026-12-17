@@ -297,7 +297,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.actions.push(`launch ${String(args['path'])}`)
             return {}
           case 'click':
-            state.actions.push(`click ${x},${y}`)
+            state.actions.push(
+              `click ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
+            )
             return {}
           case 'type':
             state.actions.push(`type ${String(args['text'])}`)
@@ -306,7 +308,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.actions.push(`key ${String(args['keys'])}`)
             return {}
           case 'scroll':
-            state.actions.push(`scroll ${x},${y}`)
+            state.actions.push(
+              `scroll ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
+            )
             return {}
           case 'drag':
             state.actions.push(`drag ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`)

@@ -117,7 +117,7 @@ export const computerScreenshot = defineTool<Record<string, never>>({
 export const computerControls = defineTool<{ app?: string }>({
   name: 'computer_controls',
   description:
-    'Read the controls of an app window (buttons, fields, menus) with their names, values and positions. Cheaper and more exact than a screenshot: prefer it, and click a control by its number.',
+    'Read the controls of an app window (buttons, fields, menus) with their names, values and positions. Cheaper and more exact than a screenshot: prefer it, and click a control by its number or at its point.',
   params: {
     type: 'object',
     properties: {
@@ -145,6 +145,8 @@ export const computerClick = defineTool<{
   control?: number
   button?: 'left' | 'right' | 'middle'
   double?: boolean
+  clicks?: number
+  hold?: string
 }>({
   name: 'computer_click',
   description:
@@ -156,7 +158,13 @@ export const computerClick = defineTool<{
       x: { type: 'number', description: 'Pixels from the left of the last screenshot.' },
       y: { type: 'number', description: 'Pixels from the top of the last screenshot.' },
       button: { type: 'string', description: 'Default left.', enum: ['left', 'right', 'middle'] },
-      double: { type: 'boolean', description: 'Double-click. Default false.' }
+      double: { type: 'boolean', description: 'Double-click. Default false.' },
+      clicks: { type: 'number', description: 'How many clicks, 1 to 3. Default 1.' },
+      hold: {
+        type: 'string',
+        description:
+          'Keys held meanwhile: ctrl, alt, shift, or joined with +. Apps with full use only.'
+      }
     },
     required: []
   },
@@ -164,7 +172,12 @@ export const computerClick = defineTool<{
   permissions: computer,
   describe: (input) => `Click ${where(input)}`,
   async run(input, ctx) {
-    const done = await ctx.computer.click(target(input), input.button, input.double ? 2 : 1)
+    const done = await ctx.computer.click(
+      target(input),
+      input.button,
+      input.clicks ?? (input.double ? 2 : 1),
+      input.hold
+    )
     return { output: `${done}. Look again to see what changed.`, summary: done }
   }
 })
@@ -187,21 +200,28 @@ export const computerType = defineTool<{ text: string }>({
   }
 })
 
-export const computerKey = defineTool<{ keys: string }>({
+export const computerKey = defineTool<{ keys: string; repeat?: number }>({
   name: 'computer_key',
   description:
     'Press a key or a shortcut in the app in front, for example enter, tab, escape, ctrl+s, ctrl+c. Shortcuts that send, print or delete ask the user first. The Windows key is never pressed.',
   params: {
     type: 'object',
-    properties: { keys: { type: 'string', description: 'One key, or keys joined with +.' } },
+    properties: {
+      keys: { type: 'string', description: 'One key, or keys joined with +.' },
+      repeat: { type: 'number', description: 'How many times, 1 to 100. Default 1.' }
+    },
     required: ['keys']
   },
   risk: 'read',
   permissions: computer,
   describe: (input) => `Press ${input.keys}`,
   async run(input, ctx) {
-    const done = await ctx.computer.key(input.keys)
-    return { output: `${done}. Look again to see what changed.`, summary: done }
+    // Each press is checked on its own: what has the focus may have changed.
+    const times = Math.max(1, Math.min(100, Math.round(input.repeat ?? 1) || 1))
+    let done = ''
+    for (let i = 0; i < times; i++) done = await ctx.computer.key(input.keys)
+    const said = times > 1 ? `${done}, ${times} times` : done
+    return { output: `${said}. Look again to see what changed.`, summary: said }
   }
 })
 
@@ -211,6 +231,7 @@ export const computerScroll = defineTool<{
   control?: number
   direction: 'up' | 'down' | 'left' | 'right'
   amount?: number
+  hold?: string
 }>({
   name: 'computer_scroll',
   description: "Scroll at a point or a control in one of this task's apps.",
@@ -225,7 +246,12 @@ export const computerScroll = defineTool<{
         description: 'Which way.',
         enum: ['up', 'down', 'left', 'right']
       },
-      amount: { type: 'number', description: 'Wheel steps, 1 to 20. Default 3.' }
+      amount: { type: 'number', description: 'Wheel steps, 1 to 20. Default 3.' },
+      hold: {
+        type: 'string',
+        description:
+          'Keys held meanwhile: ctrl, alt, shift, or joined with +. Apps with full use only.'
+      }
     },
     required: ['direction']
   },
@@ -233,7 +259,12 @@ export const computerScroll = defineTool<{
   permissions: computer,
   describe: (input) => `Scroll ${input.direction} at ${where(input)}`,
   async run(input, ctx) {
-    const done = await ctx.computer.scroll(target(input), input.direction, input.amount ?? 3)
+    const done = await ctx.computer.scroll(
+      target(input),
+      input.direction,
+      input.amount ?? 3,
+      input.hold
+    )
     return { output: `${done}.`, summary: done }
   }
 })
@@ -243,6 +274,7 @@ export const computerDrag = defineTool<{
   from_y: number
   to_x: number
   to_y: number
+  hold?: string
 }>({
   name: 'computer_drag',
   description:
@@ -253,7 +285,12 @@ export const computerDrag = defineTool<{
       from_x: { type: 'number', description: 'Where the drag starts, from the left.' },
       from_y: { type: 'number', description: 'Where the drag starts, from the top.' },
       to_x: { type: 'number', description: 'Where it ends, from the left.' },
-      to_y: { type: 'number', description: 'Where it ends, from the top.' }
+      to_y: { type: 'number', description: 'Where it ends, from the top.' },
+      hold: {
+        type: 'string',
+        description:
+          'Keys held meanwhile: ctrl, alt, shift, or joined with +. Apps with full use only.'
+      }
     },
     required: ['from_x', 'from_y', 'to_x', 'to_y']
   },
@@ -264,9 +301,27 @@ export const computerDrag = defineTool<{
   async run(input, ctx) {
     const done = await ctx.computer.drag(
       { x: input.from_x, y: input.from_y },
-      { x: input.to_x, y: input.to_y }
+      { x: input.to_x, y: input.to_y },
+      input.hold
     )
     return { output: `${done}.`, summary: done }
+  }
+})
+
+export const computerWait = defineTool<{ seconds?: number }>({
+  name: 'computer_wait',
+  description: 'Wait for an app to load or finish, up to 30 seconds, then look again.',
+  params: {
+    type: 'object',
+    properties: { seconds: { type: 'number', description: 'How long. Default 1.' } },
+    required: []
+  },
+  risk: 'read',
+  permissions: computer,
+  describe: (input) => `Wait ${input.seconds ?? 1} seconds`,
+  async run(input, ctx) {
+    const done = await ctx.computer.wait(input.seconds ?? 1)
+    return { output: `${done}. Look again to see what changed.`, summary: done }
   }
 })
 
@@ -280,5 +335,6 @@ export const computerTools = [
   computerType,
   computerKey,
   computerScroll,
-  computerDrag
+  computerDrag,
+  computerWait
 ]

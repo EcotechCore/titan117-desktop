@@ -2324,7 +2324,22 @@ const DENIALS: Record<string, () => Promise<void>> = {
       input: { from_x: 10, from_y: 100, to_x: 10, to_y: 310 }
     })
     expect(editor.output).toMatch(/click only/)
+    // A key held during a drag or a click is keyboard input: never the Windows key.
+    const held = await b.run({
+      name: 'computer_click',
+      input: { x: 200, y: 150, hold: 'super' }
+    })
+    expect(held.output).toMatch(/Windows key is never pressed/)
     expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_wait() {
+    const b = bench()
+    // Nothing of computer use works before the plan, not even waiting.
+    const early = await b.run({ name: 'computer_wait', input: { seconds: 0.01 } })
+    expect(early.status).toBe('refused')
+    expect(early.output).toMatch(/computer_plan/)
+    expect(b.computer.commands).not.toContain('watch')
   },
 
   async browser_click() {

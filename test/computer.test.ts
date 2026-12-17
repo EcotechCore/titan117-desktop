@@ -114,6 +114,10 @@ describe('app levels', () => {
     expect(normalKeys('Ctrl + Enter')).toBe('ctrl+enter')
     expect(normalKeys('shift+control+S')).toBe('ctrl+shift+s')
     expect(normalKeys('Return')).toBe('enter')
+    // The names Claude's computer toolset writes.
+    expect(normalKeys('Page_Down')).toBe('pagedown')
+    expect(normalKeys('ctrl+BackSpace')).toBe('ctrl+backspace')
+    expect(normalKeys('KP_Enter')).toBe('enter')
   })
 })
 

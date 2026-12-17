@@ -37,6 +37,7 @@ import {
   type Budget
 } from './budgets'
 import { DEFAULT_TASK_LIMIT_USD } from './lib/computer/levels'
+import { NOT_EXECUTED } from './lib/computer/toolset'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
@@ -621,6 +622,8 @@ export function createRuntime(deps: {
 
         let loop: string | null = null
         let stepFailed = false
+        // The screen isn't what the model planned on once a desktop action failed (§89.7).
+        let computerFailed = false
         for (const call of result.toolCalls) {
           loop ??= meter.onToolCall(call)
           if (loop) {
@@ -657,6 +660,16 @@ export function createRuntime(deps: {
             })
             continue
           }
+          if (computerFailed && call.name.startsWith('computer_')) {
+            store.addMessage(taskId, {
+              role: 'tool',
+              callId: call.id,
+              name: call.name,
+              output: NOT_EXECUTED,
+              isError: true
+            })
+            continue
+          }
           meter.pause()
           const known = tools.get(call.name)
           const outcome =
@@ -672,6 +685,7 @@ export function createRuntime(deps: {
                 })
           meter.resume()
           if (outcome.status !== 'done') stepFailed = true
+          if (outcome.status !== 'done' && call.name.startsWith('computer_')) computerFailed = true
           // The plan was approved: from here it is a computer-use task (decisions §89.8).
           if (
             outcome.status === 'done' &&

@@ -388,13 +388,13 @@ namespace Titan117.Computer
                     Actions.Activate(Hwnd(c));
                     return result;
                 case "click":
-                    Actions.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1));
+                    Actions.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1), Str(c, "hold"));
                     return result;
                 case "drag":
-                    Actions.Drag(Int(c, "x", 0), Int(c, "y", 0), Int(c, "x2", 0), Int(c, "y2", 0));
+                    Actions.Drag(Int(c, "x", 0), Int(c, "y", 0), Int(c, "x2", 0), Int(c, "y2", 0), Str(c, "hold"));
                     return result;
                 case "scroll":
-                    Actions.Scroll(Int(c, "x", 0), Int(c, "y", 0), Int(c, "dx", 0), Int(c, "dy", 0));
+                    Actions.Scroll(Int(c, "x", 0), Int(c, "y", 0), Int(c, "dx", 0), Int(c, "dy", 0), Str(c, "hold"));
                     return result;
                 case "type":
                     Actions.TypeText(Str(c, "text"));
