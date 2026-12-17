@@ -24,7 +24,18 @@ const SCREENS: { view: View; title: string; icon: IconName }[] = [
   { view: { kind: 'documents' }, title: 'Folder reading', icon: 'folder' },
   { view: { kind: 'artifacts' }, title: 'All artifacts', icon: 'file' },
   { view: { kind: 'approvals' }, title: 'Approvals', icon: 'shield' },
-  { view: { kind: 'addons' }, title: 'Marketplace', icon: 'store' },
+  { view: { kind: 'marketplace' }, title: 'Marketplace', icon: 'store' },
+  {
+    view: { kind: 'marketplace', shelf: 'connectors' },
+    title: 'Marketplace · Connectors',
+    icon: 'plug'
+  },
+  {
+    view: { kind: 'marketplace', shelf: 'templates' },
+    title: 'Marketplace · App templates',
+    icon: 'app'
+  },
+  { view: { kind: 'addons' }, title: 'Add-ons', icon: 'store' },
   { view: { kind: 'settings' }, title: 'Settings', icon: 'gear' },
   { view: { kind: 'keys' }, title: 'Keys', icon: 'shield' }
 ]

@@ -33,6 +33,10 @@ export interface AccountDeps {
 }
 
 export interface AccountView extends AccountStatus {
+  /** Sign-in opened the browser and waits for it (decisions §86.11). */
+  waiting: boolean
+  /** The site the browser was sent to; the link stays in the main process. */
+  signInHost: string | null
   /** Why the last sign-in or check failed, in words for the user. */
   problem: string | null
   configured: boolean
@@ -53,6 +57,8 @@ export class Account {
   private lastSeen = 0
   private problem: string | null = null
   private signingIn: { server: Server; cancel(): void } | null = null
+  private signInLink: string | null = null
+  private cancelled = false
   private readonly dir: string
   private readonly fetch: typeof fetch
   private readonly now: () => number
@@ -91,7 +97,10 @@ export class Account {
     return {
       ...accountStatus({ signedIn: this.token !== null, lease: this.lease, now: this.lastSeen }),
       problem: this.problem,
-      configured: this.deps.webUrl !== null && this.deps.apiUrl !== null
+      configured: this.deps.webUrl !== null && this.deps.apiUrl !== null,
+      // Sign-in waits for the browser (decisions §86.11); the link itself stays here.
+      waiting: this.signInLink !== null,
+      signInHost: this.signInLink ? new URL(this.signInLink).host : null
     }
   }
 
@@ -197,6 +206,7 @@ export class Account {
       return this.status()
     }
     this.signingIn?.cancel()
+    this.cancelled = false
 
     const verifier = base64url(randomBytes(48))
     const challenge = base64url(createHash('sha256').update(verifier).digest())
@@ -217,6 +227,7 @@ export class Account {
         clearTimeout(timer)
         server.close()
         this.signingIn = null
+        this.signInLink = null
         resolve(value)
       }
       this.signingIn = { server, cancel: () => finish(null) }
@@ -229,11 +240,15 @@ export class Account {
         page.searchParams.set('port', String(port))
         page.searchParams.set('name', hostname().slice(0, 60))
         page.searchParams.set('install', this.installFingerprint())
-        void this.deps.openExternal(page.toString())
+        this.signInLink = page.toString()
+        this.problem = null
+        this.changed()
+        void this.deps.openExternal(this.signInLink)
       })
     })
     if (!code) {
-      this.problem = 'Sign-in was cancelled or took too long. Try again.'
+      // Cancel is the user's own choice: no problem to show (§86.11).
+      this.problem = this.cancelled ? null : 'Sign-in took too long. Try again.'
       this.changed()
       return this.status()
     }
@@ -272,7 +287,17 @@ export class Account {
   }
 
   cancelSignIn(): void {
+    if (this.signingIn) this.cancelled = true
     this.signingIn?.cancel()
+  }
+
+  /**
+   * The sign-in page this laptop is waiting on, while it waits: for "Copy the
+   * link" and "See the browser page" when the browser didn't open (§86.11).
+   * It carries the PKCE challenge and state, never the verifier.
+   */
+  pendingSignInLink(): string | null {
+    return this.signInLink
   }
 
   /** Signs this laptop out here (the account page can also sign it out remotely). */

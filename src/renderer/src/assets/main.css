@@ -1518,37 +1518,7 @@ progress::-webkit-progress-value {
   }
 }
 
-/* ---------- lock screen and account (decisions §17, §39) ---------- */
-.lock {
-  text-align: center;
-  padding: 24px;
-}
-.lock h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 500;
-  color: var(--ink);
-}
-.lock p {
-  margin: 0;
-  max-width: 440px;
-}
-.lock-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 4px;
-}
-.lock-problem {
-  border: 1px solid var(--tint-line);
-  background: var(--tint);
-  border-radius: 8px;
-  padding: 8px 12px;
-  color: var(--ink);
-}
-.lock-note {
-  font-size: 12px;
-  margin-top: 12px;
-}
+/* ---------- account (decisions §17, §39); the lock screen is in signin.css ---------- */
 .text-btn {
   background: none;
   border: 0;

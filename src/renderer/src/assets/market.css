@@ -1,0 +1,598 @@
+/*
+ * Layout v3's marketplace (decisions §86.9): four shelves of our own items.
+ * Our own values (decisions §4); classes start with mk-. Cards are 14px
+ * rounded boxes with a faint ring and no shadow at rest; only the sheet floats.
+ */
+.mk-screen {
+  min-height: 100%;
+}
+.mk-page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 8px 4px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.mk-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.mk-head-text {
+  flex: 1;
+  min-width: 240px;
+}
+.mk-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.mk-lead {
+  margin: 2px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mk-search {
+  width: 280px;
+  max-width: 100%;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: #f4f4f6;
+  color: var(--faint);
+}
+.mk-search:focus-within {
+  box-shadow: 0 0 0 2px rgba(47, 124, 246, 0.35);
+}
+.mk-search .icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+.mk-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+}
+.mk-tabs {
+  align-self: flex-start;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #f4f4f6;
+}
+.mk-tab {
+  height: 32px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--muted);
+  transition: background-color 0.12s var(--press);
+}
+.mk-tab .icon {
+  width: 15px;
+  height: 15px;
+}
+.mk-tab:hover {
+  background: rgba(20, 20, 24, 0.05);
+}
+.mk-tab.on {
+  background: var(--white);
+  color: var(--ink);
+  font-weight: 500;
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 1px 2px rgba(20, 20, 24, 0.06);
+}
+.mk-tab-count {
+  font-size: 12px;
+  color: #8a8f94;
+}
+.mk-shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  animation: mk-in 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes mk-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+.mk-shelf-lead,
+.mk-empty-line {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mk-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.mk-section-head {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+}
+.mk-h2 {
+  margin: 0;
+  flex: 1;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--accent-deep);
+}
+.mk-link:hover {
+  text-decoration: underline;
+}
+.mk-link .icon {
+  width: 14px;
+  height: 14px;
+}
+.mk-spacer {
+  flex: 1;
+}
+
+/* Cards. */
+.mk-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+}
+.mk-grid-tight {
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 8px;
+}
+.mk-card {
+  position: relative;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--line);
+  transition:
+    box-shadow 0.16s,
+    transform 0.16s var(--press);
+}
+.mk-card-click:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 8px 20px -12px rgba(20, 20, 24, 0.25);
+}
+.mk-card-hit {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+.mk-card-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.mk-tile {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+.mk-tile .icon {
+  width: 18px;
+  height: 18px;
+}
+.mk-tile-soft {
+  width: 34px;
+  height: 34px;
+  background: #f4f4f6;
+  color: var(--muted);
+  box-shadow: none;
+}
+.mk-tile-big {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+}
+.mk-tile-letters {
+  font-size: 13px;
+  font-weight: 600;
+  text-transform: uppercase;
+}
+.mk-tile-big .mk-tile-letters {
+  font-size: 16px;
+}
+.mk-by {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.mk-by .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+.mk-card-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-card-what {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+.mk-card-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mk-kind {
+  flex: 1;
+  font-size: 12px;
+  color: var(--faint);
+}
+.mk-act {
+  position: relative;
+  flex: none;
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+  background: var(--white);
+  box-shadow: 0 0 0 1px rgba(20, 20, 24, 0.12);
+  transition:
+    background-color 0.12s,
+    transform 0.16s var(--press);
+}
+.mk-act:hover {
+  background: var(--tint);
+  color: var(--accent-deep);
+}
+.mk-act:active {
+  transform: scale(0.97);
+}
+.mk-card-row {
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+}
+.mk-row-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mk-row-text .mk-card-what {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mk-on {
+  flex: none;
+  font-size: 12px;
+  font-weight: 500;
+  color: #1e7a3a;
+}
+
+/* Category chips on the Connectors shelf. */
+.mk-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.mk-chip {
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--soft);
+  box-shadow: 0 0 0 1px var(--line);
+  transition: background-color 0.12s;
+}
+.mk-chip:hover {
+  background: #f6f6f8;
+}
+.mk-chip.on {
+  background: var(--tint);
+  color: var(--accent-deep);
+  box-shadow: 0 0 0 1px rgba(47, 124, 246, 0.35);
+  font-weight: 500;
+}
+
+/* Coming soon, until we publish our first items. */
+.mk-soon {
+  display: flex;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #f4f8ff, #fbfbfc);
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.mk-soon-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--accent-deep);
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.mk-soon-icon .icon {
+  width: 20px;
+  height: 20px;
+}
+.mk-soon-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-soon-text {
+  margin: 4px 0 0;
+  max-width: 640px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.mk-soon-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+/* Already on your team. */
+.mk-team {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 8px;
+}
+.mk-member {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.mk-member-face {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f6f6f8;
+}
+.mk-member-face .eyes {
+  width: 22px;
+  height: 22px;
+}
+.mk-member-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.mk-member-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--ink);
+}
+.mk-member-what {
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An item's page, and a connector's guide: a sheet that floats. */
+.mk-back {
+  position: fixed;
+  inset: 0;
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(20, 20, 24, 0.22);
+  animation: mk-fade 0.18s ease-out;
+}
+@keyframes mk-fade {
+  from {
+    opacity: 0;
+  }
+}
+.mk-sheet {
+  width: 580px;
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 30px 80px -24px rgba(20, 20, 24, 0.4);
+  animation: mk-up 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.mk-sheet-narrow {
+  width: 480px;
+}
+@keyframes mk-up {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+}
+.mk-sheet-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 20px 20px 12px 24px;
+}
+.mk-sheet-head-text {
+  flex: 1;
+  min-width: 0;
+}
+.mk-sheet-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-sheet-sub {
+  margin: 2px 0 0;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.mk-sheet-sub .icon {
+  width: 13px;
+  height: 13px;
+  color: var(--accent);
+}
+.mk-x {
+  flex: none;
+  align-self: flex-start;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  color: var(--muted);
+}
+.mk-x:hover {
+  background: #f4f4f6;
+  color: var(--ink);
+}
+.mk-x .icon {
+  width: 16px;
+  height: 16px;
+}
+.mk-sheet-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 4px 24px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.mk-sheet-what {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--soft);
+}
+.mk-never {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: #fff6f3;
+  box-shadow: 0 0 0 1px rgba(255, 99, 71, 0.18);
+}
+.mk-never-title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #b7412b;
+}
+.mk-never-title .icon {
+  width: 15px;
+  height: 15px;
+}
+.mk-never-text {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.mk-sheet-note {
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.mk-sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 20px 18px 24px;
+  box-shadow: inset 0 1px 0 var(--line-faint);
+}
+.mk-main {
+  height: 38px;
+  padding: 0 18px;
+  border-radius: 11px;
+  background: var(--grad);
+  color: var(--on-grad);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 16px -8px rgba(47, 124, 246, 0.6);
+  transition: transform 0.16s var(--press);
+}
+.mk-main:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.mk-main:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.mk-main:disabled {
+  opacity: 0.6;
+}
+
+/* Settings › Connectors: where to add a service now. */
+.conn-shelf {
+  margin-top: 8px;
+}

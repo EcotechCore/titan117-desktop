@@ -38,7 +38,10 @@ export type View =
       agent?: string
     }
   | { kind: 'code' }
-  | { kind: 'apps' }
+  /** Apps; with a starter, the new-app form opens with it (the marketplace's App templates). */
+  | { kind: 'apps'; starter?: string }
+  /** Our own marketplace (decisions §86.9), on one of its four shelves. */
+  | { kind: 'marketplace'; shelf?: 'agents' | 'skills' | 'connectors' | 'templates' }
   /** The team (4.2-4.4) and comparing models (2.8). */
   | { kind: 'agents' }
   | { kind: 'compare' }

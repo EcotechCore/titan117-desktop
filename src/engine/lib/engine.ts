@@ -129,6 +129,8 @@ import { checkRecording, describeStep, stepsFromEvents } from './automation/reco
 import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/schedule'
 import type { AppModels } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
+import { cleanPins, pinsForInterests, type RailPins } from '../../shared/rail-pins'
+import { shelfItems } from '../../shared/market-shelf'
 
 export interface AccountState {
   /** The device token, sent only to our credits proxy. */
@@ -1931,6 +1933,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         }))
       }),
       rollbackBuild: (id) => sidebar.rollback(id),
+      async shelf() {
+        // Signed out there is no web address to ask; the shelf says so.
+        if (!account.proxyUrl) return { items: [], reachable: false }
+        try {
+          const res = await fetch(`${account.proxyUrl.replace(/\/$/, '')}/market/ours`)
+          if (!res.ok) return { items: [], reachable: false }
+          const body = (await res.json()) as { items?: unknown }
+          return { items: shelfItems(body.items), reachable: true }
+        } catch {
+          return { items: [], reachable: false }
+        }
+      },
       async rate(name, stars) {
         const a = addonStore.get(name)
         if (!a?.repo) throw new AddonError('Only add-ons from the marketplace can be rated.')
@@ -2001,8 +2015,20 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       state: () => setup.state(),
       runHealth: () => setup.runHealth(),
       save(next) {
+        const first = next.done === true && !getMeta<boolean>(db, 'setupDone', false)
         if (next.interests) setMeta(db, 'interests', next.interests)
         if (next.done !== undefined) setMeta(db, 'setupDone', next.done)
+        // First launch picks what's pinned in the icon column (decisions §86.4).
+        if (first) {
+          const interests = next.interests ?? getMeta<SetupInterest[]>(db, 'interests', [])
+          const apps = sidebar.list().map((a) => a.id)
+          setMeta(db, 'railPins', pinsForInterests(railPins(), interests, apps))
+        }
+      },
+      rail: () => railPins(),
+      setRail(next) {
+        setMeta(db, 'railPins', next)
+        return next
       }
     },
     search: {
@@ -2109,6 +2135,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   automation.start()
   marketing.start()
   log.info('engine started', { port: server.port, version: options.appVersion })
+
+  /** The icon column's pins (decisions §86.4), as stored. */
+  function railPins(): RailPins {
+    return cleanPins(getMeta<unknown>(db, 'railPins', null))
+  }
 
   function saveFolders(next: string[]): string[] {
     setMeta(db, 'folders', next)

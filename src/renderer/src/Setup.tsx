@@ -5,12 +5,15 @@
  */
 import { useEffect, useState } from 'react'
 
-import type { SetupCheck, SetupInterest, SetupState } from '../../shared/protocol'
+import type { AccountView } from '../../preload/index.d'
+import type { AgentDef, SetupCheck, SetupInterest, SetupState } from '../../shared/protocol'
 import type { EngineClient } from './engine'
+import { PLAN_NAME, type IconName } from './frame-lib'
+import { laptopTiles, welcomeTeam } from './signin-lib'
 import { AwakeSection, CostLimitsSection, TakeoverSection } from './SetupLimits'
 import { LibrarySection } from './SetupLibrary'
 import { RulesSection } from './SetupRules'
-import { Eyes } from './ui'
+import { Eyes, Icon } from './ui'
 
 const GB = 1024 ** 3
 function size(bytes: number | null): string {
@@ -18,6 +21,14 @@ function size(bytes: number | null): string {
   return bytes >= GB
     ? `${(bytes / GB).toFixed(1)} GB`
     : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`
+}
+
+const INTEREST_ICON: Record<SetupInterest, IconName> = {
+  everyday: 'tasks',
+  documents: 'file',
+  research: 'globe',
+  apps: 'code',
+  marketing: 'tag'
 }
 
 const INTERESTS: { id: SetupInterest; label: string; note: string }[] = [
@@ -282,16 +293,22 @@ export function SetupView({
   )
 }
 
-/** First launch (1.12): sign in, this laptop, what you want to do. Skippable at every step. */
+/**
+ * First launch (1.12, decisions §86.11): a card over the blurred app with a
+ * three-part progress bar. Welcome (the team's faces, your account), This
+ * laptop (memory, graphics and disk, and a note on local models), and What do
+ * you want to do first (which also picks what's pinned in the icon column,
+ * §86.4) → Meet Titan. Skip setup on every step.
+ */
 export function SetupWizard({
   client,
-  signedIn,
+  account,
   onFix,
   onDone,
   onProblem
 }: {
   client: EngineClient
-  signedIn: boolean
+  account: AccountView | null
   onFix: FixHandler
   onDone(): void
   onProblem(error: unknown): void
@@ -299,9 +316,14 @@ export function SetupWizard({
   const [step, setStep] = useState(0)
   const [state, setState] = useState<SetupState | null>(null)
   const [interests, setInterests] = useState<SetupInterest[]>([])
+  const [team, setTeam] = useState<AgentDef[]>([])
 
   useEffect(() => {
     client.get<SetupState>('/v1/setup').then(setState).catch(onProblem)
+    client
+      .get<{ agents: AgentDef[] }>('/v1/agents')
+      .then((r) => setTeam(welcomeTeam(r.agents)))
+      .catch(() => undefined)
   }, [client, onProblem])
 
   async function finish(): Promise<void> {
@@ -314,88 +336,153 @@ export function SetupWizard({
   }
 
   const local = state?.checks.find((c) => c.id === 'local')
+  const signedIn = !!account?.signedIn
   return (
-    <div className="modal-back">
-      <div className="modal wizard" role="dialog" aria-modal="true" aria-labelledby="wizard-title">
-        <div className="modal-body">
-          <Eyes state="awake" size="large" />
-          {step === 0 && (
-            <>
-              <h2 id="wizard-title">Welcome to Titan117</h2>
-              <p className="muted">
-                Your AI team works on this laptop. Three short steps: your account, what this laptop
-                can do, and what you want to do first. You can skip any of them.
-              </p>
-              {signedIn ? (
-                <p>You’re signed in.</p>
-              ) : (
-                <button
-                  className="btn btn-primary"
-                  onClick={() => onFix({ kind: 'account', label: 'Sign in' })}
-                >
-                  Sign in in your browser
-                </button>
-              )}
-            </>
-          )}
-          {step === 1 && state && (
-            <>
-              <h2 id="wizard-title">This laptop</h2>
-              <Hardware state={state} />
-              {local && (
-                <p className={local.status === 'ready' ? '' : 'muted'}>
-                  {local.detail || local.title}
-                </p>
-              )}
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <h2 id="wizard-title">What do you want to do first?</h2>
-              <p className="muted">
-                Titan117 prepares only what these need. You can change this in Setup.
-              </p>
-              <div className="interests">
-                {INTERESTS.map((i) => (
-                  <label
-                    key={i.id}
-                    className={interests.includes(i.id) ? 'interest on' : 'interest'}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={interests.includes(i.id)}
-                      onChange={() =>
-                        setInterests((list) =>
-                          list.includes(i.id) ? list.filter((x) => x !== i.id) : [...list, i.id]
-                        )
-                      }
-                    />
-                    <span>
-                      <strong>{i.label}</strong>
-                      <span className="muted"> · {i.note}</span>
-                    </span>
-                  </label>
-                ))}
+    <div className="ob-back">
+      <section className="ob-card" role="dialog" aria-modal="true" aria-labelledby="ob-title">
+        <div className="ob-bars" aria-label={`Step ${step + 1} of 3`}>
+          {[0, 1, 2].map((n) => (
+            <span key={n} className={n <= step ? 'ob-bar on' : 'ob-bar'} />
+          ))}
+        </div>
+
+        {step === 0 && (
+          <div className="ob-step ob-center" key="0">
+            <div className="ob-team" aria-hidden="true">
+              {team.map((a) => (
+                <span key={a.name} className={a.name === 'Titan' ? 'ob-face titan' : 'ob-face'}>
+                  <Eyes
+                    name={a.name}
+                    color={a.color}
+                    state="idle"
+                    size={a.name === 'Titan' ? 'large' : 'chip'}
+                    still={a.name !== 'Titan'}
+                  />
+                </span>
+              ))}
+            </div>
+            <h2 id="ob-title" className="ob-title">
+              Welcome to Titan117
+            </h2>
+            <p className="ob-text">
+              Your AI team works on this laptop. Three short steps: your account, what this laptop
+              can do, and what you want to do first.
+            </p>
+            {signedIn ? (
+              <div className="ob-account">
+                <span className="ob-avatar" aria-hidden="true">
+                  <Icon name="user" />
+                </span>
+                <span className="ob-account-text">
+                  <span className="ob-account-title">You’re signed in</span>
+                  <span className="ob-account-sub">
+                    {account?.plan ? `${PLAN_NAME[account.plan]} plan` : 'No plan yet'}
+                  </span>
+                </span>
+                <Icon name="check" />
               </div>
-            </>
-          )}
-          <div className="row-actions wizard-actions">
-            <button className="btn" onClick={() => void finish()}>
-              Skip setup
-            </button>
-            <span className="muted">Step {step + 1} of 3</span>
-            {step < 2 ? (
-              <button className="btn btn-primary" onClick={() => setStep(step + 1)}>
-                Next
-              </button>
+            ) : account?.enforced === false ? (
+              <p className="ob-small">Signing in isn’t set up in this build.</p>
             ) : (
-              <button className="btn btn-primary" onClick={() => void finish()}>
-                Done
+              <button
+                className="ob-plain"
+                onClick={() => onFix({ kind: 'account', label: 'Sign in' })}
+              >
+                Sign in in your browser
               </button>
             )}
           </div>
+        )}
+
+        {step === 1 && (
+          <div className="ob-step" key="1">
+            <h2 id="ob-title" className="ob-title">
+              This laptop
+            </h2>
+            <p className="ob-text">What your agents can run here without the internet.</p>
+            {state && (
+              <div className="ob-tiles">
+                {laptopTiles(state.hardware).map((t) => (
+                  <div key={t.label} className="ob-tile">
+                    <span className="ob-tile-label">{t.label}</span>
+                    <span className="ob-tile-value" title={t.value}>
+                      {t.value}
+                    </span>
+                    <span className="ob-tile-note">{t.note}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            {local && (
+              <p className={local.status === 'ready' ? 'ob-local ready' : 'ob-local'}>
+                <Icon name="chip" /> {local.detail || local.title}
+              </p>
+            )}
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="ob-step" key="2">
+            <h2 id="ob-title" className="ob-title">
+              What do you want to do first?
+            </h2>
+            <p className="ob-text">
+              Titan117 prepares only what these need, and pins Code or Marketing in the column when
+              you pick them. You can change this in Settings.
+            </p>
+            <div className="ob-picks">
+              {INTERESTS.map((i) => {
+                const on = interests.includes(i.id)
+                return (
+                  <button
+                    key={i.id}
+                    role="checkbox"
+                    aria-checked={on}
+                    className={on ? 'ob-pick on' : 'ob-pick'}
+                    onClick={() =>
+                      setInterests((list) =>
+                        list.includes(i.id) ? list.filter((x) => x !== i.id) : [...list, i.id]
+                      )
+                    }
+                  >
+                    <span className="ob-pick-icon" aria-hidden="true">
+                      <Icon name={INTEREST_ICON[i.id]} />
+                    </span>
+                    <span className="ob-pick-text">
+                      <span className="ob-pick-label">{i.label}</span>
+                      <span className="ob-pick-note">{i.note}</span>
+                    </span>
+                    <span className="ob-box" aria-hidden="true">
+                      {on && <Icon name="check" />}
+                    </span>
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+        )}
+
+        <div className="ob-foot">
+          {step > 0 && (
+            <button className="ob-link" onClick={() => setStep(step - 1)}>
+              Back
+            </button>
+          )}
+          <button className="ob-link" onClick={() => void finish()}>
+            Skip setup
+          </button>
+          <span className="ob-count">Step {step + 1} of 3</span>
+          {step < 2 ? (
+            <button className="ob-main" onClick={() => setStep(step + 1)}>
+              Next
+            </button>
+          ) : (
+            <button className="ob-main" onClick={() => void finish()}>
+              Meet Titan
+            </button>
+          )}
         </div>
-      </div>
+      </section>
     </div>
   )
 }

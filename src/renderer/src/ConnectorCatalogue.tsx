@@ -1,88 +1,14 @@
 // Guided setup (decisions §76): the services small companies use, each through
 // its vendor's own server and signed in as the user. Secrets go straight to the
-// keychain through the shell.
+// keychain through the shell. The list itself is the marketplace's Connectors
+// shelf (decisions §86.9).
 import { useState } from 'react'
 
-import { CATALOGUE, type CatalogueEntry } from '../../shared/connector-catalogue'
+import type { CatalogueEntry } from '../../shared/connector-catalogue'
 import type { Connector } from '../../shared/protocol'
 import type { EngineClient } from './engine'
-import { Icon } from './ui'
 
 const SECRET = { token: 'TOKEN', password: 'PASSWORD', address: 'ADDRESS' } as const
-
-export function ConnectorCatalogue({
-  client,
-  items,
-  onDone,
-  onProblem
-}: {
-  client: EngineClient | null
-  items: Connector[]
-  onDone(): void
-  onProblem(error: unknown): void
-}): React.JSX.Element {
-  const [find, setFind] = useState('')
-  const [open, setOpen] = useState<string | null>(null)
-  const needle = find.trim().toLowerCase()
-  const shown = CATALOGUE.filter((e) => `${e.name} ${e.what}`.toLowerCase().includes(needle))
-  const taken = new Set(items.map((c) => c.name.toLowerCase()))
-
-  return (
-    <>
-      <h2 className="section">Add a service</h2>
-      <input
-        className="search"
-        aria-label="Find a service"
-        placeholder="Find a service"
-        value={find}
-        onChange={(e) => setFind(e.target.value)}
-      />
-      {shown.length === 0 && (
-        <p className="empty">Not in the list. Add it yourself below, if it has an MCP server.</p>
-      )}
-      {shown.map((entry) => (
-        <div key={entry.id} className="row row-stack">
-          <div className="row-line">
-            <span className="row-icon">
-              <Icon
-                name={
-                  entry.kind === 'mail' ? 'mail' : entry.kind === 'calendar' ? 'calendar' : 'plug'
-                }
-              />
-            </span>
-            <div className="row-main">
-              <p className="row-title">{entry.name}</p>
-              <p className="muted">{entry.what}</p>
-            </div>
-            {open !== entry.id && (
-              <button
-                className="btn"
-                aria-label={`Connect ${entry.name}`}
-                onClick={() => setOpen(entry.id)}
-              >
-                {taken.has(entry.name.toLowerCase()) ? 'Add another' : 'Connect'}
-              </button>
-            )}
-          </div>
-          {open === entry.id && (
-            <Guide
-              entry={entry}
-              taken={taken}
-              client={client}
-              onCancel={() => setOpen(null)}
-              onDone={() => {
-                setOpen(null)
-                setFind('')
-                onDone()
-              }}
-              onProblem={onProblem}
-            />
-          )}
-        </div>
-      ))}
-    </>
-  )
-}
 
 function freeName(name: string, taken: Set<string>): string {
   let n = 2
@@ -91,7 +17,8 @@ function freeName(name: string, taken: Set<string>): string {
   return free
 }
 
-function Guide({
+/** One service's guided setup (decisions §76): its steps, then Connect. */
+export function Guide({
   entry,
   taken,
   client,

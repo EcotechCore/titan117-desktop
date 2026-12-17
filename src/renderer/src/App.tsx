@@ -57,6 +57,15 @@ import { AutomationsPanel } from './AutomationsCalendar'
 import { defaultSlot } from './calendar-lib'
 import { RecordingsPanel, RecordingsView } from './Recordings'
 import { LibraryPanel, LibraryView } from './Library'
+import { MarketplaceView } from './Marketplace'
+import {
+  movePin,
+  NO_PINS,
+  pinItem,
+  pinnedList,
+  unpinItem,
+  type RailPins
+} from '../../shared/rail-pins'
 import { initialCal, type CalState } from './automations-data'
 import { listPanel, PLAN_NAME, settingsLabel } from './frame-lib'
 import { Rail } from './Rail'
@@ -83,7 +92,8 @@ const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   recordings: 'Recordings',
   marketing: 'Marketing',
   team: 'Team',
-  addons: 'Marketplace',
+  marketplace: 'Marketplace',
+  addons: 'Add-ons',
   'sidebar-app': 'Apps'
 }
 
@@ -165,6 +175,24 @@ function App(): React.JSX.Element {
       .then((r) => setSidebarApps(r.apps))
       .catch(() => undefined)
   }, [api, sidebarChanged])
+  // The icon column's pins (decisions §86.4), read again when first launch closes (it may pin some).
+  const [railPins, setRailPins] = useState<RailPins>(NO_PINS)
+  useEffect(() => {
+    if (!api || wizard) return
+    api
+      .get<{ pins: RailPins }>('/v1/rail')
+      .then((r) => setRailPins(r.pins))
+      .catch(() => undefined)
+  }, [api, wizard])
+  const appIds = sidebarApps.map((a) => a.id)
+  const pinned = pinnedList(railPins, appIds)
+  const savePins = (next: RailPins): void => {
+    setRailPins(next)
+    void api
+      ?.send<{ pins: RailPins }>('PUT', '/v1/rail', { pins: next })
+      .then((r) => setRailPins(r.pins))
+      .catch(fail)
+  }
 
   const { engine, view, model } = state
   const viewKind = useRef(view.kind)
@@ -598,6 +626,10 @@ function App(): React.JSX.Element {
         titan={titan}
         waiting={waiting}
         apps={sidebarApps}
+        pins={pinned}
+        onPin={(id) => savePins(pinItem(railPins, id, appIds))}
+        onUnpin={(id) => savePins(unpinItem(railPins, id, appIds))}
+        onMove={(id, to) => savePins(movePin(railPins, id, to, appIds))}
         plan={account?.signedIn && account.plan ? PLAN_NAME[account.plan] : null}
         onView={(next) => {
           if (next.kind === 'automations') setAutomateAgent(null)
@@ -890,6 +922,8 @@ function App(): React.JSX.Element {
               })()}
             {view.kind === 'apps' && (
               <AppsView
+                key={view.starter ?? ''}
+                starter={view.starter}
                 client={api}
                 engine={engine}
                 cloud={state.cloud}
@@ -973,6 +1007,19 @@ function App(): React.JSX.Element {
               <ConnectorsView
                 client={api}
                 changed={state.changed.connectors ?? 0}
+                onShelf={() =>
+                  dispatch({ type: 'view', view: { kind: 'marketplace', shelf: 'connectors' } })
+                }
+                onProblem={fail}
+              />
+            )}
+            {view.kind === 'marketplace' && (
+              <MarketplaceView
+                client={api}
+                shelf={view.shelf}
+                signedIn={!!account?.signedIn}
+                changed={(state.changed.addons ?? 0) + (state.changed.connectors ?? 0)}
+                onView={(next) => dispatch({ type: 'view', view: next })}
                 onProblem={fail}
               />
             )}
@@ -1496,7 +1543,7 @@ function App(): React.JSX.Element {
       {wizard && api && (
         <SetupWizard
           client={api}
-          signedIn={!!account?.signedIn}
+          account={account}
           onFix={fix}
           onDone={() => setWizard(false)}
           onProblem={fail}

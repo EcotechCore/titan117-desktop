@@ -2,6 +2,7 @@ import {
   app,
   shell,
   BrowserWindow,
+  clipboard,
   crashReporter,
   dialog,
   ipcMain,
@@ -532,6 +533,30 @@ function registerBridge(): void {
   ipcMain.handle('account:cancelSignIn', async (event) => {
     if (!fromOurPage(event) || !account) throw new Error('Refused.')
     account.cancelSignIn()
+    return true
+  })
+
+  // While sign-in waits (decisions §86.11): the browser didn't open, so copy the
+  // link or open it again. Only the pending sign-in page, never another address.
+  ipcMain.handle('account:copySignInLink', async (event) => {
+    if (!fromOurPage(event) || !account) throw new Error('Refused.')
+    const link = account.pendingSignInLink()
+    if (link) clipboard.writeText(link)
+    return !!link
+  })
+
+  ipcMain.handle('account:openSignInLink', async (event) => {
+    if (!fromOurPage(event) || !account) throw new Error('Refused.')
+    const link = account.pendingSignInLink()
+    if (link) await shell.openExternal(link)
+    return !!link
+  })
+
+  // "No account? Create one": our own sign-up page, nothing else.
+  ipcMain.handle('account:openSignUp', async (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    const { webUrl } = accountConfig()
+    if (webUrl) await shell.openExternal(new URL('/sign-up', webUrl).toString())
     return true
   })
 

@@ -419,8 +419,11 @@ export function AppsView({
   changed,
   onStart,
   onProblem,
-  onKeysChanged
+  onKeysChanged,
+  starter
 }: {
+  /** Open the new-app form with this starter (from the marketplace's App templates). */
+  starter?: string
   onKeysChanged(): void
   client: EngineClient | null
   engine: EngineState
@@ -435,12 +438,12 @@ export function AppsView({
   const [versions, setVersions] = useState<Version[]>([])
   const [request, setRequest] = useState('')
   const [size, setSize] = useState<PreviewSize>('desktop')
-  const [creating, setCreating] = useState(false)
+  const [creating, setCreating] = useState(!!starter)
   const [newFolder, setNewFolder] = useState('')
   const [newName, setNewName] = useState('')
   const [newDescription, setNewDescription] = useState('')
   const [newRequest, setNewRequest] = useState('')
-  const [newKind, setNewKind] = useState('blank')
+  const [newKind, setNewKind] = useState(starter ?? 'blank')
   const [store, setStore] = useState<Store>('google')
   const [emulatorRunning, setEmulatorRunning] = useState(false)
   useEffect(() => {

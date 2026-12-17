@@ -1,10 +1,20 @@
 // Layout v3's icon column (decisions §86.4), shared by every screen: Chats with
 // Titan's face, Automations, Recordings, Apps, Library, the pinned sidebar apps
 // and More; Marketplace, credits, Help, Settings and the account at the foot.
-// Each icon has a tooltip and §84's press and movement (feel.css).
+// Each icon has a tooltip and §84's press and movement (feel.css). Below the
+// line: pinned sidebar apps and More's screens, in your order. Right-click a
+// pin to unpin or move it, or one of More's items to pin it; drag to reorder.
 import { useEffect, useState } from 'react'
 
-import { MORE_ITEMS, railActive, railTarget, tileColor, type RailId } from './frame-lib'
+import {
+  MORE_ITEMS,
+  pinActive,
+  railActive,
+  railTarget,
+  screenPin,
+  tileColor,
+  type RailId
+} from './frame-lib'
 import type { SidebarAppInfo } from './SidebarApp'
 import type { View } from './state'
 import { hasIcon } from './icons'
@@ -14,13 +24,24 @@ const TITAN = '#ff6347'
 
 type Menu = 'more' | 'help' | null
 
+/** The right-click menu: on a pin, or on one of More's items. */
+interface Ctx {
+  id: string
+  x: number
+  y: number
+}
+
 export function Rail({
   view,
   titan,
   waiting,
   apps,
+  pins,
   plan,
   onView,
+  onPin,
+  onUnpin,
+  onMove,
   onReport
 }: {
   view: View
@@ -28,24 +49,38 @@ export function Rail({
   titan: EyesState
   /** Approvals waiting: the gradient count on Chats. */
   waiting: number
-  /** The sidebar apps, pinned in the column. */
+  /** Every sidebar app (pinned or not). */
   apps: SidebarAppInfo[]
+  /** What is pinned below the line, in order: `app:<id>` and `screen:<kind>`. */
+  pins: string[]
   /** The plan's name when signed in, for the credits tooltip. */
   plan: string | null
   onView(view: View): void
+  onPin(id: string): void
+  onUnpin(id: string): void
+  /** Move a pin to a place in the order. */
+  onMove(id: string, to: number): void
   onReport(): void
 }): React.JSX.Element {
-  const active = railActive(view)
+  const lit = pinActive(view, pins)
+  const active = lit ?? railActive(view)
   const [menu, setMenu] = useState<Menu>(null)
+  const [ctx, setCtx] = useState<Ctx | null>(null)
+  const [drag, setDrag] = useState<{ id: string; over: number | null } | null>(null)
 
   // A click anywhere else, or Esc, closes an open menu.
   useEffect(() => {
-    if (!menu) return
+    if (!menu && !ctx) return
     const onDown = (e: MouseEvent): void => {
-      if (!(e.target as Element).closest?.('.rail-menu-wrap')) setMenu(null)
+      const target = e.target as Element
+      if (!target.closest?.('.rail-ctx')) setCtx(null)
+      if (!target.closest?.('.rail-menu-wrap') && !target.closest?.('.rail-ctx')) setMenu(null)
     }
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') setMenu(null)
+      if (e.key === 'Escape') {
+        setMenu(null)
+        setCtx(null)
+      }
     }
     document.addEventListener('mousedown', onDown)
     window.addEventListener('keydown', onKey)
@@ -53,7 +88,16 @@ export function Rail({
       document.removeEventListener('mousedown', onDown)
       window.removeEventListener('keydown', onKey)
     }
-  }, [menu])
+  }, [menu, ctx])
+
+  const byId = new Map(apps.map((a) => [`app:${a.id}`, a]))
+  const shown = pins.filter((id) => byId.has(id) || screenPin(id))
+  const unpinnedApps = apps.filter((a) => !pins.includes(`app:${a.id}`))
+  const openCtx = (e: React.MouseEvent, id: string): void => {
+    e.preventDefault()
+    setCtx({ id, x: e.clientX, y: e.clientY })
+  }
+  const titleOf = (id: string): string => byId.get(id)?.title ?? screenPin(id)?.title ?? id
 
   const go = (id: RailId): void => {
     const to = railTarget(id)
@@ -82,7 +126,7 @@ export function Rail({
   )
 
   return (
-    <nav className="rail" aria-label="Screens">
+    <nav className={ctx || drag ? 'rail rail-busy' : 'rail'} aria-label="Screens">
       <button
         className={cls('chats')}
         aria-label={waiting ? `Chats, ${waiting} need you` : 'Chats'}
@@ -103,31 +147,71 @@ export function Rail({
 
       <span className="rail-line" aria-hidden="true" />
 
-      <div className="rail-pins">
-        {apps.map((a) => (
-          <button
-            key={a.id}
-            className={cls(`app:${a.id}`)}
-            aria-label={`${a.title} (pinned)`}
-            aria-current={active === `app:${a.id}` ? 'page' : undefined}
-            onClick={() => {
-              setMenu(null)
-              onView({ kind: 'sidebar-app', id: a.id })
-            }}
-          >
-            <span className="rail-tile" style={{ background: tileColor(a.id) }}>
-              {hasIcon(a.icon) ? (
-                <Icon name={a.icon} />
+      <div
+        className="rail-pins"
+        onDragOver={(e) => {
+          if (drag) e.preventDefault()
+        }}
+        onDrop={(e) => {
+          e.preventDefault()
+          if (drag && drag.over !== null) onMove(drag.id, drag.over)
+          setDrag(null)
+        }}
+      >
+        {shown.map((id, i) => {
+          const app = byId.get(id)
+          const screen = screenPin(id)
+          const title = titleOf(id)
+          const before = drag && drag.over === i && drag.id !== id
+          return (
+            <button
+              key={id}
+              className={`${cls(id)}${drag?.id === id ? ' rail-dragging' : ''}${before ? ' rail-drop' : ''}`}
+              aria-label={`${title} (pinned)`}
+              aria-current={active === id ? 'page' : undefined}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.effectAllowed = 'move'
+                e.dataTransfer.setData('text/plain', id)
+                setMenu(null)
+                setCtx(null)
+                setDrag({ id, over: null })
+              }}
+              onDragOver={(e) => {
+                if (!drag) return
+                e.preventDefault()
+                // The upper half of a pin drops before it, the lower half after.
+                const box = e.currentTarget.getBoundingClientRect()
+                const at = e.clientY < box.top + box.height / 2 ? i : i + 1
+                const to = at > shown.indexOf(drag.id) ? at - 1 : at
+                if (drag.over !== to) setDrag({ id: drag.id, over: to })
+              }}
+              onDragEnd={() => setDrag(null)}
+              onContextMenu={(e) => openCtx(e, id)}
+              onClick={() => {
+                setMenu(null)
+                if (app) onView({ kind: 'sidebar-app', id: app.id })
+                else if (screen) onView(screen.view)
+              }}
+            >
+              {app ? (
+                <span className="rail-tile" style={{ background: tileColor(app.id) }}>
+                  {hasIcon(app.icon) ? (
+                    <Icon name={app.icon} />
+                  ) : (
+                    <span className="rail-tile-letters">{app.title.slice(0, 2)}</span>
+                  )}
+                </span>
               ) : (
-                <span className="rail-tile-letters">{a.title.slice(0, 2)}</span>
+                <Icon name={screen!.icon} />
               )}
-            </span>
-            {a.error && <span className="rail-dot" aria-label="reported an error" />}
-            <span className="rail-tip" aria-hidden="true">
-              {a.title}
-            </span>
-          </button>
-        ))}
+              {app?.error && <span className="rail-dot" aria-label="reported an error" />}
+              <span className="rail-tip" aria-hidden="true">
+                {title}
+              </span>
+            </button>
+          )
+        })}
       </div>
 
       <div className="rail-menu-wrap">
@@ -147,17 +231,55 @@ export function Rail({
         </button>
         {menu === 'more' && (
           <div className="menu rail-menu" role="menu" aria-label="More screens">
-            {MORE_ITEMS.map((m) => (
-              <button
-                key={m.title}
-                role="menuitem"
-                onClick={() => {
-                  setMenu(null)
-                  onView(m.view)
-                }}
-              >
-                <Icon name={m.icon} /> {m.title}
-              </button>
+            {MORE_ITEMS.map((m) => {
+              const id = `screen:${m.view.kind}`
+              const pinned = pins.includes(id)
+              return (
+                <div key={m.title} className="rail-more-row">
+                  <button
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(null)
+                      onView(m.view)
+                    }}
+                    onContextMenu={(e) => openCtx(e, id)}
+                  >
+                    <Icon name={m.icon} /> {m.title}
+                  </button>
+                  <button
+                    className={pinned ? 'rail-pin-btn on' : 'rail-pin-btn'}
+                    aria-label={pinned ? `Unpin ${m.title}` : `Pin ${m.title} to the column`}
+                    title={pinned ? 'Unpin' : 'Pin to the column'}
+                    onClick={() => (pinned ? onUnpin(id) : onPin(id))}
+                  >
+                    <Icon name="pin" />
+                  </button>
+                </div>
+              )
+            })}
+            {unpinnedApps.length > 0 && <p className="rail-menu-head">Apps not pinned</p>}
+            {unpinnedApps.map((a) => (
+              <div key={a.id} className="rail-more-row">
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setMenu(null)
+                    onView({ kind: 'sidebar-app', id: a.id })
+                  }}
+                  onContextMenu={(e) => openCtx(e, `app:${a.id}`)}
+                >
+                  <span className="rail-mini-tile" style={{ background: tileColor(a.id) }} />{' '}
+                  {a.title}
+                </button>
+                <button
+                  className="rail-pin-btn"
+                  aria-label={`Pin ${a.title} to the column`}
+                  title="Pin to the column"
+                  onClick={() => onPin(`app:${a.id}`)}
+                >
+                  <Icon name="pin" />
+                </button>
+              </div>
             ))}
           </div>
         )}
@@ -224,6 +346,61 @@ export function Rail({
         )}
       </div>
       {button('settings', 'Settings', 'gear')}
+      {ctx && (
+        <div
+          className="menu rail-ctx"
+          role="menu"
+          aria-label={titleOf(ctx.id)}
+          style={{ left: ctx.x + 4, top: Math.min(ctx.y, window.innerHeight - 150) }}
+        >
+          {shown.includes(ctx.id) ? (
+            <>
+              <button
+                role="menuitem"
+                onClick={() => {
+                  setCtx(null)
+                  onUnpin(ctx.id)
+                }}
+              >
+                <Icon name="pin" /> Unpin {titleOf(ctx.id)}
+              </button>
+              {shown.indexOf(ctx.id) > 0 && (
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setCtx(null)
+                    onMove(ctx.id, shown.indexOf(ctx.id) - 1)
+                  }}
+                >
+                  <Icon name="up" /> Move up
+                </button>
+              )}
+              {shown.indexOf(ctx.id) < shown.length - 1 && (
+                <button
+                  role="menuitem"
+                  onClick={() => {
+                    setCtx(null)
+                    onMove(ctx.id, shown.indexOf(ctx.id) + 1)
+                  }}
+                >
+                  <Icon name="below" /> Move down
+                </button>
+              )}
+            </>
+          ) : (
+            <button
+              role="menuitem"
+              onClick={() => {
+                setCtx(null)
+                setMenu(null)
+                onPin(ctx.id)
+              }}
+            >
+              <Icon name="pin" /> Pin {titleOf(ctx.id)} to the column
+            </button>
+          )}
+        </div>
+      )}
       <span className="rail-line" aria-hidden="true" />
       <button className={cls('account')} aria-label="Your account" onClick={() => go('account')}>
         <span className="rail-avatar">

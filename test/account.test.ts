@@ -187,6 +187,38 @@ describe('signing in on this laptop', () => {
     expect(server.opened()!.searchParams.get('install')).toBe(fingerprint)
   })
 
+  it('says it waits for the browser, keeps the link for Copy the link, and forgets it after (§86.11)', async () => {
+    const seen: AccountView[] = []
+    let link: string | null = null
+    const a = new Account({
+      dataDir: tempFolder(),
+      appVersion: '0.0.0-test',
+      webUrl: 'https://titan117.test',
+      apiUrl: 'https://api.titan117.test',
+      // The browser didn't open: nothing comes back until Cancel.
+      openExternal: async () => {
+        link = a.pendingSignInLink()
+      },
+      keychain,
+      fetch: fakeServer().fetchFake,
+      now: () => T0,
+      leaseKeys: [PUBLIC],
+      onChange: (v) => seen.push(v)
+    })
+    expect(a.status()).toMatchObject({ waiting: false, signInHost: null })
+    const pending = a.signIn()
+    await new Promise((r) => setTimeout(r, 50))
+    expect(a.status()).toMatchObject({ waiting: true, signInHost: 'titan117.test' })
+    expect(seen.at(-1)).toMatchObject({ waiting: true })
+    expect(new URL(link!).pathname).toBe('/desktop/sign-in')
+    // The status the window gets never carries the link itself.
+    expect(JSON.stringify(a.status())).not.toContain('challenge')
+    a.cancelSignIn()
+    const after = await pending
+    expect(after).toMatchObject({ waiting: false, signedIn: false, problem: null })
+    expect(a.pendingSignInLink()).toBeNull()
+  })
+
   it('refreshes the lease, and locks when the account page signed this laptop out', async () => {
     const dir = tempFolder()
     await account(fakeServer(), dir).signIn()
