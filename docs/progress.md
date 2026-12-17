@@ -32,6 +32,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Phase 5: a crashed window becomes a report (decisions §88)
+
+- **Built in PR #108** (with web #103 and portal #82): the shell reopens a crashed window, at most 3 times in 10 minutes, and the engine keeps the crash as a caught "window crash"; the reopened window asks once (`POST /v1/report-crash`) and shows "Something went wrong" to review and send, only when the setting is "always ask". Crash dumps stay on the laptop. Seen working in the running app with a scratch data folder.
+- Phase 5's error reports are now built end to end: the portal's screens (Errors, groups, Mark fixed, Alerts, Audit) are built before Clerk Pro at the owner's choice (§88). Not seen: the portal against a real Convex deployment with a staff sign-in.
+
+### 17 Dec 2026 · Marketplace: agent pages on the shelf and in the sheet (decisions §86.15)
+
+- **Built in PR #107** (with web #102), written on Fable: `titan.json`'s optional `page` (`parseAddonPage` in `src/shared/addon-manifest.ts`, byte-identical to the web's), checked again in `market-shelf.ts`; `AgentSheet` shows What it reads, What you get (What it's for on a skill), Never without your yes, Comes with and Works with, and the category; the Agents and Skills shelves get category chips; `test/marketplace-addons.test.ts` parses all 40 folders and checks their skills. Seen in the running app with the listing mocked from the 40 folders, at 1280 × 800 and 1000 × 700.
+- Open (owner checklist): where the Website check-up goes (no shelf shows workflows), one name for the Romanian accounting assistant, and our GitHub organisation before anything is published.
+
 ### 17 Dec 2026 · Phase 14: the video studio's timeline editor (decisions §87)
 
 The last piece phase 14 planned (feature 15.15), on branch `claude/video-timeline-480b41` (from `main`), three code commits and this one. Our own, not OpenCut (never cloned, licence still to check, and its clips-on-tracks model doesn't fit §62's scenes). The code was written on Fable 5.2, these docs on Opus 5.5 (the owner's rule).
