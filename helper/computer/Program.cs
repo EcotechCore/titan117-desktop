@@ -311,6 +311,19 @@ namespace Titan117.Computer
                     return Actions.Controls(Hwnd(c), Int(c, "max", 250));
                 case "at":
                     return Actions.At(Int(c, "x", 0), Int(c, "y", 0));
+                case "window-at":
+                {
+                    // Which app is there, for the engine to ask about a new app: no control is read.
+                    WindowInfo w = Windows.RootAt(Int(c, "x", 0), Int(c, "y", 0));
+                    if (w != null) result["window"] = Actions.Describe(w);
+                    return result;
+                }
+                case "foreground":
+                {
+                    WindowInfo w = Windows.Foreground();
+                    if (w != null) result["window"] = Actions.Describe(w);
+                    return result;
+                }
                 case "focused":
                     return Actions.Focused();
                 case "activate":

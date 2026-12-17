@@ -1,0 +1,109 @@
+// Checks the built computer-use helper itself (decisions §89.12, guardrails
+// "Computer use on the desktop"): it starts, sees windows, takes a screenshot
+// with nothing approved in it, and refuses to act outside the task's apps.
+// Runs in the Windows build job; on a laptop where Windows blocks an unsigned
+// program (Smart App Control) it says so and is skipped.
+import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { createInterface } from 'node:readline'
+import { fileURLToPath } from 'node:url'
+
+const exe = join(
+  dirname(fileURLToPath(import.meta.url)),
+  '..',
+  'build',
+  'helper',
+  'titan-computer.exe'
+)
+if (process.platform !== 'win32') {
+  console.log('The computer-use helper is Windows only; skipped.')
+  process.exit(0)
+}
+if (!existsSync(exe)) {
+  console.error('build/helper/titan-computer.exe is missing: run pnpm build:helper first.')
+  process.exit(1)
+}
+
+let child
+try {
+  child = spawn(exe, [], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true })
+} catch (error) {
+  if (process.env.CI) throw error
+  console.log(`Windows didn't let the unsigned helper start here (${error.code}); skipped.`)
+  process.exit(0)
+}
+const waiting = new Map()
+let next = 0
+createInterface({ input: child.stdout }).on('line', (line) => {
+  const message = JSON.parse(line)
+  if (message.event) return
+  waiting.get(message.id)?.(message)
+  waiting.delete(message.id)
+})
+const call = (cmd, more = {}) =>
+  new Promise((resolve, reject) => {
+    const id = ++next
+    const timer = setTimeout(() => reject(new Error(`${cmd}: no answer in 20 seconds`)), 20_000)
+    waiting.set(id, (message) => {
+      clearTimeout(timer)
+      resolve(message)
+    })
+    child.stdin.write(`${JSON.stringify({ id, cmd, ...more })}\n`)
+  })
+
+const failures = []
+const check = (what, ok, detail = '') => {
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${detail ? `: ${detail}` : ''}`)
+  if (!ok) failures.push(what)
+}
+const refused = (answer) => answer.ok === false && answer.refused === true
+
+try {
+  const hello = await call('hello')
+  check('it starts and answers', hello.ok === true && hello.version === 1)
+  check('it watches for the user’s own mouse and keys', hello.hooks === true)
+
+  const windows = await call('windows')
+  check('it lists windows', windows.ok === true && Array.isArray(windows.windows))
+
+  const system = join(process.env.WINDIR ?? 'C:\\Windows', 'System32')
+  const shell = await call('policy', { apps: [{ path: join(system, 'cmd.exe'), level: 'full' }] })
+  check('a terminal can never be one of a task’s apps', refused(shell), shell.error)
+  const renamed = await call('facts', { path: join(system, 'cmd.exe') })
+  check('it reads the name a program was built under', /cmd/i.test(String(renamed.original)))
+
+  // Nothing is approved: no window may be shown, and nothing may be touched.
+  check('an empty list of apps is accepted', (await call('policy', { apps: [] })).ok === true)
+  const shot = await call('screenshot', { maxSide: 1370 })
+  check(
+    'a screenshot is a JPEG no wider than asked',
+    shot.ok === true && shot.jpeg?.startsWith('/9j/') && Math.max(shot.width, shot.height) <= 1370,
+    shot.error
+  )
+  check('with nothing approved, no window is in the screenshot', shot.windows === 0)
+  await call('watch', { on: true })
+  for (const [what, cmd, args] of [
+    ['a click outside the task’s apps', 'click', { x: 200, y: 200 }],
+    ['typing outside the task’s apps', 'type', { text: 'x' }],
+    ['a key outside the task’s apps', 'key', { keys: 'enter' }],
+    ['a scroll outside the task’s apps', 'scroll', { x: 200, y: 200, dy: 1 }],
+    ['a drag outside the task’s apps', 'drag', { x: 200, y: 200, x2: 300, y2: 300 }],
+    ['the Windows key', 'key', { keys: 'win+r' }],
+    ['starting a program that isn’t approved', 'launch', { path: join(system, 'notepad.exe') }]
+  ]) {
+    const answer = await call(cmd, args)
+    check(`${what} is refused`, refused(answer), answer.error)
+  }
+  await call('watch', { on: false })
+} catch (error) {
+  check('the helper answers every command', false, error.message)
+}
+child.stdin.end()
+await new Promise((resolve) => child.on('exit', resolve))
+check('it leaves when the engine closes its input', child.exitCode === 0)
+if (failures.length) {
+  console.error(`\n${failures.length} check(s) failed.`)
+  process.exit(1)
+}
+console.log('\nThe computer-use helper passed its checks.')

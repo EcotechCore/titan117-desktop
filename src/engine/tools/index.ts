@@ -5,6 +5,7 @@
  */
 import type { ToolDefinition } from './lib/define-tool'
 import { browserTools } from './browser'
+import { computerTools } from './computer'
 import { fileTools } from './files'
 import { memoryTools } from './memory'
 import { runCode, runCommand } from './shell'
@@ -35,6 +36,7 @@ export const builtInTools: AnyTool[] = [
   runCode,
   ...webTools,
   ...browserTools,
+  ...computerTools,
   ...artifactTools,
   ...documentTools,
   codeTask,

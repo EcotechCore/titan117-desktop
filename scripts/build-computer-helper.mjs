@@ -12,7 +12,12 @@ if (process.platform !== 'win32') {
   console.log('The computer-use helper is Windows only; skipped.')
   process.exit(0)
 }
-const framework = join(process.env.WINDIR ?? 'C:\\Windows', 'Microsoft.NET', 'Framework64', 'v4.0.30319')
+const framework = join(
+  process.env.WINDIR ?? 'C:\\Windows',
+  'Microsoft.NET',
+  'Framework64',
+  'v4.0.30319'
+)
 const csc = join(framework, 'csc.exe')
 if (!existsSync(csc)) {
   console.error(`The .NET Framework compiler wasn't found at ${csc}.`)

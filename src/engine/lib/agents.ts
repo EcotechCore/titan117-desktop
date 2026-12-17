@@ -601,6 +601,7 @@ export function toolGroup(tool: {
   if (p.media) return 'media'
   if (p.sites) return 'sites'
   if (p.automation) return 'automation'
+  if (p.computer) return 'computer'
   if (p.browser) return 'browser'
   if (p.shell) return 'shell'
   if (p.code || p.git) return 'code'

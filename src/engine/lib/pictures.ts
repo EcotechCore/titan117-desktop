@@ -82,12 +82,17 @@ export function pictureNote(p: PictureRef): string {
   return `[The user attached a ${p.width}×${p.height} picture here; it isn't included in this step.]`
 }
 
+/** What a model is told in place of a screenshot that is no longer sent (decisions §89.7). */
+export function screenshotNote(p: PictureRef): string {
+  return `[An earlier ${p.width}×${p.height} screenshot was here; it is no longer included. Take a new one if you need to see the screen.]`
+}
+
 /** The ids of the latest pictures in a conversation: only these are sent to the model. */
 export function latestPictures(messages: ChatMessage[], count = MAX_PICTURES): string[] {
   const ids: string[] = []
   for (let i = messages.length - 1; i >= 0 && ids.length < count; i--) {
     const m = messages[i]
-    if (m.role !== 'user' || !m.pictures) continue
+    if (m.role === 'assistant' || !m.pictures) continue
     for (let j = m.pictures.length - 1; j >= 0 && ids.length < count; j--)
       ids.push(m.pictures[j].id)
   }

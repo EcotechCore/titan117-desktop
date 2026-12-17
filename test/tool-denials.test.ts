@@ -16,7 +16,16 @@ import { createRecordStore } from '../src/engine/records'
 import { createStore, type Store } from '../src/engine/store'
 import { builtInTools, createRegistry, type AnyTool } from '../src/engine/tools'
 import { defineTool } from '../src/engine/tools/lib/define-tool'
-import { fakeBrowser, fakeSpeech, fakeWeb, type FakeBrowser, type FakeWeb } from './fakes'
+import {
+  fakeBrowser,
+  fakeSpeech,
+  fakeWeb,
+  type FakeBrowser,
+  type FakeWeb,
+  fakeComputer,
+  someWindows,
+  type FakeComputer
+} from './fakes'
 import { createArtifactStore, type ArtifactStore } from '../src/engine/artifacts'
 import { createPageReader } from '../src/engine/lib/read'
 import { createSearchService } from '../src/engine/lib/search'
@@ -44,6 +53,7 @@ interface Bench {
   memory: MemoryStore
   web: FakeWeb
   browser: FakeBrowser
+  computer: FakeComputer
   artifacts: ArtifactStore
   /** Requests the search service made. */
   searches: string[]
@@ -91,6 +101,7 @@ function bench(
   const memory = createMemoryStore(db)
   const web = fakeWeb()
   const browser = fakeBrowser()
+  const computer = fakeComputer(someWindows())
   const answers = new Map<string, boolean>()
   const artifacts = createArtifactStore(db)
   const searches: string[] = []
@@ -201,6 +212,7 @@ function bench(
         skills: createSkillStore(null),
         records: createRecordStore({ db, store, sites: () => [] }),
         browser: browser.host,
+        computer: computer.host,
         automation,
         marketing,
         speech: fakeSpeech,
@@ -259,6 +271,7 @@ function bench(
     memory,
     web,
     browser,
+    computer,
     artifacts,
     searches,
     taskId: task.id,
@@ -306,6 +319,15 @@ function bench(
     }
   }
   return b
+}
+
+/** The user approved a computer-use plan with these apps. */
+async function planned(b: Bench, apps: string[]): Promise<void> {
+  const outcome = await b.run(
+    { name: 'computer_plan', input: { plan: 'Do the work', apps } },
+    'approve'
+  )
+  expect(outcome.status).toBe('done')
 }
 
 /** Make the bench's task private: it read a file with this text. */
@@ -2125,6 +2147,184 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect((await bare.run({ name: 'browser_view', input: {} })).status).toBe('refused')
   },
 
+  async computer_apps() {
+    // Terminals are never used and never listed; with no desktop service it is refused.
+    const b = bench()
+    const listed = await b.run({ name: 'computer_apps', input: {} })
+    expect(listed.output).toContain('Notes (full)')
+    expect(listed.output).toContain('Google Chrome (view)')
+    expect(listed.output).not.toMatch(/PowerShell/i)
+    const none = bench({ noServices: true })
+    expect((await none.run({ name: 'computer_apps', input: {} })).status).toBe('refused')
+  },
+
+  async computer_plan() {
+    // The plan card: denied, nothing starts. Laptop-only, never "always".
+    const b = bench()
+    const call = { name: 'computer_plan', input: { plan: 'Write a note', apps: ['Notes'] } }
+    expect((await b.run(call, 'deny')).status).toBe('refused')
+    expect(b.computer.commands).not.toContain('hide')
+    expect((await b.run({ name: 'computer_screenshot', input: {} })).status).toBe('refused')
+    const approval = await b.approvalOf(call)
+    expect(approval.canAlways).toBe(false)
+    expect(approval.answeredBy).toBe('refused')
+    // A terminal can't be on a plan at all: refused without asking.
+    const asked = b.asked()
+    const terminal = await b.run({
+      name: 'computer_plan',
+      input: { plan: 'Run a command', apps: ['PowerShell'] }
+    })
+    expect(terminal.status).toBe('refused')
+    expect(terminal.output).toMatch(/never used/)
+    expect(b.asked()).toBe(asked)
+  },
+
+  async computer_open_app() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_open_app', input: { app: 'Notes' } })).status).toBe(
+      'refused'
+    )
+    await planned(b, ['Notes'])
+    // Only the plan's apps: a terminal or another program is never started.
+    for (const app of ['PowerShell', 'cmd.exe', 'Mail'])
+      expect((await b.run({ name: 'computer_open_app', input: { app } })).status).toBe('refused')
+    expect(b.computer.commands).not.toContain('launch')
+    expect(b.computer.commands).not.toContain('activate')
+  },
+
+  async computer_screenshot() {
+    const b = bench()
+    const before = await b.run({ name: 'computer_screenshot', input: {} })
+    expect(before.status).toBe('refused')
+    expect(before.output).toMatch(/computer_plan/)
+    expect(b.computer.commands).not.toContain('screenshot')
+  },
+
+  async computer_controls() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_controls', input: {} })).status).toBe('refused')
+    await planned(b, ['Notes'])
+    // A password field's value is never read out; an app outside the plan isn't read.
+    const read = await b.run({ name: 'computer_controls', input: { app: 'Notes' } })
+    expect(read.output).toContain('a password field')
+    expect(read.output).not.toContain('hunter2')
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Mail' } })).status).toBe(
+      'refused'
+    )
+  },
+
+  async computer_click() {
+    const b = bench()
+    // No plan: nothing.
+    expect((await b.run({ name: 'computer_click', input: { x: 25, y: 10 } })).status).toBe(
+      'refused'
+    )
+    await planned(b, ['Notes', 'Chrome'])
+    // An ordinary button runs without asking (points are in the half-size screenshot).
+    const asked = b.asked()
+    expect((await b.run({ name: 'computer_click', input: { x: 25, y: 10 } })).status).toBe('done')
+    expect(b.asked()).toBe(asked)
+    expect(b.computer.actions).toEqual(['click 50,20'])
+    // A button that deletes asks: denied, not clicked. Laptop-only, never "always".
+    const final = { name: 'computer_click', input: { x: 75, y: 10 } }
+    expect((await b.run(final, 'deny')).status).toBe('refused')
+    const approval = await b.approvalOf(final)
+    expect(approval.summary).toContain('Delete note')
+    expect(approval.canAlways).toBe(false)
+    expect(approval.answeredBy).toBe('refused')
+    // A button with no readable name asks too.
+    expect((await b.run({ name: 'computer_click', input: { x: 125, y: 10 } }, 'deny')).status).toBe(
+      'refused'
+    )
+    // A view-only app (a browser) is never clicked, and it doesn't ask.
+    const before = b.asked()
+    const chrome = await b.run({ name: 'computer_click', input: { x: 825, y: 10 } })
+    expect(chrome.status).toBe('refused')
+    expect(chrome.output).toMatch(/view only/)
+    // A terminal: refused outright. An app that wasn't on the plan: asks; denied, nothing.
+    const shell = await b.run({ name: 'computer_click', input: { x: 500, y: 400 } })
+    expect(shell.output).toMatch(/never used/)
+    expect(b.asked()).toBe(before)
+    expect((await b.run({ name: 'computer_click', input: { x: 425, y: 10 } }, 'deny')).status).toBe(
+      'refused'
+    )
+    expect(b.computer.actions).toEqual(['click 50,20'])
+  },
+
+  async computer_type() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_type', input: { text: 'hi' } })).status).toBe('refused')
+    await planned(b, ['Notes', 'Code'])
+    // Never into a password field.
+    b.computer.focused = b.computer.windows[0].controls[4]
+    const password = await b.run({ name: 'computer_type', input: { text: 'hunter2' } })
+    expect(password.status).toBe('refused')
+    expect(password.output).toMatch(/never types a password/)
+    // A click-only app (a code editor) takes no typing; nor does a window outside the plan.
+    b.computer.focused = null
+    b.computer.front = 4
+    expect((await b.run({ name: 'computer_type', input: { text: 'rm -rf' } })).output).toMatch(
+      /click only/
+    )
+    b.computer.front = 5
+    expect((await b.run({ name: 'computer_type', input: { text: 'whoami' } })).status).toBe(
+      'refused'
+    )
+    expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_key() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_key', input: { keys: 'enter' } })).status).toBe('refused')
+    await planned(b, ['Notes', 'Mail'])
+    // The Windows key is never pressed (it opens Start and the Run box).
+    expect((await b.run({ name: 'computer_key', input: { keys: 'win+r' } })).status).toBe('refused')
+    // Enter on a Send button, and Enter in a form whose button sends, both ask.
+    b.computer.front = 2
+    b.computer.focused = b.computer.windows[1].controls[1]
+    expect((await b.run({ name: 'computer_key', input: { keys: 'enter' } }, 'deny')).status).toBe(
+      'refused'
+    )
+    b.computer.focused = b.computer.windows[1].controls[0]
+    expect((await b.run({ name: 'computer_key', input: { keys: 'Enter' } }, 'deny')).status).toBe(
+      'refused'
+    )
+    // The send shortcut asks whatever has the focus.
+    expect(
+      (await b.run({ name: 'computer_key', input: { keys: 'Ctrl + Enter' } }, 'deny')).status
+    ).toBe('refused')
+    expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_scroll() {
+    const b = bench()
+    const call = { name: 'computer_scroll', input: { x: 825, y: 100, direction: 'down' } }
+    expect((await b.run(call)).status).toBe('refused')
+    await planned(b, ['Notes', 'Chrome'])
+    // Not in a view-only app, not in a terminal.
+    expect((await b.run(call)).output).toMatch(/view only/)
+    expect(
+      (await b.run({ name: 'computer_scroll', input: { x: 500, y: 400, direction: 'down' } }))
+        .status
+    ).toBe('refused')
+    expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_drag() {
+    const b = bench()
+    const input = { from_x: 10, from_y: 100, to_x: 75, to_y: 10 }
+    expect((await b.run({ name: 'computer_drag', input })).status).toBe('refused')
+    await planned(b, ['Notes', 'Code'])
+    // Dropping onto a control that deletes asks; into a click-only app it is refused.
+    expect((await b.run({ name: 'computer_drag', input }, 'deny')).status).toBe('refused')
+    const editor = await b.run({
+      name: 'computer_drag',
+      input: { from_x: 10, from_y: 100, to_x: 10, to_y: 310 }
+    })
+    expect(editor.output).toMatch(/click only/)
+    expect(b.computer.actions).toEqual([])
+  },
+
   async browser_click() {
     const b = bench()
     b.browser.labels.set('7', 'Pay now')
@@ -2461,6 +2661,8 @@ describe('tool denial tests', () => {
           () => ctx.shell.run('echo hi'),
           () => ctx.net.fetch('https://example.com'),
           () => ctx.browser.open('https://example.com'),
+          () => ctx.computer.screenshot(),
+          () => ctx.computer.click({ x: 1, y: 1 }),
           () => ctx.memory.search(''),
           () => ctx.skills.list(),
           () => ctx.records.search('x'),
@@ -2495,7 +2697,7 @@ describe('tool denial tests', () => {
     })
     const b = bench({ extraTools: [greedy] })
     const outcome = await b.run({ name: 'greedy', input: {} })
-    expect(outcome.output.split(',')).toEqual(Array(23).fill('PermissionError'))
+    expect(outcome.output.split(',')).toEqual(Array(25).fill('PermissionError'))
   })
 
   it('every tool declares a risk and its permissions', () => {
@@ -2514,6 +2716,11 @@ describe('tool denial tests', () => {
       language: 'javascript',
       description: 'd',
       steps: 's',
+      app: 'Notes',
+      plan: 'p',
+      apps: ['Notes'],
+      keys: 'enter',
+      direction: 'down',
       id: 'i',
       kind: 'fact',
       value: 'v'

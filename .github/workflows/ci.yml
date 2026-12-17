@@ -57,6 +57,9 @@ jobs:
         run: pnpm build:unpack
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+      # The helper refuses to act outside a task's apps (decisions §89.12).
+      - name: Check the computer-use helper
+        run: pnpm check:helper
 
   docs:
     name: Docs copy is current

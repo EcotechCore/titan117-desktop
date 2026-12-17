@@ -16,6 +16,7 @@ import type { SpeechAccess } from '../../lib/speech'
 import type { SearchAccess } from '../../lib/search'
 import type { Page } from '../../lib/read'
 import type { ArtifactAccess } from '../../artifacts'
+import type { ComputerAccess, ComputerPicture } from '../../lib/computer/service'
 
 /** A small JSON schema: what models are told and what input is checked against. */
 export interface ParamSchema {
@@ -42,6 +43,8 @@ export interface ToolPermissions {
   shell?: boolean
   /** The browser (feature 3.10). */
   browser?: boolean
+  /** The user's desktop apps: seeing them and using the mouse and keyboard (8.8, decisions §89). */
+  computer?: boolean
   /** Memory: reading it, or also saving to it (features 3.2-3.4). */
   memory?: 'read' | 'write'
   /** Learned skills (feature 3.5). */
@@ -453,6 +456,7 @@ export interface ToolContext {
   net: TaskNet
   shell: ShellAccess
   browser: BrowserAccess
+  computer: ComputerAccess
   memory: MemoryAccess
   skills: SkillAccess
   records: RecordAccess
@@ -490,6 +494,8 @@ export interface ToolResult {
   summary: string
   /** What this call cost (a search through credits); counts towards the task's budget (16.12). */
   costUsd?: number
+  /** Pictures for the model (a screenshot, decisions §89.7): kept on the laptop with the task. */
+  pictures?: ComputerPicture[]
 }
 
 /**

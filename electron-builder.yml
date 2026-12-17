@@ -67,6 +67,11 @@ extraResources:
     to: vendor
     filter:
       - vc_redist.x64.exe
+  # The computer-use helper (decisions §89.12), built by scripts/build-computer-helper.mjs.
+  - from: build/helper
+    to: helper
+    filter:
+      - titan-computer.exe
 nsis:
   include: build/installer.nsh
   artifactName: titan117-${version}-setup.${ext}

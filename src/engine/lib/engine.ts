@@ -27,6 +27,9 @@ import { createRuntime, NO_MODEL, type Runtime } from '../runtime'
 import { createMemoryStore, type MemoryStore } from '../memory'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
+import { helperProblem, startHelper } from './computer/helper'
+import { NO_SETTINGS, type ComputerSettings } from './computer/levels'
+import { createComputerHost, type ComputerHost } from './computer/service'
 import { createConnectorHub, type ConnectorHub } from './mcp'
 import { createSkillStore, type SkillStore } from './skills'
 import { createAgentStore, type AgentStore } from './agents'
@@ -168,6 +171,9 @@ export interface EngineOptions {
   /** Show the browser window (the app) or keep it hidden (tests). */
   browserHeadless?: boolean
   browser?: BrowserHost
+  /** Our own helper program for desktop apps (decisions §89.12); null where there is none. */
+  computerHelper?: string | null
+  computer?: ComputerHost
   speech?: SpeechEngine
   /** The internet came back (1.24): the shell renews the licence lease. */
   onOnline?: () => void
@@ -572,6 +578,17 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       ),
       headless: options.browserHeadless ?? false
     })
+  // Computer use (decisions §89): the helper starts only when a task first uses a desktop app.
+  let stopTask: (taskId: string) => void = () => undefined
+  const computer =
+    options.computer ??
+    createComputerHost({
+      helper: () => startHelper(options.computerHelper ?? ''),
+      problem: () => helperProblem(options.computerHelper),
+      settings: () => getMeta<ComputerSettings>(db, 'computerSettings', NO_SETTINGS),
+      own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
+      onStop: (taskId) => stopTask(taskId)
+    })
   const speech =
     options.speech ??
     createSpeechEngine({
@@ -816,6 +833,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         }
       }),
       browser,
+      computer,
       automation,
       marketing,
       speech: (files) => speech.access(files),
@@ -1132,6 +1150,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     records,
     agents
   })
+  // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
+  stopTask = (taskId) => runtime.cancel(taskId)
   runtimeRef = runtime
 
   // Free actions (decisions §73): what the sentence can be about is read only when it may match.
@@ -2282,6 +2302,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       await stopOcr(true)
       await server.close()
       await browser.close()
+      computer.close()
       await connectors.close()
       await codeEngine.shutdown()
       apps.stopAll()

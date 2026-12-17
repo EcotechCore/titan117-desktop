@@ -13,6 +13,7 @@
 import { PermissionError } from '../lib/folders'
 import type { PageView } from '../lib/browser'
 import { defineTool } from './lib/define-tool'
+import { FINAL_STEP } from '../lib/final-step'
 
 /** Sites known to forbid automation or restrict accounts for it (decisions §29). */
 export const FORBIDS_AUTOMATION = [
@@ -31,9 +32,7 @@ export const FORBIDS_AUTOMATION = [
 
 const NEVER = ['discord.com', 'discordapp.com']
 
-/** Words on a control that make it a final step: publish, post, send, pay and the like. */
-export const FINAL_STEP =
-  /\b(publish|post|tweet|send|pay|buy|purchase|order|checkout|check out|place order|subscribe|donate|transfer|delete|remove account|confirm payment|submit payment|book now|sign up|register|launch|go live|share)\b/i
+export { FINAL_STEP }
 
 export function siteRule(url: string): 'never' | 'forbids' | null {
   let parsed: URL
