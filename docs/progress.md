@@ -32,6 +32,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 17 Dec 2026 · Our marketplace's first set: the texts, and the agent-page spec (decisions §86.15)
+
+Approved by the owner the same day; written on Opus 5.5 (writing only, no code). On branch `claude/market-agents-plan-5b6923`.
+
+- **`marketplace-addons/`:** 27 agents, 1 workflow (Website check-up, the built-in QA tester on the 1st of each month) and 12 skills, one folder per future repository (`titan.json` with the new `page` object, `agent.md`, `skills/*.md`, `README.md`), 56 skills in all with unique names. Conventions in its README. Every `titan.json` passes today's `parseAddonManifest` (checked with Node's type stripping; `page` is ignored until the parser reads it); every agent header was checked against `checkAgent`'s rules (name, tool groups, skills matching their files). Every `never` line is backed by a rule in its `agent.md`; `write_file`, `move_file` and `memory_save` always ask where the agent has them, and schedules, watches and recordings for the three agents with automation tools.
+- **Checked:** the official links in the texts were opened (EDPB, ANSPDCP, ANAF and its Calendar fiscal page, Google's Business Profile guidelines and LocalBusiness guide, TED, the EU Funding & Tenders portal). EUR-Lex refuses automated reading, so the GDPR and VAT Directive links and article numbers wait for a person's read (owner checklist). A Your Europe link that didn't cover invoicing was removed; the Google name rule was reworded to Google's own words.
+- **The SEO pack** (`local-seo`, `seo-content-brief`, `keyword-clusters`, `google-business-profile`) takes its structure from AgriciDaniel/claude-seo (MIT, commit `f599db7b1f4d`), in our own words, without its scripts or statistics.
+- **Docs (from web):** decisions §86.15 with the spec for the Fable session (parser, `marketItems` fields, `publicView`, web page, `AgentSheet`, a test over `marketplace-addons/`, one repository per folder), the §11 row, open-source references, owner items.
+- **Not done:** nothing built or published; the folders become repositories after the parser lands and the owner has read the texts and named the organisation.
+
 ### 17 Dec 2026 · Layout v3, last steps: the icon column's pins, sign-in and first launch, our own marketplace (decisions §86.4, §86.9, §86.11)
 
 The last pieces of §86.12's build order, on branch `claude/layout-v3-market-signin` (from `origin/main`, which has the Library, PR #103), one commit each. Ideas only from OpenBot's mockup; nothing of theirs is copied (§4).
