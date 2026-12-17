@@ -5,6 +5,7 @@ import './assets/frame.css'
 import './assets/calendar.css'
 import './assets/recordings.css'
 import './assets/library.css'
+import './assets/signin.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

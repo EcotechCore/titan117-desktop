@@ -247,6 +247,10 @@
   vertical-align: -2px;
   margin-right: 4px;
 }
+/* No tooltips while a right-click menu is open or a pin is dragged. */
+.rail-busy .rail-tip {
+  display: none;
+}
 /* The right-click menu, at the pointer. */
 .menu.rail-ctx {
   position: fixed;

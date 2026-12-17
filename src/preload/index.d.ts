@@ -18,6 +18,10 @@ export interface AccountView {
   configured: boolean
   /** False only when running from source with no account set up. */
   enforced: boolean
+  /** Sign-in opened the browser and waits for it (decisions §86.11). */
+  waiting?: boolean
+  /** The site the browser was sent to, e.g. "titan117.com". */
+  signInHost?: string | null
 }
 
 /** One browser profile on this laptop (decisions §82). */
@@ -245,6 +249,10 @@ declare global {
         status(): Promise<AccountView>
         signIn(): Promise<AccountView>
         cancelSignIn(): Promise<boolean>
+        /** Copy the pending sign-in page's link; false when sign-in isn't waiting. */
+        copySignInLink(): Promise<boolean>
+        openSignInLink(): Promise<boolean>
+        openSignUp(): Promise<boolean>
         refresh(): Promise<AccountView>
         signOut(): Promise<AccountView>
         openPage(): Promise<boolean>

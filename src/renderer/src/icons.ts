@@ -21,6 +21,7 @@ export const PATHS: Record<string, string> = {
   lock: 'M7 11V8a5 5 0 0 1 10 0v3M6 11h12v9H6z',
   up: 'M12 19V5M6 11l6-6 6 6',
   below: 'M12 5v14M6 13l6 6 6-6',
+  external: 'M10 5H5v14h14v-5M14 4h6v6M20 4l-9 9',
   pin: 'M9 3.5h6M10 3.5v5.5l-3.5 4h11L14 9V3.5M12 13v7.5',
   file: 'M7 3h7l5 5v13H7zM14 3v5h5',
   down: 'M12 4v12M6 11l6 6 6-6M5 20h14',

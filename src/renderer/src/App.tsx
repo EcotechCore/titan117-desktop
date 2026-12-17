@@ -1526,7 +1526,7 @@ function App(): React.JSX.Element {
       {wizard && api && (
         <SetupWizard
           client={api}
-          signedIn={!!account?.signedIn}
+          account={account}
           onFix={fix}
           onDone={() => setWizard(false)}
           onProblem={fail}

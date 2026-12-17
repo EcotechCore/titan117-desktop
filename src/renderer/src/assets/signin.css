@@ -1,0 +1,631 @@
+/*
+ * Layout v3's sign-in and first launch (decisions §86.11): the lock screen
+ * (signed out, waiting for the browser, offline for 14 days, no plan) and the
+ * first-launch card over the blurred app. Our own values; nothing of
+ * OpenBot's is copied (decisions §4). Classes start with lk- (lock) and ob-
+ * (first launch). The global reduced-motion rule in main.css stills them.
+ */
+
+/* ---------- the lock screen ---------- */
+.lk-frame {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 8px 8px;
+  background: var(--frame);
+  color: var(--ink);
+}
+/* The strip along the top still moves the window, like the toolbar. */
+.lk-strip {
+  flex: none;
+  height: 38px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px;
+  font-size: 12px;
+  color: var(--faint);
+  -webkit-app-region: drag;
+}
+.mac .lk-strip {
+  padding-left: 80px;
+}
+.lk-strip .eyes {
+  width: 16px;
+  height: 16px;
+}
+.lk-sheet {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  place-items: center;
+  overflow: auto;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.lk-dots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgba(20, 20, 24, 0.09) 1px, transparent 1px);
+  background-size: 18px 18px;
+  -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000, transparent 75%);
+  mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000, transparent 75%);
+}
+.lk-body {
+  position: relative;
+  width: 400px;
+  max-width: calc(100% - 32px);
+  padding: 40px 0 72px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.lk-tile {
+  width: 112px;
+  height: 112px;
+  margin-bottom: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 32px;
+  background: linear-gradient(#fff, #f6f6f8);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 18px 40px -14px rgba(20, 20, 24, 0.25),
+    inset 0 1px 0 #fff;
+  animation: lk-bob 3.2s ease-in-out infinite;
+}
+.lk-tile .eyes {
+  width: 72px;
+  height: 72px;
+}
+@keyframes lk-bob {
+  50% {
+    transform: translateY(-4px);
+  }
+}
+.lk-title {
+  margin: 0;
+  font-size: 24px;
+  line-height: 1.3;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.lk-text {
+  margin: 10px 0 0;
+  max-width: 360px;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.lk-problem {
+  margin: 14px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fdeeee;
+  color: #8a1f1e;
+  font-size: 13px;
+}
+/* The one action: the Azure gradient, raised (§84). */
+.lk-main {
+  margin-top: 28px;
+  width: 280px;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border-radius: 12px;
+  background: var(--grad);
+  color: var(--on-grad);
+  font-size: 14px;
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 1px 2px rgba(20, 40, 90, 0.18),
+    0 6px 16px -6px rgba(47, 124, 246, 0.55);
+  transition: transform 0.16s var(--press);
+}
+.lk-main:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+.lk-main:active:not(:disabled) {
+  transform: scale(0.97);
+}
+.lk-main:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.lk-main .icon {
+  width: 16px;
+  height: 16px;
+}
+.lk-pill + .lk-main {
+  margin-top: 18px;
+}
+.lk-plain {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 10px;
+  background: var(--white);
+  font-weight: 500;
+  color: var(--soft);
+  box-shadow:
+    0 0 0 1px rgba(20, 20, 24, 0.1),
+    0 1px 2px rgba(20, 20, 24, 0.05);
+  transition:
+    transform 0.16s var(--press),
+    background-color 0.12s;
+}
+.lk-plain:hover {
+  background: #fafafb;
+}
+.lk-plain:active {
+  transform: scale(0.97);
+}
+.lk-plain.lk-wide {
+  margin-top: 10px;
+  width: 280px;
+  height: 40px;
+  border-radius: 12px;
+}
+.lk-small {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--faint);
+}
+.lk-small .link {
+  font-size: 13px;
+}
+.lk-signout {
+  margin-top: 16px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.lk-signout:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+/* Waiting for the browser: a card with a spinner, and Copy the link. */
+.lk-wait {
+  margin-top: 28px;
+  width: 320px;
+  max-width: 100%;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  overflow: hidden;
+  text-align: left;
+  background: var(--white);
+}
+.lk-wait-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+}
+.lk-wait-foot {
+  padding: 10px 14px;
+  box-shadow: inset 0 1px 0 var(--line-faint);
+  font-size: 13px;
+  color: var(--muted);
+}
+.lk-wait-foot span {
+  flex: 1;
+}
+.lk-wait-foot .link {
+  font-size: 13px;
+  font-weight: 500;
+}
+.lk-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2.2px solid #e3e5e8;
+  border-top-color: var(--accent);
+  animation: lk-spin 0.9s linear infinite;
+}
+@keyframes lk-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.lk-wait-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.lk-wait-title {
+  font-weight: 500;
+}
+.lk-wait-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.lk-pair {
+  margin-top: 14px;
+  display: flex;
+  gap: 8px;
+}
+/* Offline for 14 days. */
+.lk-pill {
+  margin-top: 22px;
+  height: 30px;
+  padding: 0 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  border-radius: 999px;
+  background: #fff4e5;
+  color: #8a5300;
+  font-size: 13px;
+  font-weight: 500;
+}
+.lk-pill-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #f6a825;
+  animation: lk-pulse 1.4s ease-in-out infinite;
+}
+@keyframes lk-pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+.lk-note {
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 22px;
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  text-align: center;
+  font-size: 12px;
+  color: var(--faint);
+}
+.lk-note .icon {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* ---------- first launch ---------- */
+.ob-back {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(239, 239, 242, 0.45);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+.ob-card {
+  width: 560px;
+  max-width: 100%;
+  max-height: calc(100vh - 32px);
+  overflow: auto;
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 30px 80px -24px rgba(20, 20, 24, 0.35),
+    inset 0 1px 0 #fff;
+}
+.ob-bars {
+  display: flex;
+  gap: 6px;
+  padding: 18px 24px 0;
+}
+.ob-bar {
+  flex: 1;
+  height: 4px;
+  border-radius: 4px;
+  background: #e6e7ea;
+  transition: background-color 0.3s;
+}
+.ob-bar.on {
+  background: var(--accent);
+}
+.ob-step {
+  padding: 26px 32px 8px;
+  display: flex;
+  flex-direction: column;
+  animation: ob-in 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.ob-center {
+  align-items: center;
+  text-align: center;
+}
+@keyframes ob-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.ob-title {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+}
+.ob-text {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.ob-center .ob-text {
+  max-width: 420px;
+}
+.ob-small {
+  margin: 18px 0 0;
+  font-size: 13px;
+  color: var(--faint);
+}
+.ob-team {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 18px;
+}
+.ob-face {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: #f6f6f8;
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.ob-face .eyes {
+  width: 26px;
+  height: 26px;
+}
+.ob-face.titan {
+  width: 64px;
+  height: 64px;
+  border-radius: 20px;
+  background: linear-gradient(#fff, #f6f6f8);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 10px 24px -12px rgba(20, 20, 24, 0.3);
+}
+.ob-face.titan .eyes {
+  width: 46px;
+  height: 46px;
+}
+.ob-account {
+  margin-top: 20px;
+  width: 100%;
+  max-width: 340px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+  text-align: left;
+}
+.ob-account > .icon {
+  width: 18px;
+  height: 18px;
+  color: #1e7a3a;
+}
+.ob-avatar {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #e3ebf8;
+  color: var(--accent-deep);
+}
+.ob-avatar .icon {
+  width: 17px;
+  height: 17px;
+}
+.ob-account-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ob-account-title {
+  font-weight: 500;
+}
+.ob-account-sub {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ob-tiles {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ob-tile {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  box-shadow: 0 0 0 1px var(--line);
+}
+.ob-tile-label {
+  font-size: 12px;
+  color: var(--faint);
+}
+.ob-tile-value {
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.ob-tile-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.ob-local {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  border-radius: 12px;
+  background: #f4f4f6;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--soft);
+}
+.ob-local.ready {
+  background: var(--tint);
+  color: var(--accent-deep);
+}
+.ob-local .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 1px;
+}
+.ob-picks {
+  margin-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ob-pick {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  text-align: left;
+  background: var(--white);
+  box-shadow: 0 0 0 1px var(--line);
+  transition:
+    box-shadow 0.16s,
+    background-color 0.12s,
+    transform 0.16s var(--press);
+}
+.ob-pick:hover {
+  transform: translateY(-1px);
+}
+.ob-pick.on {
+  background: var(--tint);
+  box-shadow: 0 0 0 1.5px var(--accent);
+}
+.ob-pick-icon {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: #f4f4f6;
+  color: var(--muted);
+}
+.ob-pick.on .ob-pick-icon {
+  background: #dbe9ff;
+  color: var(--accent-deep);
+}
+.ob-pick-icon .icon {
+  width: 17px;
+  height: 17px;
+}
+.ob-pick-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.ob-pick-label {
+  font-weight: 500;
+}
+.ob-pick-note {
+  font-size: 13px;
+  color: var(--muted);
+}
+.ob-box {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  box-shadow: inset 0 0 0 1.5px #c4c7cb;
+  color: #fff;
+}
+.ob-pick.on .ob-box {
+  background: var(--accent);
+  box-shadow: none;
+}
+.ob-box .icon {
+  width: 14px;
+  height: 14px;
+  stroke-width: 2.4;
+}
+.ob-plain {
+  margin-top: 20px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  font-weight: 500;
+  color: var(--soft);
+  box-shadow:
+    0 0 0 1px rgba(20, 20, 24, 0.1),
+    0 1px 2px rgba(20, 20, 24, 0.05);
+}
+.ob-plain:hover {
+  background: #fafafb;
+}
+.ob-foot {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 18px 24px 20px;
+}
+.ob-link {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+}
+.ob-link:hover {
+  color: var(--ink);
+}
+.ob-count {
+  flex: 1;
+  text-align: right;
+  font-size: 12px;
+  color: var(--faint);
+}
+.ob-main {
+  height: 38px;
+  padding: 0 20px;
+  border-radius: 11px;
+  background: var(--grad);
+  color: var(--on-grad);
+  font-weight: 600;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 6px 16px -8px rgba(47, 124, 246, 0.6);
+  transition: transform 0.16s var(--press);
+}
+.ob-main:hover {
+  transform: translateY(-1px);
+}
+.ob-main:active {
+  transform: scale(0.97);
+}

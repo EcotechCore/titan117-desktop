@@ -126,7 +126,7 @@ export function Rail({
   )
 
   return (
-    <nav className="rail" aria-label="Screens">
+    <nav className={ctx || drag ? 'rail rail-busy' : 'rail'} aria-label="Screens">
       <button
         className={cls('chats')}
         aria-label={waiting ? `Chats, ${waiting} need you` : 'Chats'}
