@@ -62,7 +62,7 @@ export function SettingsList({
               >
                 <Icon name={e.icon} />
                 <span className="nav-text">{e.label}</span>
-                {e.link && <span className="age">Marketplace ›</span>}
+                {e.link && <span className="age">Opens ›</span>}
               </button>
             ))}
           </div>

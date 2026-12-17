@@ -130,6 +130,7 @@ import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/sch
 import type { AppModels } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
 import { cleanPins, pinsForInterests, type RailPins } from '../../shared/rail-pins'
+import { shelfItems } from '../../shared/market-shelf'
 
 export interface AccountState {
   /** The device token, sent only to our credits proxy. */
@@ -1932,6 +1933,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         }))
       }),
       rollbackBuild: (id) => sidebar.rollback(id),
+      async shelf() {
+        // Signed out there is no web address to ask; the shelf says so.
+        if (!account.proxyUrl) return { items: [], reachable: false }
+        try {
+          const res = await fetch(`${account.proxyUrl.replace(/\/$/, '')}/market/ours`)
+          if (!res.ok) return { items: [], reachable: false }
+          const body = (await res.json()) as { items?: unknown }
+          return { items: shelfItems(body.items), reachable: true }
+        } catch {
+          return { items: [], reachable: false }
+        }
+      },
       async rate(name, stars) {
         const a = addonStore.get(name)
         if (!a?.repo) throw new AddonError('Only add-ons from the marketplace can be rated.')

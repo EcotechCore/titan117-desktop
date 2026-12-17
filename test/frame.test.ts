@@ -26,7 +26,7 @@ describe('the icon column', () => {
     expect(railTarget('recordings')).toEqual({ kind: 'recordings' })
     expect(railTarget('apps')).toEqual({ kind: 'apps' })
     expect(railTarget('library')).toEqual({ kind: 'library' })
-    expect(railTarget('marketplace')).toEqual({ kind: 'addons' })
+    expect(railTarget('marketplace')).toEqual({ kind: 'marketplace' })
     expect(railTarget('credits')).toEqual({ kind: 'settings', page: 'plan' })
     expect(railTarget('settings')).toEqual({ kind: 'settings' })
     expect(railTarget('account')).toEqual({ kind: 'settings', page: 'profile' })
@@ -115,6 +115,10 @@ describe('the list panel', () => {
     expect(listPanel({ kind: 'skills' })).toBe('settings')
     expect(listPanel({ kind: 'apps' })).toBeNull()
     expect(listPanel({ kind: 'addons' })).toBeNull()
+    // Our own marketplace (§86.9), and Add-ons under the same icon.
+    expect(listPanel({ kind: 'marketplace', shelf: 'connectors' })).toBeNull()
+    expect(railActive({ kind: 'marketplace', shelf: 'templates' })).toBe('marketplace')
+    expect(railActive({ kind: 'addons' })).toBe('marketplace')
   })
 })
 
@@ -142,7 +146,7 @@ describe('Settings', () => {
     expect(settingsEntryFor({ kind: 'keys' })).toBe('models')
     expect(settingsEntryFor({ kind: 'remote' })).toBe('remote')
     expect(settingsEntryFor({ kind: 'apps' })).toBeNull()
-    // Add-ons is a link to the Marketplace, which isn't a Settings page.
+    // Add-ons is a link to its own screen (under the Marketplace icon), not a Settings page.
     expect(settingsEntryFor({ kind: 'addons' })).toBeNull()
     expect(settingsLabel({ kind: 'addons' })).toBeNull()
   })

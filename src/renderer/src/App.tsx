@@ -57,6 +57,7 @@ import { AutomationsPanel } from './AutomationsCalendar'
 import { defaultSlot } from './calendar-lib'
 import { RecordingsPanel, RecordingsView } from './Recordings'
 import { LibraryPanel, LibraryView } from './Library'
+import { MarketplaceView } from './Marketplace'
 import {
   movePin,
   NO_PINS,
@@ -91,7 +92,8 @@ const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
   recordings: 'Recordings',
   marketing: 'Marketing',
   team: 'Team',
-  addons: 'Marketplace',
+  marketplace: 'Marketplace',
+  addons: 'Add-ons',
   'sidebar-app': 'Apps'
 }
 
@@ -920,6 +922,8 @@ function App(): React.JSX.Element {
               })()}
             {view.kind === 'apps' && (
               <AppsView
+                key={view.starter ?? ''}
+                starter={view.starter}
                 client={api}
                 engine={engine}
                 cloud={state.cloud}
@@ -1003,6 +1007,19 @@ function App(): React.JSX.Element {
               <ConnectorsView
                 client={api}
                 changed={state.changed.connectors ?? 0}
+                onShelf={() =>
+                  dispatch({ type: 'view', view: { kind: 'marketplace', shelf: 'connectors' } })
+                }
+                onProblem={fail}
+              />
+            )}
+            {view.kind === 'marketplace' && (
+              <MarketplaceView
+                client={api}
+                shelf={view.shelf}
+                signedIn={!!account?.signedIn}
+                changed={(state.changed.addons ?? 0) + (state.changed.connectors ?? 0)}
+                onView={(next) => dispatch({ type: 'view', view: next })}
                 onProblem={fail}
               />
             )}

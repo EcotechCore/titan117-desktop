@@ -232,6 +232,8 @@ export function createApi(deps: {
     leaveSafeMode(): void
     rollbackBuild(id: string): Promise<unknown>
     rate(name: string, stars: number): Promise<unknown>
+    /** Our own shelf from the web listing (decisions §86.9): verified items by the Titan117 team. */
+    shelf(): Promise<unknown>
   }
   /** Sidebar apps (6.2, 6.11; decisions §58): the user's clicks, and the calls apps make through the window. */
   sidebar?: {
@@ -815,6 +817,8 @@ export function createApi(deps: {
         return { ok: true }
       case 'GET addons':
         return need(deps.addons).list()
+      case 'GET shelf':
+        return need(deps.addons).shelf()
       case 'POST addons': {
         const a = need(deps.addons)
         const action = field(body, 'action')

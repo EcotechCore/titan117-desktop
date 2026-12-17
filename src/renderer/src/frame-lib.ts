@@ -33,9 +33,8 @@ export function railTarget(id: RailId): View | null {
       return { kind: 'apps' }
     case 'library':
       return { kind: 'library' }
-    // Our own marketplace screen comes later; today's Add-ons is the marketplace (phase 16).
     case 'marketplace':
-      return { kind: 'addons' }
+      return { kind: 'marketplace' }
     case 'credits':
       return { kind: 'settings', page: 'plan' }
     case 'settings':
@@ -105,6 +104,8 @@ export function railActive(view: View): RailId | `app:${string}` | null {
     case 'documents':
     case 'artifacts':
       return 'library'
+    // Add-ons (what you installed) stays a screen of its own, under the Marketplace icon.
+    case 'marketplace':
     case 'addons':
       return 'marketplace'
     case 'settings':

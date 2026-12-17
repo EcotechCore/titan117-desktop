@@ -4,7 +4,6 @@
 import { useCallback, useEffect, useState } from 'react'
 
 import type { Connector } from '../../shared/protocol'
-import { ConnectorCatalogue } from './ConnectorCatalogue'
 import type { EngineClient } from './engine'
 import { Icon } from './ui'
 
@@ -26,10 +25,13 @@ function parseSecrets(text: string): Record<string, string> {
 export function ConnectorsView({
   client,
   changed,
+  onShelf,
   onProblem
 }: {
   client: EngineClient | null
   changed: number
+  /** Opens the marketplace's Connectors shelf, where services are added (§86.9). */
+  onShelf(): void
   onProblem(error: unknown): void
 }): React.JSX.Element {
   const [items, setItems] = useState<Connector[]>([])
@@ -175,7 +177,21 @@ export function ConnectorsView({
         </div>
       ))}
 
-      <ConnectorCatalogue client={client} items={items} onDone={load} onProblem={onProblem} />
+      <div className="row conn-shelf">
+        <span className="row-icon">
+          <Icon name="store" />
+        </span>
+        <div className="row-main">
+          <p className="row-title">Add a service</p>
+          <p className="muted">
+            Gmail, calendars, Notion, Stripe and more are on the Marketplace&apos;s Connectors
+            shelf, each with its own guide.
+          </p>
+        </div>
+        <button className="btn btn-primary" onClick={onShelf}>
+          Open Connectors shelf
+        </button>
+      </div>
       <h2 className="section">Another service</h2>
       {adding ? (
         <div className="row row-stack form">

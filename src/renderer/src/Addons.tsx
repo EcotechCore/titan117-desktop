@@ -34,7 +34,7 @@ interface SafeMode {
   lastChanged: string | null
 }
 
-interface Inspection {
+export interface Inspection {
   key: string
   repo: string
   commit: string
@@ -215,9 +215,6 @@ export function AddonsView({
       .catch(show)
   }
 
-  const c = inspection?.checks
-  const blocked = !!inspection && inspection.takenDown === true
-
   return (
     <div className="list-view">
       <h1 className="view-title">Add-ons</h1>
@@ -294,121 +291,15 @@ export function AddonsView({
         </p>
       )}
 
-      {inspection && c && (
-        <div className="row row-stack addon-card" role="region" aria-label="Before installing">
-          <p className="row-title">
-            {inspection.manifest.title} {inspection.manifest.version}
-            <span className="tag">
-              {TYPE_LABEL[inspection.manifest.type] ?? inspection.manifest.type}
-            </span>
-            {inspection.verified && <span className="tag tag-ready">Verified</span>}
-          </p>
-          <p className="muted mono">
-            github.com/{inspection.repo} @ {inspection.commit.slice(0, 12)}
-          </p>
-          <p>{inspection.manifest.description}</p>
-          {inspection.update && (
-            <div className="note">
-              <p>
-                <strong>
-                  Update from {inspection.update.fromVersion} (
-                  {inspection.update.fromCommit.slice(0, 12)}) to {inspection.manifest.version}.
-                </strong>{' '}
-                {inspection.update.total === null
-                  ? 'GitHub couldn’t list the commits in between.'
-                  : `${inspection.update.total} commit${inspection.update.total === 1 ? '' : 's'} since:`}
-              </p>
-              {inspection.update.commits.length > 0 && (
-                <ul className="tool-list">
-                  {inspection.update.commits.slice(-10).map((c) => (
-                    <li key={c.sha}>
-                      <span className="mono">{c.sha}</span> {c.message}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-          <h3 className="addon-h">What it may do</h3>
-          <ul className="tool-list">
-            {inspection.permissions.map((p) => (
-              <li key={p}>{p}</li>
-            ))}
-          </ul>
-          <h3 className="addon-h">Checks</h3>
-          <ul className="tool-list">
-            <li className={c.licence.verdict === 'ok' ? '' : 'warn'}>Licence: {c.licence.note}</li>
-            <li className={c.dependencies.vulnerable.length || c.dependencies.error ? 'warn' : ''}>
-              {c.dependencies.error
-                ? `Dependency scan couldn’t run: ${c.dependencies.error}`
-                : c.dependencies.checked === 0
-                  ? 'No pinned npm dependencies.'
-                  : c.dependencies.vulnerable.length
-                    ? `${c.dependencies.vulnerable.length} of ${c.dependencies.checked} dependencies have known vulnerabilities: ${c.dependencies.vulnerable
-                        .slice(0, 6)
-                        .map((v) => `${v.name} ${v.version} (${v.ids.slice(0, 2).join(', ')})`)
-                        .join('; ')}`
-                    : `${c.dependencies.checked} dependencies checked against OSV: no known vulnerabilities.`}
-            </li>
-            {c.dependencies.unpinned.length > 0 && (
-              <li>
-                {c.dependencies.unpinned.length} dependencies have no exact version and weren’t
-                checked.
-              </li>
-            )}
-            <li className={c.secrets.length ? 'warn' : ''}>
-              {c.secrets.length
-                ? `Keys found in its files: ${c.secrets
-                    .slice(0, 5)
-                    .map((s) => `${s.rule} in ${s.file}:${s.line}`)
-                    .join('; ')}`
-                : 'No keys found in its files.'}
-            </li>
-            {c.installScripts.length > 0 && (
-              <li className="warn">
-                Install scripts (never run here): {c.installScripts.join('; ')}
-              </li>
-            )}
-            <li>
-              {c.files} files, {Math.round(c.bytes / 1024)} KB
-            </li>
-            {inspection.takenDown === null && (
-              <li className="warn">
-                Titan117’s takedown list couldn’t be checked (offline or signed out).
-              </li>
-            )}
-            {inspection.takenDown && (
-              <li className="warn">Titan117 took this add-on down after a report.</li>
-            )}
-          </ul>
-          {inspection.manifest.app && (
-            <label>
-              New folder for its files (inside your allowed folders)
-              <input
-                className="mono"
-                placeholder="C:\Users\you\Documents\my-crm"
-                value={folder}
-                onChange={(e) => setFolder(e.target.value)}
-              />
-            </label>
-          )}
-          <p className="muted">
-            Want Titan to read the code first? Ask it: “Look at {inspection.repo} and tell me what
-            it does.”
-          </p>
-          <div className="approval-actions">
-            <button
-              className="btn btn-primary"
-              disabled={busy || blocked || (!!inspection.manifest.app && !folder.trim())}
-              onClick={() => void install()}
-            >
-              {inspection.update ? 'Update' : 'Install'}
-            </button>
-            <button className="btn" onClick={() => setInspection(null)}>
-              Cancel
-            </button>
-          </div>
-        </div>
+      {inspection && (
+        <InstallCard
+          inspection={inspection}
+          busy={busy}
+          folder={folder}
+          onFolder={setFolder}
+          onInstall={() => void install()}
+          onCancel={() => setInspection(null)}
+        />
       )}
 
       {items.length === 0 && <p className="empty">No add-ons yet.</p>}
@@ -564,6 +455,142 @@ export function AddonsView({
           })}
         </>
       )}
+    </div>
+  )
+}
+
+/**
+ * The card before installing (decisions §66.5): what it may do, its licence
+ * and its checks. Add-ons and the marketplace's Add to your team both use it.
+ */
+export function InstallCard({
+  inspection,
+  busy,
+  folder,
+  onFolder,
+  onInstall,
+  onCancel
+}: {
+  inspection: Inspection
+  busy: boolean
+  folder: string
+  onFolder(folder: string): void
+  onInstall(): void
+  onCancel(): void
+}): React.JSX.Element {
+  const c = inspection.checks
+  const blocked = inspection.takenDown === true
+  return (
+    <div className="row row-stack addon-card" role="region" aria-label="Before installing">
+      <p className="row-title">
+        {inspection.manifest.title} {inspection.manifest.version}
+        <span className="tag">
+          {TYPE_LABEL[inspection.manifest.type] ?? inspection.manifest.type}
+        </span>
+        {inspection.verified && <span className="tag tag-ready">Verified</span>}
+      </p>
+      <p className="muted mono">
+        github.com/{inspection.repo} @ {inspection.commit.slice(0, 12)}
+      </p>
+      <p>{inspection.manifest.description}</p>
+      {inspection.update && (
+        <div className="note">
+          <p>
+            <strong>
+              Update from {inspection.update.fromVersion} (
+              {inspection.update.fromCommit.slice(0, 12)}) to {inspection.manifest.version}.
+            </strong>{' '}
+            {inspection.update.total === null
+              ? 'GitHub couldn’t list the commits in between.'
+              : `${inspection.update.total} commit${inspection.update.total === 1 ? '' : 's'} since:`}
+          </p>
+          {inspection.update.commits.length > 0 && (
+            <ul className="tool-list">
+              {inspection.update.commits.slice(-10).map((c) => (
+                <li key={c.sha}>
+                  <span className="mono">{c.sha}</span> {c.message}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+      <h3 className="addon-h">What it may do</h3>
+      <ul className="tool-list">
+        {inspection.permissions.map((p) => (
+          <li key={p}>{p}</li>
+        ))}
+      </ul>
+      <h3 className="addon-h">Checks</h3>
+      <ul className="tool-list">
+        <li className={c.licence.verdict === 'ok' ? '' : 'warn'}>Licence: {c.licence.note}</li>
+        <li className={c.dependencies.vulnerable.length || c.dependencies.error ? 'warn' : ''}>
+          {c.dependencies.error
+            ? `Dependency scan couldn’t run: ${c.dependencies.error}`
+            : c.dependencies.checked === 0
+              ? 'No pinned npm dependencies.'
+              : c.dependencies.vulnerable.length
+                ? `${c.dependencies.vulnerable.length} of ${c.dependencies.checked} dependencies have known vulnerabilities: ${c.dependencies.vulnerable
+                    .slice(0, 6)
+                    .map((v) => `${v.name} ${v.version} (${v.ids.slice(0, 2).join(', ')})`)
+                    .join('; ')}`
+                : `${c.dependencies.checked} dependencies checked against OSV: no known vulnerabilities.`}
+        </li>
+        {c.dependencies.unpinned.length > 0 && (
+          <li>
+            {c.dependencies.unpinned.length} dependencies have no exact version and weren’t checked.
+          </li>
+        )}
+        <li className={c.secrets.length ? 'warn' : ''}>
+          {c.secrets.length
+            ? `Keys found in its files: ${c.secrets
+                .slice(0, 5)
+                .map((s) => `${s.rule} in ${s.file}:${s.line}`)
+                .join('; ')}`
+            : 'No keys found in its files.'}
+        </li>
+        {c.installScripts.length > 0 && (
+          <li className="warn">Install scripts (never run here): {c.installScripts.join('; ')}</li>
+        )}
+        <li>
+          {c.files} files, {Math.round(c.bytes / 1024)} KB
+        </li>
+        {inspection.takenDown === null && (
+          <li className="warn">
+            Titan117’s takedown list couldn’t be checked (offline or signed out).
+          </li>
+        )}
+        {inspection.takenDown && (
+          <li className="warn">Titan117 took this add-on down after a report.</li>
+        )}
+      </ul>
+      {inspection.manifest.app && (
+        <label>
+          New folder for its files (inside your allowed folders)
+          <input
+            className="mono"
+            placeholder="C:\Users\you\Documents\my-crm"
+            value={folder}
+            onChange={(e) => onFolder(e.target.value)}
+          />
+        </label>
+      )}
+      <p className="muted">
+        Want Titan to read the code first? Ask it: “Look at {inspection.repo} and tell me what it
+        does.”
+      </p>
+      <div className="approval-actions">
+        <button
+          className="btn btn-primary"
+          disabled={busy || blocked || (!!inspection.manifest.app && !folder.trim())}
+          onClick={onInstall}
+        >
+          {inspection.update ? 'Update' : 'Install'}
+        </button>
+        <button className="btn" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }
