@@ -40,6 +40,8 @@ const MAX_FOUND = 8
 const WORDS: Partial<Record<Group, RegExp>> = {
   browser:
     /\b(browser|google|bing|click|log ?in|sign in|fill (in|out)|web ?form|screenshot|navigheaz|completeaz)/i,
+  computer:
+    /\b(desktop apps?|computer use|use my (computer|pc|laptop|desktop)|excel|word|outlook|powerpoint|notepad|sage|saga|winmentor|quickbooks|sap|on my screen|pe ecran|aplicatia de pe)\b/i,
   code: /\b(code|coding|git|commit|branch|pull request|repo|repository|bug|refactor|cod sursa)\b/i,
   apps: /\b(apps?|sidebar|prototype|website|landing page|aplicati\w*|site)\b/i,
   servers: /\b(servers?|ssh|serverul\w*)\b/i,

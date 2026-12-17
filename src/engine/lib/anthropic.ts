@@ -15,7 +15,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import type { ChatMessage, OwnKeyModel, ToolCall } from '../../shared/protocol'
 import { ModelError, type ModelProvider, type TurnRequest, type TurnResult } from '../models/types'
 import type { Fetch } from './net'
-import { pictureNote } from './pictures'
+import { latestPictures, pictureNote, screenshotNote } from './pictures'
 
 /** Room to answer; streaming keeps a long answer from timing out. */
 const MAX_TOKENS = 64_000
@@ -49,6 +49,13 @@ export function toAnthropic(
     messages.forEach((m, i) => {
       if (m.role === 'assistant' && m.raw?.source === 'anthropic' && m.raw.prefix !== prefix)
         dropUpTo = i
+    })
+  // A screenshot that has since become a note changed what earlier turns were made
+  // under (decisions §89.7): their thinking goes too.
+  if (messages.some((m) => m.role === 'tool' && m.pictures?.length))
+    messages.forEach((m, i) => {
+      if (m.role !== 'assistant' || m.raw?.source !== 'anthropic' || i <= dropUpTo) return
+      if (latestPictures(messages.slice(0, i)).some((id) => !pictures[id])) dropUpTo = i
     })
   for (const [i, m] of messages.entries()) {
     if (m.role === 'user' && m.pictures?.length) {
@@ -84,7 +91,19 @@ export function toAnthropic(
       const result: Anthropic.ToolResultBlockParam = {
         type: 'tool_result',
         tool_use_id: m.callId,
-        content: m.output,
+        content: m.pictures?.length
+          ? [
+              { type: 'text', text: m.output },
+              ...m.pictures.map((p): Anthropic.TextBlockParam | Anthropic.ImageBlockParam =>
+                pictures[p.id]
+                  ? {
+                      type: 'image',
+                      source: { type: 'base64', media_type: p.mime, data: pictures[p.id] }
+                    }
+                  : { type: 'text', text: screenshotNote(p) }
+              )
+            ]
+          : m.output,
         ...(m.isError ? { is_error: true } : {})
       }
       // All results of one assistant turn go back in one user message.

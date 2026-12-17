@@ -1,0 +1,358 @@
+// Computer use on the desktop (features 8.8, 8.9; decisions §89): app levels,
+// the plan card, what asks and what never happens, taking over, and how a
+// screenshot reaches each kind of model.
+import { describe, expect, it } from 'vitest'
+import type { ChatMessage, PictureRef } from '../src/shared/protocol'
+import { toAnthropic } from '../src/engine/lib/anthropic'
+import {
+  builtInLevel,
+  canRaise,
+  levelFor,
+  NO_SETTINGS,
+  type AppFacts
+} from '../src/engine/lib/computer/levels'
+import { normalKeys, type ComputerAccess } from '../src/engine/lib/computer/service'
+import { PermissionError } from '../src/engine/lib/folders'
+import { toHistory } from '../src/engine/lib/llama'
+import { toWire } from '../src/engine/lib/openrouter'
+import { latestPictures } from '../src/engine/lib/pictures'
+import { fakeComputer, someWindows, type FakeComputer } from './fakes'
+
+const app = (path: string, product = '', original = ''): AppFacts => ({
+  path,
+  product,
+  original,
+  signer: ''
+})
+
+describe('app levels', () => {
+  it('gives each kind of app its level', () => {
+    expect(builtInLevel(app('C:\\Office\\EXCEL.EXE', 'Microsoft Excel'))).toBe('full')
+    expect(builtInLevel(app('C:\\x\\chrome.exe'))).toBe('view')
+    expect(builtInLevel(app('C:\\x\\msedge.exe'))).toBe('view')
+    expect(builtInLevel(app('C:\\x\\client.exe', 'MyBank Online Banking'))).toBe('view')
+    expect(builtInLevel(app('C:\\x\\terminal64.exe', 'MetaTrader 5'))).toBe('view')
+    expect(builtInLevel(app('C:\\x\\Code.exe'))).toBe('click')
+    expect(builtInLevel(app('C:\\Windows\\System32\\cmd.exe'))).toBe('never')
+    expect(builtInLevel(app('C:\\x\\WindowsTerminal.exe'))).toBe('never')
+    expect(builtInLevel(app('C:\\Windows\\regedit.exe'))).toBe('never')
+    expect(builtInLevel(app('C:\\x\\1Password.exe'))).toBe('never')
+    expect(builtInLevel(app(''))).toBe('never')
+  })
+
+  it('knows a renamed terminal by the name it was built under', () => {
+    expect(builtInLevel(app('C:\\Temp\\notes.exe', '', 'PowerShell.EXE'))).toBe('never')
+    expect(builtInLevel(app('C:\\Temp\\notes.exe', '', 'Cmd.Exe.MUI'))).toBe('never')
+  })
+
+  it('lets the user raise a view-only app and add to never, and nothing else', () => {
+    const chrome = app('C:\\x\\chrome.exe')
+    const cmd = app('C:\\Windows\\System32\\cmd.exe')
+    const code = app('C:\\x\\Code.exe')
+    const excel = app('C:\\Office\\EXCEL.EXE')
+    const raised = { raised: [chrome.path.toUpperCase(), cmd.path, code.path], never: [excel.path] }
+    expect(levelFor(chrome, NO_SETTINGS)).toBe('view')
+    expect(levelFor(chrome, raised)).toBe('full')
+    // A never-app can't be raised; a click-only app stays click only.
+    expect(levelFor(cmd, raised)).toBe('never')
+    expect(levelFor(code, raised)).toBe('click')
+    expect(levelFor(excel, raised)).toBe('never')
+    expect(canRaise(chrome)).toBe(true)
+    expect(canRaise(cmd)).toBe(false)
+    expect(canRaise(excel)).toBe(false)
+    // Titan117's own programs are never used, whatever the settings say.
+    expect(levelFor(excel, NO_SETTINGS, [excel.path.toLowerCase()])).toBe('never')
+  })
+
+  it('reads shortcuts the same however they are written', () => {
+    expect(normalKeys('Ctrl + Enter')).toBe('ctrl+enter')
+    expect(normalKeys('shift+control+S')).toBe('ctrl+shift+s')
+    expect(normalKeys('Return')).toBe('enter')
+  })
+})
+
+/** A task's access where every card is answered from a queue; an empty queue says no. */
+function task(
+  computer: FakeComputer,
+  id = 't1'
+): { access: ComputerAccess; answers: boolean[]; asked: string[] } {
+  const answers: boolean[] = []
+  const asked: string[] = []
+  const access = computer.host.forTask(id, async (summary) => {
+    asked.push(summary)
+    return answers.shift() ?? false
+  })
+  return { access, answers, asked }
+}
+
+const refused = async (work: Promise<unknown>): Promise<string> => {
+  try {
+    await work
+  } catch (error) {
+    expect(error).toBeInstanceOf(PermissionError)
+    return (error as Error).message
+  }
+  throw new Error('It was not refused.')
+}
+
+describe('a computer-use task', () => {
+  it('shows the plan with each app and its level, then hides the rest and shows the bar', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    const approved = await t.access.plan('Copy the note into a mail', ['Notes', 'Chrome'])
+    expect(approved).toHaveLength(2)
+    expect(t.asked[0]).toContain('Copy the note into a mail')
+    expect(t.asked[0]).toContain('Notes: full')
+    expect(t.asked[0]).toContain('Google Chrome: view only')
+    expect(computer.commands.slice(-4)).toEqual(['policy', 'hide', 'bar', 'watch'])
+  })
+
+  it('does nothing before a plan, and nothing when the plan is refused', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    expect(await refused(t.access.click({ x: 25, y: 10 }))).toMatch(/computer_plan/)
+    expect(await refused(t.access.plan('Anything', ['Notes']))).toMatch(/didn't approve/)
+    expect(await refused(t.access.screenshot())).toMatch(/computer_plan/)
+    expect(computer.actions).toEqual([])
+    expect(computer.commands).not.toContain('hide')
+  })
+
+  it('refuses a plan with a terminal, a password manager, an elevated or an unopened app', async () => {
+    const windows = someWindows()
+    windows.push({
+      hwnd: 7,
+      title: 'Installer',
+      path: 'C:\\Apps\\setup.exe',
+      product: 'Setup',
+      elevated: true,
+      rect: [0, 0, 10, 10],
+      controls: []
+    })
+    const computer = fakeComputer(windows)
+    const t = task(computer)
+    expect(await refused(t.access.plan('x', ['PowerShell']))).toMatch(/never used/)
+    expect(await refused(t.access.plan('x', ['Setup']))).toMatch(/isn't open/)
+    expect(await refused(t.access.plan('x', ['Excel']))).toMatch(/isn't open/)
+    expect(t.asked).toEqual([])
+    expect((await t.access.apps()).map((a) => a.name)).not.toContain('Setup')
+  })
+
+  it('lets one task use the desktop at a time, and frees it when the task ends', async () => {
+    const computer = fakeComputer(someWindows())
+    const first = task(computer, 't1')
+    const second = task(computer, 't2')
+    first.answers.push(true)
+    await first.access.plan('First', ['Notes'])
+    expect(await refused(second.access.plan('Second', ['Notes']))).toMatch(/Another task/)
+    expect(await refused(second.access.click({ x: 25, y: 10 }))).toMatch(/Another task/)
+    await computer.host.release('t1')
+    expect(computer.commands.slice(-4)).toEqual(['watch', 'bar', 'restore', 'policy'])
+    second.answers.push(true)
+    await second.access.plan('Second', ['Notes'])
+    // The first task's approval ended with its run.
+    expect(await refused(first.access.click({ x: 25, y: 10 }))).toMatch(/Another task/)
+  })
+
+  it('asks before using an app that was not on the plan, then keeps it for the task', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Write a note', ['Notes'])
+    // The To field in Mail: the app asks first; yes, and the click goes through.
+    t.answers.push(true)
+    await t.access.click({ x: 450, y: 60 })
+    expect(t.asked[1]).toMatch(/also use Mail/)
+    expect(computer.actions).toEqual(['click 900,120'])
+    // Now Mail is one of the task's apps, but its Send button still asks.
+    expect(await refused(t.access.click({ x: 425, y: 10 }))).toMatch(/didn't approve "Send"/)
+    expect(t.asked[2]).toMatch(/final step/)
+    expect(computer.actions).toEqual(['click 900,120'])
+  })
+
+  it('asks every time for a final step: one yes is not the next', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true, true)
+    await t.access.plan('Tidy up', ['Notes'])
+    await t.access.click({ control: 0 }).catch(() => undefined)
+    await t.access.controls('Notes')
+    await t.access.click({ control: 3 })
+    expect(computer.actions).toHaveLength(1)
+    expect(await refused(t.access.click({ control: 3 }))).toMatch(/Delete note/)
+    expect(computer.actions).toHaveLength(1)
+  })
+
+  it('pauses when the user takes over, and stops for good on Esc twice', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Write a note', ['Notes'])
+    computer.emit({ event: 'took-over', why: 'mouse' })
+    // "You took over. Continue?": no means stop.
+    t.answers.push(true)
+    await t.access.click({ x: 25, y: 10 })
+    expect(t.asked[1]).toMatch(/took over/)
+    // The watch is off while the card waits for the user's own click, then on again.
+    expect(computer.commands.filter((c) => c === 'watch').length).toBeGreaterThanOrEqual(3)
+    computer.emit({ event: 'took-over', why: 'keyboard' })
+    expect(await refused(t.access.type('hello'))).toMatch(/chose not to continue/)
+    expect(await refused(t.access.click({ x: 25, y: 10 }))).toMatch(/stopped/)
+
+    const other = fakeComputer(someWindows())
+    const u = task(other)
+    u.answers.push(true)
+    await u.access.plan('Write a note', ['Notes'])
+    other.emit({ event: 'stop', why: 'esc' })
+    expect(other.stopped).toEqual(['t1'])
+    expect(await refused(u.access.click({ x: 25, y: 10 }))).toMatch(/stopped/)
+    expect(other.actions).toEqual([])
+  })
+
+  it('goes on when the user presses Continue on the paused bar, with no card', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Write a note', ['Notes'])
+    computer.emit({ event: 'took-over', why: 'mouse' })
+    computer.emit({ event: 'continue', why: 'button' })
+    await t.access.click({ x: 25, y: 10 })
+    expect(t.asked).toHaveLength(1)
+    expect(computer.actions).toEqual(['click 50,20'])
+  })
+
+  it('lets the paused bar answer the card that is waiting in the window', async () => {
+    const computer = fakeComputer(someWindows())
+    const asked: string[] = []
+    // A card nobody answers in the window: only the bar can settle it.
+    const access = computer.host.forTask('t1', (summary, elsewhere) => {
+      asked.push(summary)
+      return asked.length === 1
+        ? Promise.resolve(true)
+        : (elsewhere ?? new Promise(() => undefined))
+    })
+    await access.plan('Write a note', ['Notes'])
+    computer.emit({ event: 'took-over', why: 'mouse' })
+    const click = access.click({ x: 25, y: 10 })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    expect(computer.actions).toEqual([])
+    computer.emit({ event: 'continue', why: 'button' })
+    await click
+    expect(computer.actions).toEqual(['click 50,20'])
+
+    // Stop on the bar, or Esc twice, while the card waits: the task ends and nothing is clicked.
+    computer.emit({ event: 'took-over', why: 'keyboard' })
+    const next = access.click({ x: 25, y: 10 })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    computer.emit({ event: 'stop', why: 'esc' })
+    expect(await refused(next)).toMatch(/chose not to continue|stopped/)
+    expect(computer.stopped).toContain('t1')
+    expect(computer.actions).toEqual(['click 50,20'])
+  })
+
+  it('types in a full app only, one line at a time', async () => {
+    const computer = fakeComputer(someWindows())
+    const t = task(computer)
+    t.answers.push(true)
+    await t.access.plan('Write a note', ['Notes'])
+    computer.focused = computer.windows[0].controls[0]
+    await t.access.type('Dear Ana,')
+    await t.access.key('enter')
+    expect(computer.actions).toEqual(['type Dear Ana,', 'key enter'])
+    expect(await refused(t.access.type('one\ntwo'))).toMatch(/one line/)
+    // Delete outside a text field, print and the send shortcut ask.
+    computer.focused = null
+    expect(await refused(t.access.key('delete'))).toMatch(/didn't approve/)
+    expect(await refused(t.access.key('ctrl+p'))).toMatch(/didn't approve/)
+    expect(computer.actions).toHaveLength(2)
+  })
+
+  it("uses what the user set: a raised browser is full, a never-app can't be planned", async () => {
+    const computer = fakeComputer(someWindows())
+    computer.settings = {
+      raised: ['C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe'],
+      never: ['C:\\Apps\\Notes\\notes.exe']
+    }
+    const t = task(computer)
+    expect(await refused(t.access.plan('x', ['Notes']))).toMatch(/never used/)
+    t.answers.push(true)
+    await t.access.plan('Reload the page', ['Chrome'])
+    await t.access.click({ x: 825, y: 10 })
+    expect(computer.actions).toEqual(['click 1650,20'])
+  })
+})
+
+describe('a screenshot on its way to a model', () => {
+  const ref = (id: string): PictureRef => ({ id, mime: 'image/jpeg', width: 1370, height: 770 })
+  const shot = (n: number): ChatMessage[] => [
+    {
+      role: 'assistant',
+      text: '',
+      toolCalls: [{ id: `c${n}`, name: 'computer_screenshot', input: {} }],
+      raw: {
+        source: 'anthropic',
+        content: [
+          { type: 'thinking', thinking: 'hm', signature: 's' },
+          { type: 'tool_use', id: `c${n}`, name: 'computer_screenshot', input: {} }
+        ],
+        prefix: 'p'
+      }
+    },
+    {
+      role: 'tool',
+      callId: `c${n}`,
+      name: 'computer_screenshot',
+      output: 'The screen.',
+      pictures: [ref(`s${n}`)]
+    }
+  ]
+  const talk: ChatMessage[] = [
+    { role: 'user', text: 'Fill in the sheet' },
+    ...[1, 2, 3, 4].flatMap(shot)
+  ]
+
+  it('only the latest three are sent; older ones become a note', () => {
+    expect(latestPictures(talk)).toEqual(['s4', 's3', 's2'])
+  })
+
+  it('goes to Claude inside the tool result, and thinking made under a dropped one goes too', () => {
+    const bytes = { s2: 'AAAA', s3: 'BBBB', s4: 'CCCC' }
+    const wire = toAnthropic(talk, 'p', bytes)
+    const results = wire.filter((m) => m.role === 'user').slice(1)
+    const blocks = results.map(
+      (m) => (m.content as { content: { type: string; text?: string }[] }[])[0].content
+    )
+    expect(blocks[0].map((b) => b.type)).toEqual(['text', 'text'])
+    expect(blocks[0][1].text).toMatch(/no longer included/)
+    expect(blocks[3].map((b) => b.type)).toEqual(['text', 'image'])
+    // The first four turns were made while a screenshot that is now a note was a picture.
+    const thinking = wire
+      .filter((m) => m.role === 'assistant')
+      .map((m) => (m.content as { type: string }[]).some((b) => b.type === 'thinking'))
+    expect(thinking).toEqual([false, false, false, false])
+    // With every picture still there, nothing is dropped.
+    const all = toAnthropic(talk.slice(0, 5), 'p', { s1: 'AAAA', s2: 'BBBB' })
+    expect(
+      all
+        .filter((m) => m.role === 'assistant')
+        .every((m) => (m.content as { type: string }[]).some((b) => b.type === 'thinking'))
+    ).toBe(true)
+  })
+
+  it('goes to other models as a picture in a message after the tool answers', () => {
+    const wire = toWire('system', talk, { s3: 'BBBB', s4: 'CCCC' })
+    const last = wire[wire.length - 1]
+    expect(last.role).toBe('user')
+    expect((last.content as { type: string }[]).map((p) => p.type)).toEqual(['text', 'image_url'])
+    // A tool answer stays text; a dropped screenshot is named in it.
+    const tools = wire.filter((m) => m.role === 'tool')
+    expect(tools.every((m) => typeof m.content === 'string')).toBe(true)
+    expect(tools[0].content).toMatch(/no longer included/)
+    expect(tools[3].content).toBe('The screen.')
+  })
+
+  it('is named, not shown, to a local model', () => {
+    const history = toHistory('system', talk.slice(0, 3))
+    expect(JSON.stringify(history)).toMatch(/can't see the picture/)
+  })
+})

@@ -1,5 +1,8 @@
 // Fakes for the network, the browser and speech, so tool tests run offline
 // and still go through the real network policy.
+import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
+import type { ComputerSettings } from '../src/engine/lib/computer/levels'
+import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
 import type { FileAccess } from '../src/engine/lib/folders'
@@ -160,4 +163,232 @@ export function fakeSpeech(files: FileAccess): SpeechAccess {
       return 'hello from the recording'
     }
   }
+}
+
+export interface FakeControl {
+  type: string
+  name: string
+  /** Where it is on the screen: left, top, width, height. */
+  rect: [number, number, number, number]
+  password?: boolean
+  value?: string
+}
+
+export interface FakeWindow {
+  hwnd: number
+  title: string
+  path: string
+  product?: string
+  original?: string
+  elevated?: boolean
+  own?: boolean
+  rect: [number, number, number, number]
+  controls: FakeControl[]
+}
+
+export interface FakeComputer {
+  host: ComputerHost
+  windows: FakeWindow[]
+  /** What reached the mouse and keyboard: "click 10,20", "type hello", "key ctrl+s". */
+  actions: string[]
+  /** Every command the helper got, in order. */
+  commands: string[]
+  /** The window in front and the control with the focus. */
+  front: number
+  focused: FakeControl | null
+  /** The user used their own mouse, pressed Esc twice or clicked Stop. */
+  emit(event: HelperEvent): void
+  stopped: string[]
+  settings: ComputerSettings
+}
+
+const inside = (r: [number, number, number, number], x: number, y: number): boolean =>
+  x >= r[0] && y >= r[1] && x < r[0] + r[2] && y < r[1] + r[3]
+
+/**
+ * A desktop for tests. The helper here does what it is told and refuses
+ * nothing, so every refusal a test sees was made by the engine.
+ */
+export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
+  const listeners: ((event: HelperEvent) => void)[] = []
+  const state: FakeComputer = {
+    host: undefined as unknown as ComputerHost,
+    windows,
+    actions: [],
+    commands: [],
+    front: windows[0]?.hwnd ?? 0,
+    focused: null,
+    emit: (event) => listeners.forEach((l) => l(event)),
+    stopped: [],
+    settings: { raised: [], never: [] }
+  }
+  const describe = (w: FakeWindow): Record<string, unknown> => ({
+    hwnd: w.hwnd,
+    title: w.title,
+    path: w.path,
+    elevated: w.elevated ?? false,
+    minimized: false,
+    level: null,
+    own: w.own ?? false
+  })
+  const control = (c: FakeControl): Record<string, unknown> => ({
+    type: c.type,
+    name: c.name,
+    password: c.password ?? false,
+    enabled: true,
+    x: c.rect[0] + Math.floor(c.rect[2] / 2),
+    y: c.rect[1] + Math.floor(c.rect[3] / 2),
+    ...(c.value && !c.password ? { value: c.value } : {})
+  })
+  const helper: ComputerHelper = {
+    async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
+      state.commands.push(cmd)
+      const x = Number(args['x'])
+      const y = Number(args['y'])
+      const at = (): FakeWindow | undefined => state.windows.find((w) => inside(w.rect, x, y))
+      const answer = (): Record<string, unknown> => {
+        switch (cmd) {
+          case 'facts': {
+            const w = state.windows.find((each) => each.path === args['path'])
+            return { original: w?.original ?? '', product: w?.product ?? '', signer: '' }
+          }
+          case 'windows':
+            return { windows: state.windows.map(describe) }
+          case 'screenshot':
+            // A screen of 2740×1540 shown at half size.
+            return {
+              jpeg: Buffer.from('a screenshot').toString('base64'),
+              width: 1370,
+              height: 770,
+              screenWidth: 2740,
+              screenHeight: 1540,
+              left: 0,
+              top: 0,
+              windows: state.windows.length
+            }
+          case 'window-at': {
+            const w = at()
+            return w ? { window: describe(w) } : {}
+          }
+          case 'foreground': {
+            const w = state.windows.find((each) => each.hwnd === state.front)
+            return w ? { window: describe(w) } : {}
+          }
+          case 'at': {
+            const c = at()?.controls.find((each) => inside(each.rect, x, y))
+            return c ? control(c) : { type: 'Pane', name: '', password: false, enabled: true }
+          }
+          case 'focused':
+            return state.focused ? { control: control(state.focused) } : {}
+          case 'controls': {
+            const w = state.windows.find((each) => each.hwnd === args['hwnd'])
+            return { controls: (w?.controls ?? []).map(control) }
+          }
+          case 'activate':
+            state.front = Number(args['hwnd'])
+            return {}
+          case 'launch':
+            state.actions.push(`launch ${String(args['path'])}`)
+            return {}
+          case 'click':
+            state.actions.push(`click ${x},${y}`)
+            return {}
+          case 'type':
+            state.actions.push(`type ${String(args['text'])}`)
+            return {}
+          case 'key':
+            state.actions.push(`key ${String(args['keys'])}`)
+            return {}
+          case 'scroll':
+            state.actions.push(`scroll ${x},${y}`)
+            return {}
+          case 'drag':
+            state.actions.push(`drag ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`)
+            return {}
+          default:
+            return {}
+        }
+      }
+      return answer() as T
+    },
+    onEvent: (listener) => void listeners.push(listener),
+    close: () => undefined
+  }
+  state.host = createComputerHost({
+    helper: () => helper,
+    problem: () => null,
+    settings: () => state.settings,
+    own: () => ['C:\\Program Files\\Titan117\\Titan117.exe'],
+    onStop: (taskId) => void state.stopped.push(taskId)
+  })
+  return state
+}
+
+/** A small desktop: a notes app, a mail app, a browser, an editor, a terminal and a banking app. */
+export function someWindows(): FakeWindow[] {
+  return [
+    {
+      hwnd: 1,
+      title: 'Notes',
+      path: 'C:\\Apps\\Notes\\notes.exe',
+      product: 'Notes',
+      rect: [0, 0, 800, 600],
+      controls: [
+        { type: 'Edit', name: 'Text', rect: [0, 100, 800, 400] },
+        { type: 'Button', name: 'Save', rect: [0, 0, 100, 40] },
+        { type: 'Button', name: 'Delete note', rect: [100, 0, 100, 40] },
+        { type: 'Button', name: '', rect: [200, 0, 100, 40] },
+        {
+          type: 'Edit',
+          name: 'Password',
+          rect: [300, 0, 100, 40],
+          password: true,
+          value: 'hunter2'
+        }
+      ]
+    },
+    {
+      hwnd: 2,
+      title: 'Inbox - Mail',
+      path: 'C:\\Apps\\Mail\\mail.exe',
+      product: 'Mail',
+      rect: [800, 0, 800, 600],
+      controls: [
+        { type: 'Edit', name: 'To', rect: [800, 100, 400, 40] },
+        { type: 'Button', name: 'Send', rect: [800, 0, 100, 40] }
+      ]
+    },
+    {
+      hwnd: 3,
+      title: 'Example - Google Chrome',
+      path: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+      product: 'Google Chrome',
+      rect: [1600, 0, 800, 600],
+      controls: [{ type: 'Button', name: 'Reload', rect: [1600, 0, 100, 40] }]
+    },
+    {
+      hwnd: 4,
+      title: 'project - Visual Studio Code',
+      path: 'C:\\Apps\\VS Code\\Code.exe',
+      product: 'Visual Studio Code',
+      rect: [0, 600, 800, 600],
+      controls: [{ type: 'Button', name: 'Explorer', rect: [0, 600, 100, 40] }]
+    },
+    {
+      hwnd: 5,
+      title: 'Windows PowerShell',
+      path: 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe',
+      product: 'Windows PowerShell',
+      rect: [800, 600, 800, 600],
+      controls: []
+    },
+    {
+      hwnd: 6,
+      title: 'My Bank',
+      path: 'C:\\Apps\\MyBank\\client.exe',
+      product: 'MyBank Online Banking',
+      rect: [1600, 600, 800, 600],
+      controls: [{ type: 'Button', name: 'Accounts', rect: [1600, 600, 100, 40] }]
+    }
+  ]
 }

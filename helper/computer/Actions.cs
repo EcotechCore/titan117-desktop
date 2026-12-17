@@ -1,0 +1,484 @@
+// Seeing (a picture of the approved windows, their controls) and acting (mouse, keys).
+// Every action checks the window it lands in first (decisions §89.12).
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Threading;
+using System.Windows.Automation;
+using System.Windows.Forms;
+
+namespace Titan117.Computer
+{
+    internal static class Actions
+    {
+        static readonly List<IntPtr> hidden = new List<IntPtr>();
+
+        // ---- Seeing ----
+
+        /**
+         * The primary screen with only the task's apps in it: everything else is
+         * black, so a window that isn't approved is never shown to a model.
+         */
+        public static Dictionary<string, object> Screenshot(int maxSide)
+        {
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            using (Bitmap shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
+            using (Bitmap seen = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(shot))
+                    g.CopyFromScreen(screen.Left, screen.Top, 0, 0, screen.Size);
+                List<WindowInfo> windows = Windows.OnScreen(false);
+                int shown = 0;
+                using (Graphics g = Graphics.FromImage(seen))
+                {
+                    g.Clear(Color.Black);
+                    // From the back to the front, so what covers an approved window covers it here too.
+                    for (int i = windows.Count - 1; i >= 0; i--)
+                    {
+                        WindowInfo w = windows[i];
+                        Rectangle r = Rectangle.FromLTRB(w.Rect.Left - screen.Left, w.Rect.Top - screen.Top,
+                            w.Rect.Right - screen.Left, w.Rect.Bottom - screen.Top);
+                        r.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
+                        if (r.Width <= 0 || r.Height <= 0) continue;
+                        if (Windows.LevelOf(w.App) != null)
+                        {
+                            g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
+                            shown++;
+                        }
+                        else g.FillRectangle(Brushes.Black, r);
+                    }
+                }
+                double scale = Math.Min(1.0, (double)maxSide / Math.Max(screen.Width, screen.Height));
+                int width = Math.Max(1, (int)Math.Round(screen.Width * scale));
+                int height = Math.Max(1, (int)Math.Round(screen.Height * scale));
+                using (Bitmap small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics g = Graphics.FromImage(small))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.DrawImage(seen, new Rectangle(0, 0, width, height));
+                    }
+                    Dictionary<string, object> result = new Dictionary<string, object>();
+                    result["jpeg"] = Convert.ToBase64String(Jpeg(small, 72));
+                    result["width"] = width;
+                    result["height"] = height;
+                    result["screenWidth"] = screen.Width;
+                    result["screenHeight"] = screen.Height;
+                    result["left"] = screen.Left;
+                    result["top"] = screen.Top;
+                    result["windows"] = shown;
+                    return result;
+                }
+            }
+        }
+
+        /** A small picture around a point, for the card that asks about an unnamed control. */
+        public static Dictionary<string, object> Crop(int x, int y, int size)
+        {
+            WindowInfo w = Windows.RootAt(x, y);
+            Windows.Require(w, "looking", "full", "click", "view");
+            Rectangle screen = Screen.PrimaryScreen.Bounds;
+            Rectangle area = new Rectangle(x - size / 2, y - size / 2, size, size);
+            area.Intersect(Rectangle.FromLTRB(w.Rect.Left, w.Rect.Top, w.Rect.Right, w.Rect.Bottom));
+            area.Intersect(screen);
+            if (area.Width <= 0 || area.Height <= 0) throw new Refused("That point isn't on the screen.");
+            using (Bitmap crop = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(crop))
+                {
+                    g.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
+                    using (Pen pen = new Pen(Color.Red, 2))
+                        g.DrawEllipse(pen, x - area.Left - 9, y - area.Top - 9, 18, 18);
+                }
+                Dictionary<string, object> result = new Dictionary<string, object>();
+                result["jpeg"] = Convert.ToBase64String(Jpeg(crop, 80));
+                result["width"] = area.Width;
+                result["height"] = area.Height;
+                return result;
+            }
+        }
+
+        static byte[] Jpeg(Bitmap bitmap, long quality)
+        {
+            ImageCodecInfo codec = null;
+            foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders())
+                if (c.FormatID == ImageFormat.Jpeg.Guid) codec = c;
+            using (EncoderParameters p = new EncoderParameters(1))
+            using (MemoryStream stream = new MemoryStream())
+            {
+                p.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, quality);
+                bitmap.Save(stream, codec, p);
+                return stream.ToArray();
+            }
+        }
+
+        static string TypeName(ControlType type)
+        {
+            string name = type == null ? "" : type.ProgrammaticName;
+            return name.StartsWith("ControlType.") ? name.Substring(12) : name;
+        }
+
+        static bool IsPassword(AutomationElement e)
+        {
+            try { return (bool)e.GetCurrentPropertyValue(AutomationElement.IsPasswordProperty); }
+            catch { return false; }
+        }
+
+        static Dictionary<string, object> Element(AutomationElement e)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            AutomationElement.AutomationElementInformation c = e.Current;
+            bool password = IsPassword(e);
+            d["type"] = TypeName(c.ControlType);
+            d["name"] = Windows.Short(c.Name);
+            d["automationId"] = Windows.Short(c.AutomationId);
+            d["password"] = password;
+            d["enabled"] = c.IsEnabled;
+            System.Windows.Rect r = c.BoundingRectangle;
+            if (!r.IsEmpty && !double.IsInfinity(r.Width))
+            {
+                d["x"] = (int)(r.Left + r.Width / 2);
+                d["y"] = (int)(r.Top + r.Height / 2);
+                d["w"] = (int)r.Width;
+                d["h"] = (int)r.Height;
+            }
+            if (!password)
+            {
+                object pattern;
+                if (e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
+                {
+                    try { d["value"] = Windows.Short(((ValuePattern)pattern).Current.Value); }
+                    catch { }
+                }
+            }
+            return d;
+        }
+
+        static readonly HashSet<string> Skipped = new HashSet<string> { "Pane", "Group", "Window", "Custom", "Separator", "Thumb", "TitleBar", "ScrollBar", "Image" };
+
+        /** The controls of an approved window, as UI Automation names them. */
+        public static Dictionary<string, object> Controls(IntPtr hwnd, int max)
+        {
+            WindowInfo w = Windows.Describe(hwnd);
+            if (!Native.IsWindow(hwnd)) throw new Refused("That window is gone.");
+            Windows.Require(w, "reading controls", "full", "click", "view");
+            AutomationElement root = AutomationElement.FromHandle(hwnd);
+            List<object> list = new List<object>();
+            bool more = false;
+            Walk(root, 0, list, max, ref more);
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            result["title"] = Windows.Short(w.Title);
+            result["controls"] = list;
+            result["more"] = more;
+            return result;
+        }
+
+        static void Walk(AutomationElement parent, int depth, List<object> list, int max, ref bool more)
+        {
+            if (depth > 28) return;
+            AutomationElement child;
+            try { child = TreeWalker.ControlViewWalker.GetFirstChild(parent); }
+            catch { return; }
+            int siblings = 0;
+            while (child != null)
+            {
+                if (list.Count >= max) { more = true; return; }
+                // A long list or table: the first rows say what it holds.
+                if (++siblings > 60) { more = true; return; }
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = child.Current;
+                    if (!c.IsOffscreen)
+                    {
+                        string type = TypeName(c.ControlType);
+                        bool named = !string.IsNullOrEmpty(c.Name);
+                        if (!Skipped.Contains(type) || (named && type == "Custom"))
+                        {
+                            Dictionary<string, object> d = Element(child);
+                            if (d.ContainsKey("x") && (named || type != "Text")) list.Add(d);
+                        }
+                        Walk(child, depth + 1, list, max, ref more);
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+                try { child = TreeWalker.ControlViewWalker.GetNextSibling(child); }
+                catch { return; }
+            }
+        }
+
+        static readonly HashSet<string> Pressable = new HashSet<string> { "Button", "MenuItem", "ListItem", "Hyperlink", "TabItem", "CheckBox", "RadioButton", "SplitButton", "TreeItem", "DataItem" };
+
+        /** What is at a point: the control's own name, or the button it sits in. */
+        public static Dictionary<string, object> At(int x, int y)
+        {
+            WindowInfo w = Windows.RootAt(x, y);
+            Windows.Require(w, "looking", "full", "click", "view");
+            AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+            Dictionary<string, object> d = Element(e);
+            string name = (string)d["name"];
+            AutomationElement up = e;
+            for (int i = 0; i < 3 && name.Length == 0; i++)
+            {
+                try { up = TreeWalker.ControlViewWalker.GetParent(up); }
+                catch { break; }
+                if (up == null) break;
+                AutomationElement.AutomationElementInformation c = up.Current;
+                if (!Pressable.Contains(TypeName(c.ControlType))) break;
+                name = Windows.Short(c.Name);
+                d["type"] = TypeName(c.ControlType);
+            }
+            d["name"] = name;
+            d["window"] = Describe(w);
+            return d;
+        }
+
+        public static Dictionary<string, object> Focused()
+        {
+            WindowInfo w = Windows.Foreground();
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            if (w == null) return d;
+            d["window"] = Describe(w);
+            if (Windows.LevelOf(w.App) == null) return d;
+            try
+            {
+                AutomationElement e = AutomationElement.FocusedElement;
+                if (e != null) d["control"] = Element(e);
+            }
+            catch { }
+            return d;
+        }
+
+        public static Dictionary<string, object> Describe(WindowInfo w)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            d["hwnd"] = w.Hwnd.ToInt64();
+            d["title"] = Windows.Short(w.Title);
+            d["path"] = w.App.Path;
+            d["pid"] = (long)w.App.Pid;
+            d["elevated"] = w.App.Elevated;
+            d["minimized"] = w.Minimized;
+            d["level"] = Windows.LevelOf(w.App);
+            d["own"] = Windows.IsOwn(w.App);
+            return d;
+        }
+
+        // ---- Acting ----
+
+        static void Send(params Native.INPUT[] inputs)
+        {
+            if (Native.SendInput((uint)inputs.Length, inputs, 40) != inputs.Length)
+                throw new Refused("Windows didn't accept the input (a window with more rights may be in front).");
+        }
+
+        static Native.INPUT Mouse(uint flags, int dx, int dy, uint data)
+        {
+            Native.INPUT input = new Native.INPUT();
+            input.type = Native.INPUT_MOUSE;
+            input.mi.dx = dx; input.mi.dy = dy; input.mi.mouseData = data; input.mi.dwFlags = flags;
+            return input;
+        }
+
+        static Native.INPUT MoveTo(int x, int y)
+        {
+            int left = Native.GetSystemMetrics(Native.SM_XVIRTUALSCREEN), top = Native.GetSystemMetrics(Native.SM_YVIRTUALSCREEN);
+            int width = Native.GetSystemMetrics(Native.SM_CXVIRTUALSCREEN), height = Native.GetSystemMetrics(Native.SM_CYVIRTUALSCREEN);
+            int nx = (int)Math.Round((x - left) * 65535.0 / Math.Max(1, width - 1));
+            int ny = (int)Math.Round((y - top) * 65535.0 / Math.Max(1, height - 1));
+            return Mouse(Native.MOUSEEVENTF_MOVE | Native.MOUSEEVENTF_ABSOLUTE | Native.MOUSEEVENTF_VIRTUALDESK, nx, ny, 0);
+        }
+
+        static void Front(WindowInfo w)
+        {
+            if (Native.GetForegroundWindow() != w.Hwnd)
+            {
+                Native.SetForegroundWindow(w.Hwnd);
+                Thread.Sleep(120);
+            }
+        }
+
+        public static void Click(int x, int y, string button, int count)
+        {
+            Watch.RequireRunning();
+            WindowInfo w = Windows.RootAt(x, y);
+            Windows.Require(w, "clicking", "full", "click");
+            uint down = button == "right" ? Native.MOUSEEVENTF_RIGHTDOWN : button == "middle" ? Native.MOUSEEVENTF_MIDDLEDOWN : Native.MOUSEEVENTF_LEFTDOWN;
+            uint up = button == "right" ? Native.MOUSEEVENTF_RIGHTUP : button == "middle" ? Native.MOUSEEVENTF_MIDDLEUP : Native.MOUSEEVENTF_LEFTUP;
+            Send(MoveTo(x, y));
+            Thread.Sleep(60);
+            // The window under the pointer is checked again now that the pointer is there.
+            Windows.Require(Windows.RootAt(x, y), "clicking", "full", "click");
+            for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
+            {
+                Send(Mouse(down, 0, 0, 0), Mouse(up, 0, 0, 0));
+                Thread.Sleep(70);
+            }
+        }
+
+        public static void Drag(int x1, int y1, int x2, int y2)
+        {
+            Watch.RequireRunning();
+            Windows.Require(Windows.RootAt(x1, y1), "dragging", "full");
+            Windows.Require(Windows.RootAt(x2, y2), "dragging", "full");
+            Send(MoveTo(x1, y1));
+            Thread.Sleep(80);
+            Send(Mouse(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0));
+            for (int i = 1; i <= 8; i++)
+            {
+                Thread.Sleep(25);
+                Send(MoveTo(x1 + (x2 - x1) * i / 8, y1 + (y2 - y1) * i / 8));
+            }
+            Thread.Sleep(80);
+            Send(Mouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0));
+        }
+
+        public static void Scroll(int x, int y, int dx, int dy)
+        {
+            Watch.RequireRunning();
+            Windows.Require(Windows.RootAt(x, y), "scrolling", "full", "click");
+            Send(MoveTo(x, y));
+            Thread.Sleep(50);
+            if (dy != 0) Send(Mouse(Native.MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(-dy * 120))));
+            if (dx != 0) Send(Mouse(Native.MOUSEEVENTF_HWHEEL, 0, 0, unchecked((uint)(dx * 120))));
+        }
+
+        static WindowInfo RequireKeys(string what)
+        {
+            Watch.RequireRunning();
+            WindowInfo w = Windows.Foreground();
+            Windows.Require(w, what, "full");
+            return w;
+        }
+
+        public static void TypeText(string text)
+        {
+            RequireKeys("typing");
+            try
+            {
+                AutomationElement e = AutomationElement.FocusedElement;
+                if (e != null && IsPassword(e))
+                    throw new Refused("That is a password field. Titan117 never types into one: the user types it.");
+            }
+            catch (Refused) { throw; }
+            catch { }
+            int typed = 0;
+            foreach (char ch in text)
+            {
+                if (ch < 32 && ch != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
+                Native.INPUT down = new Native.INPUT(), up = new Native.INPUT();
+                down.type = up.type = Native.INPUT_KEYBOARD;
+                if (ch == '\t') { down.ki.wVk = up.ki.wVk = 0x09; }
+                else
+                {
+                    down.ki.wScan = up.ki.wScan = ch;
+                    down.ki.dwFlags = Native.KEYEVENTF_UNICODE;
+                    up.ki.dwFlags = Native.KEYEVENTF_UNICODE;
+                }
+                up.ki.dwFlags |= Native.KEYEVENTF_KEYUP;
+                Send(down, up);
+                Thread.Sleep(6);
+                // The window in front may change while typing (a dialog): stop rather than type into it.
+                if (++typed % 20 == 0) RequireKeys("typing");
+            }
+        }
+
+        static readonly Dictionary<string, ushort> Keys = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase) {
+            { "enter", 0x0D }, { "return", 0x0D }, { "tab", 0x09 }, { "escape", 0x1B }, { "esc", 0x1B },
+            { "space", 0x20 }, { "backspace", 0x08 }, { "delete", 0x2E }, { "del", 0x2E }, { "insert", 0x2D },
+            { "home", 0x24 }, { "end", 0x23 }, { "pageup", 0x21 }, { "pagedown", 0x22 },
+            { "up", 0x26 }, { "down", 0x28 }, { "left", 0x25 }, { "right", 0x27 },
+            { "ctrl", 0x11 }, { "control", 0x11 }, { "alt", 0x12 }, { "shift", 0x10 },
+            { "plus", 0xBB }, { "minus", 0xBD }, { "comma", 0xBC }, { "period", 0xBE }
+        };
+        static readonly HashSet<ushort> Extended = new HashSet<ushort> { 0x2E, 0x2D, 0x24, 0x23, 0x21, 0x22, 0x26, 0x28, 0x25, 0x27 };
+
+        /** One key or a combination such as "ctrl+s". The Windows key is never pressed. */
+        public static void Key(string combo)
+        {
+            RequireKeys("pressing keys");
+            List<ushort> codes = new List<ushort>();
+            foreach (string raw in combo.Split('+'))
+            {
+                string part = raw.Trim();
+                ushort code;
+                if (part.Length == 0) throw new Refused("Unknown key: " + combo);
+                string lower = part.ToLowerInvariant();
+                if (lower == "win" || lower == "windows" || lower == "meta" || lower == "cmd" || lower == "super")
+                    throw new Refused("The Windows key is never pressed (it opens the Start menu and the Run box).");
+                if (Keys.TryGetValue(part, out code)) codes.Add(code);
+                else if (part.Length == 1 && char.IsLetterOrDigit(part[0])) codes.Add((ushort)char.ToUpperInvariant(part[0]));
+                else if (lower.Length >= 2 && lower[0] == 'f' && int.TryParse(lower.Substring(1), out fn) && fn >= 1 && fn <= 12) codes.Add((ushort)(0x6F + fn));
+                else throw new Refused("Unknown key: " + part);
+            }
+            bool ctrl = codes.Contains(0x11), alt = codes.Contains(0x12);
+            if (ctrl && codes.Contains(0x1B)) throw new Refused("Ctrl+Esc opens the Start menu, which is never used.");
+            if (alt && codes.Contains(0x09)) throw new Refused("Alt+Tab isn't pressed: click the window you want instead.");
+            if (alt && codes.Contains(0x1B)) throw new Refused("Alt+Esc isn't pressed: click the window you want instead.");
+            if (ctrl && alt && codes.Contains(0x2E)) throw new Refused("Ctrl+Alt+Delete is never pressed.");
+            List<Native.INPUT> inputs = new List<Native.INPUT>();
+            foreach (ushort code in codes) inputs.Add(KeyInput(code, false));
+            for (int i = codes.Count - 1; i >= 0; i--) inputs.Add(KeyInput(codes[i], true));
+            Send(inputs.ToArray());
+        }
+
+        static int fn;
+
+        static Native.INPUT KeyInput(ushort code, bool up)
+        {
+            Native.INPUT input = new Native.INPUT();
+            input.type = Native.INPUT_KEYBOARD;
+            input.ki.wVk = code;
+            input.ki.dwFlags = (up ? Native.KEYEVENTF_KEYUP : 0) | (Extended.Contains(code) ? Native.KEYEVENTF_EXTENDEDKEY : 0);
+            return input;
+        }
+
+        /** Bring an approved window to the front (it may be minimized). */
+        public static void Activate(IntPtr hwnd)
+        {
+            Watch.RequireRunning();
+            WindowInfo w = Windows.Describe(hwnd);
+            Windows.Require(w, "using it", "full", "click", "view");
+            if (w.Minimized) Native.ShowWindow(hwnd, Native.SW_RESTORE);
+            Native.SetForegroundWindow(hwnd);
+        }
+
+        // ---- Other windows step aside ----
+
+        public static int HideOthers()
+        {
+            int count = 0;
+            lock (hidden)
+            {
+                foreach (WindowInfo w in Windows.OnScreen(false))
+                {
+                    if (!Windows.IsAppWindow(w) || Windows.LevelOf(w.App) != null || Windows.IsOwn(w.App)) continue;
+                    if (hidden.Contains(w.Hwnd)) continue;
+                    Native.ShowWindow(w.Hwnd, Native.SW_SHOWMINNOACTIVE);
+                    hidden.Add(w.Hwnd);
+                    count++;
+                }
+            }
+            return count;
+        }
+
+        public static int RestoreOthers()
+        {
+            int count = 0;
+            lock (hidden)
+            {
+                for (int i = hidden.Count - 1; i >= 0; i--)
+                {
+                    if (Native.IsWindow(hidden[i]) && Native.IsIconic(hidden[i]))
+                    {
+                        Native.ShowWindow(hidden[i], Native.SW_SHOWNOACTIVATE);
+                        count++;
+                    }
+                }
+                hidden.Clear();
+            }
+            return count;
+        }
+    }
+}

@@ -78,7 +78,15 @@ export type ChatMessage =
        */
       free?: true
     }
-  | { role: 'tool'; callId: string; name: string; output: string; isError?: boolean }
+  | {
+      role: 'tool'
+      callId: string
+      name: string
+      output: string
+      isError?: boolean
+      /** A screenshot the tool took for the model (decisions §89.7). */
+      pictures?: PictureRef[]
+    }
 
 export interface StoredMessage {
   id: string
@@ -312,6 +320,7 @@ export type ToolGroup =
   | 'shell'
   | 'web'
   | 'browser'
+  | 'computer'
   | 'documents'
   | 'artifacts'
   | 'code'
@@ -331,6 +340,7 @@ export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [
   { id: 'shell', label: 'Commands and scripts' },
   { id: 'web', label: 'Web search and pages' },
   { id: 'browser', label: 'The browser' },
+  { id: 'computer', label: 'Your desktop apps (computer use)' },
   { id: 'documents', label: 'Your documents' },
   { id: 'artifacts', label: 'Artifacts (reports, tables, slides)' },
   { id: 'code', label: 'Code and git' },

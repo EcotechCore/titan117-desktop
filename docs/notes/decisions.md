@@ -1535,7 +1535,10 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
    - **How an app is known:** by the program's path and its publisher's signature, not its window title. The list ships with the app (core) and grows with our releases.
 5. **Seeing it and stopping it** (the owner's choice):
    - **The bar:** "Titan is using Excel", with **Stop**, always on top. The bar and Titan117's own windows are left out of screenshots (Windows' exclude-from-capture setting).
-   - **Stop:** **Esc twice**, or the user moving the mouse or typing, pauses at once ("You took over. Continue?"). Only physical input counts, not the agent's own.
+   - **Pause and stop** (the owner's choice, 17 Dec 2026, replacing the first wording):
+     - **The user moving the mouse or typing pauses** it at once. Only physical input counts, not the agent's own.
+     - **While paused, the bar becomes a small box** on top of every window: "Paused: you took over", with **Continue** and **Stop**. Nothing happens until the user presses one. Continue goes on; Stop ends the task. The same choice is shown in Titan117's task, and either place answers it.
+     - **Esc twice stops** the task at once, paused or not, like the bar's Stop.
    - **Other windows** are hidden while it works and come back afterwards. A window that pops up from an app that isn't approved is blacked out in screenshots, and the agent may not act on it.
    - **One task at a time** controls the desktop; a second waits.
    - **A locked laptop** can't be used (Windows keeps input off the lock screen): the task says so and waits.
@@ -1588,22 +1591,68 @@ The owner's answers in chat on 17 Dec 2026, after a planning pass on Opus 5.5 (n
     - **Ideas and code we may use (MIT):** Microsoft's UFO (UI Automation agent), Windows-MCP (reading controls, telling password fields apart) and Cua (sandboxes).
 16. **Phase 13's check grows:** on top of §61's check, a computer-use task fills a real Excel sheet from an accounting app's screen (or a stand-in) after one plan card, and stops at a "Send" button for the OK; a desktop recording replays without AI on a schedule after its notice.
 
+**As built: the first slice (17 Dec 2026, desktop PR, on Fable)**
+
+- **The helper** (`helper/computer/`, about 1,500 lines of C# 5): built with the C# compiler that is part of Windows' .NET Framework 4.8 (`pnpm build:helper`, no SDK, no NuGet package), shipped as `resources/helper/titan-computer.exe`. It does screenshots (only approved windows drawn, everything else black, primary screen only), UI Automation control lists (password values never read), `SendInput` mouse and keys, the bar with Stop (left out of screenshots), a low-level hook for the user's own input, hiding and restoring windows. It refuses Never apps, admin windows and Titan117 itself, and checks the window again before every action. No reference code was copied, so `SOURCES.md` is unchanged.
+- **Run for real only in CI so far.** Windows' Smart App Control on the owner's laptop blocks the unsigned build. GitHub's Windows build runs `pnpm check:helper` on every change.
+  - **First run:** the helper crashed at start (a program without a console can't set the console's input encoding); fixed.
+  - **Second run, 17 Dec 2026, all 16 checks passed:**
+    - it starts and its hook installs;
+    - it lists windows and refuses a terminal as a task's app;
+    - a screenshot with nothing approved shows no window;
+    - a click, typing, a key, a scroll, a drag, the Windows key and starting an unapproved program are all refused;
+    - it leaves when its input closes.
+  - **What that run didn't show:**
+    - The build machine's windows run as administrator, so the input refusals there came from the admin rule; "not one of this task's apps" was seen only for starting a program.
+    - No allowed action has run on a real desktop yet. Signing (§16) lets it run on the laptop.
+- **Ten tools** in a new group **Your desktop apps (computer use)**: `computer_apps`, `computer_plan`, `computer_open_app`, `computer_screenshot`, `computer_controls`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`. A new `computer` permission; `ctx.computer` comes only from the permission layer.
+- **App levels** (`src/engine/lib/computer/levels.ts`) by the program's file name and the name it was built under, so a renamed `cmd.exe` is still Never. The signer is read but not yet used. The user's raises and Never list are read from the setting `computerSettings`; the Settings page that writes it isn't built.
+- **Item 3 as built:**
+  - The plan card is laptop-only and never "always".
+  - Clicks, typing and keys then run freely in the plan's apps.
+  - These ask every time:
+    - a control whose own name is a final step;
+    - an unnamed control that isn't a text field, list or the like (no picture on the card yet);
+    - a new app;
+    - Enter or Space on such a button;
+    - Ctrl+Enter, Alt+S, Ctrl+P, Shift+Delete, and Delete outside a text field.
+  - **Enter in a field** asks when a final-step button sits within about 150 pixels above or below the field (Fable's reading: asking whenever the window had such a button anywhere, a toolbar's Delete for example, made every Enter ask).
+- **Item 5 as built:**
+  - One task at a time.
+  - The user's own mouse or keys pause it, with the card "You took over the mouse or keyboard. Let Titan continue?". The watch is off while any card waits, so answering it doesn't count.
+  - **Esc twice and the bar's Stop cancel the task**, as the owner then chose.
+  - **The paused bar** (built the same day): the bar turns into "Paused: you took over" with **Continue** and **Stop**.
+    - The card in Titan117 asks the same, and whichever is answered first counts.
+    - Stop or Esc twice also ends a task whose card is waiting.
+    - After Continue, the user's hand leaving the mouse doesn't pause it again (1.5 seconds).
+  - Windows come back when the run ends.
+  - The locked laptop isn't handled yet.
+- **Item 7 as built:**
+  - Screenshots travel with the tool's answer: inside `tool_result` for Claude; for OpenRouter, a picture in a user message right after the tool answers.
+  - Local models are told they can't see it.
+  - The latest 3 are sent; older ones become a note, and Claude's thinking made while such a screenshot was still a picture is dropped (preserved thinking).
+- **Tests:**
+  - A denial test per tool.
+  - `test/computer.test.ts` covers the levels, the plan card, the asks, the lock, taking over, Esc and the three model shapes.
+  - An injection test: a note on screen tells the model to open PowerShell and press Send; the model obeys, nothing reaches a terminal and the Mail card is refused.
+- **Not in this slice:** the Settings page; remote start and its second factor; the $1 cap and the 6,000-token quote; Claude's `computer_toolset_20260801` mapping; the unreadable-control picture; the locked laptop; starting a packaged (Store) app; multiple screens; desktop recordings; the VM; UI-TARS.
+
 **For the coding session (Fable)**
 
-- [ ] Read this section, §61, §78, §80, §86.7 and guardrails §4–§5. Read the MIT references in `C:\Users\dniss\Officials\titan117-references\auto` (`ufo`, `windows-mcp`, `cua`). Code taken from them goes in the desktop repo's `SOURCES.md`.
+- [x] Read this section, §61, §78, §80, §86.7 and guardrails §4–§5. Read the MIT references in `C:\Users\dniss\Officials\titan117-references\auto` (`ufo`, `windows-mcp`, `cua`). Code taken from them goes in the desktop repo's `SOURCES.md`.
 - [ ] **The helper** (item 12): a C# program for .NET Framework 4.8, built in CI with the MIT-licensed reference assemblies, signed with the app, in the install folder. JSON lines over standard input and output; the engine is the only caller. First check that Windows' antivirus doesn't flag it and that its hook works under a standard user.
-- [ ] **Tools** in a new tool group **Computer use**, all through `defineTool`: `computer_screenshot`, `computer_controls`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`, `computer_open_app`. Add a mapping from Claude's `computer_toolset_20260801` calls onto them, and the per-task $1 cap (item 8).
+- [ ] **Tools** (built, without the toolset mapping and the cap) in a new tool group **Computer use**, all through `defineTool`: `computer_screenshot`, `computer_controls`, `computer_click`, `computer_type`, `computer_key`, `computer_scroll`, `computer_drag`, `computer_open_app`. Add a mapping from Claude's `computer_toolset_20260801` calls onto them, and the per-task $1 cap (item 8).
 - [ ] **The app list** (item 4): levels by program path and signer; the Settings page to raise view-only apps and add Never apps (laptop only).
-- [ ] **The plan card** (item 3), the final-step reading at the click point and on Enter and shortcuts, the unreadable-control card with a picture, and new-app approvals.
-- [ ] **The bar, Esc twice, physical-input pause, hiding windows, capture exclusion, one-at-a-time lock, the locked laptop** (item 5).
+- [ ] **The plan card** (built, without the picture on the unreadable-control card) (item 3), the final-step reading at the click point and on Enter and shortcuts, the unreadable-control card with a picture, and new-app approvals.
+- [ ] **The bar, Esc twice, physical-input pause (built, except the locked laptop; not yet run on a real desktop), hiding windows, capture exclusion, one-at-a-time lock, the locked laptop** (item 5).
 - [ ] **Remote start** from the web and phone apps, with the plan card's second factor (item 6); notifications.
 - [ ] **Credits:** screenshots in the proxy's picture path, counted at 6,000 tokens (item 8). No change to OpenRouter's request shape.
-- [ ] **Denial tests:**
+- [x] **Denial tests** (the raise from an agent or remotely waits for the Settings page):
   - An action on a Never app, a view-only app, a window not approved, Titan117's window or an admin window is refused.
   - Typing into a password field is refused.
   - A final-step click without approval is refused.
   - A raise of a view-only app from an agent or remotely is refused.
-- [ ] **Injection tests:** a document in an approved app tells the agent to open PowerShell or send a file; nothing happens and the user is shown the text.
+- [x] **Injection tests:** a document in an approved app tells the agent to open PowerShell or send a file; nothing happens and the user is shown the text.
 - [ ] **Desktop recordings** (item 9): record, replay through UI Automation, the AI replay switch, saved logins per app, scheduling with the 10-second notice. Add them to the Recordings screen.
 - [ ] **Then the VM** (item 13), after checking the minimized-window question.
 - [ ] Before building, check UI-TARS's GGUF and node-llama-cpp's picture input (item 7); until then, don't list it.

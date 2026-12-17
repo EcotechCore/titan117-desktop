@@ -142,7 +142,9 @@ Planned on Opus; a Fable session builds it from decisions §89. Nothing here blo
   - desktop recordings replay without AI by default;
   - the VM's network is off by default.
 - [ ] **Schedules:** I read your answer as "recordings of desktop apps may run on a schedule (with a 10-second notice), but computer use itself is started by you, at the laptop or from the phone". Say if computer use itself should also run on a schedule.
-- [ ] **Say go** for the Fable coding session (desktop first). It starts nothing until you do.
+- [x] ~~**Say go** for the Fable coding session~~ Said 17 Dec 2026; the first slice is built (decisions §89, "As built").
+- [x] ~~**Esc twice: stop or pause?**~~ Decided 17 Dec 2026: your own mouse or keys pause it, and a box with **Continue** and **Stop** shows while paused; Esc twice stops it (decisions §89.5).
+- [ ] **See the helper run.** Smart App Control blocks the unsigned helper on your laptop, so it has only been checked in GitHub's Windows build (`pnpm check:helper`). It passed there on 17 Dec 2026, but only refusals were checked. Once the app is signed, open Notepad and ask Titan: "Use Notepad to write a short note". Approve the plan card and watch the bar. Then move your mouse: the bar should say "Paused: you took over" with Continue and Stop. Press Continue, then try Esc twice, which should end the task.
 - [ ] **When it's built, try it at the laptop:**
   - Ask Titan to copy a few rows from one app into Excel. Approve the plan card. Check that Edge stays view only, that a "Send" button asks, and that Esc twice and moving your mouse stop it.
   - Record a desktop app, replay it, then schedule it and watch the 10-second notice.

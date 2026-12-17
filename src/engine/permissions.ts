@@ -14,6 +14,7 @@
 import { dirname } from 'node:path'
 import type { ApprovalAnswer, Risk, ToolCall } from '../shared/protocol'
 import type { BrowserAccess, BrowserHost } from './lib/browser'
+import type { ComputerAccess, ComputerHost, ComputerPicture } from './lib/computer/service'
 import {
   checkWritable,
   createFileAccess,
@@ -102,7 +103,7 @@ export interface CallContext {
 }
 
 export type CallOutcome =
-  | { status: 'done'; output: string; costUsd?: number }
+  | { status: 'done'; output: string; costUsd?: number; pictures?: ComputerPicture[] }
   /** The layer or the user said no. The tool did not run. */
   | { status: 'refused'; output: string }
   /** The tool ran and failed. */
@@ -167,6 +168,8 @@ export interface Services {
   skills?: SkillStore
   records?: RecordStore
   browser?: BrowserHost
+  /** The user's desktop apps (decisions §89). */
+  computer?: ComputerHost
   speech?: (files: ReturnType<typeof createFileAccess>) => SpeechAccess
   /** Where each task's scratch folder lives (scripts). */
   scratchRoot?: string
@@ -369,6 +372,8 @@ export function createPermissionLayer(deps: {
       alwaysLabel?: string | null
       laptopOnly: boolean
       category?: RemoteCategory | null
+      /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
+      elsewhere?: Promise<boolean>
     }
   ): Promise<ApprovalAnswer | 'cancelled'> {
     const approval = store.createApproval({
@@ -392,6 +397,11 @@ export function createPermissionLayer(deps: {
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
+      void input.elsewhere?.then((yes) => {
+        if (!waiting.has(approval.id)) return
+        store.answerApproval(approval.id, yes ? 'approved' : 'denied', 'window')
+        resolve(yes ? 'approve' : 'deny')
+      })
     })
     waiting.delete(approval.id)
     if (answer === 'cancelled') store.answerApproval(approval.id, 'expired', 'task cancelled')
@@ -490,7 +500,7 @@ export function createPermissionLayer(deps: {
     const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
-    const ask = async (asked: string): Promise<boolean> => {
+    const ask = async (asked: string, elsewhere?: Promise<boolean>): Promise<boolean> => {
       // A final step's label may show an amount: the money rule reads it (decisions §77).
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
@@ -503,7 +513,8 @@ export function createPermissionLayer(deps: {
         summary,
         args: {},
         canAlways: false,
-        laptopOnly: true
+        laptopOnly: true,
+        ...(elsewhere ? { elsewhere } : {})
       })
       return answer === 'approve' || answer === 'always'
     }
@@ -551,6 +562,10 @@ export function createPermissionLayer(deps: {
     const browser: BrowserAccess = p.browser
       ? needService(services.browser, 'The browser').forTask(ctx.taskId, net)
       : denied<BrowserAccess>('the browser')
+
+    const computer: ComputerAccess = p.computer
+      ? needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask)
+      : denied<ComputerAccess>('desktop apps')
 
     const memory: MemoryAccess = p.memory
       ? createMemoryAccess({
@@ -1461,6 +1476,7 @@ export function createPermissionLayer(deps: {
       net: p.network ? net : denied<TaskNet>('the network'),
       shell,
       browser,
+      computer,
       memory,
       skills,
       records,
@@ -1539,7 +1555,8 @@ export function createPermissionLayer(deps: {
         return {
           status: 'done',
           output: tool.untrustedOutput ? wrapUntrusted(result.output, tool.name) : result.output,
-          ...(costUsd ? { costUsd } : {})
+          ...(costUsd ? { costUsd } : {}),
+          ...(result.pictures?.length ? { pictures: result.pictures } : {})
         }
       } catch (error) {
         if (error instanceof PermissionError) return refuse(call, ctx, error.message)
@@ -1644,6 +1661,7 @@ export function createPermissionLayer(deps: {
     async release(taskId) {
       states.delete(taskId)
       await services.browser?.release(taskId)
+      await services.computer?.release(taskId)
     },
 
     useServices(more) {

@@ -639,7 +639,11 @@ export function createRuntime(deps: {
             callId: call.id,
             name: call.name,
             output: outcome.output,
-            ...(outcome.status === 'done' ? {} : { isError: true })
+            ...(outcome.status === 'done' ? {} : { isError: true }),
+            // A screenshot stays on the laptop with the task; the model gets the latest few.
+            ...(outcome.status === 'done' && outcome.pictures?.length
+              ? { pictures: outcome.pictures.map((p) => store.addPicture(taskId, p)) }
+              : {})
           })
           // The first folder it works in places the task under that folder in the sidebar.
           if (outcome.status === 'done' && !store.getTask(taskId)?.folder) {

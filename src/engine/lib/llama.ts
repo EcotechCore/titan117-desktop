@@ -114,7 +114,11 @@ export function toHistory(system: string, messages: ChatMessage[]): ChatHistoryI
       }
     } else {
       const item = calls.get(m.callId)
-      if (item) item.result = m.output
+      // A screenshot is named, not shown: these models read text only.
+      if (item)
+        item.result = m.pictures?.length
+          ? `${m.output}\n[This model can't see the picture. Read the window with computer_controls instead.]`
+          : m.output
     }
   }
   if (!current) out.push({ type: 'model', response: [] })

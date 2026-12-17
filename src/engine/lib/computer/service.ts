@@ -1,0 +1,713 @@
+/**
+ * Computer use on the user's own desktop (decisions §89). One task at a time
+ * may use the desktop, and only inside the apps the user approved on the plan
+ * card, each at its level. Everything here is called through the permission
+ * layer's tools; the helper checks the window again before every action.
+ *
+ *   - the plan card: what will be done and in which apps, once;
+ *   - after that, looking, clicking and typing in those apps run;
+ *   - a control that sends, pays, deletes or publishes, and a control whose
+ *     name can't be read, ask every time, on the laptop only;
+ *   - an app that wasn't on the card asks before it is used;
+ *   - the user's own mouse or keyboard pauses it; Esc twice or Stop ends it.
+ */
+import { PermissionError } from '../folders'
+import { FINAL_STEP } from '../final-step'
+import type { ComputerHelper } from './helper'
+import {
+  appName,
+  isBrowser,
+  levelFor,
+  levelWords,
+  reachWarning,
+  type AppFacts,
+  type AppLevel,
+  type ComputerSettings
+} from './levels'
+
+export interface ComputerPicture {
+  mime: 'image/jpeg'
+  width: number
+  height: number
+  data: Buffer
+}
+
+/** A point in the last screenshot, or a control's number from the last list. */
+export type Target = { x: number; y: number } | { control: number }
+
+export interface ComputerAccess {
+  /** The app windows that are open, with what each may be used for. Never-apps are left out. */
+  apps(): Promise<{ name: string; title: string; level: AppLevel }[]>
+  /** Show the plan card (§89.3). Resolves with the apps approved, or throws when the user says no. */
+  plan(plan: string, apps: string[]): Promise<string[]>
+  /** Bring one of the task's apps to the front, or start it again if it was closed. */
+  open(app: string): Promise<string>
+  screenshot(): Promise<{ picture: ComputerPicture; note: string }>
+  controls(app?: string): Promise<string>
+  click(target: Target, button?: 'left' | 'right' | 'middle', count?: number): Promise<string>
+  type(text: string): Promise<string>
+  key(keys: string): Promise<string>
+  scroll(
+    target: Target,
+    direction: 'up' | 'down' | 'left' | 'right',
+    amount: number
+  ): Promise<string>
+  drag(from: Target, to: Target): Promise<string>
+}
+
+export interface ComputerHost {
+  /**
+   * `ask` shows a laptop-only card and resolves true on yes. `elsewhere` answers the same
+   * card from outside the window: the paused bar's Continue and Stop.
+   */
+  forTask(
+    taskId: string,
+    ask: (summary: string, elsewhere?: Promise<boolean>) => Promise<boolean>
+  ): ComputerAccess
+  /** The task's run ended: the bar goes, the user's windows come back. */
+  release(taskId: string): Promise<void>
+  close(): void
+}
+
+interface Window {
+  hwnd: number
+  title: string
+  path: string
+  elevated: boolean
+  minimized: boolean
+  level: string | null
+  own: boolean
+}
+
+interface Control {
+  type: string
+  name: string
+  password: boolean
+  enabled: boolean
+  x?: number
+  y?: number
+  value?: string
+}
+
+interface Approved {
+  facts: AppFacts
+  level: Exclude<AppLevel, 'never'>
+  name: string
+}
+
+interface Session {
+  taskId: string
+  apps: Map<string, Approved>
+  /** How the last screenshot maps onto the screen. */
+  view: { left: number; top: number; sx: number; sy: number } | null
+  controls: Control[]
+  paused: boolean
+  stopped: boolean
+  /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
+  bar: { answer: Promise<boolean>; settle(yes: boolean): void } | null
+}
+
+/** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
+const QUIET_UNNAMED = new Set([
+  'Edit',
+  'Document',
+  'Text',
+  'DataItem',
+  'DataGrid',
+  'Table',
+  'List',
+  'Tree',
+  'ComboBox',
+  'Spinner',
+  'Slider',
+  'ScrollBar',
+  'Header',
+  'HeaderItem',
+  'TitleBar',
+  'StatusBar',
+  'Tab'
+])
+const PRESSABLE = new Set([
+  'Button',
+  'SplitButton',
+  'MenuItem',
+  'Hyperlink',
+  'ListItem',
+  'TabItem',
+  'CheckBox',
+  'RadioButton',
+  'TreeItem'
+])
+/** Shortcuts that act like a final step in most apps: send, print, delete for good. */
+const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ctrl+shift+enter'])
+
+/** How far below or above a field a button still counts as that field's button, in screen pixels. */
+const NEAR = 150
+
+const key = (path: string): string => path.toLowerCase()
+const quote = (text: string): string => `"${text.slice(0, 80)}"`
+
+/** "Ctrl + S" and "control+s" are the same keys. */
+export function normalKeys(keys: string): string {
+  const order = ['ctrl', 'alt', 'shift']
+  const parts = keys
+    .toLowerCase()
+    .split('+')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((p) => (p === 'control' ? 'ctrl' : p === 'return' ? 'enter' : p === 'del' ? 'delete' : p))
+  const mods = order.filter((m) => parts.includes(m))
+  const rest = parts.filter((p) => !order.includes(p))
+  return [...mods, ...rest].join('+')
+}
+
+export function createComputerHost(deps: {
+  helper(): ComputerHelper
+  /** Why it can't work on this laptop, or null. */
+  problem(): string | null
+  settings(): ComputerSettings
+  /** Titan117's own programs: never used, never shown. */
+  own(): string[]
+  /** Esc twice or the bar's Stop: the task is stopped. */
+  onStop?(taskId: string): void
+}): ComputerHost {
+  let active: Session | null = null
+  let helper: ComputerHelper | null = null
+  const facts = new Map<string, AppFacts>()
+
+  function theHelper(): ComputerHelper {
+    const problem = deps.problem()
+    if (problem) throw new PermissionError(problem)
+    if (helper) return helper
+    helper = deps.helper()
+    helper.onEvent((event) => {
+      if (!active) return
+      if (event.event === 'took-over') {
+        if (active.paused) return
+        active.paused = true
+        let settle: (yes: boolean) => void = () => undefined
+        const answer = new Promise<boolean>((resolve) => (settle = resolve))
+        active.bar = { answer, settle }
+      } else if (event.event === 'continue') {
+        active.paused = false
+        active.bar?.settle(true)
+        active.bar = null
+      } else if (event.event === 'stop') {
+        active.stopped = true
+        active.bar?.settle(false)
+        active.bar = null
+        deps.onStop?.(active.taskId)
+      }
+    })
+    return helper
+  }
+
+  async function factsOf(path: string): Promise<AppFacts> {
+    const known = facts.get(key(path))
+    if (known) return known
+    const read = await theHelper().call<AppFacts>('facts', { path })
+    const clean: AppFacts = {
+      path,
+      original: String(read.original ?? ''),
+      product: String(read.product ?? ''),
+      signer: String(read.signer ?? '')
+    }
+    facts.set(key(path), clean)
+    return clean
+  }
+
+  async function levelOf(path: string): Promise<{ facts: AppFacts; level: AppLevel }> {
+    const f = await factsOf(path)
+    return { facts: f, level: levelFor(f, deps.settings(), deps.own()) }
+  }
+
+  async function openWindows(): Promise<Window[]> {
+    const { windows } = await theHelper().call<{ windows: Window[] }>('windows')
+    return windows.filter((w) => w.path && !w.own)
+  }
+
+  async function sendPolicy(session: Session): Promise<void> {
+    await theHelper().call('policy', {
+      apps: [...session.apps.values()].map((a) => ({ path: a.facts.path, level: a.level })),
+      own: deps.own()
+    })
+  }
+
+  function barText(session: Session): string {
+    const names = [...session.apps.values()].filter((a) => a.level !== 'view').map((a) => a.name)
+    const shown = names.length ? names.slice(0, 2).join(' and ') : 'your screen'
+    return `Titan is using ${shown}${names.length > 2 ? ' and more' : ''}`
+  }
+
+  async function end(session: Session): Promise<void> {
+    if (active === session) active = null
+    if (!helper) return
+    for (const [cmd, args] of [
+      ['watch', { on: false }],
+      ['bar', { text: '' }],
+      ['restore', {}],
+      ['policy', { apps: [], own: deps.own() }]
+    ] as const)
+      await helper.call(cmd, args).catch(() => undefined)
+  }
+
+  return {
+    forTask(taskId, ask) {
+      /** A card the user answers with their own mouse: that isn't taking over. */
+      async function card(summary: string, elsewhere?: Promise<boolean>): Promise<boolean> {
+        const h = theHelper()
+        await h.call('watch', { on: false }).catch(() => undefined)
+        try {
+          return await ask(summary, elsewhere)
+        } finally {
+          if (active && !active.stopped) {
+            active.paused = false
+            active.bar = null
+            await h.call('watch', { on: true }).catch(() => undefined)
+          }
+        }
+      }
+
+      /** The task's session, ready to act: a plan was approved, nobody stopped it, the user isn't using the mouse. */
+      async function ready(): Promise<Session> {
+        const session = active
+        if (!session || session.taskId !== taskId)
+          throw new PermissionError(
+            active
+              ? 'Another task is using the desktop right now. Only one can at a time; try again when it is done.'
+              : 'Show the user your plan with computer_plan first: what you will do and in which apps.'
+          )
+        if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
+        if (session.paused) {
+          // The paused bar asks the same thing; whichever is answered first counts.
+          const yes = await card(
+            'Paused: you took over the mouse or keyboard. Let Titan continue?',
+            session.bar?.answer
+          )
+          if (!yes) {
+            session.stopped = true
+            deps.onStop?.(taskId)
+            throw new PermissionError('The user took over and chose not to continue. Stop here.')
+          }
+        }
+        return session
+      }
+
+      async function shoot(
+        session: Session
+      ): Promise<{ picture: ComputerPicture; windows: number }> {
+        const shot = await theHelper().call<{
+          jpeg: string
+          width: number
+          height: number
+          screenWidth: number
+          screenHeight: number
+          left: number
+          top: number
+          windows: number
+        }>('screenshot', { maxSide: 1370 })
+        session.view = {
+          left: shot.left,
+          top: shot.top,
+          sx: shot.screenWidth / shot.width,
+          sy: shot.screenHeight / shot.height
+        }
+        return {
+          picture: {
+            mime: 'image/jpeg',
+            width: shot.width,
+            height: shot.height,
+            data: Buffer.from(shot.jpeg, 'base64')
+          },
+          windows: shot.windows
+        }
+      }
+
+      /** A screen point for what the model named. */
+      async function point(session: Session, target: Target): Promise<{ x: number; y: number }> {
+        if ('control' in target) {
+          const control = session.controls[target.control - 1]
+          if (!control || control.x === undefined || control.y === undefined)
+            throw new PermissionError(
+              `There is no control ${target.control} in the last list. Read the controls again.`
+            )
+          return { x: control.x, y: control.y }
+        }
+        if (!session.view) await shoot(session)
+        const view = session.view!
+        if (
+          !Number.isFinite(target.x) ||
+          !Number.isFinite(target.y) ||
+          target.x < 0 ||
+          target.y < 0
+        )
+          throw new PermissionError('That point is not on the screen.')
+        return {
+          x: Math.round(view.left + target.x * view.sx),
+          y: Math.round(view.top + target.y * view.sy)
+        }
+      }
+
+      /**
+       * The window at a point must belong to an approved app. One that isn't
+       * on the plan asks first (§89.3); a never-app is refused outright.
+       */
+      async function appAt(session: Session, at: { x: number; y: number }): Promise<Approved> {
+        const { window } = await theHelper().call<{ window?: Window }>('window-at', at)
+        if (!window) throw new PermissionError('There is no window there. Nothing was done.')
+        if (window.own)
+          throw new PermissionError("That is Titan117's own window, which is never used.")
+        if (window.elevated || !window.path)
+          throw new PermissionError(
+            'That window runs as administrator, which Titan117 never controls. Nothing was done.'
+          )
+        const known = session.apps.get(key(window.path))
+        if (known) return known
+        return addApp(session, window.path)
+      }
+
+      async function addApp(session: Session, path: string): Promise<Approved> {
+        const { facts: f, level } = await levelOf(path)
+        const name = appName(f)
+        if (level === 'never')
+          throw new PermissionError(`${name} is never used by Titan117. Nothing was done.`)
+        const warning = reachWarning(f)
+        const yes = await card(
+          `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+        )
+        if (!yes)
+          throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
+        const approved: Approved = { facts: f, level, name }
+        session.apps.set(key(path), approved)
+        await sendPolicy(session)
+        await theHelper().call('bar', { text: barText(session) })
+        return approved
+      }
+
+      /** Read the control at a point and ask when pressing it is a final step or can't be read. */
+      async function mayPress(
+        at: { x: number; y: number },
+        app: Approved,
+        what: string
+      ): Promise<string> {
+        if (app.level === 'view')
+          throw new PermissionError(
+            `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
+          )
+        const control = await theHelper().call<Control>('at', at)
+        const name = String(control.name ?? '').trim()
+        const type = String(control.type ?? '')
+        if (name && FINAL_STEP.test(name)) {
+          const yes = await card(
+            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
+          )
+          if (!yes)
+            throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
+        } else if (!name && !QUIET_UNNAMED.has(type)) {
+          const yes = await card(
+            `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.`
+          )
+          if (!yes) throw new PermissionError("You didn't approve that click. Nothing was clicked.")
+        }
+        return name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control'
+      }
+
+      async function frontApp(session: Session): Promise<{ window: Window; app: Approved }> {
+        const { window } = await theHelper().call<{ window?: Window }>('foreground')
+        if (!window || !window.path)
+          throw new PermissionError('No window is in front. Click the app first.')
+        const app = session.apps.get(key(window.path))
+        if (!app)
+          throw new PermissionError(
+            `The window in front (${quote(window.title)}) isn't one of this task's apps. Click the app you mean first.`
+          )
+        if (app.level !== 'full')
+          throw new PermissionError(
+            `${app.name} is ${app.level === 'view' ? 'view only' : 'click only'}: typing and shortcuts aren't allowed there. Nothing was done.`
+          )
+        return { window, app }
+      }
+
+      async function listControls(hwnd: number): Promise<Control[]> {
+        const read = await theHelper().call<{ controls: Control[] }>('controls', { hwnd, max: 250 })
+        return read.controls
+      }
+
+      return {
+        async apps() {
+          const seen = new Map<string, { name: string; title: string; level: AppLevel }>()
+          for (const w of await openWindows()) {
+            if (w.elevated || seen.has(key(w.path))) continue
+            const { facts: f, level } = await levelOf(w.path)
+            if (level === 'never') continue
+            seen.set(key(w.path), { name: appName(f), title: w.title, level })
+          }
+          return [...seen.values()]
+        },
+
+        async plan(plan, wanted) {
+          if (active && active.taskId !== taskId)
+            throw new PermissionError(
+              'Another task is using the desktop right now. Only one can at a time; try again when it is done.'
+            )
+          if (!plan.trim()) throw new PermissionError('Say what you will do.')
+          if (wanted.length === 0 || wanted.length > 8)
+            throw new PermissionError('Name the apps the plan needs: at least one, at most eight.')
+          const windows = (await openWindows()).filter((w) => !w.elevated)
+          const chosen = new Map<string, Approved>()
+          for (const want of wanted) {
+            const needle = want.trim().toLowerCase()
+            if (!needle) continue
+            let found: Approved | null = null
+            let never: string | null = null
+            for (const w of windows) {
+              const { facts: f, level } = await levelOf(w.path)
+              const file = (w.path.split(/[\\/]/).pop() ?? '').toLowerCase().replace(/\.exe$/, '')
+              const name = appName(f)
+              if (
+                name.toLowerCase().includes(needle) ||
+                needle.includes(name.toLowerCase()) ||
+                file === needle ||
+                w.title.toLowerCase().includes(needle)
+              ) {
+                if (level === 'never') never = name
+                else {
+                  found = { facts: f, level, name }
+                  break
+                }
+              }
+            }
+            if (!found)
+              throw new PermissionError(
+                never
+                  ? `${never} is never used by Titan117 (terminals, admin tools, password managers and Titan117 itself are off limits). Make a plan without it.`
+                  : `"${want}" isn't open. Ask the user to open it, then make the plan again. Open apps: ${
+                      (await this.apps()).map((a) => a.name).join(', ') || 'none'
+                    }.`
+              )
+            chosen.set(key(found.facts.path), found)
+          }
+          const lines = [...chosen.values()].map((a) => {
+            const warning = reachWarning(a.facts)
+            return `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
+          })
+          const yes = await ask(
+            [
+              'Let Titan use your desktop for this?',
+              plan.trim().slice(0, 1500),
+              'Apps:',
+              ...lines,
+              'Buttons that send, pay, delete or publish will still ask each time. Your other windows are hidden while it works; press Esc twice or move your mouse to stop it.'
+            ].join('\n')
+          )
+          if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
+          const session: Session = {
+            taskId,
+            apps: chosen,
+            view: null,
+            controls: [],
+            paused: false,
+            stopped: false,
+            bar: null
+          }
+          active = session
+          const h = theHelper()
+          await sendPolicy(session)
+          await h.call('hide')
+          await h.call('bar', { text: barText(session) })
+          await h.call('watch', { on: true })
+          return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
+        },
+
+        async open(wanted) {
+          const session = await ready()
+          const needle = wanted.trim().toLowerCase()
+          const app = [...session.apps.values()].find(
+            (a) =>
+              needle &&
+              (a.name.toLowerCase().includes(needle) || needle.includes(a.name.toLowerCase()))
+          )
+          // Only the plan's apps: a new one is asked for when the agent clicks in it, never started here.
+          if (!app)
+            throw new PermissionError(
+              `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}). Nothing was started.`
+            )
+          const window = (await openWindows()).find((w) => key(w.path) === key(app.facts.path))
+          if (window) {
+            await theHelper().call('activate', { hwnd: window.hwnd })
+            return `Brought ${app.name} to the front`
+          }
+          await theHelper().call('launch', { path: app.facts.path })
+          return `Started ${app.name}`
+        },
+
+        async screenshot() {
+          const session = await ready()
+          const shot = await shoot(session)
+          return {
+            picture: shot.picture,
+            note: shot.windows
+              ? `The screen, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
+              : "None of this task's apps is on screen (they may be minimized). Everything else is black."
+          }
+        },
+
+        async controls(appWanted) {
+          const session = await ready()
+          let hwnd: number
+          let title: string
+          if (appWanted) {
+            const needle = appWanted.trim().toLowerCase()
+            const match = (await openWindows()).find((w) => {
+              const app = session.apps.get(key(w.path))
+              return (
+                app &&
+                (app.name.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
+              )
+            })
+            if (!match)
+              throw new PermissionError(
+                `No window of "${appWanted}" is open among this task's apps.`
+              )
+            hwnd = match.hwnd
+            title = match.title
+          } else {
+            const { window } = await theHelper().call<{ window?: Window }>('foreground')
+            if (!window || !session.apps.has(key(window.path)))
+              throw new PermissionError(
+                "The window in front isn't one of this task's apps. Name the app whose controls you want."
+              )
+            hwnd = window.hwnd
+            title = window.title
+          }
+          if (!session.view) await shoot(session)
+          const view = session.view!
+          session.controls = await listControls(hwnd)
+          const lines = session.controls.map((c, i) => {
+            const at =
+              c.x === undefined || c.y === undefined
+                ? ''
+                : ` at (${Math.round((c.x - view.left) / view.sx)}, ${Math.round((c.y - view.top) / view.sy)})`
+            const value = c.password ? ' (a password field)' : c.value ? ` = ${quote(c.value)}` : ''
+            return `[${i + 1}] ${c.type}${c.name ? ` ${quote(c.name)}` : ''}${value}${c.enabled ? '' : ' (disabled)'}${at}`
+          })
+          return [
+            `Window: ${title}`,
+            'Controls (use the number with computer_click):',
+            ...lines
+          ].join('\n')
+        },
+
+        async click(target, button = 'left', count = 1) {
+          const session = await ready()
+          const at = await point(session, target)
+          const app = await appAt(session, at)
+          const what = count > 1 ? 'Double-click' : button === 'right' ? 'Right-click' : 'Click'
+          const name = await mayPress(at, app, what)
+          await theHelper().call('click', { ...at, button, count })
+          return `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}`
+        },
+
+        async type(text) {
+          const session = await ready()
+          if (!text) throw new PermissionError('There is nothing to type.')
+          if (/[\r\n]/.test(text))
+            throw new PermissionError(
+              'Type one line at a time; press Enter with computer_key when a new line is wanted.'
+            )
+          const { app } = await frontApp(session)
+          const focused = await theHelper().call<{ control?: Control }>('focused')
+          if (focused.control?.password)
+            throw new PermissionError(
+              'That is a password field. Titan117 never types a password: ask the user to type it, then continue.'
+            )
+          await theHelper().call('type', { text })
+          return `Typed ${text.length} characters in ${app.name}`
+        },
+
+        async key(keys) {
+          const session = await ready()
+          const combo = normalKeys(keys)
+          if (!combo) throw new PermissionError('Name a key, such as enter or ctrl+s.')
+          if (/\b(win|windows|meta|cmd|super)\b/.test(combo))
+            throw new PermissionError(
+              'The Windows key is never pressed (it opens the Start menu and the Run box).'
+            )
+          const { window, app } = await frontApp(session)
+          const focused = (await theHelper().call<{ control?: Control }>('focused')).control
+          const type = focused?.type ?? ''
+          const name = (focused?.name ?? '').trim()
+          const inText = type === 'Edit' || type === 'Document'
+          let question: string | null = null
+          if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText))
+            question = `Press ${combo} in ${app.name}? That shortcut may send, print or delete.`
+          else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
+            if (name && FINAL_STEP.test(name))
+              question = `Press ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
+            else if (!name)
+              question = `Press a control in ${app.name} that Titan117 can't read the name of?`
+          } else if (combo === 'enter' && type !== 'Document') {
+            // Enter in a form presses its main button, and in a chat box it sends: ask when a
+            // button that sends or pays sits beside the field. One far away (a toolbar's
+            // Delete, a ribbon's Share) isn't what Enter presses.
+            const final = (await listControls(window.hwnd)).find(
+              (c) =>
+                c.enabled &&
+                /Button/.test(c.type) &&
+                FINAL_STEP.test(c.name) &&
+                (focused?.y === undefined || c.y === undefined || Math.abs(c.y - focused.y) <= NEAR)
+            )
+            if (final)
+              question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
+          }
+          if (question && !(await card(question)))
+            throw new PermissionError("You didn't approve that key. Nothing was pressed.")
+          await theHelper().call('key', { keys: combo })
+          return `Pressed ${combo} in ${app.name}`
+        },
+
+        async scroll(target, direction, amount) {
+          const session = await ready()
+          const at = await point(session, target)
+          const app = await appAt(session, at)
+          if (app.level === 'view')
+            throw new PermissionError(`${app.name} is view only. Nothing was done.`)
+          const n = Math.max(1, Math.min(20, Math.round(amount) || 3))
+          await theHelper().call('scroll', {
+            ...at,
+            dx: direction === 'left' ? -n : direction === 'right' ? n : 0,
+            dy: direction === 'up' ? -n : direction === 'down' ? n : 0
+          })
+          return `Scrolled ${direction} in ${app.name}`
+        },
+
+        async drag(from, to) {
+          const session = await ready()
+          const a = await point(session, from)
+          const b = await point(session, to)
+          const app = await appAt(session, a)
+          const target = await appAt(session, b)
+          for (const each of [app, target])
+            if (each.level !== 'full')
+              throw new PermissionError(
+                `${each.name} is ${each.level === 'view' ? 'view only' : 'click only'}: dragging isn't allowed there. Nothing was done.`
+              )
+          // Dropping onto a control that deletes or sends is a final step too.
+          await mayPress(b, target, 'Drop onto')
+          await theHelper().call('drag', { x: a.x, y: a.y, x2: b.x, y2: b.y })
+          return `Dragged in ${app.name}${target === app ? '' : ` to ${target.name}`}`
+        }
+      }
+    },
+
+    async release(taskId) {
+      if (active?.taskId === taskId) await end(active)
+    },
+
+    close() {
+      active = null
+      helper?.close()
+      helper = null
+    }
+  }
+}
