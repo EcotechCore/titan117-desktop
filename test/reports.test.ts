@@ -117,6 +117,27 @@ describe('error reports', () => {
     expect((await call(engine, 'PUT', '/v1/reports', { mode: 'loud' })).status).toBe(400)
   })
 
+  it('a crash the window missed is offered once when it connects, only when the setting is "always ask"', async () => {
+    engine = await testEngine()
+    expect((await call(engine, 'POST', '/v1/report-crash', {})).body.crash).toBeNull()
+    engine.parts.log.capture('runtime', new Error('not a crash'))
+    expect((await call(engine, 'POST', '/v1/report-crash', {})).body.crash).toBeNull()
+    const id = engine.parts.log.capture('window crash', new Error('The window stopped'))
+    expect((await call(engine, 'POST', '/v1/report-crash', {})).body.crash).toEqual({
+      errorId: id,
+      source: 'window crash'
+    })
+    // Once: a second window load doesn't offer it again.
+    expect((await call(engine, 'POST', '/v1/report-crash', {})).body.crash).toBeNull()
+    // The report about it holds the crash.
+    const draft = (await call(engine, 'POST', '/v1/reports', { errorRef: id })).body.report
+    expect(draft.report).toMatchObject({ feature: 'window crash', message: 'The window stopped' })
+
+    await call(engine, 'PUT', '/v1/reports', { mode: 'never' })
+    engine.parts.log.capture('engine crash', new Error('The engine stopped'))
+    expect((await call(engine, 'POST', '/v1/report-crash', {})).body.crash).toBeNull()
+  })
+
   it('every caught error tells the window, so it can offer a report', async () => {
     engine = await testEngine()
     const id = engine.parts.log.capture('browser', new Error('x'))

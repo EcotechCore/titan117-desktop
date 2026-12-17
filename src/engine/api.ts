@@ -1322,6 +1322,9 @@ export function createApi(deps: {
           })
         }
       }
+      case 'POST report-crash':
+        // Asked once by a window as it connects: a crash it missed (19.1).
+        return { crash: need(deps.reports).takeCrash() }
       case 'POST reports/:id/send':
         return { report: await need(deps.reports).send(id!, String(field(body, 'note') ?? '')) }
       case 'DELETE reports/:id':

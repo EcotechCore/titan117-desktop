@@ -21,6 +21,7 @@ import { dirname, join, normalize, sep } from 'path'
 import { DEFAULT_AWAKE, isAwakeMode, shouldStayAwake, type AwakeMode } from '../shared/awake'
 import { allowedFolder, findEditors, openInEditor } from './lib/editors'
 import { devDataDir } from './lib/dev-data'
+import { createReopenGate, windowCrashMessage } from './lib/window-crash'
 import { GitHubSignIn } from './lib/github'
 import {
   SANDBOX_HOST,
@@ -744,6 +745,8 @@ function registerBridge(): void {
 
 /** The app's own window, where a picture from "Ask about the screen" goes (decisions §80). */
 let appWindow: BrowserWindow | null = null
+/** A page that crashes as it loads is reopened at most three times in ten minutes. */
+const mayReopenWindow = createReopenGate()
 
 function createWindow(): void {
   const mainWindow = new BrowserWindow({
@@ -783,6 +786,15 @@ function createWindow(): void {
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
     if (isSafeExternalUrl(url)) shell.openExternal(url)
     return { action: 'deny' }
+  })
+
+  // The window's page crashed: reopen it, and the engine keeps the crash as an
+  // error the reopened window offers to report (19.1). The dump stays here.
+  mainWindow.webContents.on('render-process-gone', (_event, details) => {
+    const message = windowCrashMessage(details)
+    if (!message || quitting || mainWindow.isDestroyed()) return
+    engine?.postMessage({ type: 'windowCrashed', message })
+    if (mayReopenWindow()) mainWindow.webContents.reload()
   })
 
   // The window never navigates away from the app's own page.
