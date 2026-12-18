@@ -209,33 +209,49 @@ namespace Titan117.Computer
             // only sending, publishing, posting and submitting pass; paying, ordering and deleting never.
             if (!asked && FinalStep.Is((string)d["name"]) && !(unasked && FinalStep.PassesUnasked((string)d["name"])))
                 throw new Refused("\"" + d["name"] + "\" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.");
+            // The effect is checked (decisions §90.10): the control's own state where it has one,
+            // otherwise whether the window came to look different. `effect` says which.
             object pattern;
             bool done = false;
+            string effect = null;
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
             {
                 InvokePattern p = (InvokePattern)pattern;
+                byte[] before = Direct.Look(w.Rect);
                 done = Replay.Soon(delegate () { p.Invoke(); });
                 d["how"] = "invoke";
+                // A press has no state to read back. It is never pressed a second time with the
+                // mouse when nothing was seen: "unseen" tells the engine to look before going on.
+                if (done) effect = Direct.SawChange(w.Rect, before) ? "frame" : "unseen";
             }
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
             {
                 TogglePattern p = (TogglePattern)pattern;
-                done = Replay.Soon(delegate () { p.Toggle(); });
+                ToggleState was = p.Current.ToggleState;
+                done = Replay.Soon(delegate () { p.Toggle(); }) && Direct.Until(delegate () { return p.Current.ToggleState != was; });
                 d["how"] = "toggle";
+                if (done) effect = "state";
             }
             else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern))
             {
                 SelectionItemPattern p = (SelectionItemPattern)pattern;
-                done = Replay.Soon(delegate () { p.Select(); });
+                done = Replay.Soon(delegate () { p.Select(); }) && Direct.Until(delegate () { return p.Current.IsSelected; });
                 d["how"] = "select";
+                if (done) effect = "state";
             }
             else if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
             {
                 ExpandCollapsePattern p = (ExpandCollapsePattern)pattern;
-                done = Replay.Soon(delegate () { p.Expand(); });
+                done = Replay.Soon(delegate () { p.Expand(); }) && Direct.Until(delegate ()
+                {
+                    ExpandCollapseState now = p.Current.ExpandCollapseState;
+                    return now == ExpandCollapseState.Expanded || now == ExpandCollapseState.PartiallyExpanded;
+                });
                 d["how"] = "expand";
+                if (done) effect = "state";
             }
             d["done"] = done;
+            if (effect != null) d["effect"] = effect;
             if (done) Frames.Acted();
             return d;
         }
@@ -257,7 +273,8 @@ namespace Titan117.Computer
                 ValuePattern p = (ValuePattern)pattern;
                 if (!p.Current.IsReadOnly)
                 {
-                    try { p.SetValue(text); done = true; }
+                    // Read back (decisions §90.10): a field that didn't take the text is clicked and typed into.
+                    try { p.SetValue(text); done = Direct.Until(delegate () { return (p.Current.Value ?? "") == text; }); }
                     catch { done = false; }
                 }
             }

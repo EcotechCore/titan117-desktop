@@ -263,6 +263,18 @@ interface Found extends Control {
   window?: Window
   /** It was used through UI Automation; false: it has to be clicked at its middle. */
   done?: boolean
+  /**
+   * How the helper saw that the app took it (decisions §90.10): the control's own `state`,
+   * a change in the window's `frame`, or `unseen`: a press that showed nothing.
+   */
+  effect?: 'state' | 'frame' | 'unseen'
+}
+
+/** What the helper answers to input sent straight to a window (decisions §90.10). */
+interface Sent {
+  /** False: the app ignored it, and the real mouse or keys are to be used. */
+  done?: boolean
+  how?: string
 }
 
 interface Approved {
@@ -293,6 +305,8 @@ interface Session {
   unaskedFinal: boolean
   /** The final step the action now running pressed without asking, for the activity log. */
   wentUnasked: string | null
+  /** False once the helper turned out not to know input sent straight to a window (an older one). */
+  direct?: boolean
 }
 
 /** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
@@ -738,6 +752,29 @@ export function createComputerHost(deps: {
         } catch (e) {
           if (e instanceof PermissionError)
             throw new PermissionError(`Control #${n} wasn't used. ${e.message}`)
+          throw e
+        }
+      }
+
+      /**
+       * Input sent straight to the app's window, without the pointer or the keyboard
+       * (decisions §90.10). The helper makes the same checks as for the real mouse and keys,
+       * then checks the effect. Null or `done: false`: the app ignored it (or the helper is
+       * an older one), and the caller does the same with the real mouse or keys.
+       */
+      async function direct(
+        session: Session,
+        cmd: 'scroll-direct' | 'type-direct',
+        args: Record<string, unknown>
+      ): Promise<Sent | null> {
+        if (session.direct === false) return null
+        try {
+          return await theHelper().call<Sent>(cmd, args)
+        } catch (e) {
+          if (e instanceof Error && /unknown command/i.test(e.message)) {
+            session.direct = false
+            return null
+          }
           throw e
         }
       }
@@ -1208,6 +1245,15 @@ export function createComputerHost(deps: {
               throw new PermissionError(
                 `Control #${n} changed while it was being used. Read the controls again.`
               )
+            // The app took it and nothing was seen to change: it is never pressed a second
+            // time with the mouse (decisions §90.10). The model is told to look.
+            if (plain && now.done && now.effect === 'unseen')
+              return {
+                text: `${said}. Nothing was seen to change on the screen: look before the next step.`,
+                ...(crop ? { crop } : {})
+              }
+            // The app ignored it: the real mouse, unless the user took over meanwhile.
+            if (plain && !now.done) await ready()
             if (!plain || !now.done)
               await theHelper().call('click', {
                 ...middle(now, n),
@@ -1264,6 +1310,8 @@ export function createComputerHost(deps: {
             const filled = await numbered(session, n, 'control-fill', { text })
             const field = seen.name ? quote(seen.name.trim()) : `a ${seen.type.toLowerCase()}`
             if (filled.done) return `Put ${text.length} characters in ${field} in ${where.name}`
+            // The field didn't take it: the real mouse and keys, unless the user took over meanwhile.
+            await ready()
             await theHelper().call('click', { ...middle(filled, n), button: 'left', count: 1 })
             await theHelper().call('key', { keys: 'ctrl+a' })
           }
@@ -1273,6 +1321,13 @@ export function createComputerHost(deps: {
             throw new PermissionError(
               'That is a password field. Titan117 never types a password: ask the user to type it, then continue.'
             )
+          // Straight to the field that has the focus where it takes it, read back by the
+          // helper (decisions §90.10). After typing into a numbered field failed above, the
+          // real keys finish what the real mouse started.
+          const sent = into ? null : await direct(session, 'type-direct', { text })
+          if (sent?.done)
+            return `Typed ${text.length} characters in ${app.name}${sent.how === 'changed' ? '. The field shows them differently than typed: read it before going on' : ''}`
+          if (!into) await ready()
           await theHelper().call('type', { text })
           return `Typed ${text.length} characters in ${app.name}`
         },
@@ -1369,12 +1424,18 @@ export function createComputerHost(deps: {
             throw new PermissionError(`${app.name} is view only. Nothing was done.`)
           mayHold(app, keys)
           const n = Math.max(1, Math.min(20, Math.round(amount) || 3))
-          await theHelper().call('scroll', {
+          const by = {
             ...at,
             dx: direction === 'left' ? -n : direction === 'right' ? n : 0,
-            dy: direction === 'up' ? -n : direction === 'down' ? n : 0,
-            ...(keys ? { hold: keys } : {})
-          })
+            dy: direction === 'up' ? -n : direction === 'down' ? n : 0
+          }
+          // Straight to the window where the app takes it: the pointer stays where it is
+          // (decisions §90.10). A held key is the keyboard's, so that goes the old way.
+          const sent = keys ? null : await direct(session, 'scroll-direct', by)
+          if (sent?.done) return `Scrolled ${direction} in ${app.name}`
+          // The app ignored it: the real wheel, unless the user took over meanwhile.
+          if (!keys) await ready()
+          await theHelper().call('scroll', { ...by, ...(keys ? { hold: keys } : {}) })
           return `Scrolled ${direction} in ${app.name}`
         },
 

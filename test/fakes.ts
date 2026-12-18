@@ -177,6 +177,8 @@ export interface FakeControl {
   id?: string
   /** UI Automation can't press or fill it: a replay has to click it. */
   noPattern?: boolean
+  /** UI Automation presses it, and nothing is seen to change on the screen (decisions §90.10). */
+  unseen?: boolean
 }
 
 export interface FakeWindow {
@@ -193,6 +195,8 @@ export interface FakeWindow {
   aumid?: string
   rect: [number, number, number, number]
   controls: FakeControl[]
+  /** The app takes input sent straight to its window (decisions §90.10); without it, it ignores it. */
+  direct?: boolean
 }
 
 export interface FakeComputer {
@@ -220,6 +224,10 @@ export interface FakeComputer {
   framesTaken?: number
   /** An older helper that can't keep frames: the task goes on with screenshots. */
   noFrames?: boolean
+  /** An older helper that doesn't know input sent straight to a window. */
+  noDirect?: boolean
+  /** Called when an app ignored input sent straight to its window, before the fallback. */
+  onIgnored?: () => void
   /** The tasks told to wait for the lock (true) and to go on (false), in order. */
   lockNotes: string[]
   /** Whether a task is using the desktop, each time it changed. */
@@ -418,7 +426,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
                 state.actions.push(
                   `press ${c.name}${unasked && args['asked'] !== true ? ' (not asked)' : ''}`
                 )
-              return { ...found, done: !c.noPattern }
+              return {
+                ...found,
+                done: !c.noPattern,
+                ...(c.noPattern ? {} : { effect: c.unseen ? 'unseen' : 'frame' })
+              }
             }
             if (c.password)
               throw new PermissionError(
@@ -522,6 +534,28 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           case 'key':
             state.actions.push(`key ${String(args['keys'])}`)
             return {}
+          // Straight to the window (decisions §90.10): the same checks as the real input, then
+          // whether the app took it.
+          case 'scroll-direct':
+          case 'type-direct': {
+            if (state.noDirect) throw new PermissionError(`Unknown command: ${cmd}`)
+            const w =
+              cmd === 'scroll-direct' ? at() : state.windows.find((e) => e.hwnd === state.front)
+            if (cmd === 'type-direct' && state.focused?.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never types into one: the user types it.'
+              )
+            if (!w?.direct) {
+              state.onIgnored?.()
+              return { done: false }
+            }
+            state.actions.push(
+              cmd === 'scroll-direct'
+                ? `scroll-direct ${x},${y}`
+                : `type-direct ${String(args['text'])}`
+            )
+            return { done: true, how: cmd === 'scroll-direct' ? 'pattern' : 'typed' }
+          }
           case 'scroll':
             state.actions.push(
               `scroll ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`

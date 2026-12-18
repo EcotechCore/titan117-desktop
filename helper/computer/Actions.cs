@@ -551,7 +551,7 @@ namespace Titan117.Computer
             finally { Release(held); Frames.Acted(); }
         }
 
-        static WindowInfo RequireKeys(string what)
+        internal static WindowInfo RequireKeys(string what)
         {
             Watch.RequireRunning();
             WindowInfo w = Windows.Foreground();

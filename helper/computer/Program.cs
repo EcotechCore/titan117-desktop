@@ -593,6 +593,22 @@ namespace Titan117.Computer
                 case "type":
                     Actions.TypeText(Str(c, "text"));
                     return result;
+                // Straight to the app's window, without the pointer or the keyboard (decisions §90.10).
+                // `done` false: the app ignored it, and the engine uses "scroll" or "type" instead.
+                case "scroll-direct":
+                {
+                    string how = Direct.Scroll(Int(c, "x", 0), Int(c, "y", 0), Int(c, "dx", 0), Int(c, "dy", 0));
+                    result["done"] = how != null;
+                    if (how != null) result["how"] = how;
+                    return result;
+                }
+                case "type-direct":
+                {
+                    string how = Direct.Type(Str(c, "text"));
+                    result["done"] = how != null;
+                    if (how != null) result["how"] = how;
+                    return result;
+                }
                 case "key":
                     Actions.Key(Str(c, "keys"));
                     return result;

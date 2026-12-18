@@ -17,6 +17,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { parseLine } from '../../src/engine/lib/computer/lines'
+import { matchPhrase } from '../../src/shared/computer-phrases'
 import { createComputerHost } from '../../src/engine/lib/computer/service'
 import type { ComputerHelper } from '../../src/engine/lib/computer/helper'
 import { fakeComputer, someWindows } from '../fakes'
@@ -120,14 +121,28 @@ function streamingModel(replies: Reply[]): {
   return { fetch: fake, requests, emitted, ended }
 }
 
-const ACTIONS = new Set(['click', 'type', 'key', 'scroll', 'drag', 'control-press', 'control-fill'])
+const ACTIONS = new Set([
+  'click',
+  'type',
+  'key',
+  'scroll',
+  'drag',
+  'control-press',
+  'control-fill',
+  'scroll-direct',
+  'type-direct'
+])
+const PHRASES_FILE = join(__dirname, 'computer-phrases.json')
 
 /** A desktop whose helper takes a fixed time for each command, and says when it was asked. */
-function timedDesktop(): {
+function timedDesktop(direct = false): {
   host: ReturnType<typeof createComputerHost>
   log: { cmd: string; at: number; done: number }[]
 } {
-  const fake = fakeComputer(someWindows())
+  const windows = someWindows()
+  // `direct`: the app takes input sent straight to its window (decisions §90.10).
+  for (const w of windows) w.direct = direct
+  const fake = fakeComputer(windows)
   const log: { cmd: string; at: number; done: number }[] = []
   const timed: ComputerHelper = {
     ...fake.helper,
@@ -182,6 +197,8 @@ describe('how fast a step of computer use is (decisions §90.7)', () => {
     const model = streamingModel([{ toolCalls: [plan] }, ...replies])
     engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: desktop.host })
     await call(engine, 'PUT', '/v1/computer-settings', { action: 'lines', lines: mode })
+    // The small model's quick checks (decisions §90.9) are a model's time, not ours: off here.
+    await call(engine, 'PUT', '/v1/computer-settings', { action: 'checks', checks: 'off' })
     const { body } = await call(engine, 'POST', '/v1/tasks', {
       text: 'Tidy the note',
       model: MODEL
@@ -320,5 +337,114 @@ describe('how fast a step of computer use is (decisions §90.7)', () => {
     // Each extra request to the model is seconds for a real one.
     expect(results.modelRequestsWithLines).toBeLessThanOrEqual(limits['modelRequestsWithLines'])
     expect(results.modelRequestsWithLines).toBeLessThan(results.modelRequestsWithToolCalls)
+  }, 120_000)
+
+  /**
+   * Instant phrases (decisions §90.8): "scroll down" said by the user while the model is
+   * thinking, against the same scroll asked of the model.
+   */
+  it('times an instant phrase against a model turn for the same step', async () => {
+    const many = 40_000
+    const said = ['scroll down', 'next tab', 'go back', 'open Notes', 'send it to Ana please']
+    const matchFrom = performance.now()
+    for (let i = 0; i < many; i++) matchPhrase(said[i % said.length])
+    const matchingMs = (performance.now() - matchFrom) / many
+
+    const toHelper: number[] = []
+    const phrase: number[] = []
+    const direct: number[] = []
+    const byModel: number[] = []
+    let requests = 0
+
+    for (let run = 0; run < RUNS; run++) {
+      for (const takesDirect of [false, true]) {
+        // The model is thinking about its next step (its first token is still to come).
+        const desktop = timedDesktop(takesDirect)
+        const model = streamingModel([{ toolCalls: [plan] }, { text: 'Done.' }])
+        engine = await testEngine({
+          fetch: model.fetch,
+          folder: tempFolder(),
+          computer: desktop.host
+        })
+        await call(engine, 'PUT', '/v1/computer-settings', { action: 'checks', checks: 'off' })
+        const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Tidy', model: MODEL })
+        const taskId = body.task.id as string
+        const card = await until(
+          () => engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0],
+          10_000
+        )
+        await call(engine, 'POST', `/v1/approvals/${card.id}`, { answer: 'approve' })
+        await until(() => model.requests.length === 2, 10_000)
+        const before = model.requests.length
+        const from = performance.now()
+        const sent = await call(engine, 'POST', `/v1/tasks/${taskId}/messages`, {
+          text: 'scroll down'
+        })
+        expect(sent.status).toBe(200)
+        const cmd = takesDirect ? 'scroll-direct' : 'scroll'
+        const done = await until(() => desktop.log.find((e) => e.cmd === cmd && e.done), 10_000)
+        const first = desktop.log.find((e) => e.at >= from)!
+        if (takesDirect) direct.push(done.done - from)
+        else {
+          toHelper.push(first.at - from)
+          phrase.push(done.done - from)
+        }
+        // No model was asked for it.
+        expect(model.requests.length).toBe(before)
+        requests = model.requests.length - before
+        await until(() => !engine!.parts.runtime.isRunning(taskId), 20_000)
+        await engine.close()
+        engine = null
+      }
+
+      // The same scroll asked of the model: one turn, from the request to the wheel turned.
+      const asked = await task(
+        [{ lines: ['screenshot'] }, { lines: ['scroll #1 down 3'] }, { lines: ['done "ok"'] }],
+        'lines'
+      )
+      const wheel = asked.log.find((e) => e.cmd === 'scroll' && e.done)!
+      byModel.push(wheel.done - asked.model.requests[2])
+    }
+
+    const results = {
+      matchingMs: Math.round(matchingMs * 10_000) / 10_000,
+      phraseToHelperMs: round(median(toHelper)),
+      phraseMs: round(median(phrase)),
+      phraseSentToTheWindowMs: round(median(direct)),
+      sameStepByTheModelMs: round(median(byModel)),
+      modelRequestsForAPhrase: requests
+    }
+    console.log(JSON.stringify(results, null, 2))
+
+    if (process.env['BENCH_SAVE']) {
+      const saved = {
+        what: 'Computer use, step two of decision 90: an instant phrase ("scroll down") from the user\'s message to the wheel turned, with a faked model and a faked helper, against the same step asked of the model. Written by `pnpm bench:computer --save`; `pnpm bench:computer` fails when a run is over a limit.',
+        fakedPaceMs: PACE,
+        runs: RUNS,
+        results,
+        limits: {
+          matchingMs: 0.05,
+          phraseToHelperMs: Math.max(40, Math.ceil(results.phraseToHelperMs * 4)),
+          // A phrase must stay clearly faster than a turn of the model for the same step.
+          phraseOverModel: 0.5,
+          modelRequestsForAPhrase: 0
+        }
+      }
+      writeFileSync(PHRASES_FILE, `${JSON.stringify(saved, null, 2)}\n`)
+      return
+    }
+
+    const { limits } = JSON.parse(readFileSync(PHRASES_FILE, 'utf8')) as {
+      limits: Record<string, number>
+    }
+    expect(results.matchingMs, 'matching a phrase').toBeLessThanOrEqual(limits['matchingMs'])
+    expect(results.phraseToHelperMs, 'phrase to helper').toBeLessThanOrEqual(
+      limits['phraseToHelperMs']
+    )
+    expect(
+      results.phraseMs / results.sameStepByTheModelMs,
+      'a phrase against the model'
+    ).toBeLessThanOrEqual(limits['phraseOverModel'])
+    expect(results.modelRequestsForAPhrase).toBe(limits['modelRequestsForAPhrase'])
   }, 120_000)
 })
