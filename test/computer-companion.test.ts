@@ -253,8 +253,9 @@ interface Bench {
   states(): string[]
 }
 
-function bench(mode: ComputerOverlayMode = 'tasks'): Bench {
+function bench(mode: ComputerOverlayMode = 'tasks', beside = false): Bench {
   const computer = fakeComputer(desk())
+  computer.background = beside
   computer.settings = { ...computer.settings, overlay: mode }
   const answers: boolean[] = []
   const onCard: ((summary: string) => void)[] = []
@@ -285,6 +286,19 @@ describe('a task that uses desktop apps', () => {
     // The plan card is answered before the task has the desktop: nothing is on the screen yet.
     expect(during).toEqual(['nothing'])
     expect(t.states().at(-1)).toBe('thinking')
+  })
+
+  it('is there too while the user keeps working in other apps', async () => {
+    const t = bench('tasks', true)
+    t.answers.push(true)
+    await t.access.plan('Write hello in Notepad', ['Notepad'])
+    expect(t.computer.backgroundOn).toBe(true)
+    expect(t.states().at(-1)).toBe('thinking')
+    await t.access.screenshot()
+    await t.access.click({ x: 200, y: 200 })
+    expect(t.states()).toContain('working')
+    await t.computer.host.release('t1', 'done')
+    expect(t.states().at(-1)).toBe('done')
   })
 
   it('moves to the spot before the click is sent, and thinks again afterwards', async () => {

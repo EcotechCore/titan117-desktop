@@ -1691,9 +1691,10 @@ export function createComputerHost(deps: {
               .catch(() => false))
           if (!session.background) {
             deps.onUsing?.(true)
-            companion.task(true)
             stepAside(true)
           }
+          // Titan's mark is on the screen from here, also while the user works in other apps.
+          companion.task(true)
           for (const a of chosen.values())
             if (a.named)
               says?.log?.(
