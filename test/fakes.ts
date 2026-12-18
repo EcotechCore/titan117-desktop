@@ -2,6 +2,7 @@
 // and still go through the real network policy.
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
 import type { ComputerSettings } from '../src/engine/lib/computer/levels'
+import { FINAL_STEP } from '../src/engine/lib/final-step'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
@@ -214,6 +215,11 @@ export interface FakeComputer {
   cancelNotice?: boolean
   /** How many screens there are (default one), and which the last screenshot asked for. */
   screens?: number
+  /** The helper is keeping the screen ready (decisions §90.5), and how many frames it handed over. */
+  watching?: boolean
+  framesTaken?: number
+  /** An older helper that can't keep frames: the task goes on with screenshots. */
+  noFrames?: boolean
   /** The tasks told to wait for the lock (true) and to go on (false), in order. */
   lockNotes: string[]
   /** Whether a task is using the desktop, each time it changed. */
@@ -245,7 +251,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     stopped: [],
     lockNotes: [],
     using: [],
-    settings: { raised: [], never: [], taskLimitUsd: 1, model: null }
+    settings: { raised: [], never: [], taskLimitUsd: 1, model: null, lines: 'auto' }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,
@@ -257,15 +263,68 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     own: w.own ?? false,
     ...(w.aumid ? { aumid: w.aumid } : {})
   })
-  const control = (c: FakeControl): Record<string, unknown> => ({
+  const control = (c: FakeControl, among: FakeControl[] = []): Record<string, unknown> => ({
     type: c.type,
     name: c.name,
+    automationId: c.id ?? '',
     password: c.password ?? false,
     enabled: true,
     x: c.rect[0] + Math.floor(c.rect[2] / 2),
     y: c.rect[1] + Math.floor(c.rect[3] / 2),
+    // Its place among the controls of its kind, as the real helper counts siblings.
+    ...(among.includes(c)
+      ? { index: among.filter((each) => each.type === c.type).indexOf(c) }
+      : {}),
     ...(c.value && !c.password ? { value: c.value } : {})
   })
+  /**
+   * A numbered control found again by what the list remembered, the way the real helper
+   * does it (helper/computer/Numbered.cs): refused when it is gone or isn't the same any more.
+   */
+  const again = (args: Record<string, unknown>): { w: FakeWindow; c: FakeControl } => {
+    const more = ' Read the controls again.'
+    const w = state.windows.find((each) => each.hwnd === args['hwnd'])
+    if (!w) throw new PermissionError(`That control is gone: its window was closed.${more}`)
+    const t = (args['target'] ?? {}) as {
+      id?: string
+      name?: string
+      kind?: string
+      index?: number
+      x?: number
+      y?: number
+      password?: boolean
+    }
+    const name = t.name ?? ''
+    const kin = w.controls.filter((c) => c.type === t.kind && (c.id ?? '') === (t.id ?? ''))
+    let same = kin.filter((c) => c.name === name)
+    if (!t.id && !name)
+      same = same.filter((c) => inside(c.rect, Number(t.x), Number(t.y)) && !c.name)
+    if (!same.length) {
+      if (t.id && kin.length)
+        throw new PermissionError(
+          `That control has changed since the controls were read: it was "${name}" and is now "${kin[0].name}".${more}`
+        )
+      throw new PermissionError(
+        `That control is gone: ${name ? `"${name}"` : 'it'} is no longer in the window.${more}`
+      )
+    }
+    let c = same[0]
+    if (same.length > 1) {
+      const placed = same.find(
+        (each) => w.controls.filter((o) => o.type === each.type).indexOf(each) === t.index
+      )
+      if (!placed)
+        throw new PermissionError(
+          `That control has changed since the controls were read: several are called that now.${more}`
+        )
+      c = placed
+    }
+    if ((c.password ?? false) !== (t.password ?? false))
+      throw new PermissionError(
+        `That control has changed since the controls were read: it is ${c.password ? 'a password field now' : 'no longer a password field'}.${more}`
+      )
+    return { w, c }
+  }
   const helper: ComputerHelper = {
     async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
       state.commands.push(cmd)
@@ -303,6 +362,54 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               screen: Number(args['screen'] ?? 1),
               screens: state.screens ?? 1
             }
+          case 'frames':
+            if (state.noFrames) throw new Error('Unknown command: frames')
+            state.watching = args['on'] === true
+            return { on: state.watching }
+          case 'frame':
+            if (!state.watching)
+              throw new PermissionError(
+                "The screen isn't being watched: no task is using the desktop."
+              )
+            state.framesTaken = (state.framesTaken ?? 0) + 1
+            return {
+              jpeg: Buffer.from(`a frame ${state.framesTaken}`).toString('base64'),
+              width: 1370,
+              height: 770,
+              screenWidth: 2740,
+              screenHeight: 1540,
+              left: 0,
+              top: 0,
+              windows: state.windows.length,
+              screen: 1,
+              screens: state.screens ?? 1,
+              seq: state.framesTaken,
+              changed: true,
+              waited: 0,
+              age: 0
+            }
+          case 'control-peek':
+          case 'control-press':
+          case 'control-fill': {
+            const { w, c } = again(args)
+            const found = { ...control(c, w.controls), hwnd: w.hwnd, window: describe(w) }
+            if (cmd === 'control-peek') return found
+            if (cmd === 'control-press') {
+              // The helper's own word list: a final step nobody was asked about is refused.
+              if (FINAL_STEP.test(c.name) && args['asked'] !== true)
+                throw new PermissionError(
+                  `"${c.name}" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.`
+                )
+              if (!c.noPattern) state.actions.push(`press ${c.name}`)
+              return { ...found, done: !c.noPattern }
+            }
+            if (c.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never types into one: the user types it.'
+              )
+            if (!c.noPattern) state.actions.push(`fill ${c.name} ${String(args['text'])}`)
+            return { ...found, done: !c.noPattern }
+          }
           case 'status':
             return { paused: false, locked: state.locked ?? false }
           case 'window-at': {
@@ -330,7 +437,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             return state.focused ? { control: control(state.focused) } : {}
           case 'controls': {
             const w = state.windows.find((each) => each.hwnd === args['hwnd'])
-            return { controls: (w?.controls ?? []).map(control) }
+            return { controls: (w?.controls ?? []).map((c) => control(c, w!.controls)) }
           }
           case 'activate':
             state.front = Number(args['hwnd'])
