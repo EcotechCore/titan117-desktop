@@ -1419,7 +1419,10 @@ export function createRuntime(deps: {
         result: Ended
       ): { result: Ended; carryOn: false } => {
         store.updateTask(taskId, { status, note: why, steps: ran })
-        void permissions.release(taskId)
+        void permissions.release(
+          taskId,
+          status === 'done' || status === 'error' ? status : undefined
+        )
         return { result, carryOn: false }
       }
       const handOver = (text: string, model: string, why: string): void => {
@@ -1468,7 +1471,7 @@ export function createRuntime(deps: {
               ? error.message
               : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
         })
-        void permissions.release(taskId)
+        void permissions.release(taskId, 'error')
         return { result: 'failed' as Ended, carryOn: false }
       })
       .then(({ result, carryOn }) => {
@@ -1662,7 +1665,10 @@ export function createRuntime(deps: {
           return true
         }
         store.updateTask(taskId, { status, note, steps: 1 })
-        void permissions.release(taskId)
+        void permissions.release(
+          taskId,
+          status === 'done' || status === 'error' ? status : undefined
+        )
         return false
       })()
         .then((carryOn) => {

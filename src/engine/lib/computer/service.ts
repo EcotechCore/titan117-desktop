@@ -46,6 +46,8 @@ import {
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import { appsInUse, newWindowArgs, type UsedWindow } from './own-window'
+import { createCompanion, type CompanionShow } from './companion'
+import type { OverlayScene } from '../../../shared/screen-overlay'
 import {
   appName,
   builtInLevel,
@@ -268,8 +270,13 @@ export interface ComputerHost {
    * window stays where it is and doesn't take the front from what the user is doing.
    */
   asking?(taskId: string, waiting: boolean, forward?: boolean): Promise<void>
-  /** The task's run ended: the bar goes, the user's windows come back. */
-  release(taskId: string): Promise<void>
+  /**
+   * The task's run ended: the bar goes, the user's windows come back. `how` is for Titan's
+   * mark on the screen: a tick for done, one sentence for an error (decisions §92.4).
+   */
+  release(taskId: string, how?: 'done' | 'error'): Promise<void>
+  /** Titan on the screen (decisions §92.3): the companion's state and the drawings. */
+  overlay?: CompanionShow
   /**
    * A numbered control as the task's last list read it, without touching the desktop:
    * for the local check that needs no model (decisions §90.9). Null when there is none.
@@ -551,6 +558,11 @@ export function createComputerHost(deps: {
    * come back (false) when it ends or while one of its cards waits (decisions §91.6).
    */
   onAside?(aside: boolean): void
+  /**
+   * What Titan shows on the screen (decisions §92.3, §92.4): the companion and the drawings,
+   * for the overlay. A scene is only something to draw.
+   */
+  onOverlay?(scene: OverlayScene): void
   /** How often a waiting task asks the helper whether the laptop is still locked. */
   lockPollMs?: number
   /** Tests: the notice before a scheduled replay, the pause after a step, the wait for an app to open. */
@@ -564,6 +576,13 @@ export function createComputerHost(deps: {
   vm?: boolean
 }): ComputerHost {
   let active: Session | null = null
+  // Titan on the screen (decisions §92.4): what it is doing, and where.
+  const companion = createCompanion({
+    emit: (scene) => deps.onOverlay?.(scene),
+    mode: () => deps.settings().overlay
+  })
+  // "Always" in Settings: there from the start, out of the way.
+  companion.refresh()
   // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
   let locked = false
   let unlockWaiters: (() => void)[] = []
@@ -650,11 +669,13 @@ export function createComputerHost(deps: {
       if (event.event === 'took-over') {
         if (active.paused) return
         active.paused = true
+        companion.tookOver(true)
         let settle: (yes: boolean) => void = () => undefined
         const answer = new Promise<boolean>((resolve) => (settle = resolve))
         active.bar = { answer, settle }
       } else if (event.event === 'continue') {
         active.paused = false
+        companion.tookOver(false)
         active.bar?.settle(true)
         active.bar = null
       } else if (event.event === 'stop') {
@@ -761,6 +782,7 @@ export function createComputerHost(deps: {
     cardsUp = []
     stepAside(false)
     deps.onUsing?.(false)
+    companion.task(false)
     if (!helper) return
     for (const [cmd, args] of [
       // The frames go first: nothing of the screen is kept once the task is done with it.
@@ -794,11 +816,14 @@ export function createComputerHost(deps: {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         carded = true
+        companion.paused(true)
         try {
           return await ask(summary, elsewhere, picture, kind)
         } finally {
+          companion.paused(false)
           if (active && !active.stopped) {
             active.paused = false
+            companion.tookOver(false)
             active.bar = null
             await h.call('watch', { on: true }).catch(() => undefined)
           }
@@ -911,10 +936,13 @@ export function createComputerHost(deps: {
           target.y < 0
         )
           throw new PermissionError('That point is not on the screen.')
-        return {
+        const at = {
           x: Math.round(view.left + target.x * view.sx),
           y: Math.round(view.top + target.y * view.sy)
         }
+        // Titan's mark goes to the spot before anything is done there (decisions §92.4).
+        companion.working(at)
+        return at
       }
 
       /**
@@ -1030,6 +1058,7 @@ export function createComputerHost(deps: {
           throw new PermissionError(
             `Control #${n} has no place on the screen. Read the controls again.`
           )
+        companion.working({ x: found.x, y: found.y })
         return { x: found.x, y: found.y }
       }
 
@@ -1095,6 +1124,7 @@ export function createComputerHost(deps: {
               : 'another app'
             await theHelper().call('need', { text: 'Titan needs your mouse and keyboard' })
             session.paused = true
+            companion.tookOver(true)
             let settle: (yes: boolean) => void = () => undefined
             const onBar = new Promise<boolean>((resolve) => (settle = resolve))
             session.bar = { answer: onBar, settle }
@@ -1661,6 +1691,7 @@ export function createComputerHost(deps: {
               .catch(() => false))
           if (!session.background) {
             deps.onUsing?.(true)
+            companion.task(true)
             stepAside(true)
           }
           for (const a of chosen.values())
@@ -1880,6 +1911,9 @@ export function createComputerHost(deps: {
             // Automation where the field takes it, by clicking it and typing otherwise.
             const n = into.control
             const seen = await numbered(session, n, 'control-peek')
+            // Titan's mark goes to the field before anything is put in it (decisions §92.4).
+            if (seen.x !== undefined && seen.y !== undefined)
+              companion.working({ x: seen.x, y: seen.y })
             const where = await appOf(session, seen.window)
             if (where.level !== 'full')
               throw new PermissionError(
@@ -2162,6 +2196,7 @@ export function createComputerHost(deps: {
           }
           active = session
           deps.onUsing?.(true)
+          companion.task(true)
           const started = Date.now()
           const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
           const settle = deps.stepSettleMs ?? 400
@@ -2309,6 +2344,18 @@ export function createComputerHost(deps: {
         },
         vmStop: async () => false
       }
+      // While one of these runs Titan is working; between them the model reads and plans.
+      for (const name of ['open', 'click', 'type', 'key', 'scroll', 'drag', 'replay'] as const) {
+        const run = access[name] as (...args: unknown[]) => Promise<unknown>
+        ;(access as unknown as Record<string, unknown>)[name] = async (...args: unknown[]) => {
+          companion.working()
+          try {
+            return await run.apply(access, args)
+          } finally {
+            companion.thinking()
+          }
+        }
+      }
       return access
     },
 
@@ -2385,14 +2432,20 @@ export function createComputerHost(deps: {
       onStopped: (listener) => void stoppedListeners.push(listener)
     },
 
-    async release(taskId) {
-      if (active?.taskId === taskId) await end(active)
+    async release(taskId, how) {
+      if (active?.taskId !== taskId) return
+      // A tick where it ended, a sentence for an error, nothing when the user stopped it (§92.4).
+      companion.ended(active.stopped ? 'stopped' : (how ?? 'stopped'))
+      await end(active)
     },
+
+    overlay: companion,
 
     async asking(taskId, waiting, forward = true) {
       const session = active
       // Only while this task has the mouse and keyboard: a card before its plan changes nothing.
       if (!session || session.taskId !== taskId || !helper) return
+      companion.paused(waiting)
       if (waiting) {
         if (!aside && cardsUp.length === 0) return
         cardsUp.push(forward)
@@ -2433,6 +2486,7 @@ export function createComputerHost(deps: {
 
     close() {
       active = null
+      companion.close()
       helper?.close()
       helper = null
       besideKnown = null

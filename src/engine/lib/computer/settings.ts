@@ -11,7 +11,11 @@
  *   - how it acts (§90.6), whether a reply goes on after a yes (§90.13), and the small
  *     model's quick checks (§90.9).
  */
-import { COMPUTER_MODEL_OF_TASK, type ComputerSettingsState } from '../../../shared/protocol'
+import {
+  COMPUTER_MODEL_OF_TASK,
+  type ComputerOverlayMode,
+  type ComputerSettingsState
+} from '../../../shared/protocol'
 import type { ComputerHost, OpenApp } from './service'
 import { readSettings, stillThe, type AppChoice, type ComputerSettings } from './levels'
 import { COMPUTER_DEFAULT_MODEL, COMPUTER_DEFAULT_NAME, isModelId } from './model'
@@ -44,6 +48,8 @@ export type ComputerSettingsChange =
   | { action: 'goOn'; on: boolean }
   /** The small model's quick checks (decisions §90.9): our default, or none. */
   | { action: 'checks'; checks: 'auto' | 'off' }
+  /** Titan on the screen (decisions §92.3): while a task runs, always, or never. */
+  | { action: 'overlay'; overlay: ComputerOverlayMode }
 
 export interface ComputerSettingsService {
   get(): ComputerSettings
@@ -87,6 +93,12 @@ export function checkChange(body: unknown): ComputerSettingsChange {
     if (checks !== 'auto' && checks !== 'off')
       throw new ComputerSettingsError('Choose one of the two.')
     return { action, checks }
+  }
+  if (action === 'overlay') {
+    const overlay = from['overlay']
+    if (overlay !== 'tasks' && overlay !== 'always' && overlay !== 'off')
+      throw new ComputerSettingsError('Choose one of the three.')
+    return { action, overlay }
   }
   if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
     throw new ComputerSettingsError('Unknown change.')
@@ -165,6 +177,12 @@ export function createComputerSettings(deps: {
       }
       if (change.action === 'checks') {
         deps.write({ ...settings, checks: change.checks })
+        return get()
+      }
+      if (change.action === 'overlay') {
+        deps.write({ ...settings, overlay: change.overlay })
+        // Shown or taken away at once, not at the next task.
+        deps.host.overlay?.refresh()
         return get()
       }
       // Taking a change back needs nothing read: only the list gets shorter.

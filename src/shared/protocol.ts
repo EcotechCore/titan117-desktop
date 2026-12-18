@@ -393,7 +393,16 @@ export interface ComputerUseSettings {
    * credits, otherwise none. `off`: none. It only ever adds a stop, a question or a new look.
    */
   checks: ComputerChecks
+  /**
+   * Titan on the screen (decisions §92.3, §92.4): the companion and the drawings, on a
+   * see-through overlay that takes no click and no key. `tasks`: while a task uses desktop
+   * apps. `always`: also when none does, out of the way. `off`: nothing is drawn; the bar
+   * with Stop, and Esc twice, stay.
+   */
+  overlay: ComputerOverlayMode
 }
+
+export type ComputerOverlayMode = 'tasks' | 'always' | 'off'
 
 export type ComputerLines = 'auto' | 'lines' | 'tools'
 export type ComputerChecks = 'auto' | 'off'

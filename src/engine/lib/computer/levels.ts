@@ -45,7 +45,8 @@ export const NO_SETTINGS: ComputerSettings = {
   model: null,
   lines: 'auto',
   goOn: false,
-  checks: 'auto'
+  checks: 'auto',
+  overlay: 'tasks'
 }
 
 /** Settings as they were saved, whatever an older build or a damaged value left there. */
@@ -73,7 +74,8 @@ export function readSettings(raw: unknown): ComputerSettings {
     lines: from['lines'] === 'lines' || from['lines'] === 'tools' ? from['lines'] : 'auto',
     // Only an exact `true` switches it on: anything else an older build left is off.
     goOn: from['goOn'] === true,
-    checks: from['checks'] === 'off' ? 'off' : 'auto'
+    checks: from['checks'] === 'off' ? 'off' : 'auto',
+    overlay: from['overlay'] === 'off' || from['overlay'] === 'always' ? from['overlay'] : 'tasks'
   }
 }
 

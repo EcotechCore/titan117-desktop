@@ -356,6 +356,60 @@ describe('the overlay window', () => {
     expect(next.made[0]!.sent).toHaveLength(0)
   })
 
+  it('keeps a companion with no spot of its own near the pointer, on whichever screen', () => {
+    const made: Fake[] = []
+    const ticks: (() => void)[] = []
+    let stops = 0
+    let pointer = { x: 300, y: 200 }
+    const left = { id: 1, bounds: { x: 0, y: 0, width: 1000, height: 600 } }
+    const right = { id: 2, bounds: { x: 1000, y: 0, width: 800, height: 600 } }
+    const overlay = startComputerOverlay({
+      webPreferences: {},
+      url: 'titan117://app/screen-overlay.html',
+      create: (options) => {
+        const window = fakeWindow(options)
+        made.push(window)
+        return window as unknown as BrowserWindow
+      },
+      toPoints: (p) => p,
+      displayAt: (p) => (p.x < 1000 ? left : right),
+      pointer: () => pointer,
+      every: (run) => {
+        ticks.push(run)
+        return () => void stops++
+      }
+    })
+    const pointers: unknown[] = []
+    overlay.show({ companion: { state: 'thinking' } })
+    const window = made[0]!
+    window.webContents.send = ((channel: string, value: unknown) => {
+      if (channel === 'screenOverlay:pointer') pointers.push(value)
+      else window.sent.push(value as PageScene | null)
+    }) as typeof window.webContents.send
+    window.handlers.get('page:did-finish-load')?.()
+    expect(ticks).toHaveLength(1)
+    // Not moved: nothing is said. Moved: the page is told where, in its own points.
+    ticks[0]!()
+    pointer = { x: 320, y: 210 }
+    ticks[0]!()
+    ticks[0]!()
+    expect(pointers).toEqual([
+      { x: 300, y: 200 },
+      { x: 320, y: 210 }
+    ])
+    // Onto the other screen: the overlay goes there too.
+    pointer = { x: 1200, y: 100 }
+    ticks[0]!()
+    expect(window.state.bounds).toEqual(right.bounds)
+    expect(window.sent.at(-1)?.pointer).toEqual({ x: 200, y: 100 })
+    // It has a spot now: the pointer is no longer followed.
+    overlay.show({ companion: { state: 'working', at: { x: 50, y: 50 } } })
+    expect(stops).toBe(1)
+    // Idle sits out of the way, wherever the pointer is.
+    overlay.show({ companion: { state: 'idle' } })
+    expect(ticks).toHaveLength(1)
+  })
+
   it('draws nothing more once stopped', () => {
     const { overlay, made, loaded } = desk()
     overlay.show({ marks: [box(300, 150)] })
@@ -374,7 +428,14 @@ describe('the overlay page', () => {
       join(__dirname, '..', 'src', 'preload', 'screen-overlay.ts'),
       'utf8'
     )
-    expect(preload.match(/ipcRenderer\.\w+/g)).toEqual(['ipcRenderer.on'])
+    // It only listens: the scene to draw, and where the pointer is.
+    const calls = preload.match(/ipcRenderer\.\w+/g) ?? []
+    expect(calls.length).toBeGreaterThan(0)
+    expect(new Set(calls)).toEqual(new Set(['ipcRenderer.on']))
+    expect(preload.match(/'screenOverlay:\w+'/g)).toEqual([
+      "'screenOverlay:scene'",
+      "'screenOverlay:pointer'"
+    ])
     const page = readFileSync(
       join(__dirname, '..', 'src', 'renderer', 'screen-overlay.html'),
       'utf8'
@@ -385,8 +446,15 @@ describe('the overlay page', () => {
       join(__dirname, '..', 'src', 'renderer', 'src', 'screen-overlay', 'draw.ts'),
       'utf8'
     )
+    const companion = readFileSync(
+      join(__dirname, '..', 'src', 'renderer', 'src', 'screen-overlay', 'companion.ts'),
+      'utf8'
+    )
     // A scene's words are text, never markup; and the page listens to nothing.
-    expect(draw).not.toMatch(/innerHTML|outerHTML|insertAdjacentHTML|addEventListener|onclick/)
+    for (const source of [draw, companion])
+      expect(source).not.toMatch(
+        /innerHTML|outerHTML|insertAdjacentHTML|addEventListener|onclick|onkey/
+      )
   })
 
   it("is left alone by the code that minimizes, unprotects or picks the app's windows", () => {

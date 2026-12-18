@@ -40,7 +40,12 @@ export interface ComputerOverlayDeps {
   displayAt(point: ScreenPoint): OverlayDisplay
   /** Where the pointer is, in Electron's points. */
   pointer(): ScreenPoint
+  /** Tests: the clock that follows the pointer. */
+  every?(run: () => void, ms: number): () => void
 }
+
+/** How often the pointer is looked at while the companion stays near it. */
+export const POINTER_MS = 60
 
 export interface ComputerOverlay {
   /** Draw this and nothing else; an empty scene hides the overlay. */
@@ -62,6 +67,44 @@ export function startComputerOverlay(deps: ComputerOverlayDeps): ComputerOverlay
   let display: OverlayDisplay | null = null
   let scene: OverlayScene = { companion: null, marks: [] }
   let stopped = false
+  const every =
+    deps.every ??
+    ((run, ms) => {
+      const timer = setInterval(run, ms)
+      return () => clearInterval(timer)
+    })
+  let unfollow: (() => void) | null = null
+  let pointerWas = ''
+
+  /** The companion has no spot of its own: it stays near the pointer, also on another screen. */
+  function follow(): void {
+    const near =
+      !!scene.companion && !scene.companion.at && scene.companion.state !== 'idle' && !stopped
+    if (!near) {
+      unfollow?.()
+      unfollow = null
+      return
+    }
+    if (unfollow) return
+    unfollow = every(() => {
+      if (!window || window.isDestroyed() || !ready || !display || !window.isVisible()) return
+      const at = deps.pointer()
+      const key = `${at.x},${at.y}`
+      if (key === pointerWas) return
+      pointerWas = key
+      const on = deps.displayAt(at)
+      if (on.id !== display.id && !sceneAnchor(scene)) {
+        display = on
+        showOverlayWindow(window, display.bounds)
+        send()
+        return
+      }
+      window.webContents.send('screenOverlay:pointer', {
+        x: at.x - display.bounds.x,
+        y: at.y - display.bounds.y
+      })
+    }, POINTER_MS)
+  }
 
   function send(): void {
     if (!window || window.isDestroyed() || !ready || !display) return
@@ -107,6 +150,7 @@ export function startComputerOverlay(deps: ComputerOverlayDeps): ComputerOverlay
     show(raw) {
       if (stopped) return
       scene = readScene(raw)
+      follow()
       if (isEmptyScene(scene)) {
         hide()
         return
@@ -122,6 +166,7 @@ export function startComputerOverlay(deps: ComputerOverlayDeps): ComputerOverlay
     window: () => (window && !window.isDestroyed() ? window : null),
     stop() {
       stopped = true
+      follow()
       if (window && !window.isDestroyed()) window.destroy()
       window = null
     }

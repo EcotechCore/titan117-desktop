@@ -6,5 +6,9 @@ contextBridge.exposeInMainWorld('screenOverlay', {
   /** Called with each scene to draw, or null for nothing. */
   onScene: (draw: (scene: unknown) => void): void => {
     ipcRenderer.on('screenOverlay:scene', (_event, scene: unknown) => draw(scene))
+  },
+  /** Called when the pointer moved while the companion stays near it. */
+  onPointer: (move: (at: unknown) => void): void => {
+    ipcRenderer.on('screenOverlay:pointer', (_event, at: unknown) => move(at))
   }
 })

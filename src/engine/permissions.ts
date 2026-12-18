@@ -180,7 +180,8 @@ export interface PermissionLayer {
   /** Keep passages of private content the task was given (memory in the prompt) from leaving. */
   sawPrivate(taskId: string, text: string, source: string, quiet?: boolean): void
   /** The task ended: let go of its browser page. */
-  release(taskId: string): Promise<void>
+  /** `how`: for Titan's mark on the screen when the task used desktop apps (decisions §92.4). */
+  release(taskId: string, how?: 'done' | 'error'): Promise<void>
   /** Services made after the layer (search needs the model router). */
   useServices(more: Partial<Services>): void
   /** The task read from a local-models-only folder: cloud models may not see it (7.7). */
@@ -1835,10 +1836,10 @@ export function createPermissionLayer(deps: {
       stateOf(taskId).privacy.saw(text, source, quiet)
     },
 
-    async release(taskId) {
+    async release(taskId, how) {
       states.delete(taskId)
       await services.browser?.release(taskId)
-      await services.computer?.release(taskId)
+      await services.computer?.release(taskId, how)
     },
 
     useServices(more) {

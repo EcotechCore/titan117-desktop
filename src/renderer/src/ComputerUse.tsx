@@ -244,6 +244,34 @@ export function ComputerUse({
               <option value="off">Off</option>
             </select>
           </div>
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">Titan on the screen</div>
+              <div className="set-help">
+                A small Titan mark on your screen shows what Titan is doing while it uses your apps:
+                thinking, working (it moves to the spot just before it acts there), waiting for you,
+                done. “Show me how” and “Show me first” draw there too. It is only a drawing: it
+                takes no click and no key, and it is left out of the pictures Titan takes of your
+                screen. Off: nothing is drawn. The bar with Stop, and Esc twice, always stay.
+              </div>
+            </div>
+            <select
+              className="cu-model"
+              value={settings.overlay}
+              disabled={busy}
+              aria-label="Titan on the screen"
+              onChange={(e) =>
+                void change({
+                  action: 'overlay',
+                  overlay: e.target.value as 'tasks' | 'always' | 'off'
+                })
+              }
+            >
+              <option value="tasks">While a task uses your apps</option>
+              <option value="always">Always</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
         </div>
       </section>
 

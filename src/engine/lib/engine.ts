@@ -201,6 +201,8 @@ export interface EngineOptions {
    * back when it ends or while one of its cards waits (decisions §91.6).
    */
   onAside?: (aside: boolean) => void
+  /** What Titan shows on the screen while it uses desktop apps (decisions §92.3). */
+  onOverlay?: (scene: unknown) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
   /** When the user wants the computer kept awake: at start, and whenever they change it. */
@@ -624,7 +626,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       onStop: (taskId) => stopTask(taskId),
       onLocked: (taskId, locked) => lockedTask(taskId, locked),
       onUsing: (using) => options.onDesktop?.(using),
-      onAside: (aside) => options.onAside?.(aside)
+      onAside: (aside) => options.onAside?.(aside),
+      onOverlay: (scene) => options.onOverlay?.(scene)
     })
   const computer = withVm(desktop, computerVm)
   const speech =

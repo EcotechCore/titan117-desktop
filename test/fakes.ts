@@ -1,5 +1,6 @@
 // Fakes for the network, the browser and speech, so tool tests run offline
 // and still go through the real network policy.
+import type { OverlayScene } from '../src/shared/screen-overlay'
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
 import { builtInLevel, type ComputerSettings } from '../src/engine/lib/computer/levels'
 import { coveredByYes, FINAL_STEP } from '../src/engine/lib/final-step'
@@ -294,6 +295,10 @@ export interface FakeComputer {
   emit(event: HelperEvent): void
   stopped: string[]
   settings: ComputerSettings
+  /** Every command the helper was sent, with what it was sent with, in order. */
+  sent: { cmd: string; args: Record<string, unknown> }[]
+  /** What the host said to draw on the screen, in order (decisions §92.3). */
+  scenes: OverlayScene[]
 }
 
 const inside = (r: [number, number, number, number], x: number, y: number): boolean =>
@@ -345,6 +350,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       if (!state.backgroundOn || tasks)
         state.emit({ event: 'took-over', why: kind === 'click' ? 'mouse' : 'keyboard' })
     },
+    sent: [],
+    scenes: [],
     settings: {
       raised: [],
       never: [],
@@ -352,6 +359,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       model: null,
       lines: 'auto',
       goOn: false,
+      overlay: 'tasks',
       checks: 'auto'
     }
   }
@@ -437,6 +445,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
   const helper: ComputerHelper = {
     async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
       state.commands.push(cmd)
+      state.sent.push({ cmd, args })
       const x = Number(args['x'])
       const y = Number(args['y'])
       const at = (): FakeWindow | undefined => state.windows.find((w) => inside(w.rect, x, y))
@@ -990,6 +999,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
     onUsing: (using) => void state.using.push(using),
     onAside: (aside) => void state.asides.push(aside),
+    onOverlay: (scene) => void state.scenes.push(scene),
     lockPollMs: 20,
     stepSettleMs: 1,
     launchWaitMs: 50
