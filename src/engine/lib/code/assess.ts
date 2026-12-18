@@ -57,6 +57,7 @@ export async function assessAsk(
             risk: 'write',
             summary: `${summary} · ${verdict.reason}`,
             alwaysAsks: true,
+            ...(verdict.deletes ? { loss: true } : {}),
             outgoing
           }
         }

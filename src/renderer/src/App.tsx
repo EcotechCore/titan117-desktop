@@ -33,6 +33,7 @@ import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
 import { createTalk, type TalkState } from './talk'
 import { playSound } from './sound'
+import { ALL_PROTECTIONS } from '../../shared/protections'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
 import { VoiceBar } from './VoiceBar'
 import { ArtifactPanel, ArtifactsView } from './Artifacts'
@@ -339,6 +340,25 @@ function App(): React.JSX.Element {
       .then(onUpdate)
       .catch(() => undefined)
   }, [])
+
+  // Protections became switches (decisions §93.5): someone who had the app before is told
+  // once what changed.
+  const [protectionsNotice, setProtectionsNotice] = useState(false)
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    client.current
+      ?.get<{ notice: boolean }>('/v1/protections')
+      .then((r) => setProtectionsNotice(r.notice === true))
+      .catch(() => undefined)
+  }, [state.status])
+  const closeProtectionsNotice = (then?: 'open' | 'all'): void => {
+    setProtectionsNotice(false)
+    const api = client.current
+    if (!api) return
+    void api.send('POST', '/v1/protections-notice', {}).catch(() => undefined)
+    if (then === 'all') void api.send('PUT', '/v1/protections', ALL_PROTECTIONS).catch(fail)
+    if (then) dispatch({ type: 'view', view: { kind: 'settings', page: 'protections' } })
+  }
 
   // Open a task: load its messages, approvals and activity once.
   useEffect(() => {
@@ -695,6 +715,27 @@ function App(): React.JSX.Element {
 
   return (
     <div className={panel && state.showSidebar ? 'win' : 'win no-panel'}>
+      {protectionsNotice && (
+        <div className="protections-notice" role="alertdialog" aria-label="Protections changed">
+          <p>
+            <strong>Titan now asks less.</strong> It asks only before paying, ordering and deleting.
+            Everything else it does at once: changing files, running commands, sending, posting,
+            using your apps, and reading files anywhere on this laptop. You can switch each
+            protection back on.
+          </p>
+          <span className="set-btns">
+            <button className="btn btn-primary" onClick={() => closeProtectionsNotice('open')}>
+              Open Protections
+            </button>
+            <button className="btn" onClick={() => closeProtectionsNotice('all')}>
+              Turn all on
+            </button>
+            <button className="btn" onClick={() => closeProtectionsNotice()}>
+              Got it
+            </button>
+          </span>
+        </div>
+      )}
       {(talk.state !== 'off' || talk.note) && (
         <div className="talk-pill" role="status" aria-live="polite">
           {talk.state === 'listening'

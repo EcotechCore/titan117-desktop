@@ -26,6 +26,7 @@ import {
 import { itemsText } from '../lib/automation/events'
 import { checkText, checkUrls, MAX_WATCH_PAGES } from '../lib/automation/watch'
 import { FINAL_STEP, siteRule } from './browser'
+import { paysOrdersOrDeletes } from '../lib/final-step'
 import { defineTool, type ToolContext } from './lib/define-tool'
 
 function when(at: number | null): string {
@@ -476,7 +477,8 @@ function replayHooks(
     async beforeClick(label) {
       if (!FINAL_STEP.test(label)) return
       const yes = await ctx.ask(
-        `Click "${label.slice(0, 80)}"? This is a final step of the recording (it may publish, send or pay).`
+        `Click "${label.slice(0, 80)}"? This is a final step of the recording (it may publish, send or pay).`,
+        paysOrdersOrDeletes(label) ? 'loss' : undefined
       )
       if (!yes)
         throw new PermissionError(
@@ -484,8 +486,10 @@ function replayHooks(
         )
     },
     async pause(note) {
+      // Not a protection: the recording waits for the user to do something themself.
       const yes = await ctx.ask(
-        `${note.slice(0, 200)} Do it in the browser window, then approve to let the recording go on.`
+        `${note.slice(0, 200)} Do it in the browser window, then approve to let the recording go on.`,
+        'always'
       )
       if (!yes) throw new PermissionError('You stopped the recording at its pause.')
     },
@@ -510,7 +514,8 @@ async function replayInApp(
       login: (key) => ctx.automation.login(key),
       async pause(text) {
         const yes = await ctx.ask(
-          `${text.slice(0, 200)} Do it in ${recording.app?.name ?? 'the app'}, then approve to let the recording go on.`
+          `${text.slice(0, 200)} Do it in ${recording.app?.name ?? 'the app'}, then approve to let the recording go on.`,
+          'always'
         )
         if (!yes) throw new PermissionError('You stopped the recording at its pause.')
       },

@@ -41,6 +41,7 @@ import {
   FINAL_STEP,
   finalKinds,
   kindsNamedIn,
+  paysOrdersOrDeletes,
   type FinalKind
 } from '../final-step'
 import type { ComputerAppView } from '../../../shared/protocol'
@@ -345,8 +346,13 @@ export interface ComputerHost {
  * §92.2); the card's buttons are Go on and Stop.
  */
 /** `do-it`: the card that comes back after Show me first, with Do it and Cancel (decisions §92.5). */
-/** `app`: an app that wasn't on the plan, which belongs with the plan card. */
-export type ComputerCardKind = 'plan' | 'final' | 'pause' | 'wait' | 'do-it' | 'app'
+/**
+ * `app`: an app that wasn't on the plan, which belongs with the plan card. `loss`: a final
+ * step that pays, orders or deletes (decisions §93.3); `final` is any other final step.
+ * `always`: not a protection, the user has to do something themself.
+ */
+export type ComputerCardKind =
+  'plan' | 'final' | 'loss' | 'pause' | 'wait' | 'do-it' | 'app' | 'always'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -1798,7 +1804,7 @@ export function createComputerHost(deps: {
             `${what} ${quote(name)} in ${app.name}? ${finalWhy(session, name)}`,
             undefined,
             undefined,
-            'final'
+            paysOrdersOrDeletes(name) ? 'loss' : 'final'
           )
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
@@ -2607,6 +2613,8 @@ export function createComputerHost(deps: {
           const name = (focused?.name ?? '').trim()
           const inText = type === 'Edit' || type === 'Document'
           let question: string | null = null
+          /** The question is about paying, ordering or deleting (decisions §93.3). */
+          let loss = false
           session.wentCovered = null
           const strict = session.strict
           const finalButtons = async (): Promise<Control[]> =>
@@ -2624,12 +2632,14 @@ export function createComputerHost(deps: {
           const besideAsks = async (pressed: string): Promise<void> => {
             const near = await nearButtons()
             const not = near.find((c) => !inYes(session, c.name))
-            if (not)
+            if (not) {
               question = `Press ${pressed} in ${app.name}? It may press ${quote(not.name)}. ${finalWhy(session, not.name)}`
-            else if (near[0])
+              loss = paysOrdersOrDeletes(not.name)
+            } else if (near[0])
               session.wentCovered = `${pressed} beside ${quote(near[0].name)} in ${app.name}`
           }
           if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText)) {
+            loss = DELETE_KEYS.has(combo)
             if (strict)
               question = `Press ${combo} in ${app.name}? That shortcut may send, print or delete.`
             // Deleting asks every time, whatever the plan's yes covers (decisions §91.3).
@@ -2640,8 +2650,10 @@ export function createComputerHost(deps: {
             // Printing (Ctrl+P) is neither paying, ordering nor deleting: it goes through.
           } else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
             if (name && FINAL_STEP.test(name)) {
-              if (!covered(session, name, app))
+              if (!covered(session, name, app)) {
                 question = `Press ${quote(name)} in ${app.name}? ${finalWhy(session, name)}`
+                loss = paysOrdersOrDeletes(name)
+              }
             } else if (!name && strict)
               question = `Press a control in ${app.name} that Titan117 can't read the name of?`
           } else if (combo === 'enter' && type !== 'Document') {
@@ -2653,11 +2665,13 @@ export function createComputerHost(deps: {
             } else if (!strict) await besideAsks('Enter')
             else {
               const final = (await nearButtons())[0]
-              if (final)
+              if (final) {
                 question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
+                loss = paysOrdersOrDeletes(final.name)
+              }
             }
           }
-          if (question && !(await card(question, undefined, undefined, 'final')))
+          if (question && !(await card(question, undefined, undefined, loss ? 'loss' : 'final')))
             throw new PermissionError("You didn't approve that key. Nothing was pressed.")
           // The card was answered in Titan117's window: the task's window comes back first.
           if (carded) await frontApp(session)
@@ -2895,7 +2909,7 @@ export function createComputerHost(deps: {
                       `Click ${quote(label)} in ${name}? This is a final step of the recording (it may send, pay, publish or delete).`,
                       undefined,
                       undefined,
-                      'final'
+                      paysOrdersOrDeletes(label) ? 'loss' : 'final'
                     ))
                   )
                     throw new PermissionError(

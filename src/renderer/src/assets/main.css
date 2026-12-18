@@ -3169,3 +3169,23 @@ ol.rec-steps {
   font-size: 13px;
   box-shadow: 0 6px 24px rgba(20, 20, 24, 0.12);
 }
+
+/* Told once to people who had the app before protections became switches (decisions §93.5). */
+.protections-notice {
+  position: fixed;
+  left: 50%;
+  top: 18px;
+  transform: translateX(-50%);
+  z-index: 70;
+  width: min(620px, 92vw);
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 10px 32px rgba(20, 20, 24, 0.16);
+}
+.protections-notice p {
+  margin: 0 0 10px;
+}
