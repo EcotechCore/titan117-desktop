@@ -257,7 +257,12 @@ export function createApi(deps: {
   }
   /** Laptop-only categories answered remotely after a second factor (decisions §65.7). */
   /** The protections the user switched on; none by default. */
-  protections?: { get(): Protections; set(next: Protections): void }
+  protections?: {
+    get(): Protections
+    set(next: Protections): void
+    notice(): boolean
+    noticed(): void
+  }
   remoteSecondFactor?: {
     get(): string[]
     set(next: string[]): void
@@ -1751,7 +1756,15 @@ export function createApi(deps: {
       // What Titan asks about and holds back from. Only the window changes it: there is no
       // tool and no remote command for it.
       case 'GET protections':
-        return { protections: need(deps.protections).get() }
+        return {
+          protections: need(deps.protections).get(),
+          // Whether to say once what changed, to someone who had the app before (§93.5).
+          notice: need(deps.protections).notice()
+        }
+
+      case 'POST protections-notice':
+        need(deps.protections).noticed()
+        return { ok: true }
 
       case 'PUT protections': {
         const change = checkProtections(body)

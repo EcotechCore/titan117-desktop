@@ -1,16 +1,27 @@
 /**
- * Protections (owner's decision, 18 Dec 2026): what Titan asks about or holds back from.
- * Everything is allowed unless the user switches a protection on in Settings →
- * Protections. Before, each of these was on for everyone.
+ * Protections (decisions §93): what Titan asks about or holds back from. Each is a switch
+ * in Settings → Protections. Only "Ask before paying, ordering and deleting" is on by
+ * default; everything else is allowed until the user switches its protection on. Before,
+ * each of these was on for everyone.
  *
- * What is not a protection and so has no switch: who may command this laptop (remote
- * control stays off until paired, with its second factor), the app's own files and
- * secrets, the user's own lists (Never apps, their money and recipient rules, read-only
- * folders, an agent's "always ask" tools), Stop and Esc twice, and the cards that are
- * Titan asking for the mouse back.
+ * What is not a protection and so has no switch (§93.4): who may command this laptop
+ * (remote control stays off until paired, with its second factor), the app's own files
+ * and secrets, the user's own lists (Never apps, their money and recipient rules,
+ * read-only folders, an agent's "always ask" tools), terminals, admin tools and password
+ * managers in desktop apps, password fields, the user's cost limits, marking outside
+ * content as data, the log, Stop and Esc twice, and the cards that are Titan asking for
+ * the mouse back.
  */
 export interface Protections {
-  /** Ask before Titan changes, deletes, runs or sends something: the approval cards. */
+  /**
+   * Ask before paying, ordering and deleting, in the whole app: desktop apps, the browser
+   * tools, connectors, the file tools and the shell. The one protection on by default.
+   */
+  payOrderDelete: boolean
+  /**
+   * Ask before Titan changes, runs or sends something: the approval cards, and the small
+   * model's quick checks in desktop apps.
+   */
   approvals: boolean
   /** Block private content on its way out, and ask before a new site once a task read some. */
   privateData: boolean
@@ -18,8 +29,6 @@ export interface Protections {
   folders: boolean
   /** Computer use: show the plan and wait for a yes; ask before an app that wasn't on it. */
   computerPlan: boolean
-  /** Computer use: ask before paying, ordering, deleting and unplanned sending; quick checks. */
-  finalSteps: boolean
   /** Computer use: browsers and money apps are view-only, editors click-only, until raised. */
   appLimits: boolean
   /** Computer use: stop and ask when one task has spent its limit. */
@@ -29,43 +38,62 @@ export interface Protections {
 export type ProtectionKey = keyof Protections
 
 export const PROTECTION_KEYS: ProtectionKey[] = [
+  'payOrderDelete',
   'approvals',
   'privateData',
   'folders',
   'computerPlan',
-  'finalSteps',
   'appLimits',
   'spendLimit'
 ]
 
-/** The default: nothing asks and nothing is held back. */
+/** Every switch off: nothing asks and nothing is held back. */
 export const NO_PROTECTIONS: Protections = {
+  payOrderDelete: false,
   approvals: false,
   privateData: false,
   folders: false,
   computerPlan: false,
-  finalSteps: false,
   appLimits: false,
   spendLimit: false
 }
 
 /** Every protection on: how Titan117 behaved before, and what the parts assume when not told. */
 export const ALL_PROTECTIONS: Protections = {
+  payOrderDelete: true,
   approvals: true,
   privateData: true,
   folders: true,
   computerPlan: true,
-  finalSteps: true,
   appLimits: true,
   spendLimit: true
 }
 
-/** Saved protections, whatever was left there: only an exact `true` switches one on. */
+/** The default (decisions §93.2): only paying, ordering and deleting ask. */
+export const DEFAULT_PROTECTIONS: Protections = { ...NO_PROTECTIONS, payOrderDelete: true }
+
+/**
+ * Saved protections, whatever was left there. A switch that is off by default is on only
+ * for an exact `true`; the one that is on by default is off only for an exact `false`.
+ */
 export function readProtections(raw: unknown): Protections {
   const from = (raw ?? {}) as Record<string, unknown>
-  const out = { ...NO_PROTECTIONS }
-  for (const key of PROTECTION_KEYS) out[key] = from[key] === true
+  const out = { ...DEFAULT_PROTECTIONS }
+  for (const key of PROTECTION_KEYS)
+    out[key] = DEFAULT_PROTECTIONS[key] ? from[key] !== false : from[key] === true
   return out
+}
+
+/**
+ * The one-time notice for people who had the app before protections became switches
+ * (decisions §93.5). `saved` is what the app wrote down earlier, if anything: someone who
+ * had finished setup before this version sees the notice once; a new install never does.
+ */
+export type ProtectionsNotice = 'pending' | 'seen'
+
+export function noticeFor(saved: unknown, setupDone: boolean): ProtectionsNotice {
+  if (saved === 'pending' || saved === 'seen') return saved
+  return setupDone ? 'pending' : 'seen'
 }
 
 /** A change from Settings: some of the switches, each on or off. Null when it is none. */

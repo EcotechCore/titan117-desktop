@@ -165,8 +165,9 @@ export const deleteFile = defineTool<{ path: string }>({
     properties: { path: { type: 'string', description: 'The file or empty folder to delete.' } },
     required: ['path']
   },
-  // Deleting always asks (feature 4.5, guardrails §4).
+  // Deleting always asks (feature 4.5, guardrails §4), under its own protection (§93.3).
   risk: 'external',
+  loss: true,
   permissions: { folders: 'write' },
   describe: (input) => `Delete ${input.path} (it can't be undone)`,
   async run(input, ctx) {

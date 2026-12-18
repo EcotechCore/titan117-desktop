@@ -5,7 +5,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
-import { readProtections, type Protections } from '../../shared/protections'
+import { noticeFor, readProtections, type Protections } from '../../shared/protections'
 import { dirname, extname, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -416,6 +416,16 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const folders = (): string[] => getMeta<string[]>(db, 'folders', [])
   // What Titan asks about and holds back from: nothing, until the user switches it on.
   const protections = (): Protections => readProtections(getMeta<unknown>(db, 'protections', null))
+  // Someone who used the app before protections became switches is told once what changed
+  // (decisions §93.5). Decided the first time this version opens their data.
+  setMeta(
+    db,
+    'protectionsNotice',
+    noticeFor(
+      getMeta<unknown>(db, 'protectionsNotice', null),
+      getMeta<boolean>(db, 'setupDone', false)
+    )
+  )
 
   // The folder agent (§7): document folders, their index, and search by meaning on the laptop.
   const embedder: Embedder | null =
@@ -1209,8 +1219,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     computerGoOn: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).goOn,
     computerChecker: (taskModel) =>
       checkerModel({
-        // The quick checks only ever add an ask: they go with the final-steps protection.
-        setting: protections().finalSteps
+        // The quick checks only ever add an ask: they go with the approvals protection (§93.2).
+        setting: protections().approvals
           ? readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks
           : 'off',
         taskModel,
@@ -2134,7 +2144,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     // Sync between laptops (decisions §65): records as they are, for the shell to seal.
     protections: {
       get: protections,
-      set: (next) => setMeta(db, 'protections', readProtections(next))
+      set: (next) => setMeta(db, 'protections', readProtections(next)),
+      notice: () => getMeta<unknown>(db, 'protectionsNotice', 'seen') === 'pending',
+      noticed: () => setMeta(db, 'protectionsNotice', 'seen')
     },
     remoteSecondFactor: {
       get: () => getMeta<string[]>(db, 'remoteSecondFactor', []),

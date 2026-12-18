@@ -30,6 +30,18 @@ import { cleanEnv } from './shell'
 /** Names of tools that act outside: they always ask (feature 4.5). */
 const EXTERNAL_VERB =
   /(^|_|-|\b)(send|post|publish|delete|remove|destroy|pay|charge|refund|transfer|invite|share|reply|forward|archive|trash|merge|push|tweet|comment|cancel)(_|-|\b|$)/i
+/** Names of tools that pay, order or delete (decisions §93.3). */
+const LOSS_VERB =
+  /(^|_|-|\b)(delete|remove|destroy|trash|erase|purge|wipe|drop|pay|charge|refund|transfer|purchase|buy|order|checkout|subscribe)(_|-|\b|$)/i
+
+/**
+ * Whether a connector's tool pays, orders or deletes: by its name, or by its own
+ * "destructive" mark, which is how a connector says it removes or overwrites.
+ */
+export function connectorLoss(name: string, annotations?: { destructiveHint?: boolean }): boolean {
+  return LOSS_VERB.test(name) || annotations?.destructiveHint === true
+}
+
 /** Names of tools that only look. */
 const READ_VERB =
   /(^|_|-|\b)(get|list|search|read|find|fetch|query|describe|show|view|lookup|count)(_|-|\b|$)/i
@@ -408,6 +420,7 @@ export function createConnectorHub(deps: {
               privateOutput: true,
               laptopOnly: risk === 'external',
               connector: true,
+              ...(connectorLoss(tool.name, tool.annotations) ? { loss: true } : {}),
               describe: (input) =>
                 `${connectorName}: ${tool.name} ${JSON.stringify(input).slice(0, 300)}`,
               async run(input, ctx) {
