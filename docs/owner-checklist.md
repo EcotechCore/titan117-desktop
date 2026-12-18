@@ -177,7 +177,12 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - input goes straight to the app's window whenever the app allows, falling back to the real mouse;
   - instant phrases in computer use only;
   - every §89 rule stays.
-- [ ] **After step one is built and the helper is signed:** run the same Excel task as before and note how long it takes; the bench's numbers are in the desktop repo.
+- [x] ~~**Step one's choices**~~ Answered 18 Dec 2026 (§90.13): lines for every model except Claude on your Anthropic key; the Settings choice stays; one reply is one step; a yes stops the reply unless you switch on "Go on after I say yes"; and a plan-card box, "Don't ask for final steps in this task" (laptop only; paying, ordering and deleting still ask). The last two aren't built yet.
+- [ ] **Try step one for real** (desktop #116), once the helper is signed:
+  - Run the Excel task with a model through credits: the activity should show lines run one after another, and a "Send" should still ask.
+  - Note how long it takes against before.
+  - In Settings → Computer use, switch "How it acts in desktop apps" to "Tool calls only" and back.
+- [ ] **Look again at Claude's toolset against lines** when real timings exist (§90.13).
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 
 ## Phase 5 · Error reports end to end (17 Dec 2026)
