@@ -36,6 +36,8 @@ export type ComputerSettingsChange =
   | { action: 'limit'; usd: number }
   /** null: the default again. `COMPUTER_MODEL_OF_TASK`: the task's own. Otherwise a model's id. */
   | { action: 'model'; model: string | null }
+  /** How the model acts in desktop apps (decisions §90.6): lines, tool calls, or our default. */
+  | { action: 'lines'; lines: 'auto' | 'lines' | 'tools' }
 
 export interface ComputerSettingsService {
   get(): ComputerSettings
@@ -63,6 +65,12 @@ export function checkChange(body: unknown): ComputerSettingsChange {
     if (model !== COMPUTER_MODEL_OF_TASK && !isModelId(model))
       throw new ComputerSettingsError('Choose a model from the list.')
     return { action, model }
+  }
+  if (action === 'lines') {
+    const lines = from['lines']
+    if (lines !== 'auto' && lines !== 'lines' && lines !== 'tools')
+      throw new ComputerSettingsError('Choose one of the three.')
+    return { action, lines }
   }
   if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
     throw new ComputerSettingsError('Unknown change.')
@@ -129,6 +137,10 @@ export function createComputerSettings(deps: {
       }
       if (change.action === 'model') {
         deps.write({ ...settings, model: change.model })
+        return get()
+      }
+      if (change.action === 'lines') {
+        deps.write({ ...settings, lines: change.lines })
         return get()
       }
       // Taking a change back needs nothing read: only the list gets shorter.

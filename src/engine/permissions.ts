@@ -108,7 +108,14 @@ export interface CallContext {
 }
 
 export type CallOutcome =
-  | { status: 'done'; output: string; costUsd?: number; pictures?: ComputerPicture[] }
+  | {
+      status: 'done'
+      output: string
+      costUsd?: number
+      pictures?: ComputerPicture[]
+      /** The user was shown a card while it ran (a final step, a new app, a pause): §90.6. */
+      asked?: true
+    }
   /** The layer or the user said no. The tool did not run. */
   | { status: 'refused'; output: string }
   /** The tool ran and failed. */
@@ -405,6 +412,9 @@ export function createPermissionLayer(deps: {
     return { status: 'refused', output: `Refused: ${why}` }
   }
 
+  /** The calls that showed the user a card while they ran. */
+  const askedCalls = new Set<string>()
+
   /** Create an approval and wait for the user's answer. */
   async function waitFor(
     ctx: CallContext,
@@ -423,6 +433,7 @@ export function createPermissionLayer(deps: {
       elsewhere?: Promise<boolean>
     }
   ): Promise<ApprovalAnswer | 'cancelled'> {
+    askedCalls.add(input.callId)
     const approval = store.createApproval({
       taskId: ctx.taskId,
       callId: input.callId,
@@ -1561,7 +1572,7 @@ export function createPermissionLayer(deps: {
     }
   }
 
-  return {
+  const layer: PermissionLayer = {
     async execute(call, ctx) {
       const tool = tools.get(call.name)
       if (!tool) return refuse(call, ctx, 'there is no such tool.')
@@ -1799,6 +1810,15 @@ export function createPermissionLayer(deps: {
       return decision
     }
   }
+  // A card shown on the way stops a turn of lines, even when the answer was yes (§90.6).
+  const once = layer.execute
+  layer.execute = async (call, ctx) => {
+    askedCalls.delete(call.id)
+    const outcome = await once(call, ctx)
+    const asked = askedCalls.delete(call.id)
+    return asked && outcome.status === 'done' ? { ...outcome, asked: true } : outcome
+  }
+  return layer
 }
 
 export class ApprovalError extends Error {

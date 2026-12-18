@@ -174,6 +174,33 @@ export function ComputerUse({
               )}
             </select>
           </div>
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">How it acts in desktop apps</div>
+              <div className="set-help">
+                With short lines, each click or key runs the moment the model has written it, which
+                is faster. Every line passes the same checks as before, and buttons that send, pay,
+                delete or publish still ask. By default Claude on your own Anthropic key keeps
+                Claude’s own computer tools, and every other model writes lines.
+              </div>
+            </div>
+            <select
+              className="cu-model"
+              value={settings.lines}
+              disabled={busy}
+              aria-label="How it acts in desktop apps"
+              onChange={(e) =>
+                void change({
+                  action: 'lines',
+                  lines: e.target.value as 'auto' | 'lines' | 'tools'
+                })
+              }
+            >
+              <option value="auto">Default</option>
+              <option value="lines">Short lines, with every model</option>
+              <option value="tools">Tool calls only</option>
+            </select>
+          </div>
         </div>
       </section>
 

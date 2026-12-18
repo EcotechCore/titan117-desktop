@@ -308,8 +308,8 @@ export function createOpenRouter(deps: {
           if (chunk.choices?.[0]?.finish_reason === 'length') cutOff = true
           const delta = chunk.choices?.[0]?.delta
           if (delta?.content) {
+            request.onText(delta.content, { offset: text.length, attempt: 0 })
             text += delta.content
-            request.onText(delta.content)
           }
           for (const part of delta?.tool_calls ?? []) {
             const call = calls.get(part.index) ?? { id: '', name: '', args: '' }
@@ -348,7 +348,7 @@ export function createOpenRouter(deps: {
           : access.via === 'dev'
             ? 'via the development key'
             : `via your ${LABEL[provider]} key`
-      return { text, toolCalls, usage, via }
+      return { text, toolCalls, usage, via, ...(cutOff ? { cutOff: true } : {}) }
     },
 
     /** OpenRouter's public model list with prices. Needs no key. */

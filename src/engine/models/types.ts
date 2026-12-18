@@ -26,7 +26,12 @@ export interface TurnRequest {
   pictures?: Record<string, string>
   tools: ToolSpec[]
   signal: AbortSignal
-  onText(delta: string): void
+  /**
+   * `at`: where the piece sits in the reply and which attempt it belongs to, when the
+   * provider can say. A computer-use task runs lines as they arrive (decisions §90.6), and
+   * a piece handed over twice must not run a line twice.
+   */
+  onText(delta: string, at?: { offset: number; attempt: number }): void
 }
 
 export interface TurnResult {
@@ -47,6 +52,8 @@ export interface TurnResult {
   via?: string
   /** The provider's own content blocks, kept with the message (see ChatMessage). */
   raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
+  /** The reply was cut short (the token limit): its last line may be half a line. */
+  cutOff?: boolean
 }
 
 export interface ModelProvider {
