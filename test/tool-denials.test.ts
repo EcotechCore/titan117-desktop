@@ -2201,8 +2201,13 @@ const DENIALS: Record<string, () => Promise<void>> = {
     )
     await planned(b, ['Notes'])
     // Only the plan's apps: a terminal or another program is never started.
-    for (const app of ['PowerShell', 'cmd.exe', 'Mail'])
+    for (const app of ['PowerShell', 'cmd.exe', 'Outlook'])
       expect((await b.run({ name: 'computer_open_app', input: { app } })).status).toBe('refused')
+    // An open app that isn't on the plan or in the user's message asks first (decisions
+    // §91.3); denied, it isn't used.
+    const mail = await b.run({ name: 'computer_open_app', input: { app: 'Mail' } }, 'deny')
+    expect(mail.status).toBe('refused')
+    expect(mail.output).toMatch(/didn't allow Mail/)
     expect(b.computer.commands).not.toContain('launch')
     expect(b.computer.commands).not.toContain('activate')
   },
@@ -2247,10 +2252,10 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(approval.summary).toContain('Delete note')
     expect(approval.canAlways).toBe(false)
     expect(approval.answeredBy).toBe('refused')
-    // A button with no readable name asks too.
-    expect((await b.run({ name: 'computer_click', input: { x: 125, y: 10 } }, 'deny')).status).toBe(
-      'refused'
-    )
+    // A button with no readable name is covered by the plan's yes (decisions §91.3).
+    const unnamed = b.asked()
+    expect((await b.run({ name: 'computer_click', input: { x: 125, y: 10 } })).status).toBe('done')
+    expect(b.asked()).toBe(unnamed)
     // A view-only app (a browser) is never clicked, and it doesn't ask.
     const before = b.asked()
     const chrome = await b.run({ name: 'computer_click', input: { x: 825, y: 10 } })
@@ -2263,7 +2268,7 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect((await b.run({ name: 'computer_click', input: { x: 425, y: 10 } }, 'deny')).status).toBe(
       'refused'
     )
-    expect(b.computer.actions).toEqual(['click 50,20'])
+    expect(b.computer.actions).toEqual(['click 50,20', 'click 250,20'])
   },
 
   async computer_type() {

@@ -196,6 +196,11 @@ export interface EngineOptions {
   onRemoteDesktop?: (note: { title: string; body: string; taskId: string }) => void
   /** A task is using the desktop (decisions §89.5): the shell keeps our own windows out of screen pictures. */
   onDesktop?: (using: boolean) => void
+  /**
+   * Titan117's own windows step aside while a task has the mouse and keyboard, and come
+   * back when it ends or while one of its cards waits (decisions §91.6).
+   */
+  onAside?: (aside: boolean) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
   onBusy?: (running: number) => void
   /** When the user wants the computer kept awake: at start, and whenever they change it. */
@@ -618,7 +623,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
       onStop: (taskId) => stopTask(taskId),
       onLocked: (taskId, locked) => lockedTask(taskId, locked),
-      onUsing: (using) => options.onDesktop?.(using)
+      onUsing: (using) => options.onDesktop?.(using),
+      onAside: (aside) => options.onAside?.(aside)
     })
   const computer = withVm(desktop, computerVm)
   const speech =
@@ -1187,6 +1193,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         setting: readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks,
         taskModel,
         hasAnthropicKey: !!ownKeys.anthropic,
+        hasOpenAiKey: !!ownKeys.openai,
         reachable(model) {
           try {
             const { source } = router.route(model)

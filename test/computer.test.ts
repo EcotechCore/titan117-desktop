@@ -213,16 +213,19 @@ describe('a computer-use task', () => {
     const computer = fakeComputer(someWindows())
     const t = task(computer)
     t.answers.push(true)
-    await t.access.plan('Write a note', ['Notes'])
+    await t.access.plan('Write a note\nSend it to Ana by mail', ['Notes'])
     // The To field in Mail: the app asks first; yes, and the click goes through.
     t.answers.push(true)
     await t.access.click({ x: 450, y: 60 })
     expect(t.asked[1]).toMatch(/also use Mail/)
     expect(computer.actions).toEqual(['click 900,120'])
-    // Now Mail is one of the task's apps, but its Send button still asks.
-    expect(await refused(t.access.click({ x: 425, y: 10 }))).toMatch(/didn't approve "Send"/)
+    // Now Mail is one of the task's apps. Its Send is covered by the plan's yes, since the
+    // plan says to send (decisions §91.4); a button that deletes still asks.
+    await t.access.click({ x: 425, y: 10 })
+    expect(computer.actions).toEqual(['click 900,120', 'click 850,20'])
+    expect(await refused(t.access.click({ x: 75, y: 10 }))).toMatch(/didn't approve "Delete note"/)
     expect(t.asked[2]).toMatch(/final step/)
-    expect(computer.actions).toEqual(['click 900,120'])
+    expect(computer.actions).toHaveLength(2)
   })
 
   it('asks every time for a final step: one yes is not the next', async () => {
@@ -315,11 +318,13 @@ describe('a computer-use task', () => {
     await t.access.key('enter')
     expect(computer.actions).toEqual(['type Dear Ana,', 'key enter'])
     expect(await refused(t.access.type('one\ntwo'))).toMatch(/one line/)
-    // Delete outside a text field, print and the send shortcut ask.
+    // Delete outside a text field asks: deleting always does (decisions §91.3). Printing
+    // is neither paying, ordering nor deleting, so it goes through after the plan's yes.
     computer.focused = null
     expect(await refused(t.access.key('delete'))).toMatch(/didn't approve/)
-    expect(await refused(t.access.key('ctrl+p'))).toMatch(/didn't approve/)
-    expect(computer.actions).toHaveLength(2)
+    expect(await refused(t.access.key('shift+delete'))).toMatch(/didn't approve/)
+    await t.access.key('ctrl+p')
+    expect(computer.actions).toEqual(['type Dear Ana,', 'key enter', 'key ctrl+p'])
   })
 
   it("uses what the user set: a raised browser is full, a never-app can't be planned", async () => {
@@ -565,6 +570,8 @@ describe('Settings → Computer use', () => {
   })
 })
 
+// Since decisions §91 this card is shown only where every step still asks: a recording
+// replayed with AI. In the user's own task an unreadable control goes through.
 describe('the card for a control that cannot be read (decisions §89.3)', () => {
   let engine: TestEngine | null = null
   afterEach(async () => {
@@ -578,10 +585,14 @@ describe('the card for a control that cannot be read (decisions §89.3)', () => 
   it('carries a picture of the spot, and still asks in words when there is none', async () => {
     const computer = fakeComputer(someWindows())
     const cards: { summary: string; picture?: { width: number; data: Buffer } }[] = []
-    const access = computer.host.forTask('t1', async (summary, _elsewhere, picture) => {
-      cards.push({ summary, picture })
-      return cards.length === 1
-    })
+    const access = computer.host.forTask(
+      't1',
+      async (summary, _elsewhere, picture) => {
+        cards.push({ summary, picture })
+        return cards.length === 1
+      },
+      { recording: () => true }
+    )
     await access.plan('Tidy up', ['Notes'])
     expect(await refused(access.click(unnamed))).toMatch(/didn't approve that click/)
     expect(cards[1].summary).toMatch(/can't read the name of.*The picture shows the spot/)
@@ -607,7 +618,7 @@ describe('the card for a control that cannot be read (decisions §89.3)', () => 
     ])
     engine = await testEngine({ fetch: model.fetch, folder: tempFolder(), computer: computer.host })
     const { body } = await call(engine, 'POST', '/v1/tasks', {
-      text: 'Tidy up Notes',
+      text: 'Replay the recording "Tidy up" in the desktop app Notes, with computer use.',
       model: MODEL
     })
     const taskId = body.task.id as string
@@ -671,10 +682,6 @@ describe("the activity log's picture of a click (decisions §89.10)", () => {
     // A final step the user says no to.
     expect(await refused(t.access.click({ x: 75, y: 10 }))).toMatch(/didn't approve "Delete note"/)
     expect(crops(computer)).toBe(0)
-    // A control that can't be read: its card has its own picture (in Notes, which is approved),
-    // and a no leaves no second one for the log.
-    expect(await refused(t.access.click({ x: 125, y: 10 }))).toMatch(/didn't approve that click/)
-    expect(crops(computer)).toBe(1)
     expect(computer.actions).toEqual([])
     // Before any plan, nothing is looked at either.
     const other = fakeComputer(someWindows())

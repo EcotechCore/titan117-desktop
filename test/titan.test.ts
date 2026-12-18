@@ -444,6 +444,34 @@ describe('the browser', () => {
     expect(browser.opened).toEqual(['https://shop.example/cart'])
     expect(browser.clicked).toEqual(['4'])
   })
+
+  it("asks before a form's Submit, and a no leaves it unpressed (decisions §90.14)", async () => {
+    const browser = fakeBrowser()
+    browser.labels.set('4', 'Submit')
+    browser.labels.set('5', 'Search')
+    const or = scripted([
+      { toolCalls: [{ name: 'browser_open', input: { url: 'https://forms.example/apply' } }] },
+      { toolCalls: [{ name: 'browser_click', input: { ref: '5' } }] },
+      { toolCalls: [{ name: 'browser_click', input: { ref: '4' } }] },
+      { text: 'Stopped.' }
+    ])
+    engine = await testEngine({ fetch: or.fetch, browser: browser.host })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: 'Fill in the form at https://forms.example/apply and submit it',
+      model: MODEL
+    })
+    const taskId = body.task.id
+    const approval = await until(
+      () => engine!.parts.store.listApprovals({ taskId, status: 'pending' })[0],
+      10_000
+    )
+    // In the browser tools the user's message naming it changes nothing: it asks.
+    expect(approval.summary).toMatch(/Click "Submit"\? This is a final step/)
+    expect(browser.clicked).toEqual(['5'])
+    await call(engine, 'POST', `/v1/approvals/${approval.id}`, { answer: 'deny' })
+    await finished(taskId)
+    expect(browser.clicked).toEqual(['5'])
+  })
 })
 
 describe('speech', () => {

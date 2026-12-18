@@ -10,7 +10,8 @@ import {
   FINAL_STEP,
   FINAL_WORDS,
   STILL_ASKS_WORDS,
-  UNASKED_KINDS
+  ALWAYS_ASKS,
+  COVERED_KINDS
 } from '../src/engine/lib/final-step'
 import { PermissionError } from '../src/engine/lib/folders'
 import {
@@ -423,16 +424,17 @@ describe('numbered controls (decisions §90.4)', () => {
     expect(t.asked).toHaveLength(4)
   })
 
-  it('asks about a control whose name cannot be read', async () => {
+  it('presses a control whose name cannot be read without a card of its own (decisions §91.3)', async () => {
     const t = await inNotes()
-    expect(await refused(t.access.click({ control: 4 }))).toMatch(/didn't approve that click/)
-    expect(t.asked).toHaveLength(2)
-    expect(t.computer.actions).toEqual([])
+    await t.access.click({ control: 4 })
+    // Only the plan card was shown.
+    expect(t.asked).toHaveLength(1)
+    expect(t.computer.actions).toEqual(['press '])
   })
 
   it('keeps the helper’s own list of final-step words the same as the engine’s', () => {
     const source = readFileSync(join(__dirname, '..', 'helper', 'computer', 'Numbered.cs'), 'utf8')
-    // By kind (decisions §90.13): the plan card's box lets only four of the kinds through,
+    // By kind (decisions §90.13, §91.4): the plan card's yes covers only four of the kinds,
     // and the helper decides that again from its own copy.
     const listed = (name: string): string | undefined =>
       new RegExp(`const string ${name}\\s*=\\s*"([^"]+)"`).exec(source)?.[1]
@@ -443,7 +445,10 @@ describe('numbered controls (decisions §90.4)', () => {
     expect(listed('StillAsks')).toBe(STILL_ASKS_WORDS)
     expect(source).toContain('Of(Send + "|" + Publish + "|" + Post + "|" + Submit)')
     expect(source).toContain('Of(Pay + "|" + Order + "|" + Delete)')
-    expect(UNASKED_KINDS).toEqual(['send', 'publish', 'post', 'submit'])
+    expect(COVERED_KINDS).toEqual(['send', 'publish', 'post', 'submit'])
+    expect(ALWAYS_ASKS).toEqual(['pay', 'order', 'delete'])
+    // "Submit" is a final step (decisions §90.14), in the helper's copy too.
+    expect(listed('Submit')).toBe('submit|sign up|register')
     // Every word is in the one pattern the browser tools and computer use read names with.
     for (const kind of FINAL_KINDS)
       for (const word of FINAL_WORDS[kind]) expect(FINAL_STEP.test(`The ${word} button`)).toBe(true)

@@ -119,6 +119,17 @@ try {
     refused(wrongName),
     wrongName.error
   )
+  // The user's own Never list reaches the helper too (decisions §91.6): such an app can't be approved.
+  const userNever = await call('policy', {
+    apps: [{ path: notepad, level: 'full' }],
+    never: [notepad]
+  })
+  check(
+    'an app on the user’s Never list can never be one of a task’s apps',
+    refused(userNever),
+    userNever.error
+  )
+  check('it can bring the task’s window back to the front', hello.front === 1)
   await call('policy', { apps: [] })
   await call('watch', { on: true })
   for (const [what, cmd, args] of [
@@ -136,6 +147,17 @@ try {
       { x: 200, y: 200, dy: 1 }
     ],
     ['typing sent to a window outside the task’s apps', 'type-direct', { text: 'x' }],
+    // Bringing the task's window back (decisions §91.6): with no window of the task, nothing is raised.
+    ['bringing back a window when the task has none', 'bring-back', {}],
+    [
+      'pressing a control in a window outside the task’s apps, though told it is covered',
+      'control-press',
+      {
+        hwnd: 0,
+        target: { name: 'Send', kind: 'Button', index: 0, password: false },
+        covered: true
+      }
+    ],
     ['the Windows key', 'key', { keys: 'win+r' }],
     ['starting a program that isn’t approved', 'launch', { path: join(system, 'notepad.exe') }]
   ]) {

@@ -1,8 +1,8 @@
 // Fakes for the network, the browser and speech, so tool tests run offline
 // and still go through the real network policy.
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
-import type { ComputerSettings } from '../src/engine/lib/computer/levels'
-import { FINAL_STEP, passesUnasked } from '../src/engine/lib/final-step'
+import { builtInLevel, type ComputerSettings } from '../src/engine/lib/computer/levels'
+import { coveredByYes, FINAL_STEP } from '../src/engine/lib/final-step'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
@@ -197,6 +197,8 @@ export interface FakeWindow {
   controls: FakeControl[]
   /** The app takes input sent straight to its window (decisions §90.10); without it, it ignores it. */
   direct?: boolean
+  /** Not a window anyone works in: a notification, a tool window. Not listed among the apps. */
+  tool?: boolean
 }
 
 export interface FakeComputer {
@@ -232,6 +234,20 @@ export interface FakeComputer {
   lockNotes: string[]
   /** Whether a task is using the desktop, each time it changed. */
   using: boolean[]
+  /** Whether Titan117's own windows stepped aside (true) or came back, each time it changed (decisions §91.6). */
+  asides: boolean[]
+  /** The task's apps and their levels as the helper was last told, by path in small letters. */
+  policy: Map<string, string>
+  /** The user's own Never list as the helper was last told. */
+  never: string[]
+  /** The window the user's own last click or key went to (decisions §91.6). */
+  usedByUser?: number
+  /** The task's window that was last in front or acted on: the one brought back. */
+  taskWindow?: number
+  /** Windows won't let the task's window come back to the front. */
+  stuckFront?: boolean
+  /** An older helper that can't bring a window back. */
+  noBringBack?: boolean
   /** The user used their own mouse, pressed Esc twice or clicked Stop. */
   emit(event: HelperEvent): void
   stopped: string[]
@@ -259,6 +275,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     stopped: [],
     lockNotes: [],
     using: [],
+    asides: [],
+    policy: new Map(),
+    never: [],
     settings: {
       raised: [],
       never: [],
@@ -367,7 +386,81 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.actions.push('shutdown')
             return {}
           case 'windows':
-            return { windows: state.windows.map(describe) }
+            return { windows: state.windows.filter((w) => !w.tool).map(describe) }
+          case 'policy': {
+            state.policy = new Map(
+              ((args['apps'] ?? []) as { path: string; level: string }[]).map((a) => [
+                a.path.toLowerCase(),
+                a.level
+              ])
+            )
+            state.never = ((args['never'] ?? []) as string[]).map((path) => path.toLowerCase())
+            if (args['keep'] !== true) state.taskWindow = undefined
+            return { apps: state.policy.size }
+          }
+          case 'bring-back': {
+            // The task's window back in front, the way the real helper does it
+            // (helper/computer/Front.cs, decisions §91.6).
+            if (state.noBringBack) throw new Error('Unknown command: bring-back')
+            const approved = (w: FakeWindow | undefined): w is FakeWindow =>
+              !!w && !w.own && !w.elevated && state.policy.has(w.path.toLowerCase())
+            const mayPushAside = (w: FakeWindow | undefined): void => {
+              if (!w || w.own) return
+              if (w.elevated)
+                throw new PermissionError(
+                  'A window that runs as administrator is in front, which Titan117 never controls or pushes aside. Nothing was done.'
+                )
+              const never =
+                state.never.includes(w.path.toLowerCase()) ||
+                builtInLevel({
+                  path: w.path,
+                  original: w.original ?? '',
+                  product: w.product ?? '',
+                  signer: w.signer ?? ''
+                }) === 'never'
+              if (never)
+                throw new PermissionError(
+                  `"${w.title}" is in front, and Titan117 never uses it or pushes it aside. Nothing was done.`
+                )
+              if (!w.tool && state.usedByUser === w.hwnd)
+                throw new PermissionError(
+                  `You are using "${w.title}", which isn't one of this task's apps, so Titan117 didn't take the keyboard from it. Nothing was done.`
+                )
+            }
+            if (args['x'] !== undefined) {
+              const there = at()
+              if (approved(there)) return { window: describe(there) }
+              if (there && !there.own) {
+                mayPushAside(there)
+                // A real window of another app: the engine's to ask about.
+                if (!there.tool) return { window: describe(there) }
+              }
+              const behind = state.windows.find((w) => approved(w) && inside(w.rect, x, y))
+              if (!behind || state.stuckFront) return there ? { window: describe(there) } : {}
+              state.windows.splice(state.windows.indexOf(behind), 1)
+              state.windows.unshift(behind)
+              state.front = behind.hwnd
+              state.taskWindow = behind.hwnd
+              return { window: describe(behind) }
+            }
+            const front = state.windows.find((w) => w.hwnd === state.front)
+            if (approved(front)) return { window: describe(front) }
+            mayPushAside(front)
+            const target =
+              state.windows.find((w) => w.hwnd === state.taskWindow && approved(w)) ??
+              state.windows.find((w) => approved(w) && !w.tool)
+            if (!target)
+              throw new PermissionError(
+                "None of this task's windows is open any more, so there is nothing to bring back to the front. Nothing was done."
+              )
+            if (state.stuckFront)
+              throw new PermissionError(
+                `Titan117 couldn't bring "${target.title}" back to the front. Nothing was done.`
+              )
+            state.front = target.hwnd
+            state.taskWindow = target.hwnd
+            return { window: describe(target) }
+          }
           case 'screenshot':
             // A screen of 2740×1540 shown at half size.
             return {
@@ -416,15 +509,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             if (cmd === 'control-peek') return found
             if (cmd === 'control-press') {
               // The helper's own word list: a final step nobody was asked about is refused,
-              // unless the plan card's box was ticked and the name is of a kind it covers.
-              const unasked = args['unasked'] === true && passesUnasked(c.name)
-              if (FINAL_STEP.test(c.name) && args['asked'] !== true && !unasked)
+              // unless the plan's yes covers it and the name is of a kind it covers (§91.4).
+              const covered = args['covered'] === true && coveredByYes(c.name)
+              if (FINAL_STEP.test(c.name) && args['asked'] !== true && !covered)
                 throw new PermissionError(
-                  `"${c.name}" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.`
+                  `"${c.name}" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was pressed.`
                 )
               if (!c.noPattern)
                 state.actions.push(
-                  `press ${c.name}${unasked && args['asked'] !== true ? ' (not asked)' : ''}`
+                  `press ${c.name}${covered && args['asked'] !== true ? ' (not asked)' : ''}`
                 )
               return {
                 ...found,
@@ -470,6 +563,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           }
           case 'activate':
             state.front = Number(args['hwnd'])
+            state.taskWindow = state.front
             return {}
           case 'launch':
             state.actions.push(
@@ -583,6 +677,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     onLocked: (taskId, locked) =>
       void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
     onUsing: (using) => void state.using.push(using),
+    onAside: (aside) => void state.asides.push(aside),
     lockPollMs: 20,
     stepSettleMs: 1,
     launchWaitMs: 50

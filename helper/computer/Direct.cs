@@ -207,7 +207,7 @@ namespace Titan117.Computer
                     // Sent, not posted: each character is handled before the next, and before the field is read back.
                     if (Native.SendMessageTimeout(field, WM_CHAR, new IntPtr(ch), new IntPtr(1), SMTO_ABORTIFHUNG, 300, out answer) == IntPtr.Zero) break;
                     // The window in front may change while typing (a dialog): stop rather than type into it.
-                    if (++sent % 20 == 0) Actions.RequireKeys("typing");
+                    if (++sent % 20 == 0) Actions.StillKeys("typing");
                 }
                 string after = before;
                 bool took = Until(delegate ()

@@ -44,6 +44,8 @@ namespace Titan117.Computer
 
         static readonly Dictionary<string, string> levels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         static readonly HashSet<string> own = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        /** Programs the engine's lists or the user's own Never list rule out (decisions §89.4): never pushed aside either. */
+        static readonly HashSet<string> neverToo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly object gate = new object();
 
         public static bool IsNever(string path)
@@ -62,12 +64,14 @@ namespace Titan117.Computer
         }
 
         /** The task's apps and their levels; Titan117's own programs are never among them. */
-        public static void SetPolicy(IEnumerable<KeyValuePair<string, string>> apps, IEnumerable<string> ownPaths)
+        public static void SetPolicy(IEnumerable<KeyValuePair<string, string>> apps, IEnumerable<string> ownPaths, IEnumerable<string> neverPaths)
         {
             lock (gate)
             {
                 levels.Clear();
                 own.Clear();
+                neverToo.Clear();
+                foreach (string path in neverPaths) neverToo.Add(path);
                 foreach (string path in ownPaths) own.Add(path);
                 own.Add(Process.GetCurrentProcess().MainModule.FileName);
                 foreach (KeyValuePair<string, string> app in apps)
@@ -75,10 +79,17 @@ namespace Titan117.Computer
                     if (app.Value != "full" && app.Value != "click" && app.Value != "view")
                         throw new Refused("Unknown level: " + app.Value);
                     if (own.Contains(app.Key)) throw new Refused("Titan117 itself is never controlled.");
-                    if (IsNever(app.Key)) throw new Refused(System.IO.Path.GetFileName(app.Key) + " is never controlled.");
+                    if (IsNever(app.Key) || neverToo.Contains(app.Key)) throw new Refused(System.IO.Path.GetFileName(app.Key) + " is never controlled.");
                     levels[app.Key] = app.Value;
                 }
             }
+        }
+
+        /** A program Titan117 never uses: by our own list, or because the engine said so for this task. */
+        public static bool IsNeverApp(string path)
+        {
+            if (IsNever(path)) return true;
+            lock (gate) { return neverToo.Contains(path); }
         }
 
         public static string LevelOf(AppInfo app)

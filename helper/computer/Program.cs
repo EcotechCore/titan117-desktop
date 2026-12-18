@@ -92,6 +92,8 @@ namespace Titan117.Computer
                 int message = wParam.ToInt32();
                 if ((k.flags & Native.LLKHF_INJECTED) == 0 && (message == Native.WM_KEYDOWN || message == Native.WM_SYSKEYDOWN))
                 {
+                    // Where the user's own key went: an app they are using is never pushed aside (decisions §91.6).
+                    Front.UserKey();
                     long now = Environment.TickCount;
                     if (k.vkCode == 0x1B && lastEsc != 0 && now - lastEsc < 700)
                     {
@@ -116,6 +118,11 @@ namespace Titan117.Computer
             {
                 Native.MSLLHOOKSTRUCT r = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
                 if ((r.flags & Native.LLMHF_INJECTED) == 0) Recorder.Click(r.pt.X, r.pt.Y);
+            }
+            if (code >= 0 && active && wParam.ToInt32() != Native.WM_MOUSEMOVE && Native.IsButtonDown(wParam.ToInt32()))
+            {
+                Native.MSLLHOOKSTRUCT u = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
+                if ((u.flags & Native.LLMHF_INJECTED) == 0) Front.UserClick(u.pt.X, u.pt.Y);
             }
             if (code >= 0 && on && !paused)
             {
@@ -507,6 +514,8 @@ namespace Titan117.Computer
                     result["version"] = 1;
                     // 1: the always-ready screen and numbered controls (decisions §90).
                     result["speed"] = 1;
+                    // 1: the task's window is brought back to the front, and the plan's yes covers sending (decisions §91).
+                    result["front"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -539,7 +548,13 @@ namespace Titan117.Computer
                     }
                     List<string> own = new List<string>();
                     if (c.ContainsKey("own")) foreach (object path in (IEnumerable)c["own"]) own.Add(Convert.ToString(path));
-                    Windows.SetPolicy(apps, own);
+                    List<string> never = new List<string>();
+                    if (c.ContainsKey("never")) foreach (object path in (IEnumerable)c["never"]) never.Add(Convert.ToString(path));
+                    Windows.SetPolicy(apps, own, never);
+                    // What was remembered about the window in front belongs to the list before, unless
+                    // the task only gained an app.
+                    object keep;
+                    if (!(c.TryGetValue("keep", out keep) && keep != null && Convert.ToBoolean(keep))) Front.Forget();
                     // A frame kept under the old list may show a window that is no longer approved.
                     Frames.Reset();
                     result["apps"] = apps.Count;
@@ -573,6 +588,15 @@ namespace Titan117.Computer
                 case "foreground":
                 {
                     WindowInfo w = Windows.Foreground();
+                    if (w != null) result["window"] = Actions.Describe(w);
+                    return result;
+                }
+                case "bring-back":
+                {
+                    // The task's window back in front (decisions §91.6), or what is at a point uncovered.
+                    WindowInfo w = c.ContainsKey("x") && c.ContainsKey("y")
+                        ? Front.BackAt(Int(c, "x", 0), Int(c, "y", 0))
+                        : Front.Back();
                     if (w != null) result["window"] = Actions.Describe(w);
                     return result;
                 }
@@ -694,10 +718,10 @@ namespace Titan117.Computer
                     return Numbered.Peek(Hwnd(c), Target(c));
                 case "control-press":
                 {
-                    object asked, unasked;
+                    object asked, covered;
                     return Numbered.Press(Hwnd(c), Target(c),
                         c.TryGetValue("asked", out asked) && asked != null && Convert.ToBoolean(asked),
-                        c.TryGetValue("unasked", out unasked) && unasked != null && Convert.ToBoolean(unasked));
+                        c.TryGetValue("covered", out covered) && covered != null && Convert.ToBoolean(covered));
                 }
                 case "control-fill":
                     return Numbered.Fill(Hwnd(c), Target(c), Str(c, "text"));

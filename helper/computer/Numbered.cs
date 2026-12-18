@@ -24,7 +24,7 @@ namespace Titan117.Computer
         public const string Send = "send|share";
         public const string Publish = "publish|launch|go live";
         public const string Post = "post|tweet";
-        public const string Submit = "sign up|register";
+        public const string Submit = "submit|sign up|register";
         public const string Pay = "pay|subscribe|donate|transfer|confirm payment|submit payment";
         public const string Order = "buy|purchase|order|checkout|check out|place order|book now";
         public const string Delete = "delete|remove account";
@@ -37,7 +37,7 @@ namespace Titan117.Computer
         }
 
         static readonly Regex any = Of(Send + "|" + Publish + "|" + Post + "|" + Submit + "|" + Pay + "|" + Order + "|" + Delete);
-        static readonly Regex unasked = Of(Send + "|" + Publish + "|" + Post + "|" + Submit);
+        static readonly Regex four = Of(Send + "|" + Publish + "|" + Post + "|" + Submit);
         static readonly Regex always = Of(Pay + "|" + Order + "|" + Delete);
         static readonly Regex still = new Regex("\\b(" + StillAsks + ")\\b|[$\u20AC\u00A3\u00A5\u20B9]|[0-9]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -47,13 +47,13 @@ namespace Titan117.Computer
         }
 
         /**
-         * The user ticked "Don't ask for final steps in this task" on the plan card: only a name
-         * that sends, publishes, posts or submits passes, and never one that also pays, orders
-         * or deletes, or that names money, an order, a deletion or a number.
+         * What the plan card's one yes covers (decisions §91.4): a name that sends, publishes,
+         * posts or submits. Never one that also pays, orders or deletes, or that names money,
+         * an order, a deletion or a number: those ask every time.
          */
-        public static bool PassesUnasked(string name)
+        public static bool Covered(string name)
         {
-            return Is(name) && unasked.IsMatch(name) && !always.IsMatch(name) && !still.IsMatch(name);
+            return Is(name) && four.IsMatch(name) && !always.IsMatch(name) && !still.IsMatch(name);
         }
     }
 
@@ -198,17 +198,21 @@ namespace Titan117.Computer
         /**
          * Presses, toggles, selects or opens the control through UI Automation. `done` false:
          * it can't be used that way and has to be clicked at its middle. `asked`: the user
-         * approved this press as a final step; without it a control whose name is one is refused.
+         * approved this press as a final step. `covered`: the task's plan was approved, and its
+         * yes covers sending, publishing, posting and submitting (decisions §91). Without either
+         * a control whose name is a final step is refused; a name that pays, orders or deletes
+         * is refused unless the user was asked, whatever the engine says about the plan.
          */
-        public static Dictionary<string, object> Press(IntPtr hwnd, Dictionary<string, object> target, bool asked, bool unasked)
+        public static Dictionary<string, object> Press(IntPtr hwnd, Dictionary<string, object> target, bool asked, bool covered)
         {
             WindowInfo w;
             AutomationElement e = Find(hwnd, target, "clicking", out w, "full", "click");
             Dictionary<string, object> d = Describe(e, w);
-            // `unasked`: the user ticked the plan card's box (decisions §90.13). Checked here again:
-            // only sending, publishing, posting and submitting pass; paying, ordering and deleting never.
-            if (!asked && FinalStep.Is((string)d["name"]) && !(unasked && FinalStep.PassesUnasked((string)d["name"])))
-                throw new Refused("\"" + d["name"] + "\" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.");
+            // Checked here again, by this program's own lists: only sending, publishing, posting
+            // and submitting pass under the plan's yes; paying, ordering and deleting never.
+            if (!asked && FinalStep.Is((string)d["name"]) && !(covered && FinalStep.Covered((string)d["name"])))
+                throw new Refused("\"" + d["name"] + "\" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was pressed.");
+            Front.Remember(w);
             // The effect is checked (decisions §90.10): the control's own state where it has one,
             // otherwise whether the window came to look different. `effect` says which.
             object pattern;

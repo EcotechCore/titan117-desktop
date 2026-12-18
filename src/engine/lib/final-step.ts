@@ -3,9 +3,10 @@
  * the like (decisions §29, §89.3). The browser tools and computer use both
  * read a control's own name with this before they press it.
  *
- * The words are kept by kind (decisions §90.13): the plan card's "Don't ask
- * for final steps in this task" lets only sending, publishing, posting and
- * submitting through. Paying, ordering and deleting ask whatever was ticked.
+ * The words are kept by kind (decisions §90.13). In computer use the plan
+ * card's one yes covers sending, publishing, posting and submitting (§91);
+ * paying, ordering and deleting ask every time, even when the user's message
+ * named them. The browser tools ask for every kind.
  * The helper has its own copy of these lists; a test keeps the two equal.
  */
 export type FinalKind = 'send' | 'publish' | 'post' | 'submit' | 'pay' | 'order' | 'delete'
@@ -14,7 +15,7 @@ export const FINAL_WORDS: Record<FinalKind, readonly string[]> = {
   send: ['send', 'share'],
   publish: ['publish', 'launch', 'go live'],
   post: ['post', 'tweet'],
-  submit: ['sign up', 'register'],
+  submit: ['submit', 'sign up', 'register'],
   pay: ['pay', 'subscribe', 'donate', 'transfer', 'confirm payment', 'submit payment'],
   order: ['buy', 'purchase', 'order', 'checkout', 'check out', 'place order', 'book now'],
   delete: ['delete', 'remove account']
@@ -22,8 +23,11 @@ export const FINAL_WORDS: Record<FinalKind, readonly string[]> = {
 
 export const FINAL_KINDS = Object.keys(FINAL_WORDS) as FinalKind[]
 
-/** The kinds the plan card's box lets through without asking. Never pay, order or delete. */
-export const UNASKED_KINDS: readonly FinalKind[] = ['send', 'publish', 'post', 'submit']
+/** The kinds the plan card's yes covers in computer use (decisions §91.4). Never pay, order or delete. */
+export const COVERED_KINDS: readonly FinalKind[] = ['send', 'publish', 'post', 'submit']
+
+/** The kinds that ask every time, whatever was approved or named (decisions §91.3). */
+export const ALWAYS_ASKS: readonly FinalKind[] = ['pay', 'order', 'delete']
 
 const pattern = (words: readonly string[]): RegExp => new RegExp(`\\b(${words.join('|')})\\b`, 'i')
 
@@ -37,9 +41,9 @@ export function finalKinds(name: string): FinalKind[] {
 }
 
 /**
- * Words that keep a control asking under the box although its name also says send or
- * submit: money, an order, something removed, an account, or any number (an amount, a
- * count). "Send payment" and "Submit order" are paying and ordering, not sending.
+ * Words that keep a control asking although its name also says send or submit: money,
+ * an order, something removed, an account, or any number (an amount, a count). "Send
+ * payment" and "Submit order" are paying and ordering, not sending.
  */
 export const STILL_ASKS_WORDS =
   'payment|payments|paid|money|funds|invoice|bill|price|card|cart|basket|orders|trash|bin|erase|remove|wipe|discard|permanently|unsubscribe|cancel|account|password'
@@ -47,15 +51,36 @@ export const STILL_ASKS_WORDS =
 export const STILL_ASKS = new RegExp(`\\b(${STILL_ASKS_WORDS})\\b|[$€£¥₹]|\\d`, 'i')
 
 /**
- * Whether a final-step control may be pressed without asking once the user ticked the
- * box: every kind its name reads as is one of the four, and nothing in the name says
- * money, an order or a deletion. When that isn't clear, it asks.
+ * How a plan or the user's own message says that a step of a covered kind is wanted:
+ * the kind's words as they are written in a sentence ("send", "sending", "sent").
  */
-export function passesUnasked(name: string): boolean {
+const NAMES: Record<string, RegExp> = {
+  send: /\b(send(s|ing)?|sent|shar(e|es|ed|ing)|repl(y|ies|ied|ying)|forward(s|ed|ing)?)\b/i,
+  publish: /\b(publish(es|ed|ing)?|launch(es|ed|ing)?|go(es|ing)? live)\b/i,
+  post: /\b(post(s|ed|ing)?|tweet(s|ed|ing)?)\b/i,
+  submit: /\b(submit(s|ted|ting)?|sign(s|ed|ing)? up|register(s|ed|ing)?)\b/i
+}
+
+/**
+ * The covered kinds of final step that these texts name (decisions §91.4). The plan card's
+ * yes covers a send only when the plan the user approved, or their own message, says to
+ * send: text on the screen can't add such a step, since it is never passed in here.
+ */
+export function kindsNamedIn(texts: readonly string[]): FinalKind[] {
+  const text = texts.join('\n')
+  return COVERED_KINDS.filter((kind) => NAMES[kind].test(text))
+}
+
+/**
+ * Whether the plan card's yes covers pressing a final-step control (decisions §91.4):
+ * every kind its name reads as is one of the four, and nothing in the name says money,
+ * an order or a deletion. When that isn't clear, it asks.
+ */
+export function coveredByYes(name: string): boolean {
   const kinds = finalKinds(name)
   return (
     kinds.length > 0 &&
-    kinds.every((kind) => UNASKED_KINDS.includes(kind)) &&
+    kinds.every((kind) => COVERED_KINDS.includes(kind)) &&
     !STILL_ASKS.test(name)
   )
 }
