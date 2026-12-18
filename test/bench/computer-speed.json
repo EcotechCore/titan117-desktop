@@ -1,0 +1,30 @@
+{
+  "what": "Computer use, step one of decision 90: our own time for each stage of a step, with a faked model and a faked helper. Written by `pnpm bench:computer --save`; `pnpm bench:computer` fails when a run is over a limit.",
+  "fakedPaceMs": {
+    "firstToken": 200,
+    "perLine": 40,
+    "action": 20,
+    "frame": 25,
+    "read": 5
+  },
+  "runs": 5,
+  "results": {
+    "firstLineMs": 6.2,
+    "parsingMs": 0.0006,
+    "permissionMs": 0.4,
+    "helperActionMs": 31.4,
+    "nextFrameMs": 52.4,
+    "threeActionsWithLinesMs": 879,
+    "threeActionsWithToolCallsMs": 1238.5,
+    "modelRequestsWithLines": 4,
+    "modelRequestsWithToolCalls": 6
+  },
+  "limits": {
+    "firstLineMs": 40,
+    "parsingMs": 0.05,
+    "permissionMs": 40,
+    "nextFrameMs": 158,
+    "linesOverToolCalls": 0.85,
+    "modelRequestsWithLines": 4
+  }
+}

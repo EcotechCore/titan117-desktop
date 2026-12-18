@@ -35,6 +35,9 @@ jobs:
         run: pnpm lint
       - name: Test (denial tests, local API refusals and lint-rule tests included)
         run: pnpm test
+      # A faked model and a faked helper: our own time per stage, against the saved limits (decisions §90.7).
+      - name: Computer use speed test
+        run: pnpm bench:computer
       - name: Typecheck and build
         run: pnpm build
       - name: What's inside the build
