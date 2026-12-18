@@ -88,6 +88,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 17 Dec 2026 | Computer use and recording other desktop apps (phase 13, 8.6–8.9; **the owner's answers in chat**, after looking at Claude's computer use and OpenAI's Skydive): the user's own desktop first, Windows Sandbox next; one card for the plan and its apps, then free, while send, pay, delete, publish and submit controls and unreadable controls ask every time; app levels (full, view only for browsers and banking or trading apps, click only for code editors, never for terminals, admin tools, password managers and Titan117), a view-only app raised to full only by the user; a bar, Esc twice or the user's own mouse stops it; started at the laptop or from the web and phone apps, not on schedules; the user's Anthropic key, credits through OpenRouter with our own tools, or local UI-TARS; a $1 default cap per task; desktop recordings replay by control names without AI by default, with AI when the user chooses; the VM's network off by default | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 17 Dec 2026 | Computer use, the rest as built (desktop #112, web #107; **the owner's answers in chat** on the coding session's readings): Settings → Computer use; the $1 limit with 150 steps and 45 minutes per task; Claude's toolset on Claude 5 models; remote start with the existing second factor; desktop recordings in apps at level Full, a schedule always replaying without AI; Windows Sandbox built but never run (off on the laptop); every reading confirmed, and the Sonnet 5.5 default still to build, with the user's own pick winning; UI-TARS checked and not listed | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 17 Dec 2026 | Computer use's follow-ups as built (desktop #113; **the owner's answers in chat**): the model for desktop apps is picked in Settings → Computer use (default Claude Sonnet 5.5 on the user's Anthropic key, "the model of the task" or any model the laptop offers), and a task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet; a 160-pixel picture of each click in the activity log, kept on the laptop; Saved logins → Desktop apps; an empty activity log no longer draws a black bar | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
+| 18 Dec 2026 | Faster computer use, ideas from freefall (MIT; **the owner's answers in chat**): built in two steps, first numbered controls, a screen that is always ready, acting on each line while the model writes and a speed test with no model, then instant phrases (computer use only), a small model that may only add checks, and input sent straight to the app's window whenever the app allows; every rule of §89 stays | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1775,8 +1776,81 @@ Nine pieces, built on Fable 5.2; this text was written afterwards on Opus 5.5 fr
 - [ ] **UI-TARS again** when `test/models.test.ts` fails because node-llama-cpp's user message takes more than text; the owner then decides between a community GGUF and our own conversion.
 - [x] The black bar under "Activity" in the task panel (seen with mocked data).
 - [ ] **Deleting a task** in the app, with its activity rows and pictures (item 18).
-- [ ] Make `test/sync-transport.test.ts` stop failing by chance (item 18).
+- [x] Make `test/sync-transport.test.ts` stop failing by chance (item 18). Fixed in desktop #114: long base64 runs are taken out before looking for plain words.
 - [ ] The Mac (item 14), when a Mac is available.
+
+## 90. Phase 13: faster computer use, ideas from freefall
+
+The owner's answers in chat on 18 Dec 2026, after a read of **freefall** (`github.com/walidboulanouar/freefall`), a voice-driven computer-use agent that is much faster than ours. Planned on Opus 5.5; built on Fable 5.2 in two steps. Freefall is **MIT** (`LICENSE`, `pyproject.toml` and `clients/Cargo.toml` agree; checked at commit `301ada2`, 18 Dec 2026), so code may be taken with credit (§4). It is Python and Rust while our helper is C# and our engine TypeScript, so mostly ideas; anything translated goes in the desktop's `SOURCES.md`. It is cloned in the references at `auto/freefall`, never pushed.
+
+1. **Every rule of §89 stays.** Nothing here loosens a rule:
+   - app levels and Never apps; the plan card; final steps and unreadable controls that ask every time, laptop-only;
+   - new-app approvals; the $1 limit, 150 steps and 45 minutes;
+   - the bar, Esc twice and the pause when the user takes over;
+   - screenshots and control lists treated as data;
+   - recordings that replay without AI; Windows Sandbox.
+
+   Every action below is still a call through `defineTool` and the permission layer, and the helper still checks the window before acting.
+2. **Why freefall is fast** (read in its code, `src/freefall/brain/loop.py`, `capture/gate.py`, `instant.py`, `decide/`, `safety/gate.py`, `clients/windows/src/uia.rs` and `background.rs`):
+   - it runs each command as soon as the model has written its line;
+   - it always has a fresh frame of the screen;
+   - the model names numbered controls instead of pixels;
+   - common requests skip the model;
+   - quick yes/no questions go to a small model;
+   - it acts on a window without moving the pointer;
+   - it measures all of this with a speed test that needs no model.
+
+   Ours takes a screenshot per call and waits for a whole model reply per action.
+3. **Two steps** (the owner's choice). **Step one:** items 4–7, the biggest gains. **Step two:** items 8–10.
+4. **Numbered controls.**
+   - Each step's control list (from `computer_controls`) numbers the controls for that step, `#1`, `#2`…; an action may name `#N` instead of a point.
+   - Just before acting, the helper finds the control again by what it remembered (id, name, kind, window, place among its siblings). It refuses if the control is gone, has changed, or is now a final-step control.
+   - The final-step reading is unchanged: the control's own name, read before acting.
+   - A named control is used through UI Automation where it can be (invoke, toggle, set value), as recordings already do; a click on its middle otherwise.
+5. **A screen that is always ready.**
+   - While a task uses the desktop, the helper watches the approved windows. It keeps a frame only when a small grey thumbnail of the screen changed, plus one every two seconds or so.
+   - A step takes the latest frame instead of waiting for a screenshot. After an action it waits for the screen to change, or for a short settle time, before the next step.
+   - Frames are held in memory only, never written to disk, and drawn with the same rules as screenshots: approved windows only, everything else black. The latest 3 go with each step (§89.7), scaled as today.
+6. **Acting on each line while the model writes.**
+   - In a computer-use task the model may answer with plain lines, one command each. For example: `click #12`, `type #4 "March totals"`, `key ctrl+s`, `scroll #3 down 3`, `wait 1`, `screenshot`, `done`. At most 6 lines a turn.
+   - Each line runs as soon as it is complete, one at a time and in order, as the matching `computer_*` call through the permission layer.
+   - **A refused or failed line, or any card (a final step, an unreadable control, a new app, the limit), stops the turn.** The lines after it are not run, and the model is told which ran.
+   - A line the stream repeats (a retried reply) is never run twice. A line that can't be read stops the turn: the parser is strict, and the lines are the model's text, treated as data.
+   - It works with every model, since it is plain text. Claude's `computer_toolset_20260801` and our own tools stay; which is the default for each provider is chosen from the speed test (item 7).
+7. **A speed test with no model.**
+   - A bench in the desktop repo, with a faked model that streams lines at a set speed and a faked helper. It times each stage: the first line, parsing, the permission check, the helper's action, and the next frame ready.
+   - It is run in CI, which fails on a clear slowdown. Its results are kept in the repo.
+   - Real-desktop timings come from the owner once the helper is signed.
+8. **Instant phrases, in computer use only** (the owner's choice; step two).
+   - Inside a running computer-use task, after its plan card, a message from the user that matches a short list runs with no model call and no credits. For example: "scroll down", "scroll up", "next tab", "previous tab", "go back", "again", "stop", "open <one of the task's apps>".
+   - These go through the same checks, at the app's level. Never a final step: a phrase that would press one asks as usual.
+   - Not in Titan chat.
+9. **A small model for quick checks, which only adds checks** (the owner's choice; step two).
+   - Claude Haiku 5.5 on the user's Anthropic key, otherwise a cheap model through credits (counted in the task's limit), or none.
+   - It answers short questions: is the step done, is the plan stale, does this look risky?
+   - **It may stop the task, ask the user or re-plan. It never removes an ask.** Final steps, app levels, the plan card and the limit work exactly as in §89 whatever it says.
+   - A local check that needs no model can skip the small model's "risky?" question for typing plain text into an ordinary named text field. It skips nothing of §89.
+10. **Input sent straight to the app's window, whenever the app allows** (the owner's choice; step two).
+    - Where the control accepts it (UI Automation patterns, or messages to the target window), the helper acts without moving the user's pointer or taking the keyboard. The user keeps working in other apps.
+    - The helper checks the effect (the control's state, or a change in the frame). If the app ignored it, the helper falls back to the real mouse and keys, with the bar, the hidden windows and the pause when the user takes over, as today.
+    - Windows' own rules still apply: programs running as administrator can't be reached (they are Never anyway).
+    - User input into the window the agent is using still pauses it.
+11. **Not taken:**
+    - the voice and talk key;
+    - the macOS app;
+    - Gemini Live and OpenAI Realtime;
+    - an MCP server that hands our computer use to other programs (it would bypass the laptop's cards);
+    - using a ChatGPT plan through the Codex CLI (§3: no sign-in with chat subscriptions);
+    - its `curl | sh` install;
+    - streaming the whole screen to a model when only approved windows should be seen.
+12. **Phase 13's check grows:** §89.16's Excel task runs measurably faster than before, by the bench and once on a real desktop, and its "Send" still asks.
+
+**For the coding session (Fable)**
+
+- [ ] Read this section, §89 and guardrails §4–§5. Read freefall in `C:\Users\dniss\Officials\titan117-references\auto\freefall` (start with `src/freefall/brain/loop.py` `_turn` and `dispatcher`, `commands.py`, `brain/stream_guard.py`, `brain/prompt.py`, `capture/gate.py`, `capture/ring.py`, `elements.py`, `clients/windows/src/uia.rs`, `BENCHMARKS.md` and `scripts/bench_speed.py`). Anything translated goes in `SOURCES.md` with the MIT notice.
+- [ ] **Step one:** numbered controls (item 4), the always-ready screen (item 5), lines run while the model writes (item 6), the speed test (item 7). Denial tests: a refused line stops the rest; a repeated line runs once; an unreadable line stops the turn; `#N` for a control that changed is refused; a final-step control named by `#N` asks; frames never show a window that isn't approved and never reach the disk.
+- [ ] **Step two:** instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
+- [ ] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
 
 ## 11. Deleting data
 
