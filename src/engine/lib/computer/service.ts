@@ -45,6 +45,7 @@ import {
 } from '../final-step'
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
+import { appsInUse, newWindowArgs, type UsedWindow } from './own-window'
 import {
   appName,
   builtInLevel,
@@ -106,6 +107,12 @@ export const PLAN_STOPS =
 /** Said instead when the user keeps working in other apps while it runs (decisions §90.14). */
 export const PLAN_WORKS_BESIDE =
   'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
+/** On the plan card, of an app the user is using that can open a second window (decisions §92.2). */
+export const OWN_WINDOW_LINE =
+  'You are using it, so Titan opens a window of its own and leaves yours alone.'
+/** On the plan card, of an app the user is using that has one window only. */
+export const WAITS_FOR_YOU_LINE =
+  'You are using it and it has one window only, so Titan waits until you say you are done with it.'
 /** Told to the model after input that was sent to a window and showed nothing (decisions §90.10, §90.14). */
 const UNSEEN = '. Nothing was seen to change on the screen: look before the next step.'
 /** A recording replayed with AI, and anything else that keeps the older rule (§89.3). */
@@ -281,8 +288,12 @@ export interface ComputerHost {
   close(): void
 }
 
-/** `pause`: the user took over the mouse or keyboard, and is asked whether Titan may go on. */
-export type ComputerCardKind = 'plan' | 'final' | 'pause'
+/**
+ * `pause`: the user took over the mouse or keyboard, and is asked whether Titan may go on.
+ * `wait`: the task needs an app the user is using that has one window only (decisions
+ * §92.2); the card's buttons are Go on and Stop.
+ */
+export type ComputerCardKind = 'plan' | 'final' | 'pause' | 'wait'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -297,6 +308,11 @@ interface Window {
   own: boolean
   /** A packaged (Store) app's name for Windows: such an app is started by it, not by its file. */
   aumid?: string
+  /**
+   * In an app the user is using (decisions §92.2): `user` for their own window, which the
+   * task never touches, `task` for one the task opened. Absent: the app isn't shared.
+   */
+  whose?: 'user' | 'task'
   /** Where it is on the screen, in screen pixels; an older helper doesn't say. */
   left?: number
   top?: number
@@ -345,6 +361,12 @@ interface Approved {
   aumid?: string
   /** A view-only browser used at Full for this task because the user's message names it (§91.5). */
   named?: true
+  /**
+   * The user was using this app when the task took it (decisions §92.2). `own`: the task
+   * works in a window it opened itself, and the user's windows are never touched. `wait`:
+   * the app has one window only, so the task waits until the user says they are done.
+   */
+  shared?: 'own' | 'wait'
 }
 
 interface Session {
@@ -563,13 +585,35 @@ export function createComputerHost(deps: {
   const facts = new Map<string, AppFacts>()
   /** Whether the helper lets the user keep working in other apps (decisions §90.14); null: not asked yet. */
   let besideKnown: boolean | null = null
+  /** Whether the helper can keep the user's windows of an app apart from the task's (decisions §92.2). */
+  let ownKnown = false
   async function canWorkBeside(): Promise<boolean> {
     if (deps.vm) return false
-    besideKnown ??= await theHelper()
-      .call<{ background?: number }>('hello')
-      .then((hello) => Number(hello.background ?? 0) >= 1)
-      .catch(() => false)
+    if (besideKnown === null) {
+      const hello = await theHelper()
+        .call<{ background?: number; own?: number }>('hello')
+        .catch(() => null)
+      besideKnown = Number(hello?.background ?? 0) >= 1
+      ownKnown = besideKnown && Number(hello?.own ?? 0) >= 1
+    }
     return besideKnown
+  }
+
+  /**
+   * The apps the user is using right now (decisions §92.2), by path in small letters:
+   * the one in front, and any that had their own mouse or keyboard in the last 60 seconds.
+   * Asked before a card is shown: answering it is using Titan117, not the app.
+   */
+  async function inUseNow(): Promise<Set<string>> {
+    if (!ownKnown) return new Set()
+    try {
+      const seen = await theHelper().call<{ windows?: UsedWindow[] }>('in-use', {
+        own: deps.own()
+      })
+      return appsInUse(seen.windows ?? [])
+    } catch {
+      return new Set()
+    }
   }
 
   function theHelper(): ComputerHelper {
@@ -1093,8 +1137,64 @@ export function createComputerHost(deps: {
             'That window runs as administrator, which Titan117 never controls. Nothing was done.'
           )
         const known = session.apps.get(key(window.path))
+        // The user's own window of an app they are using: never the task's (decisions §92.2).
+        if (window.whose === 'user')
+          throw new PermissionError(
+            `That window of ${known?.name ?? 'that app'} is the user's own: they are using it, so this task works only in the window it opened itself. Nothing was done.`
+          )
         if (known) return known
         return addApp(session, window.path, window.aumid)
+      }
+
+      /**
+       * An app the user is using joins the task (decisions §92.2). Its windows stay the
+       * user's for the rest of the task, and the task gets a window of its own. An app
+       * that can't open one, or didn't, is waited for: "Go on" when the user is done with
+       * it, and then it is used as an app nobody was using.
+       */
+      async function share(session: Session, app: Approved): Promise<void> {
+        const h = theHelper()
+        const path = app.facts.path
+        await h.call('own-window', { path, on: true })
+        const args = newWindowArgs(app.facts)
+        let opened: Window | undefined
+        if (args)
+          opened = (
+            await h.call<{ window?: Window }>('open-own', {
+              path,
+              args,
+              ...(app.aumid ? { aumid: app.aumid } : {}),
+              wait: deps.launchWaitMs ?? 8000
+            })
+          ).window
+        if (opened) {
+          app.shared = 'own'
+          says?.log?.(
+            `You are using ${app.name}, so Titan opened a window of its own there and leaves your windows alone`
+          )
+          return
+        }
+        app.shared = 'wait'
+        const yes = await card(
+          `I need ${app.name}, which you're using. Go on when you're done.`,
+          undefined,
+          undefined,
+          'wait'
+        )
+        if (!yes) {
+          session.stopped = true
+          deps.onStop?.(taskId)
+          throw new PermissionError(
+            `The user is using ${app.name} and chose to stop instead of handing it over. Stop here.`
+          )
+        }
+        await h.call('own-window', { path, on: false })
+        says?.log?.(`You were using ${app.name} and said Titan may go on in it`)
+      }
+
+      /** Whether an app that joins the task now is one the user is using, and may be acted in. */
+      function sharable(session: Session, app: Approved, using: Set<string>): boolean {
+        return session.background && app.level !== 'view' && using.has(key(app.facts.path))
       }
 
       async function addApp(session: Session, path: string, aumid?: string): Promise<Approved> {
@@ -1108,6 +1208,8 @@ export function createComputerHost(deps: {
         const raised = named && fullByName(f, listed)
         const level = raised ? 'full' : listed
         const warning = reachWarning(f)
+        // Looked at before any card: answering it is using Titan117, not the app (§92.2).
+        const using = session.background ? await inUseNow() : new Set<string>()
         const yes =
           deps.vm ||
           named ||
@@ -1132,6 +1234,7 @@ export function createComputerHost(deps: {
           )
         await sendPolicy(session, true)
         await theHelper().call('bar', { text: barText(session) })
+        if (sharable(session, approved, using)) await share(session, approved)
         return approved
       }
 
@@ -1342,6 +1445,7 @@ export function createComputerHost(deps: {
             const app = session.apps.get(key(w.path))
             return (
               app &&
+              w.whose !== 'user' &&
               (app.name.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
             )
           })
@@ -1455,6 +1559,8 @@ export function createComputerHost(deps: {
           const recording = says?.recording?.() === true
           // It also keeps the desktop as before: the other windows hide (§89.9).
           const beside = !recording && (await canWorkBeside())
+          // The apps the user is using, as it is before the card takes their mouse (§92.2).
+          const using = beside ? await inUseNow() : new Set<string>()
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
             const needle = want.trim().toLowerCase()
@@ -1499,9 +1605,14 @@ export function createComputerHost(deps: {
           }
           const lines = [...chosen.values()].map((a) => {
             const warning = reachWarning(a.facts)
+            // An app the user is using is never taken from them (decisions §92.2).
+            const theirs =
+              a.level !== 'view' && using.has(key(a.facts.path))
+                ? ` ${newWindowArgs(a.facts) ? OWN_WINDOW_LINE : WAITS_FOR_YOU_LINE}`
+                : ''
             return a.named
-              ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}`
-              : `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
+              ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}${theirs}`
+              : `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}${theirs}`
           })
           const yes = await ask(
             [
@@ -1560,6 +1671,9 @@ export function createComputerHost(deps: {
           if (!session.background) await h.call('hide')
           await h.call('bar', { text: barText(session) })
           await h.call('watch', { on: true })
+          // Before anything is looked at: the user's own windows of an app they are using
+          // leave the task, and the task gets its own (decisions §92.2).
+          for (const a of chosen.values()) if (sharable(session, a, using)) await share(session, a)
           // From here the helper keeps the screen ready (decisions §90.5). A helper that
           // can't (an older one) leaves the task with screenshots, as before.
           session.frames = await h
@@ -1595,8 +1709,23 @@ export function createComputerHost(deps: {
               `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}) and isn't open. Nothing was started.`
             )
           }
-          const window = open.find((w) => key(w.path) === key(app.facts.path))
+          // Never the user's own window of an app they are using (decisions §92.2).
+          const window = open.find((w) => key(w.path) === key(app.facts.path) && w.whose !== 'user')
           if (window) return workIn(session, app, window.hwnd)
+          if (app.shared === 'own') {
+            // The task's own window was closed: another one, again beside the user's.
+            const again = await theHelper().call<{ window?: Window }>('open-own', {
+              path: app.facts.path,
+              args: newWindowArgs(app.facts) ?? [],
+              ...(app.aumid ? { aumid: app.aumid } : {}),
+              wait: deps.launchWaitMs ?? 8000
+            })
+            if (!again.window)
+              throw new PermissionError(
+                `${app.name} didn't open a new window, and the ones it has are the user's own. Nothing was done.`
+              )
+            return `Opened a new window of ${app.name} for this task`
+          }
           await theHelper().call('launch', {
             path: app.facts.path,
             ...(app.aumid ? { aumid: app.aumid } : {})

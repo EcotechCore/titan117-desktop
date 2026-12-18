@@ -107,6 +107,13 @@ namespace Titan117.Computer
                 int m = wParam.ToInt32();
                 if ((r.flags & Native.LLKHF_INJECTED) == 0 && (m == Native.WM_KEYDOWN || m == Native.WM_SYSKEYDOWN)) Recorder.KeyDown(r.vkCode);
             }
+            if (code >= 0 && (wParam.ToInt32() == Native.WM_KEYDOWN || wParam.ToInt32() == Native.WM_SYSKEYDOWN))
+            {
+                // Which window the user's own key went to, and when: for "an app the user is
+                // using" (decisions §92.2). Never which key.
+                Native.KBDLLHOOKSTRUCT u = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
+                if ((u.flags & Native.LLKHF_INJECTED) == 0) Usage.Key();
+            }
             if (code >= 0 && (on || active))
             {
                 Native.KBDLLHOOKSTRUCT k = (Native.KBDLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.KBDLLHOOKSTRUCT));
@@ -142,7 +149,14 @@ namespace Titan117.Computer
                 Native.MSLLHOOKSTRUCT r = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
                 if ((r.flags & Native.LLMHF_INJECTED) == 0) Recorder.Click(r.pt.X, r.pt.Y);
             }
-            if (code >= 0 && active && wParam.ToInt32() != Native.WM_MOUSEMOVE && Native.IsButtonDown(wParam.ToInt32()))
+            if (code >= 0 && (Native.IsButtonDown(wParam.ToInt32()) || wParam.ToInt32() == Native.WM_MOUSEWHEEL || wParam.ToInt32() == Native.WM_MOUSEHWHEEL))
+            {
+                // Which window the user's own click or wheel went to, and when (decisions §92.2).
+                Native.MSLLHOOKSTRUCT g = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
+                if ((g.flags & Native.LLMHF_INJECTED) == 0) Usage.Mouse(g.pt.X, g.pt.Y);
+            }
+            // The wheel counts too: someone reading in a window is using it (decisions §92.2).
+            if (code >= 0 && active && (Native.IsButtonDown(wParam.ToInt32()) || wParam.ToInt32() == Native.WM_MOUSEWHEEL || wParam.ToInt32() == Native.WM_MOUSEHWHEEL))
             {
                 Native.MSLLHOOKSTRUCT u = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
                 if ((u.flags & Native.LLMHF_INJECTED) == 0) Front.UserClick(u.pt.X, u.pt.Y);
@@ -562,18 +576,41 @@ namespace Titan117.Computer
 
         /** The commands that use a window where it is, without bringing it to the front (decisions §90.14). */
         static readonly HashSet<string> Behind = new HashSet<string> {
+            "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill",
+            // A window of the task's own opens in front; the user's window gets the front back (decisions §92.2).
+            "open-own"
+        };
+
+        /** The commands that act: a window that appears right after one may be the task's (decisions §92.2). */
+        static readonly HashSet<string> Acting = new HashSet<string> {
+            "click", "drag", "scroll", "type", "key", "launch", "press", "fill",
             "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill"
         };
 
         static Dictionary<string, object> Run(Dictionary<string, object> c)
         {
+            if (Acting.Contains(Str(c, "cmd")))
+            {
+                try { return Behind.Contains(Str(c, "cmd")) ? RunBehind(c) : Do(c); }
+                finally { Own.Acted(); }
+            }
             if (!Behind.Contains(Str(c, "cmd"))) return Do(c);
+            return RunBehind(c);
+        }
+
+        static Dictionary<string, object> RunBehind(Dictionary<string, object> c)
+        {
             // Some apps bring themselves to the front when they are used this way. The window
             // the user was in gets the front back at once: what they type next is still theirs.
             IntPtr theirs = Front.Theirs();
             try { return Do(c); }
             finally { Front.GiveBack(theirs); }
         }
+
+        /** What a program may be started with to get a new window (decisions §92.2). Nothing else. */
+        static readonly HashSet<string> NewWindowArgs = new HashSet<string>(StringComparer.Ordinal) {
+            "--new-window", "-new-window", "about:blank", "/w", "/x", "/n", "/B"
+        };
 
         static Dictionary<string, object> Do(Dictionary<string, object> c)
         {
@@ -589,6 +626,8 @@ namespace Titan117.Computer
                     result["front"] = 1;
                     // 1: the user keeps working in other apps (decisions §90.14).
                     result["background"] = 1;
+                    // 1: a window of the task's own in an app the user is using (decisions §92.2).
+                    result["own"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -627,7 +666,12 @@ namespace Titan117.Computer
                     // What was remembered about the window in front belongs to the list before, unless
                     // the task only gained an app.
                     object keep;
-                    if (!(c.TryGetValue("keep", out keep) && keep != null && Convert.ToBoolean(keep))) Front.Forget();
+                    if (!(c.TryGetValue("keep", out keep) && keep != null && Convert.ToBoolean(keep)))
+                    {
+                        Front.Forget();
+                        // Whose window is whose belonged to the task before (decisions §92.2).
+                        Own.Forget();
+                    }
                     // A frame kept under the old list may show a window that is no longer approved.
                     Frames.Reset();
                     result["apps"] = apps.Count;
@@ -643,6 +687,48 @@ namespace Titan117.Computer
                     // A frame drawn the other way is never handed over.
                     Frames.Reset();
                     result["on"] = Windows.Background;
+                    return result;
+                }
+                case "in-use":
+                {
+                    // Which app windows the user is using (decisions §92.2): the one in front,
+                    // and how long ago their own mouse or keyboard went to each.
+                    List<string> ours = new List<string>();
+                    if (c.ContainsKey("own")) foreach (object path in (IEnumerable)c["own"]) ours.Add(Convert.ToString(path));
+                    return Own.InUse(ours);
+                }
+                case "own-window":
+                {
+                    // The user is using this approved program: its windows are theirs from now
+                    // on, and the task works in one it opens itself. `on` false: they are done with it.
+                    string path = Str(c, "path");
+                    AppInfo shared = new AppInfo();
+                    shared.Path = path;
+                    if (Windows.LevelOf(shared) == null) throw new Refused("That app isn't approved for this task.");
+                    if (!Windows.Background) throw new Refused("Only while the user keeps working in other apps.");
+                    result["theirs"] = Own.Share(path, Flag(c, "on"));
+                    return result;
+                }
+                case "open-own":
+                {
+                    // A window of the task's own in a program shared with the user. Only the
+                    // few ways of asking a program for a new window that we know; nothing else
+                    // is ever passed to a program.
+                    string path = Str(c, "path");
+                    AppInfo shared = new AppInfo();
+                    shared.Path = path;
+                    if (Windows.LevelOf(shared) == null) throw new Refused("That app isn't approved for this task.");
+                    Watch.RequireRunning();
+                    List<string> args = new List<string>();
+                    if (c.ContainsKey("args"))
+                        foreach (object arg in (IEnumerable)c["args"])
+                        {
+                            string each = Convert.ToString(arg);
+                            if (!NewWindowArgs.Contains(each)) throw new Refused("That isn't a way of asking for a new window. Nothing was started.");
+                            args.Add(each);
+                        }
+                    WindowInfo opened = Own.Open(path, Str(c, "aumid"), string.Join(" ", args.ToArray()), Int(c, "wait", 8000));
+                    if (opened != null) result["window"] = Actions.Describe(opened);
                     return result;
                 }
                 case "task-window":
@@ -763,7 +849,7 @@ namespace Titan117.Computer
                     if (Windows.LevelOf(app) == null) throw new Refused("That app isn't approved for this task.");
                     string aumid = Str(c, "aumid");
                     if (aumid.Length > 0) Actions.StartPackaged(path, aumid);
-                    else Process.Start(new ProcessStartInfo(path) { UseShellExecute = false });
+                    else Actions.StartProgram(path, "");
                     return result;
                 }
                 case "hide":

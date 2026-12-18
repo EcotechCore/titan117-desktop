@@ -627,7 +627,9 @@ export function createPermissionLayer(deps: {
         summary,
         // A picture for the card stays on the laptop with the task; the card names it.
         args: {
-          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {})
+          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {}),
+          // "I need <app>, which you're using" (decisions §92.2): the card says Go on and Stop.
+          ...(kind === 'wait' ? { buttons: { yes: 'Go on', no: 'Stop' } } : {})
         },
         canAlways: false,
         laptopOnly: true,

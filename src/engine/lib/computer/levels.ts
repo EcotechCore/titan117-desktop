@@ -211,6 +211,11 @@ const EDITORS = new Set([
   'nvim-qt'
 ])
 
+/** A program's file name and the name its maker built it under, in small letters, without ".exe". */
+export function fileNames(facts: AppFacts): string[] {
+  return names(facts)
+}
+
 function names(facts: AppFacts): string[] {
   const base = (value: string): string =>
     (value.split(/[\\/]/).pop() ?? '')
