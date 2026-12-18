@@ -440,15 +440,6 @@ namespace Titan117.Computer
             return Mouse(Native.MOUSEEVENTF_MOVE | Native.MOUSEEVENTF_ABSOLUTE | Native.MOUSEEVENTF_VIRTUALDESK, nx, ny, 0);
         }
 
-        static void Front(WindowInfo w)
-        {
-            if (Native.GetForegroundWindow() != w.Hwnd)
-            {
-                Native.SetForegroundWindow(w.Hwnd);
-                Thread.Sleep(120);
-            }
-        }
-
         /** Ctrl, Alt and Shift held around a click, a scroll or a drag. Keyboard input: the app needs full use. */
         static List<ushort> Held(string hold, int x, int y)
         {
@@ -484,8 +475,10 @@ namespace Titan117.Computer
         public static void Click(int x, int y, string button, int count, string hold)
         {
             Watch.RequireRunning();
-            WindowInfo w = Windows.RootAt(x, y);
+            // Titan117's own window or a notification over the spot is pushed aside first (decisions §91.6).
+            WindowInfo w = Front.BackAt(x, y);
             Windows.Require(w, "clicking", "full", "click");
+            Front.Remember(w);
             List<ushort> held = Held(hold, x, y);
             uint down = button == "right" ? Native.MOUSEEVENTF_RIGHTDOWN : button == "middle" ? Native.MOUSEEVENTF_MIDDLEDOWN : Native.MOUSEEVENTF_LEFTDOWN;
             uint up = button == "right" ? Native.MOUSEEVENTF_RIGHTUP : button == "middle" ? Native.MOUSEEVENTF_MIDDLEUP : Native.MOUSEEVENTF_LEFTUP;
@@ -551,7 +544,21 @@ namespace Titan117.Computer
             finally { Release(held); Frames.Acted(); }
         }
 
+        /**
+         * Keys go to the window in front, which has to be one of the task's, with full use.
+         * When it isn't, the task's window is brought back and looked at again (decisions
+         * §91.6); `Front.Back` says when that is refused instead.
+         */
         internal static WindowInfo RequireKeys(string what)
+        {
+            Watch.RequireRunning();
+            WindowInfo w = Front.Back();
+            Windows.Require(w, what, "full");
+            return w;
+        }
+
+        /** In the middle of typing: whatever came to the front is never typed into, and nothing is brought back. */
+        internal static WindowInfo StillKeys(string what)
         {
             Watch.RequireRunning();
             WindowInfo w = Windows.Foreground();
@@ -589,7 +596,7 @@ namespace Titan117.Computer
                 Send(down, up);
                 Thread.Sleep(6);
                 // The window in front may change while typing (a dialog): stop rather than type into it.
-                if (++typed % 20 == 0) RequireKeys("typing");
+                if (++typed % 20 == 0) StillKeys("typing");
             }
             }
             finally { Frames.Acted(); }
@@ -654,6 +661,7 @@ namespace Titan117.Computer
             Windows.Require(w, "using it", "full", "click", "view");
             if (w.Minimized) Native.ShowWindow(hwnd, Native.SW_RESTORE);
             Native.SetForegroundWindow(hwnd);
+            Front.Remember(w);
         }
 
         // ---- Other windows step aside ----
