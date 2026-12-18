@@ -13,7 +13,14 @@
  *     asks before it is used. Text on the screen never adds an app or a step;
  *   - the window in front is brought back to the task's instead of refusing
  *     a step (§91.6);
- *   - the user's own mouse or keyboard pauses it; Esc twice or Stop ends it.
+ *   - the user keeps working in other apps meanwhile (§90.14): the task sees
+ *     pictures of its own windows only, nothing is hidden, and clicks, drags and
+ *     keys go to its window where the app takes them. Only the user's own click
+ *     or key in a window the task is using pauses it; a step that needs the
+ *     real mouse or keyboard while they use another app asks first;
+ *   - with a helper that can't do that, and for a recording or the virtual
+ *     machine, it is as before: the other windows hide and the user's own
+ *     mouse or keyboard pauses it. Esc twice or Stop ends it either way.
  *
  * A recording replayed with AI keeps the older rule (§89.9): every final step,
  * a control whose name can't be read and a new app ask.
@@ -96,6 +103,11 @@ export const PLAN_COVERS =
   "After your yes, Titan does these steps without asking again, including the sending, posting, publishing and submitting they name. Paying, ordering and deleting still ask every time. So does sending or posting that these steps and your message don't name, and an app that is neither listed here nor named in your message."
 export const PLAN_STOPS =
   "Titan117's window steps aside while it works. Press Esc twice or move your mouse to stop it."
+/** Said instead when the user keeps working in other apps while it runs (decisions §90.14). */
+export const PLAN_WORKS_BESIDE =
+  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
+/** Told to the model after input that was sent to a window and showed nothing (decisions §90.10, §90.14). */
+const UNSEEN = '. Nothing was seen to change on the screen: look before the next step.'
 /** A recording replayed with AI, and anything else that keeps the older rule (§89.3). */
 export const PLAN_ASKS_EACH =
   'Buttons that send, pay, delete or publish will still ask each time. Press Esc twice or move your mouse to stop it.'
@@ -322,6 +334,8 @@ interface Sent {
   /** False: the app ignored it, and the real mouse or keys are to be used. */
   done?: boolean
   how?: string
+  /** A posted click, drag or key (decisions §90.14): `unseen` when nothing was seen to change. */
+  effect?: 'frame' | 'unseen'
 }
 
 interface Approved {
@@ -365,6 +379,16 @@ interface Session {
   broughtBack: string | null
   /** False once the helper turned out not to know input sent straight to a window (an older one). */
   direct?: boolean
+  /**
+   * The user keeps working in other apps (decisions §90.14): pictures are of the task's own
+   * windows, nothing is hidden, and Titan117's windows stay where they are.
+   */
+  background: boolean
+  /**
+   * Per app, whether clicks and keys posted to its window were seen to work (decisions
+   * §90.14). False: the first one showed nothing, so that app gets the real mouse and keys.
+   */
+  takes: Map<string, boolean>
 }
 
 /** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
@@ -537,6 +561,16 @@ export function createComputerHost(deps: {
   }
   let helper: ComputerHelper | null = null
   const facts = new Map<string, AppFacts>()
+  /** Whether the helper lets the user keep working in other apps (decisions §90.14); null: not asked yet. */
+  let besideKnown: boolean | null = null
+  async function canWorkBeside(): Promise<boolean> {
+    if (deps.vm) return false
+    besideKnown ??= await theHelper()
+      .call<{ background?: number }>('hello')
+      .then((hello) => Number(hello.background ?? 0) >= 1)
+      .catch(() => false)
+    return besideKnown
+  }
 
   function theHelper(): ComputerHelper {
     const problem = deps.problem()
@@ -690,6 +724,7 @@ export function createComputerHost(deps: {
       ['watch', { on: false }],
       ['bar', { text: '' }],
       ['restore', {}],
+      ...(session.background ? ([['background', { on: false }]] as const) : []),
       ['policy', { apps: [], own: deps.own() }]
     ] as const)
       await helper.call(cmd, args).catch(() => undefined)
@@ -760,7 +795,13 @@ export function createComputerHost(deps: {
       async function shoot(
         session: Session,
         screen?: number
-      ): Promise<{ picture: ComputerPicture; windows: number; screen: number; screens: number }> {
+      ): Promise<{
+        picture: ComputerPicture
+        windows: number
+        screen: number
+        screens: number
+        only: boolean
+      }> {
         interface Shot {
           jpeg: string
           width: number
@@ -772,6 +813,7 @@ export function createComputerHost(deps: {
           windows: number
           screen?: number
           screens?: number
+          only?: boolean
         }
         // The always-ready screen (decisions §90.5): the latest frame, which after an action
         // is one from after the screen changed or settled. Another screen is asked for as before.
@@ -804,7 +846,8 @@ export function createComputerHost(deps: {
           },
           windows: shot.windows,
           screen: shot.screen ?? 1,
-          screens: shot.screens ?? 1
+          screens: shot.screens ?? 1,
+          only: shot.only === true
         }
       }
 
@@ -876,7 +919,7 @@ export function createComputerHost(deps: {
        */
       async function direct(
         session: Session,
-        cmd: 'scroll-direct' | 'type-direct',
+        cmd: 'scroll-direct' | 'type-direct' | 'click-direct' | 'drag-direct' | 'key-direct',
         args: Record<string, unknown>
       ): Promise<Sent | null> {
         if (session.direct === false) return null
@@ -889,6 +932,53 @@ export function createComputerHost(deps: {
           }
           throw e
         }
+      }
+
+      /**
+       * A click, a drag or a single key posted to the task's window, so the user's pointer
+       * and the window they work in stay as they are (decisions §90.14). `seen`: the window
+       * was seen to take it. `unseen`: it was sent and nothing changed; it is never sent or
+       * done a second time here, the model is told to look, and an app whose first one
+       * showed nothing gets the real mouse and keys from then on. Null: nothing was sent.
+       */
+      async function posted(
+        session: Session,
+        app: Approved,
+        cmd: 'click-direct' | 'drag-direct' | 'key-direct',
+        args: Record<string, unknown>
+      ): Promise<'seen' | 'unseen' | null> {
+        const k = key(app.facts.path)
+        if (!session.background || session.takes.get(k) === false) return null
+        const sent = await direct(session, cmd, args)
+        if (!sent?.done) return null
+        if (sent.effect !== 'unseen') {
+          session.takes.set(k, true)
+          return 'seen'
+        }
+        if (session.takes.get(k) !== true) session.takes.set(k, false)
+        return 'unseen'
+      }
+
+      /**
+       * Before the real mouse or keys while the user works in other apps (decisions §90.14):
+       * the task's window comes to the front, and the spot is uncovered. When the user is
+       * using another app they are asked first (`bringBack`). Nothing to do otherwise: the
+       * windows were hidden and the task's is in front, as before.
+       */
+      async function takeFront(session: Session, at?: { x: number; y: number }): Promise<void> {
+        if (!session.background) return
+        const { window: front } = await theHelper().call<{ window?: Window }>('foreground')
+        if (!at && front?.path && !front.own && session.apps.has(key(front.path))) {
+          // One of the task's windows is in front: the one it works in, or another of its
+          // apps, when this one was opened without coming to the front.
+          const { window: working } = await theHelper().call<{ window?: Window }>('task-window')
+          if (!working || working.hwnd === front.hwnd) return
+        }
+        const back = await bringBack(session, front, at)
+        if (!back?.path || !session.apps.has(key(back.path)))
+          throw new PermissionError(
+            "Titan117 couldn't bring this task's window to the front. Look again before the next step."
+          )
       }
 
       function middle(found: Found, n: number): { x: number; y: number } {
@@ -905,6 +995,15 @@ export function createComputerHost(deps: {
        */
       async function appAt(session: Session, at: { x: number; y: number }): Promise<Approved> {
         let { window } = await theHelper().call<{ window?: Window }>('window-at', at)
+        // The helper names the task's own window there, whatever lies over it on the screen
+        // (decisions §90.14). A point outside them is no window of anyone's to ask about.
+        if (session.background) {
+          if (!window?.path)
+            throw new PermissionError(
+              "None of this task's windows is at that point. Look again before the next step."
+            )
+          return appOf(session, window)
+        }
         // Titan117's own window or a notification over the spot: the task's window is
         // uncovered and the spot is looked at again, instead of refusing (decisions §91.6).
         // A real window of another app there is still asked about below.
@@ -925,7 +1024,10 @@ export function createComputerHost(deps: {
         at?: { x: number; y: number }
       ): Promise<Window | undefined> {
         // The user's own Never list and ours, read here too: such a window is never pushed aside.
-        if (inTheWay?.path && !inTheWay.own && !inTheWay.elevated) {
+        // While the user works in other apps the helper decides: an app they are using, of
+        // any kind, is a question for them (below); one that came to the front by itself
+        // and that Titan117 never uses is refused there.
+        if (!session.background && inTheWay?.path && !inTheWay.own && !inTheWay.elevated) {
           const { facts: f, level } = await levelOf(inTheWay.path)
           if (level === 'never')
             throw new PermissionError(
@@ -936,7 +1038,42 @@ export function createComputerHost(deps: {
         }
         let back: Window | undefined
         try {
-          back = (await theHelper().call<{ window?: Window }>('bring-back', at ?? {})).window
+          const answer = await theHelper().call<{ window?: Window; busy?: Window }>(
+            'bring-back',
+            at ?? {}
+          )
+          back = answer.window
+          if (answer.busy) {
+            // The user is using another app (decisions §90.14): the front isn't taken from
+            // them. They are asked, on the bar and in Titan117; whichever answers first counts.
+            const theirs = answer.busy.path
+              ? appName(await factsOf(answer.busy.path))
+              : 'another app'
+            await theHelper().call('need', { text: 'Titan needs your mouse and keyboard' })
+            session.paused = true
+            let settle: (yes: boolean) => void = () => undefined
+            const onBar = new Promise<boolean>((resolve) => (settle = resolve))
+            session.bar = { answer: onBar, settle }
+            const yes = await card(
+              `Titan needs the mouse and keyboard for its next step, and you are using ${theirs}. Let Titan take them now? Its window comes to the front; you can go back to ${theirs} afterwards.`,
+              onBar,
+              undefined,
+              'pause'
+            )
+            if (!yes) {
+              session.stopped = true
+              deps.onStop?.(taskId)
+              throw new PermissionError(
+                'The user chose not to hand over the mouse and keyboard. Stop here.'
+              )
+            }
+            back = (
+              await theHelper().call<{ window?: Window }>('bring-back', {
+                ...(at ?? {}),
+                take: true
+              })
+            ).window
+          }
         } catch (e) {
           if (e instanceof Error && /unknown command/i.test(e.message)) return inTheWay
           throw e
@@ -1150,10 +1287,14 @@ export function createComputerHost(deps: {
       }
 
       async function frontApp(session: Session): Promise<{ window: Window; app: Approved }> {
-        let { window } = await theHelper().call<{ window?: Window }>('foreground')
+        // While the user works in other apps (decisions §90.14): the window the task works
+        // in, where it is. It comes to the front only when a key needs the real keyboard.
+        let { window } = await theHelper().call<{ window?: Window }>(
+          session.background ? 'task-window' : 'foreground'
+        )
         // Not one of the task's (Titan117's own window after a card, a notification, a
         // pop-up): the task's window is brought back and looked at again (decisions §91.6).
-        if (!window?.path || !session.apps.has(key(window.path)))
+        if (!session.background && (!window?.path || !session.apps.has(key(window.path))))
           window = (await bringBack(session, window)) ?? window
         if (!window || !window.path)
           throw new PermissionError('No window is in front. Click the app first.')
@@ -1179,7 +1320,11 @@ export function createComputerHost(deps: {
         windows: number
         screen: number
         screens: number
+        only?: boolean
       }): string {
+        // A picture of the task's own windows (decisions §90.14), not of the screen.
+        if (shot.only && shot.windows)
+          return `This task's windows, ${shot.picture.width}×${shot.picture.height}. Nothing else is in the picture, also where another window lies over them on the screen: the user may be working there. Points are in this picture's pixels.`
         // With several screens the picture is of one; the others are asked for by number.
         const which = shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}` : 'The screen'
         return shot.windows
@@ -1205,7 +1350,9 @@ export function createComputerHost(deps: {
           hwnd = match.hwnd
           title = match.title
         } else {
-          const { window } = await theHelper().call<{ window?: Window }>('foreground')
+          const { window } = await theHelper().call<{ window?: Window }>(
+            session.background ? 'task-window' : 'foreground'
+          )
           if (!window || !session.apps.has(key(window.path)))
             throw new PermissionError(
               "The window in front isn't one of this task's apps. Name the app whose controls you want."
@@ -1231,6 +1378,17 @@ export function createComputerHost(deps: {
           'Controls (use one by its number, #N, or click at its point):',
           ...lines
         ].join('\n')
+      }
+
+      /**
+       * One of the task's windows becomes the one it works in. It comes to the front, or,
+       * while the user works in other apps (decisions §90.14), stays where it is.
+       */
+      async function workIn(session: Session, app: Approved, hwnd: number): Promise<string> {
+        await theHelper().call('activate', { hwnd, ...(session.background ? { quiet: true } : {}) })
+        return session.background
+          ? `${app.name} is ready. It wasn't brought to the front: the user can keep working in other apps while you work in it`
+          : `Brought ${app.name} to the front`
       }
 
       const access: ComputerAccess = {
@@ -1270,7 +1428,9 @@ export function createComputerHost(deps: {
               strict: false,
               planKinds: COVERED_KINDS,
               wentCovered: null,
-              broughtBack: null
+              broughtBack: null,
+              background: false,
+              takes: new Map()
             }
             active = session
             const h = theHelper()
@@ -1293,6 +1453,8 @@ export function createComputerHost(deps: {
           const windows = (await openWindows()).filter((w) => !w.elevated)
           // A recording replayed with AI keeps the older rule: every final step asks (§89.9).
           const recording = says?.recording?.() === true
+          // It also keeps the desktop as before: the other windows hide (§89.9).
+          const beside = !recording && (await canWorkBeside())
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
             const needle = want.trim().toLowerCase()
@@ -1348,7 +1510,9 @@ export function createComputerHost(deps: {
               ...planSteps(plan),
               'Apps:',
               ...lines,
-              ...(recording ? [PLAN_ASKS_EACH] : [PLAN_COVERS, PLAN_STOPS])
+              ...(recording
+                ? [PLAN_ASKS_EACH]
+                : [PLAN_COVERS, beside ? PLAN_WORKS_BESIDE : PLAN_STOPS])
             ].join('\n'),
             undefined,
             undefined,
@@ -1368,20 +1532,32 @@ export function createComputerHost(deps: {
             strict: recording,
             planKinds: kindsNamedIn([plan]),
             wentCovered: null,
-            broughtBack: null
+            broughtBack: null,
+            background: false,
+            takes: new Map()
           }
           active = session
-          deps.onUsing?.(true)
-          // Titan117's own windows step aside before the others do (decisions §91.6).
-          stepAside(true)
+          const h = theHelper()
+          await sendPolicy(session)
+          // The user keeps working in other apps (decisions §90.14): nothing is hidden and
+          // Titan117's own windows stay. Otherwise, as before: Titan117's windows stay out
+          // of pictures and step aside before the others do (§91.6).
+          session.background =
+            beside &&
+            (await h
+              .call<{ on?: boolean }>('background', { on: true })
+              .then((answer) => answer.on === true)
+              .catch(() => false))
+          if (!session.background) {
+            deps.onUsing?.(true)
+            stepAside(true)
+          }
           for (const a of chosen.values())
             if (a.named)
               says?.log?.(
                 `${a.name} is used with full use in this task, because your message names it. ${BROWSER_FULL_WARNING}`
               )
-          const h = theHelper()
-          await sendPolicy(session)
-          await h.call('hide')
+          if (!session.background) await h.call('hide')
           await h.call('bar', { text: barText(session) })
           await h.call('watch', { on: true })
           // From here the helper keeps the screen ready (decisions §90.5). A helper that
@@ -1413,18 +1589,14 @@ export function createComputerHost(deps: {
               const name = appName(f).toLowerCase()
               if (!name.includes(needle) && !needle.includes(name)) continue
               const added = await addApp(session, w.path, w.aumid)
-              await theHelper().call('activate', { hwnd: w.hwnd })
-              return `Brought ${added.name} to the front`
+              return workIn(session, added, w.hwnd)
             }
             throw new PermissionError(
               `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}) and isn't open. Nothing was started.`
             )
           }
           const window = open.find((w) => key(w.path) === key(app.facts.path))
-          if (window) {
-            await theHelper().call('activate', { hwnd: window.hwnd })
-            return `Brought ${app.name} to the front`
-          }
+          if (window) return workIn(session, app, window.hwnd)
           await theHelper().call('launch', {
             path: app.facts.path,
             ...(app.aumid ? { aumid: app.aumid } : {})
@@ -1504,14 +1676,30 @@ export function createComputerHost(deps: {
               }
             // The app ignored it: the real mouse, unless the user took over meanwhile.
             if (plain && !now.done) await ready()
-            if (!plain || !now.done)
+            if (!plain || !now.done) {
+              // Posted to the window where the app takes it (decisions §90.14); a held key
+              // is the keyboard's, so that goes the old way.
+              const sent = keys
+                ? null
+                : await posted(session, app, 'click-direct', {
+                    ...middle(now, n),
+                    button,
+                    count: clicks
+                  })
+              if (sent)
+                return {
+                  text: `${said}${sent === 'unseen' ? UNSEEN : ''}`,
+                  ...(crop ? { crop } : {})
+                }
+              await takeFront(session, middle(now, n))
               await theHelper().call('click', {
                 ...middle(now, n),
                 button,
                 count: clicks,
                 ...(keys ? { hold: keys } : {})
               })
-            return { text: said, ...(crop ? { crop } : {}) }
+            }
+            return { text: `${said}${backNote(session)}`, ...(crop ? { crop } : {}) }
           }
           const at = await point(session, target)
           const app = await appAt(session, at)
@@ -1525,6 +1713,20 @@ export function createComputerHost(deps: {
             )
           // Only now, when the click is allowed: a refused click leaves no picture.
           const crop = await spot(at, CLICK_CROP)
+          // Posted to the task's window where the app takes it: the user's pointer stays
+          // where it is (decisions §90.14). Otherwise the real mouse, as before.
+          const sent = keys
+            ? null
+            : await posted(session, app, 'click-direct', { ...at, button, count: clicks })
+          if (sent)
+            return {
+              text: `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${sent === 'unseen' ? UNSEEN : ''}`,
+              ...(crop ? { crop } : {})
+            }
+          if (session.background) {
+            await ready()
+            await takeFront(session, at)
+          }
           await theHelper().call('click', {
             ...at,
             button,
@@ -1567,11 +1769,14 @@ export function createComputerHost(deps: {
             if (filled.done) return `Put ${text.length} characters in ${field} in ${where.name}`
             // The field didn't take it: the real mouse and keys, unless the user took over meanwhile.
             await ready()
+            await takeFront(session, middle(filled, n))
             await theHelper().call('click', { ...middle(filled, n), button: 'left', count: 1 })
             await theHelper().call('key', { keys: 'ctrl+a' })
           }
-          const { app } = await frontApp(session)
-          const focused = await theHelper().call<{ control?: Control }>('focused')
+          const { window, app } = await frontApp(session)
+          // The task's own window, also when it isn't in front (decisions §90.14).
+          const behind = session.background ? { hwnd: window.hwnd } : {}
+          const focused = await theHelper().call<{ control?: Control }>('focused', behind)
           if (focused.control?.password)
             throw new PermissionError(
               'That is a password field. Titan117 never types a password: ask the user to type it, then continue.'
@@ -1579,10 +1784,11 @@ export function createComputerHost(deps: {
           // Straight to the field that has the focus where it takes it, read back by the
           // helper (decisions §90.10). After typing into a numbered field failed above, the
           // real keys finish what the real mouse started.
-          const sent = into ? null : await direct(session, 'type-direct', { text })
+          const sent = into ? null : await direct(session, 'type-direct', { text, ...behind })
           if (sent?.done)
             return `Typed ${text.length} characters in ${app.name}${sent.how === 'changed' ? '. The field shows them differently than typed: read it before going on' : ''}`
           if (!into) await ready()
+          await takeFront(session)
           await theHelper().call('type', { text })
           return `Typed ${text.length} characters in ${app.name}${backNote(session)}`
         },
@@ -1596,7 +1802,15 @@ export function createComputerHost(deps: {
               'The Windows key is never pressed (it opens the Start menu and the Run box).'
             )
           const { window, app } = await frontApp(session)
-          const focused = (await theHelper().call<{ control?: Control }>('focused')).control
+          // While the task's window isn't in front only a field that is a window of its own
+          // can be told (decisions §90.14). Without one a key is judged as if a button could
+          // have the focus: it asks sooner, never later.
+          const focused = (
+            await theHelper().call<{ control?: Control }>(
+              'focused',
+              session.background ? { hwnd: window.hwnd } : {}
+            )
+          ).control
           const type = focused?.type ?? ''
           const name = (focused?.name ?? '').trim()
           const inText = type === 'Edit' || type === 'Document'
@@ -1655,6 +1869,14 @@ export function createComputerHost(deps: {
             throw new PermissionError("You didn't approve that key. Nothing was pressed.")
           // The card was answered in Titan117's window: the task's window comes back first.
           if (carded) await frontApp(session)
+          // A single key goes to the task's window where it takes it (decisions §90.14). A
+          // combination needs the real keyboard, and so the window in front.
+          const sent = await posted(session, app, 'key-direct', { hwnd: window.hwnd, keys: combo })
+          if (sent) return `Pressed ${combo} in ${app.name}${sent === 'unseen' ? UNSEEN : ''}`
+          if (session.background) {
+            await ready()
+            await takeFront(session)
+          }
           await theHelper().call('key', { keys: combo })
           return `Pressed ${combo} in ${app.name}${backNote(session)}`
         },
@@ -1667,7 +1889,9 @@ export function createComputerHost(deps: {
             // The window in front, which has to be one of the task's (decisions §90.8): its
             // middle is where the wheel turns. The window under that point is checked below,
             // as for any scroll.
-            const { window } = await theHelper().call<{ window?: Window }>('foreground')
+            const { window } = await theHelper().call<{ window?: Window }>(
+              session.background ? 'task-window' : 'foreground'
+            )
             if (!window || !window.path)
               throw new PermissionError('No window is in front. Nothing was scrolled.')
             await appOf(session, window)
@@ -1699,6 +1923,7 @@ export function createComputerHost(deps: {
           if (sent?.done) return `Scrolled ${direction} in ${app.name}`
           // The app ignored it: the real wheel, unless the user took over meanwhile.
           if (!keys) await ready()
+          await takeFront(session, at)
           await theHelper().call('scroll', { ...by, ...(keys ? { hold: keys } : {}) })
           return `Scrolled ${direction} in ${app.name}`
         },
@@ -1718,6 +1943,17 @@ export function createComputerHost(deps: {
           // Dropping onto a control that deletes or sends is a final step too.
           session.wentCovered = null
           await mayPress(b, target, 'Drop onto', session)
+          const said = `Dragged in ${app.name}${target === app ? '' : ` to ${target.name}`}`
+          // Inside one window, posted to it where the app takes it (decisions §90.14).
+          const sent =
+            keys || target !== app
+              ? null
+              : await posted(session, app, 'drag-direct', { x: a.x, y: a.y, x2: b.x, y2: b.y })
+          if (sent) return `${said}${sent === 'unseen' ? UNSEEN : ''}`
+          if (session.background) {
+            await ready()
+            await takeFront(session, a)
+          }
           await theHelper().call('drag', {
             x: a.x,
             y: a.y,
@@ -1725,7 +1961,7 @@ export function createComputerHost(deps: {
             y2: b.y,
             ...(keys ? { hold: keys } : {})
           })
-          return `Dragged in ${app.name}${target === app ? '' : ` to ${target.name}`}`
+          return said
         },
 
         async wait(seconds) {
@@ -1791,7 +2027,9 @@ export function createComputerHost(deps: {
             strict: true,
             planKinds: [],
             wentCovered: null,
-            broughtBack: null
+            broughtBack: null,
+            background: false,
+            takes: new Map()
           }
           active = session
           deps.onUsing?.(true)
@@ -2068,6 +2306,7 @@ export function createComputerHost(deps: {
       active = null
       helper?.close()
       helper = null
+      besideKnown = null
     }
   }
 }

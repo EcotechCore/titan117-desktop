@@ -194,9 +194,9 @@ describe('the helper’s own side of it (decisions §90.10)', () => {
     expect(scroll.indexOf('Windows.Require(w, "scrolling", "full", "click")')).toBeLessThan(
       scroll.indexOf('ScrollPattern')
     )
-    expect(scroll.indexOf('Windows.Require(Windows.RootAt(x, y)')).toBeLessThan(
-      scroll.indexOf('Native.PostMessage')
-    )
+    // The window the wheel message goes to is found inside the task's own window, just before.
+    expect(scroll.indexOf('Inside(w, x, y)')).toBeGreaterThan(0)
+    expect(scroll.indexOf('Inside(w, x, y)')).toBeLessThan(scroll.indexOf('Native.PostMessage'))
     expect(type.indexOf('Actions.RequireKeys("typing")')).toBeLessThan(type.indexOf('WM_CHAR'))
     expect(type.indexOf('Replay.IsPassword(e)')).toBeLessThan(type.indexOf('WM_CHAR'))
     // `RequireKeys` is the real keys' own check: running, and the window in front at full use.
@@ -206,17 +206,45 @@ describe('the helper’s own side of it (decisions §90.10)', () => {
     expect(keys.slice(0, 300)).toContain('Windows.Require(w, what, "full")')
   })
 
-  it('sends no key or shortcut as a message, and checks the effect of what it sends', () => {
+  it('sends no shortcut as a message, and checks the effect of what it sends', () => {
     const direct = source('Direct.cs')
-    expect(direct).not.toMatch(/WM_KEYDOWN|WM_KEYUP|WM_SYSKEYDOWN|WM_LBUTTONDOWN|BM_CLICK/)
+    // Never a key with Alt (a system key), and never a button's own "click" message.
+    expect(direct).not.toMatch(/WM_SYSKEYDOWN|BM_CLICK/)
+    // A single key may be posted since decisions §90.14; a combination never: a posted key
+    // doesn't change the keyboard's state, so Ctrl+S would arrive as S.
+    const key = direct.slice(direct.indexOf('public static Dictionary<string, object> Key'))
+    expect(key.indexOf('codes.Count != 1')).toBeGreaterThan(0)
+    expect(key.indexOf('codes.Count != 1')).toBeLessThan(key.indexOf('Native.PostMessage'))
+    expect(key.indexOf('code == 0x11 || code == 0x12 || code == 0x10')).toBeLessThan(
+      key.indexOf('Native.PostMessage')
+    )
     // A scroll is seen in the scroll position or the window's picture; typing is read back.
     expect(direct).toMatch(/VerticalScrollPercent != v0/)
-    expect(direct).toMatch(/SawChange\(w\.Rect, before\)/)
+    expect(direct).toMatch(/SawChange\(w, before\)/)
     expect(direct).toMatch(/after != before/)
     const numbered = source('Numbered.cs')
     expect(numbered).toMatch(/ToggleState != was/)
     expect(numbered).toMatch(/p\.Current\.IsSelected/)
     expect(numbered).toMatch(/\(p\.Current\.Value \?\? ""\) == text/)
+    // A posted click, drag or key (decisions §90.14) starts with the same checks as the real
+    // one, is posted only to a window found inside the task's own, and says whether the
+    // window was seen to take it: a press is never done twice.
+    for (const [name, what] of [
+      ['Click', '"clicking", "full", "click"'],
+      ['Drag', '"dragging", "full"'],
+      ['Key', '"pressing keys", "full"']
+    ]) {
+      const from = direct.indexOf(`public static Dictionary<string, object> ${name}(`)
+      const body = direct.slice(from, direct.indexOf('\n        }\n', from))
+      const post = body.indexOf('Native.PostMessage')
+      expect(post).toBeGreaterThan(0)
+      expect(body.indexOf('Watch.RequireRunning()')).toBeGreaterThan(-1)
+      expect(body.indexOf(what)).toBeGreaterThan(-1)
+      expect(body.indexOf(what)).toBeLessThan(post)
+      expect(body.indexOf('Windows.Background')).toBeLessThan(post)
+      expect(body).toMatch(/return Posted\(/)
+    }
+    expect(direct).toMatch(/d\["effect"\] = seen \? "frame" : "unseen"/)
     // The final-step check comes before any pattern is used.
     const press = numbered.slice(numbered.indexOf('public static Dictionary<string, object> Press'))
     expect(press.indexOf('FinalStep.Is(')).toBeLessThan(press.indexOf('InvokePattern'))

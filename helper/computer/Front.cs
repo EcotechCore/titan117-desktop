@@ -15,6 +15,15 @@
 //     click or key went to the window in front.
 // Nothing is acted on here. Every action makes its own checks afterwards, as before.
 //
+// Since decisions §90.14 the user keeps working in other apps while a task runs,
+// and most steps go to the task's window without it coming to the front
+// (Direct.cs). When a step does need the real mouse or keyboard and the user is
+// using another app, the front isn't taken from them and the step isn't refused
+// either: the engine is told (`Busy`), asks the user on the bar and in Titan117,
+// and after their yes asks again with `take`. A window that runs as administrator
+// is still never pushed aside, and neither is a program Titan117 never uses that
+// came to the front by itself.
+//
 // Acting without a fight for the focus is freefall's idea (MIT; see SOURCES.md).
 // The code is ours.
 using System;
@@ -23,6 +32,13 @@ using System.Threading;
 
 namespace Titan117.Computer
 {
+    /** The user is using another app, so the front wasn't taken from it (decisions §90.14). */
+    internal class Busy : Refused
+    {
+        public readonly WindowInfo Window;
+        public Busy(WindowInfo window, string message) : base(message) { Window = window; }
+    }
+
     internal static class Front
     {
         /** A key no keyboard has (the one AutoHotkey masks with): pressed so Windows lets us choose the window in front. */
@@ -71,17 +87,101 @@ namespace Titan117.Computer
             return w.Title.Length > 0 ? "\"" + Windows.Short(w.Title) + "\" (" + file + ")" : file;
         }
 
-        /** Refuses when what is in the way must not be pushed aside. */
-        static void MayPushAside(WindowInfo inTheWay)
+        /**
+         * Refuses when what is in the way must not be pushed aside. `take`: the user was just
+         * asked and said Titan117 may take the mouse and keyboard from the app they are using.
+         */
+        static void MayPushAside(WindowInfo inTheWay, bool take)
         {
             if (inTheWay == null || Windows.IsOwn(inTheWay.App)) return;
             if (inTheWay.App.Elevated)
                 throw new Refused("A window that runs as administrator is in front, which Titan117 never controls or pushes aside. Nothing was done.");
+            // A real window of another app that the user's own last click or key went to: they are using it.
+            bool using_ = Windows.IsAppWindow(inTheWay) && Used == inTheWay.Hwnd;
+            if (using_ && take) return;
+            // While the user works in other apps, that is a question for them, whatever the app is.
+            if (using_ && Windows.Background)
+                throw new Busy(inTheWay, "You are using " + NameOf(inTheWay) + ", so Titan117 didn't take the mouse and keyboard from it. Nothing was done.");
             if (Windows.IsNeverApp(inTheWay.App.Path))
                 throw new Refused(NameOf(inTheWay) + " is in front, and Titan117 never uses it or pushes it aside. Nothing was done.");
-            // A real window of another app that the user's own last click or key went to: they are using it.
-            if (Windows.IsAppWindow(inTheWay) && Used == inTheWay.Hwnd)
+            if (using_)
                 throw new Refused("You are using " + NameOf(inTheWay) + ", which isn't one of this task's apps, so Titan117 didn't take the keyboard from it. Nothing was done.");
+        }
+
+        /**
+         * The window the task works in, without bringing it anywhere: the one in front when
+         * it is the task's, else the one remembered, else the task's window nearest the front.
+         */
+        public static WindowInfo TaskWindow()
+        {
+            WindowInfo front = Windows.Foreground();
+            if (front == null || Windows.LevelOf(front.App) == null) return Target();
+            if (!Windows.Background) return front;
+            // While the user works in other apps, a window is opened without coming to the
+            // front: the task works in the one it last opened or acted on, not in another of
+            // its apps that happens to be in front. A window of the same program (a dialog
+            // it opened) is the one to work in.
+            WindowInfo working = Target();
+            return SameApp(front, working) ? front : working;
+        }
+
+        static bool SameApp(WindowInfo a, WindowInfo b)
+        {
+            return a.Hwnd == b.Hwnd || (a.App.Path.Length > 0 && string.Equals(a.App.Path, b.App.Path, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /**
+         * While the user works in other apps: the window in front, when it isn't one of the
+         * task's (the user's own app, or Titan117's window). Zero otherwise.
+         */
+        public static IntPtr Theirs()
+        {
+            if (!Windows.Background) return IntPtr.Zero;
+            WindowInfo front = Windows.Foreground();
+            return front == null || Windows.LevelOf(front.App) != null ? IntPtr.Zero : front.Hwnd;
+        }
+
+        /**
+         * After a window of the task was used where it is: if that app brought itself to the
+         * front (some do when a control of theirs is pressed or filled), the window the user
+         * was in is put back in front. Nothing is done when they went somewhere else themselves.
+         */
+        public static void GiveBack(IntPtr theirs)
+        {
+            if (theirs == IntPtr.Zero || !Native.IsWindow(theirs) || !Native.IsWindowVisible(theirs)) return;
+            // An app that does it does it a moment later.
+            for (int waited = 0; waited <= 150; waited += 30)
+            {
+                if (Native.GetForegroundWindow() != theirs) break;
+                Thread.Sleep(30);
+            }
+            for (int tries = 0; tries < 2; tries++)
+            {
+                IntPtr now = Native.GetForegroundWindow();
+                if (now == theirs) return;
+                if (now != IntPtr.Zero && Windows.LevelOf(Windows.Describe(now).App) == null) return;
+                if (tries == 1)
+                {
+                    // A program that just made input may choose the window in front (see Raise).
+                    Native.INPUT down = new Native.INPUT(), up = new Native.INPUT();
+                    down.type = up.type = Native.INPUT_KEYBOARD;
+                    down.ki.wVk = up.ki.wVk = NoKey;
+                    up.ki.dwFlags = Native.KEYEVENTF_KEYUP;
+                    Native.SendInput(2, new Native.INPUT[] { down, up }, 40);
+                }
+                Native.SetForegroundWindow(theirs);
+                Thread.Sleep(60);
+            }
+        }
+
+        /** The program of the window the task works in (the one remembered), or empty. */
+        public static string WorkingPath()
+        {
+            IntPtr remembered;
+            lock (gate) { remembered = task; }
+            if (remembered == IntPtr.Zero || !Native.IsWindow(remembered)) return "";
+            WindowInfo w = Windows.Describe(remembered);
+            return Windows.LevelOf(w.App) == null ? "" : w.App.Path;
         }
 
         /** The window to bring back: the one remembered, else the task's window nearest the front. */
@@ -107,23 +207,32 @@ namespace Titan117.Computer
             return now != null && Windows.LevelOf(now.App) != null;
         }
 
-        static bool Settled(IntPtr hwnd, int ms)
+        /** `exact`: another of the task's apps is in front, so only this window's own program counts. */
+        static bool Settled(IntPtr hwnd, int ms, bool exact)
         {
             for (int waited = 0; waited <= ms; waited += 30)
             {
                 // The app may answer with a window of its own (a dialog it had open): that is the task's too.
-                if (Native.GetForegroundWindow() == hwnd || TaskInFront()) return true;
+                if (Native.GetForegroundWindow() == hwnd) return true;
+                if (!exact && TaskInFront()) return true;
+                if (exact)
+                {
+                    WindowInfo now = Windows.Foreground();
+                    if (now != null && Windows.LevelOf(now.App) != null && SameApp(now, Windows.Describe(hwnd))) return true;
+                }
                 Thread.Sleep(30);
             }
             return false;
         }
 
         /** Windows lets a program choose the window in front only at times: three ways, each checked. */
-        static void Raise(IntPtr hwnd)
+        static void Raise(IntPtr hwnd) { Raise(hwnd, false); }
+
+        static void Raise(IntPtr hwnd, bool exact)
         {
             if (Native.IsIconic(hwnd)) Native.ShowWindow(hwnd, Native.SW_RESTORE);
             Native.SetForegroundWindow(hwnd);
-            if (Settled(hwnd, 150)) return;
+            if (Settled(hwnd, 150, exact)) return;
             // A program that just made input may: a key no keyboard has, pressed and let go.
             Native.INPUT down = new Native.INPUT(), up = new Native.INPUT();
             down.type = up.type = Native.INPUT_KEYBOARD;
@@ -131,7 +240,7 @@ namespace Titan117.Computer
             up.ki.dwFlags = Native.KEYEVENTF_KEYUP;
             Native.SendInput(2, new Native.INPUT[] { down, up }, 40);
             Native.SetForegroundWindow(hwnd);
-            if (Settled(hwnd, 200)) return;
+            if (Settled(hwnd, 200, exact)) return;
             // As part of the input of the window that is in front now.
             uint other;
             uint theirs = Native.GetWindowThreadProcessId(Native.GetForegroundWindow(), out other);
@@ -143,7 +252,7 @@ namespace Titan117.Computer
                 Native.SetForegroundWindow(hwnd);
             }
             finally { if (attached) Native.AttachThreadInput(ours, theirs, false); }
-            Settled(hwnd, 250);
+            Settled(hwnd, 250, exact);
         }
 
         /**
@@ -151,16 +260,30 @@ namespace Titan117.Computer
          * window brought back. Refused as the top of this file says, and when Windows didn't
          * bring it back.
          */
-        public static WindowInfo Back()
+        public static WindowInfo Back() { return Back(false); }
+
+        public static WindowInfo Back(bool take)
         {
             Watch.RequireRunning();
             WindowInfo front = Windows.Foreground();
             if (front != null && Windows.LevelOf(front.App) != null)
             {
-                Remember(front);
-                return front;
+                // Another of the task's apps is in front than the one it works in (it was
+                // opened without coming to the front, decisions §90.14): that one comes forward.
+                WindowInfo working = Windows.Background ? Target() : front;
+                if (SameApp(front, working))
+                {
+                    Remember(front);
+                    return front;
+                }
+                Raise(working.Hwnd, true);
+                WindowInfo there = Windows.Foreground();
+                if (there == null || Windows.LevelOf(there.App) == null || !SameApp(there, working))
+                    throw new Refused("Titan117 couldn't bring " + NameOf(working) + " to the front" + (there == null ? "" : ": " + NameOf(there) + " stayed there") + ". Nothing was done.");
+                Remember(there);
+                return there;
             }
-            MayPushAside(front);
+            MayPushAside(front, take);
             WindowInfo target = Target();
             Raise(target.Hwnd);
             // Looked at again: only what is in front now counts.
@@ -177,14 +300,34 @@ namespace Titan117.Computer
          * of another app at that point is the engine's to ask about. Returns the window at the
          * point afterwards, which the caller checks as it always did.
          */
-        public static WindowInfo BackAt(int x, int y)
+        public static WindowInfo BackAt(int x, int y) { return BackAt(x, y, false); }
+
+        public static WindowInfo BackAt(int x, int y, bool take)
         {
             Watch.RequireRunning();
             WindowInfo there = Windows.RootAt(x, y);
+            if (Windows.Background)
+            {
+                // The real mouse takes the front for the window it clicks: never from an app
+                // the user is using, unless they just said so (decisions §90.14).
+                WindowInfo front = Windows.Foreground();
+                bool theirs = front != null && Windows.LevelOf(front.App) == null && !Windows.IsOwn(front.App);
+                if (theirs) MayPushAside(front, take);
+                // The task's own window at that point, under whatever lies over it.
+                WindowInfo under = there != null && Windows.LevelOf(there.App) != null ? there : Windows.TaskAt(x, y);
+                if (under == null) return there;
+                if (under != there && there != null && (front == null || there.Hwnd != front.Hwnd)) MayPushAside(there, take);
+                // Showing at the point, and nobody else's window in front: nothing to bring anywhere.
+                if (under == there && !theirs) return there;
+                Raise(under.Hwnd);
+                WindowInfo uncovered = Windows.RootAt(x, y);
+                if (uncovered != null && Windows.LevelOf(uncovered.App) != null) Remember(uncovered);
+                return uncovered;
+            }
             if (there != null && Windows.LevelOf(there.App) != null) return there;
             if (there != null && !Windows.IsOwn(there.App))
             {
-                MayPushAside(there);
+                MayPushAside(there, false);
                 if (Windows.IsAppWindow(there)) return there;
             }
             // The task's window that is at that point, behind what covers it.

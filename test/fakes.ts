@@ -195,7 +195,10 @@ export interface FakeWindow {
   aumid?: string
   rect: [number, number, number, number]
   controls: FakeControl[]
-  /** The app takes input sent straight to its window (decisions §90.10); without it, it ignores it. */
+  /**
+   * The app takes input sent straight to its window (decisions §90.10, §90.14); without it,
+   * it ignores it: a posted click or drag shows nothing, and it has no field for a posted key.
+   */
   direct?: boolean
   /** Not a window anyone works in: a notification, a tool window. Not listed among the apps. */
   tool?: boolean
@@ -248,6 +251,28 @@ export interface FakeComputer {
   stuckFront?: boolean
   /** An older helper that can't bring a window back. */
   noBringBack?: boolean
+  /**
+   * The helper lets the user keep working in other apps (decisions §90.14). Off, as it is
+   * unless a test says so: an older helper, and the desktop as it was before.
+   */
+  background?: boolean
+  /** The engine switched that on for the task that has the desktop. */
+  backgroundOn?: boolean
+  /** Whether the user's own mouse and keyboard are watched right now. */
+  watchOn?: boolean
+  /** What the bar asked while a step needed the user's mouse and keyboard, in order. */
+  needs: string[]
+  /**
+   * Every piece of input and the window it went to, in order: Titan's own (`by: 'titan'`)
+   * and the user's (`by: 'user'`). For "nothing reaches a window it shouldn't".
+   */
+  landed: { by: 'titan' | 'user'; what: string; hwnd: number }[]
+  /**
+   * The user's own click or key in a window, as the real helper sees it
+   * (helper/computer/Program.cs, `Watch`): it goes to that window, which comes to the
+   * front, and it pauses the task when that is taking over.
+   */
+  user(kind: 'click' | 'key', hwnd: number): void
   /** The user used their own mouse, pressed Esc twice or clicked Stop. */
   emit(event: HelperEvent): void
   stopped: string[]
@@ -278,6 +303,23 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     asides: [],
     policy: new Map(),
     never: [],
+    needs: [],
+    landed: [],
+    user(kind, hwnd) {
+      const w = state.windows.find((each) => each.hwnd === hwnd)
+      if (!w) return
+      if (kind === 'click') state.front = hwnd
+      // A key goes to whatever is in front.
+      const into = kind === 'click' ? w : (state.windows.find((e) => e.hwnd === state.front) ?? w)
+      state.usedByUser = into.hwnd
+      state.landed.push({ by: 'user', what: kind, hwnd: into.hwnd })
+      if (!state.watchOn) return
+      // While the user works in other apps, only input into one of the task's own windows
+      // is taking over (decisions §90.14); before, any of it was.
+      const tasks = !into.own && !into.elevated && state.policy.has(into.path.toLowerCase())
+      if (!state.backgroundOn || tasks)
+        state.emit({ event: 'took-over', why: kind === 'click' ? 'mouse' : 'keyboard' })
+    },
     settings: {
       raised: [],
       never: [],
@@ -370,6 +412,59 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       const x = Number(args['x'])
       const y = Number(args['y'])
       const at = (): FakeWindow | undefined => state.windows.find((w) => inside(w.rect, x, y))
+      const tasks = (w: FakeWindow | undefined): w is FakeWindow =>
+        !!w && !w.own && !w.elevated && state.policy.has(w.path.toLowerCase())
+      /** The task's own window at the point, whatever lies over it (decisions §90.14). */
+      const taskAt = (px = x, py = y): FakeWindow | undefined => {
+        // In the task's own order: the app it works in on top, as the real helper has it.
+        const work = state.windows.find((w) => w.hwnd === Number(state.taskWindow))
+        const own = state.windows.filter((w) => tasks(w))
+        const order =
+          work && tasks(work)
+            ? [
+                ...own.filter((w) => w.path === work.path),
+                ...own.filter((w) => w.path !== work.path)
+              ]
+            : own
+        return order.find((w) => inside(w.rect, px, py))
+      }
+      const windowOf = (hwnd: unknown): FakeWindow | undefined =>
+        state.windows.find((w) => w.hwnd === Number(hwnd))
+      const land = (what: string, w: FakeWindow | undefined): void => {
+        if (w) state.landed.push({ by: 'titan', what, hwnd: w.hwnd })
+      }
+      /** The window the task works in, where it is. */
+      const working = (): FakeWindow | undefined => {
+        const front = windowOf(state.front)
+        const remembered = windowOf(state.taskWindow)
+        const target = tasks(remembered)
+          ? remembered
+          : state.windows.find((w) => tasks(w) && !w.tool)
+        if (!tasks(front)) return target
+        // While the user works in other apps: the window the task last opened or acted on,
+        // not another of its apps that happens to be in front.
+        if (!state.backgroundOn || !target) return front
+        return front!.path === target.path ? front : target
+      }
+      /** The task's windows as one picture: the rectangle around them, at half size. */
+      const picture = (): Record<string, unknown> => {
+        const own = state.windows.filter((w) => tasks(w))
+        if (!state.backgroundOn || own.length === 0) return {}
+        const left = Math.min(...own.map((w) => w.rect[0]))
+        const top = Math.min(...own.map((w) => w.rect[1]))
+        const right = Math.max(...own.map((w) => w.rect[0] + w.rect[2]))
+        const bottom = Math.max(...own.map((w) => w.rect[1] + w.rect[3]))
+        return {
+          left,
+          top,
+          screenWidth: right - left,
+          screenHeight: bottom - top,
+          width: (right - left) / 2,
+          height: (bottom - top) / 2,
+          windows: own.length,
+          only: true
+        }
+      }
       const answer = (): Record<string, unknown> => {
         switch (cmd) {
           case 'facts': {
@@ -381,7 +476,30 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             }
           }
           case 'hello':
-            return { version: 1, hooks: true, vm: true }
+            return {
+              version: 1,
+              hooks: true,
+              vm: true,
+              ...(state.background ? { background: 1 } : {})
+            }
+          case 'background':
+            if (!state.background) throw new Error('Unknown command: background')
+            state.backgroundOn = args['on'] === true
+            return { on: state.backgroundOn }
+          case 'watch':
+            state.watchOn = args['on'] === true
+            return {}
+          case 'task-window': {
+            const w = working()
+            if (!w)
+              throw new PermissionError(
+                "None of this task's windows is open any more, so there is nothing to bring back to the front. Nothing was done."
+              )
+            return { window: describe(w) }
+          }
+          case 'need':
+            state.needs.push(String(args['text']))
+            return {}
           case 'shutdown':
             state.actions.push('shutdown')
             return {}
@@ -400,16 +518,25 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           }
           case 'bring-back': {
             // The task's window back in front, the way the real helper does it
-            // (helper/computer/Front.cs, decisions §91.6).
+            // (helper/computer/Front.cs, decisions §91.6 and §90.14).
             if (state.noBringBack) throw new Error('Unknown command: bring-back')
-            const approved = (w: FakeWindow | undefined): w is FakeWindow =>
-              !!w && !w.own && !w.elevated && state.policy.has(w.path.toLowerCase())
-            const mayPushAside = (w: FakeWindow | undefined): void => {
-              if (!w || w.own) return
+            const take = args['take'] === true
+            const approved = tasks
+            /** The user is using that app: nothing is brought anywhere, and the engine asks them. */
+            const busy = (w: FakeWindow): Record<string, unknown> => ({ busy: describe(w) })
+            let inUse: FakeWindow | null = null
+            const mayPushAside = (w: FakeWindow | undefined): boolean => {
+              if (!w || w.own) return true
               if (w.elevated)
                 throw new PermissionError(
                   'A window that runs as administrator is in front, which Titan117 never controls or pushes aside. Nothing was done.'
                 )
+              const using = !w.tool && state.usedByUser === w.hwnd
+              if (using && take) return true
+              if (using && state.backgroundOn) {
+                inUse = w
+                return false
+              }
               const never =
                 state.never.includes(w.path.toLowerCase()) ||
                 builtInLevel({
@@ -422,10 +549,31 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
                 throw new PermissionError(
                   `"${w.title}" is in front, and Titan117 never uses it or pushes it aside. Nothing was done.`
                 )
-              if (!w.tool && state.usedByUser === w.hwnd)
+              if (using)
                 throw new PermissionError(
                   `You are using "${w.title}", which isn't one of this task's apps, so Titan117 didn't take the keyboard from it. Nothing was done.`
                 )
+              return true
+            }
+            const raise = (w: FakeWindow): Record<string, unknown> => {
+              state.windows.splice(state.windows.indexOf(w), 1)
+              state.windows.unshift(w)
+              state.front = w.hwnd
+              state.taskWindow = w.hwnd
+              return { window: describe(w) }
+            }
+            if (args['x'] !== undefined && state.backgroundOn) {
+              const front = windowOf(state.front)
+              const theirs = !!front && !approved(front) && !front.own
+              if (theirs && !mayPushAside(front)) return busy(inUse!)
+              const there = at()
+              const under = approved(there) ? there : taskAt()
+              if (!under) return there ? { window: describe(there) } : {}
+              if (under !== there && there && there.hwnd !== front?.hwnd && !mayPushAside(there))
+                return busy(inUse!)
+              if (under === there && !theirs) return { window: describe(there) }
+              if (state.stuckFront) return there ? { window: describe(there) } : {}
+              return raise(under)
             }
             if (args['x'] !== undefined) {
               const there = at()
@@ -437,15 +585,23 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               }
               const behind = state.windows.find((w) => approved(w) && inside(w.rect, x, y))
               if (!behind || state.stuckFront) return there ? { window: describe(there) } : {}
-              state.windows.splice(state.windows.indexOf(behind), 1)
-              state.windows.unshift(behind)
-              state.front = behind.hwnd
-              state.taskWindow = behind.hwnd
-              return { window: describe(behind) }
+              return raise(behind)
             }
             const front = state.windows.find((w) => w.hwnd === state.front)
-            if (approved(front)) return { window: describe(front) }
-            mayPushAside(front)
+            if (approved(front)) {
+              const work = working()
+              if (!work || work.path === front!.path) {
+                state.taskWindow = front!.hwnd
+                return { window: describe(front) }
+              }
+              if (state.stuckFront)
+                throw new PermissionError(
+                  `Titan117 couldn't bring "${work.title}" to the front. Nothing was done.`
+                )
+              state.front = work.hwnd
+              return { window: describe(work) }
+            }
+            if (!mayPushAside(front)) return busy(inUse!)
             const target =
               state.windows.find((w) => w.hwnd === state.taskWindow && approved(w)) ??
               state.windows.find((w) => approved(w) && !w.tool)
@@ -473,7 +629,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               top: 0,
               windows: state.windows.length,
               screen: Number(args['screen'] ?? 1),
-              screens: state.screens ?? 1
+              screens: state.screens ?? 1,
+              ...picture()
             }
           case 'frames':
             if (state.noFrames) throw new Error('Unknown command: frames')
@@ -499,13 +656,16 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               seq: state.framesTaken,
               changed: true,
               waited: 0,
-              age: 0
+              age: 0,
+              ...picture()
             }
           case 'control-peek':
           case 'control-press':
           case 'control-fill': {
             const { w, c } = again(args)
             const found = { ...control(c, w.controls), hwnd: w.hwnd, window: describe(w) }
+            // A control the task uses is in the window it works in (decisions §90.14).
+            if (state.backgroundOn) state.taskWindow = w.hwnd
             if (cmd === 'control-peek') return found
             if (cmd === 'control-press') {
               // The helper's own word list: a final step nobody was asked about is refused,
@@ -535,7 +695,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           case 'status':
             return { paused: false, locked: state.locked ?? false }
           case 'window-at': {
-            const w = at()
+            const w = state.backgroundOn ? taskAt() : at()
             return w ? { window: describe(w) } : {}
           }
           case 'foreground': {
@@ -543,7 +703,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             return w ? { window: describe(w) } : {}
           }
           case 'at': {
-            const c = at()?.controls.find((each) => inside(each.rect, x, y))
+            const c = (state.backgroundOn ? taskAt() : at())?.controls.find((each) =>
+              inside(each.rect, x, y)
+            )
             return c ? control(c) : { type: 'Pane', name: '', password: false, enabled: true }
           }
           case 'crop':
@@ -555,15 +717,24 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
                   width: Number(args['size']),
                   height: Number(args['size'])
                 }
-          case 'focused':
+          case 'focused': {
+            // Of a window that isn't in front, only a field of its own is known (decisions §90.14).
+            const behind = args['hwnd'] !== undefined && Number(args['hwnd']) !== state.front
+            if (
+              behind &&
+              !(state.focused && windowOf(args['hwnd'])?.controls.includes(state.focused))
+            )
+              return { behind: true }
             return state.focused ? { control: control(state.focused) } : {}
+          }
           case 'controls': {
             const w = state.windows.find((each) => each.hwnd === args['hwnd'])
             return { controls: (w?.controls ?? []).map((c) => control(c, w!.controls)) }
           }
           case 'activate':
-            state.front = Number(args['hwnd'])
-            state.taskWindow = state.front
+            // `quiet`: the user keeps working in other apps, so nothing comes to the front.
+            if (!(args['quiet'] === true && state.backgroundOn)) state.front = Number(args['hwnd'])
+            state.taskWindow = Number(args['hwnd'])
             return {}
           case 'launch':
             state.actions.push(
@@ -621,20 +792,67 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             state.actions.push(
               `click ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
             )
+            // The real mouse clicks whatever the screen shows there, and that window comes to the front.
+            land('click', at())
+            if (state.backgroundOn && at()) state.front = at()!.hwnd
             return {}
           case 'type':
             state.actions.push(`type ${String(args['text'])}`)
+            // The real keys go to the window in front, whoever it belongs to.
+            land('type', windowOf(state.front))
             return {}
           case 'key':
             state.actions.push(`key ${String(args['keys'])}`)
+            land('key', windowOf(state.front))
             return {}
+          // Posted to the task's own window (decisions §90.14): the pointer and the window in
+          // front stay as they are. An app that ignores it shows nothing: "unseen".
+          case 'click-direct':
+          case 'drag-direct': {
+            const w = taskAt()
+            if (!state.backgroundOn || !w) return { done: false }
+            if (cmd === 'drag-direct' && taskAt(Number(args['x2']), Number(args['y2'])) !== w)
+              return { done: false }
+            const c = w.controls.find((each) => inside(each.rect, x, y))
+            const seen = w.direct === true && !c?.unseen
+            const what =
+              cmd === 'click-direct'
+                ? `click-direct ${x},${y}`
+                : `drag-direct ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`
+            state.actions.push(w.direct ? what : `${what} (ignored)`)
+            land(cmd, w)
+            state.taskWindow = w.hwnd
+            return { done: true, effect: seen ? 'frame' : 'unseen' }
+          }
+          case 'key-direct': {
+            const w = windowOf(args['hwnd'])
+            const keys = String(args['keys'])
+            // In front already, a combination, or no field of its own to send it to: the real keys.
+            if (
+              !state.backgroundOn ||
+              !w ||
+              w.hwnd === state.front ||
+              keys.includes('+') ||
+              !w.direct
+            )
+              return { done: false }
+            state.actions.push(`key-direct ${keys}`)
+            land(cmd, w)
+            return { done: true, effect: 'frame' }
+          }
           // Straight to the window (decisions §90.10): the same checks as the real input, then
           // whether the app took it.
           case 'scroll-direct':
           case 'type-direct': {
             if (state.noDirect) throw new PermissionError(`Unknown command: ${cmd}`)
             const w =
-              cmd === 'scroll-direct' ? at() : state.windows.find((e) => e.hwnd === state.front)
+              cmd === 'scroll-direct'
+                ? state.backgroundOn
+                  ? taskAt()
+                  : at()
+                : state.backgroundOn && args['hwnd'] !== undefined
+                  ? windowOf(args['hwnd'])
+                  : state.windows.find((e) => e.hwnd === state.front)
             if (cmd === 'type-direct' && state.focused?.password)
               throw new PermissionError(
                 'That is a password field. Titan117 never types into one: the user types it.'
@@ -648,15 +866,18 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
                 ? `scroll-direct ${x},${y}`
                 : `type-direct ${String(args['text'])}`
             )
+            land(cmd, w)
             return { done: true, how: cmd === 'scroll-direct' ? 'pattern' : 'typed' }
           }
           case 'scroll':
             state.actions.push(
               `scroll ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
             )
+            land('scroll', at())
             return {}
           case 'drag':
             state.actions.push(`drag ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`)
+            land('drag', at())
             return {}
           default:
             return {}

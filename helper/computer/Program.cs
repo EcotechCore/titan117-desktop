@@ -2,7 +2,9 @@
 // which sends one JSON command per line on standard input and reads one JSON
 // answer per line. It holds the task's apps and their levels and checks them
 // again before every action; it shows the bar, and stops when the user presses
-// Esc twice, clicks Stop, or uses their own mouse or keyboard.
+// Esc twice, clicks Stop, or uses their own mouse or keyboard. While the user
+// keeps working in other apps (decisions §90.14) only their input into one of
+// the task's own windows pauses it.
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -70,6 +72,25 @@ namespace Titan117.Computer
             paused = false;
         }
 
+        /**
+         * Nothing more is done until the user answers: a step needs their mouse and keyboard
+         * while they are using another app (decisions §90.14). Continue on the bar, or the
+         * card in Titan117, lets it go on.
+         */
+        public static void Hold()
+        {
+            paused = true;
+        }
+
+        /** The user's own click or wheel landed on one of the task's windows. */
+        static bool OnTask(Native.POINT pt)
+        {
+            IntPtr hit = Native.WindowFromPoint(pt);
+            if (hit == IntPtr.Zero) return false;
+            IntPtr root = Native.GetAncestor(hit, Native.GA_ROOT);
+            return Windows.IsTask(root == IntPtr.Zero ? hit : root);
+        }
+
         static void TookOver(string why)
         {
             if (!on || paused || Environment.TickCount < quietUntil) return;
@@ -105,7 +126,9 @@ namespace Titan117.Computer
                     else
                     {
                         lastEsc = k.vkCode == 0x1B ? now : 0;
-                        TookOver("keyboard");
+                        // While the user works in other apps, only a key that goes into one of
+                        // the task's own windows is taking over (decisions §90.14).
+                        if (!Windows.Background || Windows.IsTask(Native.GetForegroundWindow())) TookOver("keyboard");
                     }
                 }
             }
@@ -129,7 +152,15 @@ namespace Titan117.Computer
                 Native.MSLLHOOKSTRUCT m = (Native.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(Native.MSLLHOOKSTRUCT));
                 if ((m.flags & Native.LLMHF_INJECTED) == 0)
                 {
-                    if (wParam.ToInt32() != Native.WM_MOUSEMOVE) TookOver("mouse");
+                    int what = wParam.ToInt32();
+                    if (Windows.Background && !Actions.Driving)
+                    {
+                        // The user's mouse is their own while they work in other apps: only a
+                        // click or the wheel on one of the task's windows is taking over.
+                        if ((Native.IsButtonDown(what) || what == Native.WM_MOUSEWHEEL || what == Native.WM_MOUSEHWHEEL) && OnTask(m.pt))
+                            TookOver("mouse");
+                    }
+                    else if (what != Native.WM_MOUSEMOVE) TookOver("mouse");
                     else
                     {
                         // A bumped desk isn't taking over: the pointer has to travel.
@@ -199,6 +230,8 @@ namespace Titan117.Computer
         string using_ = "";
         /** What the red button reports: "stop" for a task, or a recording's or a notice's own event. */
         string stopEvent = "stop";
+        /** What the bar asks while nothing happens, when it isn't "you took over". */
+        string asking;
 
         public Bar()
         {
@@ -265,6 +298,7 @@ namespace Titan117.Computer
             stop.Width = TextRenderer.MeasureText(button, Font).Width + 24;
             stopEvent = reports;
             using_ = text ?? "";
+            asking = null;
             Show_(using_, false);
         }
 
@@ -274,19 +308,28 @@ namespace Titan117.Computer
             stop.Width = 64;
             stopEvent = "stop";
             using_ = text ?? "";
+            asking = null;
             Show_(using_, false);
         }
 
         /** The user took over: nothing more happens until they choose. */
         public void Pause()
         {
+            asking = null;
+            if (using_.Length > 0) Show_(using_, true);
+        }
+
+        /** A step needs the user's mouse and keyboard while they use another app: Continue lets it. */
+        public void Ask(string question)
+        {
+            asking = string.IsNullOrEmpty(question) ? null : question;
             if (using_.Length > 0) Show_(using_, true);
         }
 
         void Show_(string text, bool paused)
         {
             if (string.IsNullOrEmpty(text)) { Hide(); return; }
-            label.Text = paused ? "Paused: you took over" : stopEvent == "stop" ? text + "  ·  Esc twice stops it" : text;
+            label.Text = paused ? (asking ?? "Paused: you took over") : stopEvent == "stop" ? text + "  ·  Esc twice stops it" : text;
             go.Visible = paused;
             Width = label.PreferredWidth + 16 + 24 + stop.Width + 12 + (paused ? go.Width + 8 : 0);
             stop.Location = new Point(Width - stop.Width - 8, 7);
@@ -484,6 +527,19 @@ namespace Titan117.Computer
             }
         }
 
+        static bool Flag(Dictionary<string, object> c, string key)
+        {
+            object value;
+            return c.TryGetValue(key, out value) && value != null && Convert.ToBoolean(value);
+        }
+
+        static IntPtr HwndOr(Dictionary<string, object> c)
+        {
+            object value;
+            if (!c.TryGetValue("hwnd", out value) || value == null) return IntPtr.Zero;
+            return new IntPtr(Convert.ToInt64(value));
+        }
+
         static string Str(Dictionary<string, object> c, string key)
         {
             object value;
@@ -504,7 +560,22 @@ namespace Titan117.Computer
             return new IntPtr(Convert.ToInt64(value));
         }
 
+        /** The commands that use a window where it is, without bringing it to the front (decisions §90.14). */
+        static readonly HashSet<string> Behind = new HashSet<string> {
+            "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill"
+        };
+
         static Dictionary<string, object> Run(Dictionary<string, object> c)
+        {
+            if (!Behind.Contains(Str(c, "cmd"))) return Do(c);
+            // Some apps bring themselves to the front when they are used this way. The window
+            // the user was in gets the front back at once: what they type next is still theirs.
+            IntPtr theirs = Front.Theirs();
+            try { return Do(c); }
+            finally { Front.GiveBack(theirs); }
+        }
+
+        static Dictionary<string, object> Do(Dictionary<string, object> c)
         {
             Dictionary<string, object> result = new Dictionary<string, object>();
             string name = Str(c, "cmd");
@@ -516,6 +587,8 @@ namespace Titan117.Computer
                     result["speed"] = 1;
                     // 1: the task's window is brought back to the front, and the plan's yes covers sending (decisions §91).
                     result["front"] = 1;
+                    // 1: the user keeps working in other apps (decisions §90.14).
+                    result["background"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -560,6 +633,33 @@ namespace Titan117.Computer
                     result["apps"] = apps.Count;
                     return result;
                 }
+                case "background":
+                {
+                    // The user keeps working in other apps (decisions §90.14): pictures of the
+                    // task's own windows, input to them, a pause only for input into them.
+                    bool wanted = Flag(c, "on");
+                    if (wanted && exchange != null) throw new Refused("Not inside the virtual machine.");
+                    Windows.Background = wanted;
+                    // A frame drawn the other way is never handed over.
+                    Frames.Reset();
+                    result["on"] = Windows.Background;
+                    return result;
+                }
+                case "task-window":
+                {
+                    // The window the task works in, where it is: nothing is brought to the front.
+                    result["window"] = Actions.Describe(Front.TaskWindow());
+                    return result;
+                }
+                case "need":
+                {
+                    // A step needs the real mouse and keyboard while the user is using another
+                    // app: nothing happens until they say so, on the bar or in Titan117.
+                    string question = Str(c, "text");
+                    Watch.Hold();
+                    bar.BeginInvoke((MethodInvoker)delegate { bar.Ask(question); });
+                    return result;
+                }
                 case "windows":
                 {
                     List<object> list = new List<object>();
@@ -581,7 +681,8 @@ namespace Titan117.Computer
                 case "window-at":
                 {
                     // Which app is there, for the engine to ask about a new app: no control is read.
-                    WindowInfo w = Windows.RootAt(Int(c, "x", 0), Int(c, "y", 0));
+                    // While the user works in other apps: the task's own window there, whatever lies over it.
+                    WindowInfo w = Windows.At(Int(c, "x", 0), Int(c, "y", 0));
                     if (w != null) result["window"] = Actions.Describe(w);
                     return result;
                 }
@@ -594,16 +695,25 @@ namespace Titan117.Computer
                 case "bring-back":
                 {
                     // The task's window back in front (decisions §91.6), or what is at a point uncovered.
-                    WindowInfo w = c.ContainsKey("x") && c.ContainsKey("y")
-                        ? Front.BackAt(Int(c, "x", 0), Int(c, "y", 0))
-                        : Front.Back();
-                    if (w != null) result["window"] = Actions.Describe(w);
+                    // `take`: the user was asked and lets Titan117 take the front from the app they use.
+                    try
+                    {
+                        WindowInfo w = c.ContainsKey("x") && c.ContainsKey("y")
+                            ? Front.BackAt(Int(c, "x", 0), Int(c, "y", 0), Flag(c, "take"))
+                            : Front.Back(Flag(c, "take"));
+                        if (w != null) result["window"] = Actions.Describe(w);
+                    }
+                    catch (Busy busy)
+                    {
+                        // The user is using another app: nothing was brought anywhere, and the engine asks them.
+                        result["busy"] = Actions.Describe(busy.Window);
+                    }
                     return result;
                 }
                 case "focused":
-                    return Actions.Focused();
+                    return Actions.Focused(HwndOr(c));
                 case "activate":
-                    Actions.Activate(Hwnd(c));
+                    Actions.Activate(Hwnd(c), Flag(c, "quiet") && Windows.Background);
                     return result;
                 case "click":
                     Actions.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1), Str(c, "hold"));
@@ -628,11 +738,20 @@ namespace Titan117.Computer
                 }
                 case "type-direct":
                 {
-                    string how = Direct.Type(Str(c, "text"));
+                    string how = Direct.Type(Str(c, "text"), HwndOr(c));
                     result["done"] = how != null;
                     if (how != null) result["how"] = how;
                     return result;
                 }
+                // Clicks, drags and single keys as messages to the task's window (decisions §90.14).
+                // `done` false: nothing was sent, and the real mouse or keys are used. `effect`
+                // "unseen": it was sent and nothing was seen to change; it is never sent twice.
+                case "click-direct":
+                    return Direct.Click(Int(c, "x", 0), Int(c, "y", 0), Str(c, "button"), Int(c, "count", 1));
+                case "drag-direct":
+                    return Direct.Drag(Int(c, "x", 0), Int(c, "y", 0), Int(c, "x2", 0), Int(c, "y2", 0));
+                case "key-direct":
+                    return Direct.Key(Hwnd(c), Str(c, "keys"));
                 case "key":
                     Actions.Key(Str(c, "keys"));
                     return result;
@@ -664,6 +783,7 @@ namespace Titan117.Computer
                 case "status":
                     result["paused"] = Watch.Paused;
                     result["locked"] = Lock.Locked;
+                    result["background"] = Windows.Background;
                     return result;
                 case "bar":
                 {
