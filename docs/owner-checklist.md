@@ -192,6 +192,11 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - one yes on the plan card, then only paying, ordering and deleting ask, plus an app not on the plan and not named by you, plus the money limit;
   - a browser you name is used fully for that task;
   - §90.13's box goes away.
+- [ ] **Decisions §92, watch and talk to computer use** (your answers in chat, 18 Dec 2026). Confirm the recommended readings:
+  - "an app you're using" means its window is in front or you used it in the last 60 seconds;
+  - the talk key is Ctrl+Alt+Space and off until you turn it on;
+  - the companion's look (you'll get screenshots before it's final).
+- [ ] **Check the Edge tab** where the coding session's stray click landed during its test of desktop #122, 18 Dec 2026.
 - [ ] **Smart App Control:** you switched it off on 18 Dec 2026 to try computer use. Switch it back on once the app is signed, if your Windows allows that without a reset.
 - [ ] **Look again at Claude's toolset against lines** when real timings exist (§90.13).
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.

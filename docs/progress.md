@@ -32,6 +32,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Phase 13: computer use you can watch and talk to decided (decisions §92, docs copied from web)
+
+- Decision §92: an app the user is using gets the task's own window; a click-through overlay left out of the model's pictures; an on-screen companion; Show me first (dry run) and Show me how (Guide), both sending no input; a talk key on the laptop's Whisper, off by default. Built next on Fable.
+
 ### 18 Dec 2026 · Phase 13: computer use with one approval decided (decisions §91, docs copied from web)
 
 - The first real run (the owner's laptop, Smart App Control off) broke on Facebook in Edge: Titan117's own window came to the front and the Enter was refused.

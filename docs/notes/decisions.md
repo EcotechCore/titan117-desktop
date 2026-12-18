@@ -92,6 +92,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 18 Dec 2026 | Faster computer use, step one as built (desktop #116), and **the owner's answers in chat**: lines for every model except Claude on the user's Anthropic key (Claude's toolset); the Settings choice of how it acts stays; one reply of lines is one step; a card answered yes stops the reply, with a laptop-only switch to go on after a yes; a box on the plan card, "Don't ask for final steps in this task" (laptop only, off by default), after which sending, publishing, posting and submitting no longer ask while paying, ordering and deleting still do; not built yet | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Faster computer use, step two and the owner's additions as built (desktop #118), and **the owner's answers in chat**: "Submit" becomes a final step in computer use and in the browser tools; the small checking model stays on by default until seen for real; through credits it is Gemini 3.5 Flash Lite, Haiku 5.5 on the user's Anthropic key, and GPT 6 Luna on the user's OpenAI key; letting the user keep working in other apps is built next | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Computer use with one approval (**the owner's answers in chat**, after a first real run on Facebook in Edge broke): the user's own task shows its steps once, one yes, then nothing else asks except paying, ordering and deleting; final steps the user's message named go through; a view-only browser the user names is used fully for that task; the task's app is brought back to the front instead of refusing when Titan117's window comes forward. Replaces §89.3's per-step asks and §90.13's box for the user's own tasks | [91](#91-phase-13-computer-use-with-one-approval) |
+| 18 Dec 2026 | Computer use you can watch and talk to (**the owner's answers in chat**, after comparing with freefall again): an app the user is using gets the task's **own window**, never the user's; **Show me first** (plans on the real screen and acts on nothing), **Show me how** (points and draws, never acts), **an on-screen companion** with its states, and **a talk key** that starts a task by voice. Replaces §90.11's "not taken: the voice and talk key" | [92](#92-phase-13-computer-use-you-can-watch-and-talk-to) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1981,9 +1982,9 @@ Four commits (`95ed4bb`, `d4f3877`, `47ee007`, `beb3613`); freefall's entry in `
 - [ ] freefall's notice in the third-party licences file shipped with the app.
 - [x] **Step two:** (built in desktop #118; item 10 only in part, see item 14) instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
 - [x] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
-- [ ] **"Submit" asks** (item 14): add it to the submit kind in `final-step.ts`, the helper's copy and the browser tools' list (§43.4), with tests that a form's Submit asks in both, and that the plan card's box lets it through in computer use only.
-- [ ] **GPT 6 Luna as the small model on the user's OpenAI key** (item 14), after checking its model id against OpenAI's model list.
-- [ ] **Keep working in other apps** (item 14): a picture of the agent's own windows instead of the screen, other windows not hidden, a pause only when the user touches a window the agent is using, and clicks, drags and keys sent to the window where the app allows. Tests: the user's input in another app doesn't pause it and never reaches the agent's window; input in the agent's window pauses it; nothing reaches an unapproved or Never window.
+- [x] **"Submit" asks** (item 14) (built in desktop #121, merged with CI green; not yet tried on the laptop): add it to the submit kind in `final-step.ts`, the helper's copy and the browser tools' list (§43.4), with tests that a form's Submit asks in both, and that the plan card's box lets it through in computer use only.
+- [x] **GPT 6 Luna as the small model on the user's OpenAI key** (item 14) (built in desktop #121, merged with CI green; not yet tried on the laptop), after checking its model id against OpenAI's model list.
+- [x] **Keep working in other apps** (item 14) (built in desktop #122, merged with CI green; not yet tried on the laptop): a picture of the agent's own windows instead of the screen, other windows not hidden, a pause only when the user touches a window the agent is using, and clicks, drags and keys sent to the window where the app allows. Tests: the user's input in another app doesn't pause it and never reaches the agent's window; input in the agent's window pauses it; nothing reaches an unapproved or Never window.
 
 ## 91. Phase 13: computer use with one approval
 
@@ -2034,10 +2035,92 @@ The owner's answers in chat on 18 Dec 2026, after the first real run of computer
 
 **For the coding session (Fable)**
 
-- [ ] The window in front (item 6), first: reproduce the Facebook run with a fake helper. Keep Titan117's windows out of the front while a task runs, and bring the task's window back before acting, checking it again. Tests: a Titan117 window in front is no longer a refusal; a Never app or an unplanned app in front still is; the user's own input still pauses.
-- [ ] One approval (items 3–5): after the plan card's yes, only pay, order and delete ask, plus an app not on the plan and not named in the user's message, plus the limit. Take out §90.13's box; keep "Go on after I say yes". A browser named in the user's message is used at Full for that task.
+- [x] The window in front (item 6), first (built in desktop #121, merged with CI green; not yet tried on the laptop): reproduce the Facebook run with a fake helper. Keep Titan117's windows out of the front while a task runs, and bring the task's window back before acting, checking it again. Tests: a Titan117 window in front is no longer a refusal; a Never app or an unplanned app in front still is; the user's own input still pauses.
+- [x] One approval (items 3–5) (built in desktop #121, merged with CI green; not yet tried on the laptop): after the plan card's yes, only pay, order and delete ask, plus an app not on the plan and not named in the user's message, plus the limit. Take out §90.13's box; keep "Go on after I say yes". A browser named in the user's message is used at Full for that task.
   - Denial tests: an app named only by text on the screen or in a file still asks; pay, order and delete ask even when named; a banking app named in the message stays view only; a Never app named in the message stays never; a recording's final steps still ask; screen text can't add steps.
-- [ ] The plan card lists the steps in plain words, and for a browser at Full says that its clicks skip the site checks.
+- [x] The plan card lists the steps in plain words (built in desktop #121, merged with CI green; not yet tried on the laptop), and for a browser at Full says that its clicks skip the site checks.
+
+## 92. Phase 13: computer use you can watch and talk to
+
+The owner's answers in chat on 18 Dec 2026, after desktop #121 and #122 merged and a second look at what freefall shows on screen. The owner chose "its own window" and asked for dry run, Guide mode, the on-screen companion and voice, built in one go, slowly and carefully. Where an item says **(recommended)**, it is our reading, which the owner confirms in the owner checklist.
+
+1. **Why.** In the coding session's real test of #122, the owner was reading in Edge while the task also used Edge: a click meant for Notepad landed in the owner's Edge window, and a key press, two typed lines and Enter went to a search page. #122 fixed the misdirected click. What remained open was what Titan does when the app it needs is one the user is using. Freefall also shows four things we didn't have: a dry run, a mode that only points and draws, a companion on screen, and voice.
+
+2. **Its own window** (the owner's choice).
+   - **An app the user is using** is one whose window is in front, or that had the user's keyboard or mouse in the last 60 seconds (recommended).
+   - When the task needs such an app, Titan **opens a window of its own** and acts only in that window: a new browser window (`--new-window`, the same profile, so the user's sign-ins work), a new document window for Office and Notepad, a new File Explorer window. The user's windows of that app are never touched for the rest of the task, even if the user stops using them.
+   - An app nobody is using is used as before (§89, §91).
+   - **An app that can't open a second window** (single-window apps): Titan pauses with "I need <app>, which you're using. Go on when you're done", with Go on and Stop. It never takes the user's window.
+   - The user's own input into Titan's window still pauses the task (§90.10). The task's window is the one the helper brings back (§91.6).
+   - A window the task opened counts as on the plan. An app opened this way still needs to be on the plan or named in the user's message (§91.3).
+
+3. **One overlay for everything on screen.**
+   - The companion, the drawings and the dry run's marks are drawn on one transparent window over the screen.
+   - It is **never focusable, never takes the keyboard, and lets every click through.** It must never become the window in front: this is the lesson of §91.6.
+   - It is **left out of the pictures** sent to the model (Windows' `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`), so the model never sees or clicks its own drawings. The helper never counts it as the user's window, the task's window or the window in front.
+   - It follows the desktop design (`docs/notes/design.md`): tomato for actions, no black.
+   - It can be turned off in Settings → Computer use. The bar with Stop, and Esc twice, stay.
+
+4. **The companion** (our own, not freefall's Drop: its name, look and drawings are theirs).
+   - **A small Titan mark near the pointer** with these states:
+     - **listening:** while the talk key records (item 7);
+     - **thinking:** while the model plans;
+     - **working:** moves to the spot where it is about to act, shortly before acting;
+     - **paused:** waiting for the user (a card, or the user took over);
+     - **error:** with one plain sentence;
+     - **done:** a tick where it ended.
+   - When idle it stays out of the way, and it hides when no task runs, unless the user turns it on.
+   - **The look is drawn for us** under design.md. The owner sees screenshots before it is final.
+
+5. **Show me first** (dry run).
+   - A button on the plan card. Titan plans on the user's real screen and **acts on nothing**: it draws, on the overlay, a numbered mark where each action would land and the text it would type.
+   - Because the screen doesn't change, it can show only the steps up to the first screen change. The later steps are listed in words, as on the plan card.
+   - Then the card comes back with **Do it** and Cancel. Do it is the plan's one yes (§91.3).
+   - It costs model calls, shown as cost like any task.
+   - **Enforced in the engine, not the prompt:** while previewing, the helper is sent no input at all (no click, key, typing or focus). A test proves that a model writing click lines during a preview sends nothing.
+
+6. **Show me how** (Guide).
+   - A way to start a task, from the composer's computer-use menu or by saying "show me how…". Titan **never acts**: it answers in writing and points and draws on the overlay (boxes, arrows, numbered steps, a short card). The user does the clicking and typing.
+   - **Enforced in the engine:** click, key, typing, focus and app-opening lines are refused before they reach the helper. A test proves it with a model that tries.
+   - **Approvals:** it needs **no plan card**, since it can't act. It still sees the screen:
+     - Never apps are never captured (§89.4);
+     - view-only apps may be seen, as always;
+     - pictures follow §90.14's per-window capture.
+   - **Laptop only:** the drawings are on the laptop's screen.
+   - The drawing lines may be translated from freefall's `draw.py` (MIT, `SOURCES.md`): `box`, `arrow`, `step`, `label`, `card`, `erase`, `clear`, with `#N` controls drawn on the control's frame.
+
+7. **A talk key** (voice; this replaces §90.11's "not taken: the voice and talk key").
+   - A shortcut that works in any app starts listening. The companion shows listening, and a sound plays.
+   - Press it again, or stay quiet for 2 seconds, to stop. Speech becomes text with the **Whisper base model already on the laptop** (§43.10). Nothing goes to the cloud.
+   - The text starts a computer-use task as if typed at the laptop. **What Titan heard is shown on the plan card**, so the one yes is given on the exact words. A spoken "show me how…" starts Guide.
+   - **Default key: Ctrl+Alt+Space** (recommended), changeable in Settings → Computer use. It is **off until the user turns it on** there, together with Windows' microphone permission.
+   - Nothing is recorded unless the key was pressed. The sound is never stored, only the text, in the activity log.
+   - Voice at the laptop counts as the user's own message (§91.4). Voice heard from a video or a call can't start anything without the key and the plan card's yes.
+
+8. **What stays:**
+   - the one approval and its exceptions (§91.3);
+   - paying, ordering and deleting ask;
+   - an app neither planned nor named asks;
+   - the money limit;
+   - Never apps;
+   - recordings' rules;
+   - the Windows Sandbox;
+   - screen text never adds apps or steps;
+   - the small checking model.
+
+   **What changes in "not taken" (§90.11):** the voice and talk key are now taken. The macOS app, the realtime voice services, the MCP server, the Codex CLI plan and whole-screen streaming stay not taken.
+
+**For the coding session (Fable)**, in this order, in one session; one PR per part is fine:
+
+- [ ] **Its own window** (item 2).
+  - Tests: an app the user is using gets a new window, and no input reaches the user's window; a single-window app pauses with the card; a window the task opened is the task's; the 60-second rule.
+  - A real run on the laptop: the owner reads in Edge while a task uses Edge on a harmless page.
+- [ ] **The overlay** (item 3), with tests or a check that it is click-through, never focusable, never in front, and left out of the pictures.
+- [ ] **The companion** (item 4), with screenshots for the owner.
+- [ ] **Show me how** (item 6), with the refusal tests.
+- [ ] **Show me first** (item 5), with the no-input test.
+- [ ] **The talk key** (item 7), with tests: off by default; listening only after the key; the heard text on the plan card; spoken "show me how" starts Guide.
+- [ ] Before anything: confirm `WDA_EXCLUDEFROMCAPTURE`'s Windows version and the global-shortcut behaviour against Microsoft's and Electron's own docs (guardrails §11b), and record what was checked in the hand-over.
 
 ## 11. Deleting data
 
