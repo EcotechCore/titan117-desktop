@@ -881,6 +881,8 @@ kbd {
 .approval-what {
   color: var(--soft);
   overflow-wrap: anywhere;
+  /* The plan card lists its steps and apps one a line (decisions §91.3). */
+  white-space: pre-line;
 }
 .approval-review summary {
   cursor: pointer;
