@@ -283,6 +283,7 @@ function startEngine(): void {
       type?: string
       running?: number
       using?: unknown
+      aside?: unknown
       mode?: unknown
       note?: { title: string; body: string; taskId: string }
       url?: unknown
@@ -299,6 +300,8 @@ function startEngine(): void {
         desktopInUse = message.using === true
         for (const window of BrowserWindow.getAllWindows())
           window.setContentProtection(desktopInUse)
+      } else if (message?.type === 'desktopAside') {
+        stepAside(message.aside === true)
       } else if (message?.type === 'awake' && isAwakeMode(message.mode)) {
         awakeMode = message.mode
         keepAwake()
@@ -325,6 +328,8 @@ function startEngine(): void {
       tasksRunning = 0
       keepAwake()
     }
+    // The engine is gone, and with it any task that had the desktop: our windows come back.
+    stepAside(false)
     if (quitting) return
     crashed = code
     // The engine crashed: start it again (a few times), and tell the window.
@@ -340,6 +345,36 @@ function startEngine(): void {
 
 /** A task is using desktop apps: Titan117's windows are left out of screen pictures. */
 let desktopInUse = false
+
+/**
+ * The windows that stepped aside for a task using the desktop (decisions §91.6). On the
+ * first real run Titan117's own window stayed in front after a card was answered in it, and
+ * the task's next key was refused. So while a task has the mouse and keyboard our windows
+ * are minimized, like the user's other windows. They come forward again for a card of that
+ * task, so it can be answered, and step aside once more after the answer.
+ */
+const steppedAside = new Set<BrowserWindow>()
+
+function stepAside(aside: boolean): void {
+  if (aside) {
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (window.isDestroyed() || window.isMinimized() || !window.isVisible()) continue
+      steppedAside.add(window)
+      window.minimize()
+    }
+    return
+  }
+  const back = [...steppedAside].filter((window) => !window.isDestroyed())
+  steppedAside.clear()
+  for (const window of back) {
+    // Only what we minimized, and only if the user didn't bring it back themself.
+    if (!window.isMinimized()) continue
+    window.restore()
+    window.show()
+  }
+  // In front, for the card or the result; the task's window is brought back by the helper.
+  back.at(-1)?.focus()
+}
 let awakeBlocker: number | null = null
 let awakeMode: AwakeMode = DEFAULT_AWAKE
 let tasksRunning = 0

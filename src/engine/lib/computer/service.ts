@@ -4,12 +4,19 @@
  * card, each at its level. Everything here is called through the permission
  * layer's tools; the helper checks the window again before every action.
  *
- *   - the plan card: what will be done and in which apps, once;
- *   - after that, looking, clicking and typing in those apps run;
- *   - a control that sends, pays, deletes or publishes, and a control whose
- *     name can't be read, ask every time, on the laptop only;
- *   - an app that wasn't on the card asks before it is used;
+ *   - the plan card: the steps and the apps, once. It is the one approval
+ *     (decisions §91): after the yes the plan's steps run, also the ones that
+ *     send, publish, post or submit;
+ *   - a control or key that pays, orders or deletes asks every time, on the
+ *     laptop only, even when the user's message named it;
+ *   - an app that was neither on the card nor named in the user's own message
+ *     asks before it is used. Text on the screen never adds an app or a step;
+ *   - the window in front is brought back to the task's instead of refusing
+ *     a step (§91.6);
  *   - the user's own mouse or keyboard pauses it; Esc twice or Stop ends it.
+ *
+ * A recording replayed with AI keeps the older rule (§89.9): every final step,
+ * a control whose name can't be read and a new app ask.
  */
 import { PermissionError } from '../folders'
 import {
@@ -20,7 +27,15 @@ import {
   type Recording,
   type RunResult
 } from '../automation/recorder'
-import { FINAL_STEP, passesUnasked } from '../final-step'
+import {
+  ALWAYS_ASKS,
+  COVERED_KINDS,
+  coveredByYes,
+  FINAL_STEP,
+  finalKinds,
+  kindsNamedIn,
+  type FinalKind
+} from '../final-step'
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import {
@@ -29,6 +44,7 @@ import {
   canRaise,
   isBrowser,
   levelFor,
+  namedIn,
   levelWords,
   raiseWarning,
   reachWarning,
@@ -56,16 +72,36 @@ export interface ClickDone {
   crop?: ComputerPicture
 }
 
-/**
- * A card's answer. The plan card's may also say that the user ticked "Don't ask for final
- * steps in this task" (decisions §90.13); only the laptop's own window can say so.
- */
-export type CardAnswer = boolean | { yes: boolean; unaskedFinal?: boolean }
+/** A card's answer: yes or no. */
+export type CardAnswer = boolean
 
-/** The words of the plan card's box and its warning, shown beside the card in the window. */
-export const UNASKED_FINAL_LABEL = "Don't ask for final steps in this task"
-export const UNASKED_FINAL_WARNING =
-  'Sending, publishing, posting and submitting will go through without asking, for this task only. Paying, ordering and deleting still ask.'
+/**
+ * What the permission layer knows about a task that the rules here turn on (decisions §91).
+ */
+export interface TaskSays {
+  /**
+   * The user's own messages to this task: typed at the laptop, or sent from their paired
+   * phone or browser. Never text from the screen, a file, a page or another agent: an app
+   * is "named" only by these (§91.4).
+   */
+  said?(): string[]
+  /** A recording replayed with AI: its final steps keep asking (§89.9, §91.7). */
+  recording?(): boolean
+  /** A line for the activity log that no tool call carries: a browser used at Full, an app added by name. */
+  log?(summary: string): void
+}
+
+/** What the plan card says after the steps and the apps (decisions §91.3). */
+export const PLAN_COVERS =
+  "After your yes, Titan does these steps without asking again, including the sending, posting, publishing and submitting they name. Paying, ordering and deleting still ask every time. So does sending or posting that these steps and your message don't name, and an app that is neither listed here nor named in your message."
+export const PLAN_STOPS =
+  "Titan117's window steps aside while it works. Press Esc twice or move your mouse to stop it."
+/** A recording replayed with AI, and anything else that keeps the older rule (§89.3). */
+export const PLAN_ASKS_EACH =
+  'Buttons that send, pay, delete or publish will still ask each time. Press Esc twice or move your mouse to stop it.'
+/** Said of a browser used at Full because the user's message names it (§91.5). */
+export const BROWSER_FULL_WARNING =
+  "Clicks in this browser skip Titan117's site checks; the browser tools don't."
 
 /** A point in the last screenshot, or a control's number from the last list. */
 export type Target = { x: number; y: number } | { control: number }
@@ -174,13 +210,14 @@ export interface ComputerAccess {
   drag(from: Target, to: Target, hold?: string): Promise<string>
   /** Give an app time to load. */
   wait(seconds: number): Promise<string>
-  /** Whether the user ticked "Don't ask for final steps in this task" on this task's plan card. */
-  unaskedFinal(): boolean
+  /** Whether this task's plan was approved under the one-approval rule (decisions §91). */
+  oneApproval(): boolean
   /**
-   * What the last action pressed without asking because of that box (decisions §90.13), once:
-   * the activity log marks the step. Null when it asked, or pressed no final step.
+   * The final step the last action pressed under the plan's yes, without its own card
+   * (decisions §91.4), once: the activity log marks the step. Null when it asked, or
+   * pressed no final step.
    */
-  takeUnasked(): string | null
+  takeCovered(): string | null
 }
 
 export interface ComputerHost {
@@ -200,8 +237,18 @@ export interface ComputerHost {
        * The permission layer decides from this whether a paired device may answer (§89.6).
        */
       kind?: ComputerCardKind
-    ) => Promise<CardAnswer>
+    ) => Promise<CardAnswer>,
+    task?: TaskSays
   ): ComputerAccess
+  /**
+   * A card of this task is waiting (true) or was answered (false), whoever raised it: the
+   * permission layer says so for every card. While one waits the user's own mouse isn't
+   * taking over and Titan117's window may come forward; afterwards it steps aside again
+   * and the task's window is brought back before the next step (decisions §91.6).
+   * `forward` false: the card can be answered on the bar too (the pause), so Titan117's
+   * window stays where it is and doesn't take the front from what the user is doing.
+   */
+  asking?(taskId: string, waiting: boolean, forward?: boolean): Promise<void>
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
   /**
@@ -282,6 +329,8 @@ interface Approved {
   level: Exclude<AppLevel, 'never'>
   name: string
   aumid?: string
+  /** A view-only browser used at Full for this task because the user's message names it (§91.5). */
+  named?: true
 }
 
 interface Session {
@@ -299,12 +348,21 @@ interface Session {
   /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
   bar: { answer: Promise<boolean>; settle(yes: boolean): void } | null
   /**
-   * The user ticked "Don't ask for final steps in this task" on the plan card, at the laptop
-   * (decisions §90.13): sending, publishing, posting and submitting go through unasked.
+   * Every final step, a control whose name can't be read and a new app ask (§89.3): a
+   * recording, with or without AI. False: the plan's one yes covers sending, publishing,
+   * posting and submitting (decisions §91), and so it is inside the virtual machine.
    */
-  unaskedFinal: boolean
-  /** The final step the action now running pressed without asking, for the activity log. */
-  wentUnasked: string | null
+  strict: boolean
+  /**
+   * The kinds of final step the approved plan's own steps name: send, publish, post, submit
+   * (decisions §91.4). With the user's own message, these are what the yes covers. A step
+   * of a kind neither names was added by something else (the screen, a file): it asks.
+   */
+  planKinds: readonly FinalKind[]
+  /** The final step the action now running pressed under the plan's yes, for the activity log. */
+  wentCovered: string | null
+  /** The task's window was brought back to the front for the action now running (§91.6). */
+  broughtBack: string | null
   /** False once the helper turned out not to know input sent straight to a window (an older one). */
   direct?: boolean
 }
@@ -344,6 +402,10 @@ const PRESSABLE = new Set([
 const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ctrl+shift+enter'])
 /** The ones that act like "send" (decisions §90.13); printing and deleting are not among them. */
 const SEND_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+shift+enter'])
+/** A browser's address bar, by the name Edge, Chrome and Firefox give it. */
+const ADDRESS_BAR = /\baddress\b/i
+/** The ones that delete: they ask whatever the plan's yes covers (decisions §91.3). */
+const DELETE_KEYS = new Set(['delete', 'shift+delete'])
 
 /** How far below or above a field a button still counts as that field's button, in screen pixels. */
 const NEAR = 150
@@ -388,6 +450,28 @@ export function normalKeys(keys: string): string {
 
 const WINDOWS_KEY = /\b(win|windows|meta|cmd|super)\b/
 
+/**
+ * The plan as the card lists it (decisions §91.3): one numbered step a line, in the
+ * agent's plain words. A plan written as one paragraph is split at its sentences.
+ */
+export function planSteps(plan: string): string[] {
+  const lines = plan
+    .trim()
+    .slice(0, 1500)
+    .split(/\r?\n+/)
+    .map((line) => line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, '').trim())
+    .filter(Boolean)
+  const steps =
+    lines.length > 1
+      ? lines
+      : (lines[0] ?? '')
+          .split(/(?<=[.;])\s+(?=\p{Lu})/u)
+          .map((step) => step.trim())
+          .filter(Boolean)
+  const shown = steps.slice(0, 12).map((step, i) => `${i + 1}. ${step}`)
+  return steps.length > 12 ? [...shown, `… and ${steps.length - 12} more`] : shown
+}
+
 /** The keys held during a click, a scroll or a drag: Ctrl, Alt and Shift only. */
 export function heldKeys(hold: string | undefined): string {
   const combo = normalKeys(hold ?? '')
@@ -416,6 +500,11 @@ export function createComputerHost(deps: {
   onLocked?(taskId: string, locked: boolean): void
   /** A task started or stopped using the desktop: Titan117's own windows stay out of pictures meanwhile. */
   onUsing?(using: boolean): void
+  /**
+   * Titan117's own windows step aside (true) while a task has the mouse and keyboard, and
+   * come back (false) when it ends or while one of its cards waits (decisions §91.6).
+   */
+  onAside?(aside: boolean): void
   /** How often a waiting task asks the helper whether the laptop is still locked. */
   lockPollMs?: number
   /** Tests: the notice before a scheduled replay, the pause after a step, the wait for an app to open. */
@@ -562,11 +651,25 @@ export function createComputerHost(deps: {
     return windows.filter((w) => w.path && !w.own)
   }
 
-  async function sendPolicy(session: Session): Promise<void> {
+  /** `keep`: the task only gained an app, so the helper keeps what it knows of the window in front. */
+  async function sendPolicy(session: Session, keep = false): Promise<void> {
     await theHelper().call('policy', {
       apps: [...session.apps.values()].map((a) => ({ path: a.facts.path, level: a.level })),
-      own: deps.own()
+      own: deps.own(),
+      // The user's own Never list: such an app is never pushed aside either (decisions §91.6).
+      never: deps.settings().never.map((choice) => choice.path),
+      ...(keep ? { keep: true } : {})
     })
+  }
+
+  /** Whether Titan117's windows are stepping aside for a task right now. */
+  let aside = false
+  /** Cards of that task waiting for an answer: true for one the windows came forward for. */
+  let cardsUp: boolean[] = []
+  function stepAside(on: boolean): void {
+    if (aside === on) return
+    aside = on
+    deps.onAside?.(on)
   }
 
   function barText(session: Session): string {
@@ -577,6 +680,8 @@ export function createComputerHost(deps: {
 
   async function end(session: Session): Promise<void> {
     if (active === session) active = null
+    cardsUp = []
+    stepAside(false)
     deps.onUsing?.(false)
     if (!helper) return
     for (const [cmd, args] of [
@@ -593,7 +698,13 @@ export function createComputerHost(deps: {
   return {
     onStarted: (listener) => void startedListeners.push(listener),
 
-    forTask(taskId, ask) {
+    forTask(taskId, ask, says) {
+      /**
+       * A card was shown during the action now running. The user answered it in Titan117's
+       * window, so what is in front is looked at again before anything is pressed (§91.6).
+       */
+      let carded = false
+
       /** A card the user answers with their own mouse: that isn't taking over. */
       async function card(
         summary: string,
@@ -603,10 +714,9 @@ export function createComputerHost(deps: {
       ): Promise<boolean> {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
+        carded = true
         try {
-          const answer = await ask(summary, elsewhere, picture, kind)
-          // Only the plan card carries a box, and the plan reads it itself.
-          return typeof answer === 'object' ? answer.yes : answer
+          return await ask(summary, elsewhere, picture, kind)
         } finally {
           if (active && !active.stopped) {
             active.paused = false
@@ -642,6 +752,8 @@ export function createComputerHost(deps: {
             throw new PermissionError('The user took over and chose not to continue. Stop here.')
           }
         }
+        session.broughtBack = null
+        carded = false
         return session
       }
 
@@ -792,8 +904,47 @@ export function createComputerHost(deps: {
        * on the plan asks first (§89.3); a never-app is refused outright.
        */
       async function appAt(session: Session, at: { x: number; y: number }): Promise<Approved> {
-        const { window } = await theHelper().call<{ window?: Window }>('window-at', at)
+        let { window } = await theHelper().call<{ window?: Window }>('window-at', at)
+        // Titan117's own window or a notification over the spot: the task's window is
+        // uncovered and the spot is looked at again, instead of refusing (decisions §91.6).
+        // A real window of another app there is still asked about below.
+        if (!window?.path || !session.apps.has(key(window.path)))
+          window = (await bringBack(session, window, at)) ?? window
         return appOf(session, window)
+      }
+
+      /**
+       * The task's window back in the front (decisions §91.6). The helper refuses when the
+       * task has no window left, when a program Titan117 never uses is there, or when the
+       * user is using an app that isn't one of the task's. An older helper doesn't know
+       * this: then what is there stays, and the caller refuses as it always did.
+       */
+      async function bringBack(
+        session: Session,
+        inTheWay: Window | undefined,
+        at?: { x: number; y: number }
+      ): Promise<Window | undefined> {
+        // The user's own Never list and ours, read here too: such a window is never pushed aside.
+        if (inTheWay?.path && !inTheWay.own && !inTheWay.elevated) {
+          const { facts: f, level } = await levelOf(inTheWay.path)
+          if (level === 'never')
+            throw new PermissionError(
+              at
+                ? `${appName(f)} is never used by Titan117. Nothing was done.`
+                : `${appName(f)} is in front, and Titan117 never uses it or pushes it aside. Nothing was done.`
+            )
+        }
+        let back: Window | undefined
+        try {
+          back = (await theHelper().call<{ window?: Window }>('bring-back', at ?? {})).window
+        } catch (e) {
+          if (e instanceof Error && /unknown command/i.test(e.message)) return inTheWay
+          throw e
+        }
+        const now = back?.path ? session.apps.get(key(back.path)) : undefined
+        if (now && (!inTheWay?.path || key(inTheWay.path) !== key(back!.path)))
+          session.broughtBack = now.name
+        return back
       }
 
       async function appOf(session: Session, window: Window | undefined): Promise<Approved> {
@@ -810,23 +961,61 @@ export function createComputerHost(deps: {
       }
 
       async function addApp(session: Session, path: string, aumid?: string): Promise<Approved> {
-        const { facts: f, level } = await levelOf(path)
+        const { facts: f, level: listed } = await levelOf(path)
         const name = appName(f)
-        if (level === 'never')
+        if (listed === 'never')
           throw new PermissionError(`${name} is never used by Titan117. Nothing was done.`)
+        // Named in the user's own message (decisions §91.3, §91.5): no card, and a browser
+        // is used at Full. Only those words count: nothing read from the screen reaches here.
+        const named = !deps.vm && !session.strict && namedIn(said(), f)
+        const raised = named && fullByName(f, listed)
+        const level = raised ? 'full' : listed
         const warning = reachWarning(f)
         const yes =
           deps.vm ||
+          named ||
           (await card(
-            `Let Titan also use ${name} in this task? ${name} wasn't on the plan. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+            `Let Titan also use ${name} in this task? ${name} wasn't on the plan${session.strict ? '' : " and your message doesn't name it"}. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
           ))
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
-        const approved: Approved = { facts: f, level, name, ...(aumid ? { aumid } : {}) }
+        const approved: Approved = {
+          facts: f,
+          level,
+          name,
+          ...(aumid ? { aumid } : {}),
+          ...(raised ? { named: true as const } : {})
+        }
         session.apps.set(key(path), approved)
-        await sendPolicy(session)
+        if (named)
+          says?.log?.(
+            raised
+              ? `${name} is used with full use in this task, because your message names it. ${BROWSER_FULL_WARNING}`
+              : `${name} wasn't on the plan; it is used (${levelWords(level)}) because your message names it`
+          )
+        await sendPolicy(session, true)
         await theHelper().call('bar', { text: barText(session) })
         return approved
+      }
+
+      /** Said once with what an action did, when the task's window had to be brought back first. */
+      function backNote(session: Session): string {
+        const name = session.broughtBack
+        session.broughtBack = null
+        return name ? ` (${name} was brought back to the front first)` : ''
+      }
+
+      /** The user's own words to this task; nothing else names an app (decisions §91.4). */
+      function said(): string[] {
+        return says?.said?.() ?? []
+      }
+
+      /**
+       * A view-only browser named in the user's own message is used at Full for that task
+       * (decisions §91.5). Banking, trading and crypto apps stay view only, whatever is named.
+       */
+      function fullByName(f: AppFacts, listed: AppLevel): boolean {
+        return listed === 'view' && isBrowser(f) && canRaise(f)
       }
 
       /**
@@ -869,7 +1058,7 @@ export function createComputerHost(deps: {
         at: { x: number; y: number },
         app: Approved,
         what: string,
-        session?: Session
+        session: Session
       ): Promise<string> {
         if (app.level === 'view')
           throw new PermissionError(
@@ -880,14 +1069,26 @@ export function createComputerHost(deps: {
       }
 
       /**
-       * The plan card's box (decisions §90.13): a final step of a kind it covers goes through
-       * without a card, and the step is marked for the activity log. Anything that pays,
-       * orders or deletes, or isn't clearly one of the four kinds, still asks.
+       * The plan card's one yes (decisions §91.4): a final step that sends, publishes, posts
+       * or submits goes through without a card of its own, and the step is marked for the
+       * activity log. Anything that pays, orders or deletes, or isn't clearly one of the four
+       * kinds, still asks. Not for a recording: its final steps all ask (§89.9).
        */
-      function unasked(session: Session | undefined, name: string, app: Approved): boolean {
-        if (!session?.unaskedFinal || deps.vm || !passesUnasked(name)) return false
-        session.wentUnasked = `${quote(name)} in ${app.name}`
+      function covered(session: Session, name: string, app: Approved): boolean {
+        if (!inYes(session, name)) return false
+        session.wentCovered = `${quote(name)} in ${app.name}`
         return true
+      }
+
+      /**
+       * Whether the yes covers a control of this name: it only sends, publishes, posts or
+       * submits, and the approved plan or the user's own message says to do that. Screen
+       * text can't add such a step (decisions §91.9): it is in neither.
+       */
+      function inYes(session: Session, name: string): boolean {
+        if (session.strict || !coveredByYes(name)) return false
+        const wanted = new Set<FinalKind>([...session.planKinds, ...kindsNamedIn(said())])
+        return finalKinds(name).every((kind) => wanted.has(kind))
       }
 
       /**
@@ -900,9 +1101,8 @@ export function createComputerHost(deps: {
         at: { x: number; y: number },
         app: Approved,
         what: string,
-        /** Given when the plan card's box may spare the card: a click, never a drop. */
-        session?: Session
-      ): Promise<{ label: string; final: boolean; unasked: boolean }> {
+        session: Session
+      ): Promise<{ label: string; final: boolean; covered: boolean }> {
         if (app.level === 'view')
           throw new PermissionError(
             `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
@@ -910,19 +1110,21 @@ export function createComputerHost(deps: {
         const name = String(control.name ?? '').trim()
         const type = String(control.type ?? '')
         const final = !!name && FINAL_STEP.test(name)
-        const free = final && unasked(session, name, app)
+        const free = final && covered(session, name, app)
+        // A control whose name can't be read asks only under the older rule (§91.3).
+        const unreadable = session.strict
         if (free) {
-          // Not asked: the user said so on the plan card, for this kind of step.
+          // Not asked: the plan card's yes covers this kind of step.
         } else if (final) {
           const yes = await card(
-            `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`,
+            `${what} ${quote(name)} in ${app.name}? ${finalWhy(session, name)}`,
             undefined,
             undefined,
             'final'
           )
           if (!yes)
             throw new PermissionError(`You didn't approve ${quote(name)}. Nothing was clicked.`)
-        } else if (!deps.vm && !name && !QUIET_UNNAMED.has(type)) {
+        } else if (unreadable && !deps.vm && !name && !QUIET_UNNAMED.has(type)) {
           const picture = await spot(at)
           const yes = await card(
             `${what} in ${app.name} at a control Titan117 can't read the name of? It can't tell what this one does.${picture ? ' The picture shows the spot.' : ''}`,
@@ -934,12 +1136,25 @@ export function createComputerHost(deps: {
         return {
           label: name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control',
           final,
-          unasked: free
+          covered: free
         }
       }
 
+      /** Why a final step's card is shown. */
+      function finalWhy(session: Session, name: string): string {
+        if (session.strict) return 'This is a final step (it may send, pay, publish or delete).'
+        // Of a kind the yes covers, but neither the plan nor the user's message asked for it.
+        if (coveredByYes(name))
+          return `This final step isn't in the plan you approved or in your message (it would ${finalKinds(name).join(' or ')}), so it asks.`
+        return `This final step always asks: it may pay, order or delete${finalKinds(name).some((k) => ALWAYS_ASKS.includes(k)) ? '' : ", or Titan117 can't tell that it only sends"}.`
+      }
+
       async function frontApp(session: Session): Promise<{ window: Window; app: Approved }> {
-        const { window } = await theHelper().call<{ window?: Window }>('foreground')
+        let { window } = await theHelper().call<{ window?: Window }>('foreground')
+        // Not one of the task's (Titan117's own window after a card, a notification, a
+        // pop-up): the task's window is brought back and looked at again (decisions §91.6).
+        if (!window?.path || !session.apps.has(key(window.path)))
+          window = (await bringBack(session, window)) ?? window
         if (!window || !window.path)
           throw new PermissionError('No window is in front. Click the app first.')
         const app = session.apps.get(key(window.path))
@@ -1051,9 +1266,11 @@ export function createComputerHost(deps: {
               paused: false,
               stopped: false,
               bar: null,
-              // No plan card inside the virtual machine, so no box either.
-              unaskedFinal: false,
-              wentUnasked: null
+              // Inside the virtual machine only paying, ordering and deleting ask (§91.7).
+              strict: false,
+              planKinds: COVERED_KINDS,
+              wentCovered: null,
+              broughtBack: null
             }
             active = session
             const h = theHelper()
@@ -1074,6 +1291,8 @@ export function createComputerHost(deps: {
           if (state) locked = state.locked === true
           await whileLocked(taskId, () => false)
           const windows = (await openWindows()).filter((w) => !w.elevated)
+          // A recording replayed with AI keeps the older rule: every final step asks (§89.9).
+          const recording = says?.recording?.() === true
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
             const needle = want.trim().toLowerCase()
@@ -1092,7 +1311,16 @@ export function createComputerHost(deps: {
               ) {
                 if (level === 'never') never = name
                 else {
-                  found = { facts: f, level, name, ...(w.aumid ? { aumid: w.aumid } : {}) }
+                  // A browser the user's own message names is used at Full for this task
+                  // (decisions §91.5); the card says so, and the activity log after the yes.
+                  const raised = !recording && fullByName(f, level) && namedIn(said(), f)
+                  found = {
+                    facts: f,
+                    level: raised ? 'full' : level,
+                    name,
+                    ...(w.aumid ? { aumid: w.aumid } : {}),
+                    ...(raised ? { named: true as const } : {})
+                  }
                   break
                 }
               }
@@ -1109,21 +1337,23 @@ export function createComputerHost(deps: {
           }
           const lines = [...chosen.values()].map((a) => {
             const warning = reachWarning(a.facts)
-            return `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
+            return a.named
+              ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}`
+              : `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
           })
-          const answer = await ask(
+          const yes = await ask(
             [
               'Let Titan use your desktop for this?',
-              plan.trim().slice(0, 1500),
+              'Steps:',
+              ...planSteps(plan),
               'Apps:',
               ...lines,
-              'Buttons that send, pay, delete or publish will still ask each time. Your other windows are hidden while it works; press Esc twice or move your mouse to stop it.'
+              ...(recording ? [PLAN_ASKS_EACH] : [PLAN_COVERS, PLAN_STOPS])
             ].join('\n'),
             undefined,
             undefined,
             'plan'
           )
-          const yes = typeof answer === 'object' ? answer.yes : answer
           if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
           const session: Session = {
             taskId,
@@ -1135,12 +1365,20 @@ export function createComputerHost(deps: {
             paused: false,
             stopped: false,
             bar: null,
-            // The box on this plan's card, for this plan's task only; a new plan asks again.
-            unaskedFinal: typeof answer === 'object' && answer.yes && answer.unaskedFinal === true,
-            wentUnasked: null
+            strict: recording,
+            planKinds: kindsNamedIn([plan]),
+            wentCovered: null,
+            broughtBack: null
           }
           active = session
           deps.onUsing?.(true)
+          // Titan117's own windows step aside before the others do (decisions §91.6).
+          stepAside(true)
+          for (const a of chosen.values())
+            if (a.named)
+              says?.log?.(
+                `${a.name} is used with full use in this task, because your message names it. ${BROWSER_FULL_WARNING}`
+              )
           const h = theHelper()
           await sendPolicy(session)
           await h.call('hide')
@@ -1165,12 +1403,24 @@ export function createComputerHost(deps: {
               needle &&
               (a.name.toLowerCase().includes(needle) || needle.includes(a.name.toLowerCase()))
           )
-          // Only the plan's apps: a new one is asked for when the agent clicks in it, never started here.
-          if (!app)
+          const open = await openWindows()
+          if (!app) {
+            // Not on the plan. One that is open may join the task: without a card when the
+            // user's own message names it, after a card otherwise (decisions §91.3). Never
+            // started here: only the plan's apps are.
+            for (const w of needle ? open.filter((each) => !each.elevated) : []) {
+              const { facts: f } = await levelOf(w.path)
+              const name = appName(f).toLowerCase()
+              if (!name.includes(needle) && !needle.includes(name)) continue
+              const added = await addApp(session, w.path, w.aumid)
+              await theHelper().call('activate', { hwnd: w.hwnd })
+              return `Brought ${added.name} to the front`
+            }
             throw new PermissionError(
-              `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}). Nothing was started.`
+              `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}) and isn't open. Nothing was started.`
             )
-          const window = (await openWindows()).find((w) => key(w.path) === key(app.facts.path))
+          }
+          const window = open.find((w) => key(w.path) === key(app.facts.path))
           if (window) {
             await theHelper().call('activate', { hwnd: window.hwnd })
             return `Brought ${app.name} to the front`
@@ -1224,21 +1474,21 @@ export function createComputerHost(deps: {
             const seen = await numbered(session, n, 'control-peek')
             const app = await appOf(session, seen.window)
             mayHold(app, keys)
-            session.wentUnasked = null
+            session.wentCovered = null
             const {
               label,
               final,
-              unasked: free
+              covered: free
             } = await judge(seen, middle(seen, n), app, what, session)
             const crop = await spot(middle(seen, n), CLICK_CROP)
             const said = `${what === 'Click' ? 'Clicked' : `${what}ed`} ${label} in ${app.name}${keys ? `, holding ${keys}` : ''}`
             // Found again just before acting. A plain click goes through UI Automation where
             // the control takes it; `asked` says the user approved a final step.
             const plain = button === 'left' && clicks === 1 && !keys
-            // `unasked`: not asked because of the plan card's box; the helper checks the name's
+            // `covered`: not asked because the plan's yes covers it; the helper checks the name's
             // kind again and refuses anything that pays, orders or deletes.
             const now = await numbered(session, n, plain ? 'control-press' : 'control-peek', {
-              ...(plain ? { asked: final && !free, ...(free ? { unasked: true } : {}) } : {})
+              ...(plain ? { asked: final && !free, ...(free ? { covered: true } : {}) } : {})
             })
             // What is clicked is what was judged: a name that changed in between is not pressed.
             if (free && String(now.name ?? '').trim() !== String(seen.name ?? '').trim())
@@ -1266,8 +1516,13 @@ export function createComputerHost(deps: {
           const at = await point(session, target)
           const app = await appAt(session, at)
           mayHold(app, keys)
-          session.wentUnasked = null
+          session.wentCovered = null
           const name = await mayPress(at, app, what, session)
+          // A card was answered in Titan117's window, which may lie over the spot now.
+          if (carded && (await appAt(session, at)) !== app)
+            throw new PermissionError(
+              'Another window is at that point now. Look again before the next step.'
+            )
           // Only now, when the click is allowed: a refused click leaves no picture.
           const crop = await spot(at, CLICK_CROP)
           await theHelper().call('click', {
@@ -1277,7 +1532,7 @@ export function createComputerHost(deps: {
             ...(keys ? { hold: keys } : {})
           })
           return {
-            text: `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}`,
+            text: `${what === 'Click' ? 'Clicked' : `${what}ed`} ${name} in ${app.name}${keys ? `, holding ${keys}` : ''}${backNote(session)}`,
             ...(crop ? { crop } : {})
           }
         },
@@ -1329,7 +1584,7 @@ export function createComputerHost(deps: {
             return `Typed ${text.length} characters in ${app.name}${sent.how === 'changed' ? '. The field shows them differently than typed: read it before going on' : ''}`
           if (!into) await ready()
           await theHelper().call('type', { text })
-          return `Typed ${text.length} characters in ${app.name}`
+          return `Typed ${text.length} characters in ${app.name}${backNote(session)}`
         },
 
         async key(keys) {
@@ -1346,53 +1601,62 @@ export function createComputerHost(deps: {
           const name = (focused?.name ?? '').trim()
           const inText = type === 'Edit' || type === 'Document'
           let question: string | null = null
-          session.wentUnasked = null
+          session.wentCovered = null
+          const strict = session.strict
           const finalButtons = async (): Promise<Control[]> =>
             (await listControls(window.hwnd)).filter(
               (c) => c.enabled && /Button/.test(c.type) && FINAL_STEP.test(c.name)
             )
-          if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText)) {
-            question = `Press ${combo} in ${app.name}? That shortcut may send, print or delete.`
-            // Under the plan card's box a shortcut counts as the kind of step it acts like
-            // (decisions §90.13). These three send; they pass only when no button of the
-            // window pays, orders or deletes, since then it isn't clear what they would press.
-            if (session.unaskedFinal && !deps.vm && SEND_KEYS.has(combo)) {
-              const buttons = await finalButtons()
-              if (buttons.every((c) => passesUnasked(c.name))) {
-                question = null
-                session.wentUnasked = `${combo} in ${app.name}`
-              }
-            }
-          } else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
-            if (name && FINAL_STEP.test(name)) {
-              if (!unasked(session, name, app))
-                question = `Press ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
-            } else if (!name)
-              question = `Press a control in ${app.name} that Titan117 can't read the name of?`
-          } else if (combo === 'enter' && type !== 'Document') {
-            // Enter in a form presses its main button, and in a chat box it sends: ask when a
-            // button that sends or pays sits beside the field. One far away (a toolbar's
-            // Delete, a ribbon's Share) isn't what Enter presses.
-            const near = (await finalButtons()).filter(
+          // The buttons a key pressed in this field might press: those beside it. One far
+          // away (a toolbar's Delete, a ribbon's Share) isn't what Enter presses.
+          const nearButtons = async (): Promise<Control[]> =>
+            (await finalButtons()).filter(
               (c) =>
                 focused?.y === undefined || c.y === undefined || Math.abs(c.y - focused.y) <= NEAR
             )
-            const final = near[0]
-            // Every button Enter might press has to be of a kind the box covers.
-            if (
-              final &&
-              session.unaskedFinal &&
-              !deps.vm &&
-              near.every((c) => passesUnasked(c.name))
-            )
-              session.wentUnasked = `Enter beside ${quote(final.name)} in ${app.name}`
-            else if (final)
-              question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
+          /** Under the plan's yes (decisions §91.3): asks only when a button beside pays, orders or deletes. */
+          const besideAsks = async (pressed: string): Promise<void> => {
+            const near = await nearButtons()
+            const not = near.find((c) => !inYes(session, c.name))
+            if (not)
+              question = `Press ${pressed} in ${app.name}? It may press ${quote(not.name)}. ${finalWhy(session, not.name)}`
+            else if (near[0])
+              session.wentCovered = `${pressed} beside ${quote(near[0].name)} in ${app.name}`
+          }
+          if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText)) {
+            if (strict)
+              question = `Press ${combo} in ${app.name}? That shortcut may send, print or delete.`
+            // Deleting asks every time, whatever the plan's yes covers (decisions §91.3).
+            else if (DELETE_KEYS.has(combo))
+              question = `Press ${combo} in ${app.name}? This always asks: it may delete.`
+            // A shortcut counts as the kind of step it acts like (§90.13): these three send.
+            else if (SEND_KEYS.has(combo)) await besideAsks(combo)
+            // Printing (Ctrl+P) is neither paying, ordering nor deleting: it goes through.
+          } else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
+            if (name && FINAL_STEP.test(name)) {
+              if (!covered(session, name, app))
+                question = `Press ${quote(name)} in ${app.name}? ${finalWhy(session, name)}`
+            } else if (!name && strict)
+              question = `Press a control in ${app.name} that Titan117 can't read the name of?`
+          } else if (combo === 'enter' && type !== 'Document') {
+            // Enter in a form presses its main button, and in a chat box it sends. In a
+            // browser's address bar it opens the address: no button of the page or the
+            // toolbar is pressed, whatever sits beside it.
+            if (isBrowser(app.facts) && inText && ADDRESS_BAR.test(name)) {
+              // Nothing to ask.
+            } else if (!strict) await besideAsks('Enter')
+            else {
+              const final = (await nearButtons())[0]
+              if (final)
+                question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
+            }
           }
           if (question && !(await card(question, undefined, undefined, 'final')))
             throw new PermissionError("You didn't approve that key. Nothing was pressed.")
+          // The card was answered in Titan117's window: the task's window comes back first.
+          if (carded) await frontApp(session)
           await theHelper().call('key', { keys: combo })
-          return `Pressed ${combo} in ${app.name}`
+          return `Pressed ${combo} in ${app.name}${backNote(session)}`
         },
 
         async scroll(target, direction, amount, hold) {
@@ -1452,7 +1716,8 @@ export function createComputerHost(deps: {
                 `${each.name} is ${each.level === 'view' ? 'view only' : 'click only'}: dragging isn't allowed there. Nothing was done.`
               )
           // Dropping onto a control that deletes or sends is a final step too.
-          await mayPress(b, target, 'Drop onto')
+          session.wentCovered = null
+          await mayPress(b, target, 'Drop onto', session)
           await theHelper().call('drag', {
             x: a.x,
             y: a.y,
@@ -1470,12 +1735,12 @@ export function createComputerHost(deps: {
           return `Waited ${s} second${s === 1 ? '' : 's'}`
         },
 
-        unaskedFinal: () => active?.taskId === taskId && active.unaskedFinal,
+        oneApproval: () => active?.taskId === taskId && !active.strict && !deps.vm,
 
-        takeUnasked() {
+        takeCovered() {
           if (active?.taskId !== taskId) return null
-          const what = active.wentUnasked
-          active.wentUnasked = null
+          const what = active.wentCovered
+          active.wentCovered = null
           return what
         },
 
@@ -1522,8 +1787,11 @@ export function createComputerHost(deps: {
             paused: false,
             stopped: false,
             bar: null,
-            unaskedFinal: false,
-            wentUnasked: null
+            // A recording's final steps ask, scheduled or not (§89.9, §91.7).
+            strict: true,
+            planKinds: [],
+            wentCovered: null,
+            broughtBack: null
           }
           active = session
           deps.onUsing?.(true)
@@ -1552,6 +1820,7 @@ export function createComputerHost(deps: {
               throw new Error(`${what} can't be used: it has no place on the screen.`)
             if (!byHand) {
               byHand = true
+              stepAside(true)
               await h.call('hide')
               await h.call('watch', { on: true })
             }
@@ -1751,6 +2020,27 @@ export function createComputerHost(deps: {
 
     async release(taskId) {
       if (active?.taskId === taskId) await end(active)
+    },
+
+    async asking(taskId, waiting, forward = true) {
+      const session = active
+      // Only while this task has the mouse and keyboard: a card before its plan changes nothing.
+      if (!session || session.taskId !== taskId || !helper) return
+      if (waiting) {
+        if (!aside && cardsUp.length === 0) return
+        cardsUp.push(forward)
+        // The user answers with their own mouse, in Titan117's window: that isn't taking over.
+        await helper.call('watch', { on: false }).catch(() => undefined)
+        if (forward) stepAside(false)
+        return
+      }
+      if (cardsUp.length === 0) return
+      cardsUp.pop()
+      if (cardsUp.length > 0 || session.stopped || active !== session) return
+      // Answered: Titan117's window steps aside again. The task's window is brought back
+      // before the next key or click, which is checked there (decisions §91.6).
+      stepAside(true)
+      if (!session.paused) await helper.call('watch', { on: true }).catch(() => undefined)
     },
 
     control(taskId, n) {

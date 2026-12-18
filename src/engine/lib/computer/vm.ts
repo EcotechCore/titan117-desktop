@@ -5,7 +5,7 @@
  * small files in one folder both sides see (`wsb exec` returns no output).
  * Clipboard, microphone, camera and printers are off, Protected Client is on,
  * the virtual GPU is off, and the network is off unless the user switched it
- * on for this task. One at a time. Inside it only final steps ask.
+ * on for this task. One at a time. Inside it only paying, ordering and deleting ask (§91.7).
  *
  * What the virtual machine writes into the exchange folder is untrusted: only
  * numbered files of a sane size are read, as JSON, and never followed anywhere.
@@ -380,13 +380,13 @@ export function createComputerVm(deps: {
 export function withVm(desktop: ComputerHost, vm: ComputerVm): ComputerHost {
   return {
     ...desktop,
-    forTask(taskId, ask) {
-      const onDesktop = desktop.forTask(taskId, ask)
+    forTask(taskId, ask, says) {
+      const onDesktop = desktop.forTask(taskId, ask, says)
       let inVm: { host: ComputerHost; access: ComputerAccess } | null = null
       const current = (): ComputerAccess => {
         const host = vm.state()?.taskId === taskId ? vm.host() : null
         if (!host) return onDesktop
-        if (inVm?.host !== host) inVm = { host, access: host.forTask(taskId, ask) }
+        if (inVm?.host !== host) inVm = { host, access: host.forTask(taskId, ask, says) }
         return inVm.access
       }
       const access: Record<string, unknown> = {}
@@ -400,7 +400,7 @@ export function withVm(desktop: ComputerHost, vm: ComputerVm): ComputerHost {
         async vmStart(options) {
           const state = await vm.start(taskId, options)
           // No plan card inside it (§89.3): the session begins with the machine.
-          await vm.host()!.forTask(taskId, ask).plan('In the virtual machine', [])
+          await vm.host()!.forTask(taskId, ask, says).plan('In the virtual machine', [])
           return state
         },
         vmStop: () => vm.stop(taskId)

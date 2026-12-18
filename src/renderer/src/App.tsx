@@ -550,14 +550,8 @@ function App(): React.JSX.Element {
   }
 
   const answer = useCallback(
-    (id: string, reply: ApprovalAnswer, more?: { unaskedFinal?: boolean }) => {
-      client.current
-        ?.send('POST', `/v1/approvals/${id}`, {
-          answer: reply,
-          // The plan card's "Don't ask for final steps in this task" (decisions §90.13).
-          ...(more?.unaskedFinal ? { unaskedFinal: true } : {})
-        })
-        .catch(fail)
+    (id: string, reply: ApprovalAnswer) => {
+      client.current?.send('POST', `/v1/approvals/${id}`, { answer: reply }).catch(fail)
     },
     [fail]
   )

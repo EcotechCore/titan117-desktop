@@ -1664,14 +1664,7 @@ export function createApi(deps: {
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve, always or deny.')
         // The local API is the laptop's own window. Remote answers will come
         // through the cloud bridge (phase 15) marked as remote.
-        // The plan card's "Don't ask for final steps in this task" (decisions §90.13) counts
-        // only from here, the laptop's own window.
-        permissions.answer(
-          id,
-          answer as ApprovalAnswer,
-          'window',
-          field(body, 'unaskedFinal') === true ? { unaskedFinal: true } : undefined
-        )
+        permissions.answer(id, answer as ApprovalAnswer, 'window')
         return { ok: true }
       }
 
@@ -1732,13 +1725,10 @@ export function createApi(deps: {
         // The shell checked Convex's signed proof of a fresh second factor (decisions §65.7);
         // the permission layer still accepts it only for a category switched on here, or for
         // the plan card of a computer-use task a paired device started (decisions §89.6).
-        // A paired device can't tick the plan card's box (decisions §90.13): the layer refuses
-        // an answer that tries, whole, so the card stays unanswered.
         permissions.answer(
           id,
           answer,
-          field(body, 'secondFactor') === true ? 'remote-second-factor' : 'remote',
-          field(body, 'unaskedFinal') === true ? { unaskedFinal: true } : undefined
+          field(body, 'secondFactor') === true ? 'remote-second-factor' : 'remote'
         )
         return { ok: true }
       }

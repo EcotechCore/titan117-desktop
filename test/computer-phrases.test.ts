@@ -211,8 +211,10 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     t.computer.front = 5
     expect((await say(t.taskId, 'scroll down')).status).toBe(200)
     expect((await say(t.taskId, 'next tab')).status).toBe(200)
-    // Mail isn't on the plan: a key isn't sent to it.
+    // Mail isn't on the plan and the user is working in it: a key isn't sent to it, and it
+    // isn't pushed aside for the task's window either (decisions §91.6).
     t.computer.front = 2
+    t.computer.usedByUser = 2
     expect((await say(t.taskId, 'go back')).status).toBe(200)
     t.go()
     await idle(t.taskId)

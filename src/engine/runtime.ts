@@ -1549,6 +1549,9 @@ export function createRuntime(deps: {
       })
       store.addMessage(task.id, userMessage(task.id, message, pictures))
       permissions.userSaid(task.id, message)
+      // The user's own words (decisions §91.4). A recording replayed with AI starts here
+      // too, with the engine's text: the layer reads that from its title and counts nothing.
+      permissions.userWrote(task.id, message)
       launch(task.id)
       return task
     },
@@ -1571,6 +1574,7 @@ export function createRuntime(deps: {
       answerOpenCalls(taskId)
       store.addMessage(taskId, userMessage(taskId, message, pictures))
       permissions.userSaid(taskId, message)
+      permissions.userWrote(taskId, message)
       const updated = store.updateTask(taskId, {
         status: 'running',
         note: null,

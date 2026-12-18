@@ -15,9 +15,8 @@ import { dirname } from 'node:path'
 import type { ApprovalAnswer, PictureRef, Risk, TaskOrigin, ToolCall } from '../shared/protocol'
 import type { BrowserAccess, BrowserHost } from './lib/browser'
 import {
-  UNASKED_FINAL_LABEL,
-  UNASKED_FINAL_WARNING,
   type CardAnswer,
+  type TaskSays,
   type ComputerAccess,
   type ComputerCardKind,
   type ComputerHost,
@@ -142,13 +141,7 @@ export interface PermissionLayer {
   answer(
     approvalId: string,
     answer: ApprovalAnswer,
-    from: 'window' | 'remote' | 'remote-second-factor',
-    /**
-     * `unaskedFinal`: the plan card's "Don't ask for final steps in this task" was ticked
-     * (decisions §90.13). Only the laptop's own window may say so, only on a plan card,
-     * and only with a yes; from anywhere else the answer is refused whole.
-     */
-    more?: { unaskedFinal?: boolean }
+    from: 'window' | 'remote' | 'remote-second-factor'
   ): void
   /** Whether an approval can only be answered on the laptop (guardrails §9); true when unsure. */
   laptopOnly(approvalId: string): boolean
@@ -177,6 +170,13 @@ export interface PermissionLayer {
   cancelTask(taskId: string): void
   /** The user wrote a message: the sites it names join the task's site list. */
   userSaid(taskId: string, text: string): void
+  /**
+   * The user's own message to a task, typed at the laptop or sent from their paired phone
+   * or browser (decisions §91.4): the only words that "name" an app or a step for computer
+   * use. Never called with an agent's hand-over, a schedule's text, a recording's steps or
+   * anything read from a file, a page or the screen.
+   */
+  userWrote(taskId: string, text: string): void
   /** Keep passages of private content the task was given (memory in the prompt) from leaving. */
   sawPrivate(taskId: string, text: string, source: string, quiet?: boolean): void
   /** The task ended: let go of its browser page. */
@@ -305,11 +305,6 @@ interface Waiting {
    * §89.6): that device may approve it after a fresh second factor, whatever the switches say.
    */
   remotePlan: boolean
-  /**
-   * A plan card that offers "Don't ask for final steps in this task" (decisions §90.13);
-   * `ticked` is set by the laptop's own answer, never by a paired device.
-   */
-  box: { ticked: boolean } | null
   resolve(answer: ApprovalAnswer | 'cancelled'): void
 }
 
@@ -442,6 +437,18 @@ export function createPermissionLayer(deps: {
     return { status: 'refused', output: `Refused: ${why}` }
   }
 
+  /** The user's own messages per task (decisions §91.4), kept in memory only. */
+  const wrote = new Map<string, string[]>()
+  /**
+   * The user's own words for a task. A part handed to another agent counts the words the
+   * user wrote to its task, never the hand-over's: those are another agent's.
+   */
+  function ownWords(taskId: string): string[] {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    return wrote.get(task?.id ?? taskId) ?? []
+  }
+
   /** The calls that showed the user a card while they ran. */
   const askedCalls = new Set<string>()
   /** Those whose card was the pause after the user took over the mouse or keyboard. */
@@ -461,8 +468,6 @@ export function createPermissionLayer(deps: {
       laptopOnly: boolean
       category?: RemoteCategory | null
       remotePlan?: boolean
-      /** The plan card's box, ticked or not by the laptop's own answer (decisions §90.13). */
-      box?: { ticked: boolean }
       /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
       elsewhere?: Promise<boolean>
     }
@@ -480,6 +485,14 @@ export function createPermissionLayer(deps: {
     })
     store.updateTask(ctx.taskId, { status: 'waiting' })
     activity(ctx, 'approval', input.tool, `Asked: ${input.summary}`)
+    // A task that has the mouse and keyboard: while its card waits, the user's own mouse
+    // isn't taking over and Titan117's window comes forward; afterwards it steps aside and
+    // the task's window is brought back (decisions §91.6). Every card, whoever raised it.
+    // The pause can be answered on the bar too: our window doesn't take the front for it.
+    // Not awaited before the card is registered: an answer may come at once.
+    const up = services.computer
+      ?.asking?.(ctx.taskId, true, !input.elsewhere)
+      .catch(() => undefined)
     const answer = await new Promise<ApprovalAnswer | 'cancelled'>((resolve) => {
       if (ctx.signal.aborted) return resolve('cancelled')
       waiting.set(approval.id, {
@@ -487,7 +500,6 @@ export function createPermissionLayer(deps: {
         laptopOnly: input.laptopOnly,
         category: input.laptopOnly ? (input.category ?? null) : null,
         remotePlan: input.laptopOnly && input.remotePlan === true,
-        box: input.box ?? null,
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -498,6 +510,8 @@ export function createPermissionLayer(deps: {
       })
     })
     waiting.delete(approval.id)
+    await up
+    await services.computer?.asking?.(ctx.taskId, false).catch(() => undefined)
     if (answer === 'cancelled') store.answerApproval(approval.id, 'expired', 'task cancelled')
     else store.updateTask(ctx.taskId, { status: 'running' })
     return answer
@@ -606,10 +620,6 @@ export function createPermissionLayer(deps: {
       if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
       const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
       if (kind === 'pause') pausedCalls.add(callId)
-      // The plan card offers "Don't ask for final steps in this task" (decisions §90.13).
-      // Not for a recording replayed with AI: a recording's final steps keep asking (§89.9).
-      const box =
-        kind === 'plan' && !isAiReplay(store.getTask(ctx.taskId)?.title) ? { ticked: false } : null
       const answer = await waitFor(ctx, {
         callId,
         tool: tool.name,
@@ -617,13 +627,8 @@ export function createPermissionLayer(deps: {
         summary,
         // A picture for the card stays on the laptop with the task; the card names it.
         args: {
-          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {}),
-          // The window draws the box from this; the words are the service's.
-          ...(box
-            ? { finalBox: { label: UNASKED_FINAL_LABEL, warning: UNASKED_FINAL_WARNING } }
-            : {})
+          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {})
         },
-        ...(box ? { box } : {}),
         canAlways: false,
         laptopOnly: true,
         // Where a paired device may answer after a second factor (decisions §89.6): the plan
@@ -633,18 +638,17 @@ export function createPermissionLayer(deps: {
         ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
-      const yes = answer === 'approve' || answer === 'always'
-      if (yes && box?.ticked) {
-        activity(
-          ctx,
-          'approval',
-          tool.name,
-          `You ticked "${UNASKED_FINAL_LABEL}" on the plan card: sending, publishing, posting and submitting won't ask in this task. Paying, ordering and deleting still ask.`,
-          'you'
-        )
-        return { yes: true, unaskedFinal: true }
-      }
-      return yes
+      return answer === 'approve' || answer === 'always'
+    }
+
+    /**
+     * What the rules of computer use turn on (decisions §91): the user's own words to this
+     * task, and whether it replays a recording. Nothing an agent, a page or the screen wrote.
+     */
+    const says: TaskSays = {
+      said: () => ownWords(ctx.taskId),
+      recording: () => isAiReplay(store.getTask(ctx.taskId)?.title),
+      log: (summary) => activity(ctx, 'tool', tool.name, summary, 'you (your message)')
     }
 
     const net: TaskNet = createTaskNet({
@@ -702,7 +706,7 @@ export function createPermissionLayer(deps: {
               ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
               : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
           )
-        : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask)
+        : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask, says)
     // On a schedule the replay shows its ten-second notice first (decisions §89.9).
     const computer: ComputerAccess =
       p.computer && origin === 'automation' && tool.desktopReplay
@@ -1623,11 +1627,7 @@ export function createPermissionLayer(deps: {
       skills,
       records,
       speech,
-      // A tool's own question is a plain yes or no: no card of its carries the plan's box.
-      ask: async (summary) => {
-        const answer = await ask(summary)
-        return typeof answer === 'object' ? answer.yes : answer
-      },
+      ask: (summary) => ask(summary),
       remembered: (key) => services.answers?.get(key) ?? null,
       remember: (key, value) => services.answers?.set(key, value),
       signal: ctx.signal
@@ -1703,15 +1703,15 @@ export function createPermissionLayer(deps: {
       try {
         const result = await tool.run(call.input, toolContext(tool, ctx, call.id))
         const costUsd = result.costUsd && result.costUsd > 0 ? result.costUsd : 0
-        // A final step that went through because of the plan card's box is marked (§90.13).
+        // A final step that went through under the plan card's one yes is marked (§91.4).
         activity(
           ctx,
           'tool',
           tool.name,
-          result.unaskedFinal
-            ? `${result.summary} · a final step, not asked: you ticked "${UNASKED_FINAL_LABEL}"`
+          result.coveredFinal
+            ? `${result.summary} · a final step, covered by your yes on the plan card`
             : result.summary,
-          result.unaskedFinal ? 'you (ticked on the plan card)' : approvedBy,
+          result.coveredFinal ? 'you (the plan card)' : approvedBy,
           costUsd,
           result.logPicture
         )
@@ -1774,7 +1774,7 @@ export function createPermissionLayer(deps: {
       }
     },
 
-    answer(approvalId, answer, from, more) {
+    answer(approvalId, answer, from) {
       const approval = store.getApproval(approvalId)
       if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
       if (approval.status !== 'pending')
@@ -1795,17 +1795,6 @@ export function createPermissionLayer(deps: {
       if (answer === 'always' && !approval.canAlways)
         throw new ApprovalError('FORBIDDEN', 'This action always asks.')
       if (!pending) throw new ApprovalError('CONFLICT', 'That task is no longer waiting.')
-      // "Don't ask for final steps in this task" (decisions §90.13): ticked only at the laptop,
-      // only on a plan card that offers it, only together with a yes. Anything else is
-      // refused whole, so the card stays unanswered rather than approved without the box.
-      if (more?.unaskedFinal) {
-        if (from !== 'window' || !pending.box || answer !== 'approve')
-          throw new ApprovalError(
-            'FORBIDDEN',
-            `"${UNASKED_FINAL_LABEL}" can only be ticked on the laptop, on a plan card.`
-          )
-        pending.box.ticked = true
-      }
       store.answerApproval(approvalId, answer === 'deny' ? 'denied' : 'approved', from)
       pending.resolve(answer)
     },
@@ -1831,6 +1820,13 @@ export function createPermissionLayer(deps: {
 
     userSaid(taskId, text) {
       for (const host of hostsIn(text)) store.sites.add(taskId, host)
+    },
+
+    userWrote(taskId, text) {
+      const words = wrote.get(taskId) ?? []
+      // The latest few messages are enough to name an app, and the list never grows without end.
+      words.push(text.slice(0, 4000))
+      wrote.set(taskId, words.slice(-20))
     },
 
     sawPrivate(taskId, text, source, quiet) {

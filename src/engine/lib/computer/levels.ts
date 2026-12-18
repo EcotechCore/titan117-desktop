@@ -274,6 +274,50 @@ export function isBrowser(facts: AppFacts): boolean {
   return names(facts).some((n) => BROWSERS.has(n))
 }
 
+/** Words in a program's name that say nothing about which program it is. */
+const PLAIN_WORDS = new Set([
+  'microsoft',
+  'google',
+  'mozilla',
+  'adobe',
+  'apple',
+  'the',
+  'app',
+  'application',
+  'browser',
+  'desktop',
+  'windows',
+  'for',
+  'and',
+  'inc',
+  'corporation',
+  'client',
+  'web'
+])
+
+const words = (text: string): string =>
+  ` ${text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}+#]+/gu, ' ')
+    .trim()} `
+
+/**
+ * Whether the user's own words name this app (decisions §91.4): its whole name ("Microsoft
+ * Edge"), its file's name ("msedge"), or the words of its name that tell it apart ("Edge",
+ * "Excel"; for "Visual Studio Code", all three). Whole words only. The caller passes only
+ * what the user typed to the task: never text from the screen, a file, a page or an agent.
+ */
+export function namedIn(said: readonly string[], facts: AppFacts): boolean {
+  const text = said.map(words).join('\n')
+  if (!text.trim()) return false
+  const has = (phrase: string): boolean => phrase.length >= 3 && text.includes(` ${phrase} `)
+  const name = words(appName(facts)).trim()
+  if (has(name)) return true
+  if (names(facts).some((file) => has(words(file).trim()))) return true
+  const telling = name.split(' ').filter((word) => word.length >= 3 && !PLAIN_WORDS.has(word))
+  return telling.length > 0 && telling.every(has)
+}
+
 /** Apps with broad reach say so on the plan card (§89.3). */
 export function reachWarning(facts: AppFacts): string | null {
   const all = names(facts)

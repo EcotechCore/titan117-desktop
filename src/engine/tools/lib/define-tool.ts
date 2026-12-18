@@ -502,10 +502,11 @@ export interface ToolResult {
    */
   logPicture?: ComputerPicture
   /**
-   * A final step this call pressed without asking, because the user ticked "Don't ask for
-   * final steps in this task" on the plan card (decisions §90.13): the activity log marks it.
+   * A final step this call pressed without a card of its own, because the plan card's one
+   * yes covers sending, publishing, posting and submitting (decisions §91.4): the activity
+   * log marks it.
    */
-  unaskedFinal?: string
+  coveredFinal?: string
 }
 
 /**

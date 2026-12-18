@@ -117,9 +117,12 @@ describe('input sent straight to the window (decisions §90.10)', () => {
     // A terminal and a bank's app are never used, whatever way the input would travel.
     expect(await refused(access.scroll({ x: 450, y: 350 }, 'down', 3))).toMatch(/never used/)
     computer.front = 5
-    expect(await refused(access.type('dir'))).toMatch(/isn't one of this task's apps|never used/)
+    expect(await refused(access.type('dir'))).toMatch(/never uses it or pushes it aside/)
+    // Mail isn't on the plan and the user is working in it: nothing is typed there, and it
+    // isn't pushed aside (decisions §91.6).
     computer.front = 2
-    await refused(access.type('Hello'))
+    computer.usedByUser = 2
+    expect(await refused(access.type('Hello'))).toMatch(/You are using/)
     expect(computer.actions).toEqual([])
     expect(computer.commands).not.toContain('scroll-direct')
     expect(computer.commands).not.toContain('type-direct')
