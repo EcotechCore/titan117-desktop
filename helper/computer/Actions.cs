@@ -12,6 +12,13 @@ using System.Windows.Forms;
 
 namespace Titan117.Computer
 {
+    /** One picture of a screen, ready to send: the JPEG and how its pixels map onto the screen. */
+    internal class Shot
+    {
+        public byte[] Jpeg;
+        public int Width, Height, Screen, Screens, ScreenWidth, ScreenHeight, Left, Top, Windows;
+    }
+
     internal static class Actions
     {
         static readonly List<IntPtr> hidden = new List<IntPtr>();
@@ -52,58 +59,136 @@ namespace Titan117.Computer
 
         public static Dictionary<string, object> Screenshot(int maxSide, int wanted)
         {
-            Screen[] screens = Screens();
+            Rectangle screen;
+            int chosen, screens, shown;
+            using (Bitmap seen = Compose(wanted, out screen, out chosen, out screens, out shown))
+                return ShotResult(Encode(seen, maxSide, screen, chosen, screens, shown));
+        }
+
+        /**
+         * One screen as a task may see it: its approved windows drawn from the back to the
+         * front, every other window black, also where it covers an approved one. Screenshots
+         * and the always-ready frames (decisions §90.5) are both made here, so they follow
+         * the same rules.
+         */
+        public static Bitmap Compose(int wanted, out Rectangle screen, out int chosen, out int screens, out int shown)
+        {
+            Screen[] all = Screens();
             List<WindowInfo> windows = Windows.OnScreen(false);
-            int chosen = Choose(screens, wanted, windows);
-            Rectangle screen = screens[chosen].Bounds;
-            using (Bitmap shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
-            using (Bitmap seen = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
+            chosen = Choose(all, wanted, windows);
+            screens = all.Length;
+            screen = all[chosen].Bounds;
+            shown = 0;
+            Bitmap seen = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb);
+            try
             {
-                using (Graphics g = Graphics.FromImage(shot))
-                    g.CopyFromScreen(screen.Left, screen.Top, 0, 0, screen.Size);
-                int shown = 0;
-                using (Graphics g = Graphics.FromImage(seen))
+                using (Bitmap shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
                 {
-                    g.Clear(Color.Black);
-                    // From the back to the front, so what covers an approved window covers it here too.
-                    for (int i = windows.Count - 1; i >= 0; i--)
+                    using (Graphics g = Graphics.FromImage(shot))
+                        g.CopyFromScreen(screen.Left, screen.Top, 0, 0, screen.Size);
+                    using (Graphics g = Graphics.FromImage(seen))
                     {
-                        WindowInfo w = windows[i];
-                        Rectangle r = Rectangle.FromLTRB(w.Rect.Left - screen.Left, w.Rect.Top - screen.Top,
-                            w.Rect.Right - screen.Left, w.Rect.Bottom - screen.Top);
-                        r.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
-                        if (r.Width <= 0 || r.Height <= 0) continue;
-                        if (Windows.LevelOf(w.App) != null)
+                        g.Clear(Color.Black);
+                        // From the back to the front, so what covers an approved window covers it here too.
+                        for (int i = windows.Count - 1; i >= 0; i--)
                         {
-                            g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
-                            shown++;
+                            WindowInfo w = windows[i];
+                            Rectangle r = Rectangle.FromLTRB(w.Rect.Left - screen.Left, w.Rect.Top - screen.Top,
+                                w.Rect.Right - screen.Left, w.Rect.Bottom - screen.Top);
+                            r.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
+                            if (r.Width <= 0 || r.Height <= 0) continue;
+                            if (Windows.LevelOf(w.App) != null)
+                            {
+                                g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
+                                shown++;
+                            }
+                            else g.FillRectangle(Brushes.Black, r);
                         }
-                        else g.FillRectangle(Brushes.Black, r);
                     }
                 }
-                double scale = Math.Min(1.0, (double)maxSide / Math.Max(screen.Width, screen.Height));
-                int width = Math.Max(1, (int)Math.Round(screen.Width * scale));
-                int height = Math.Max(1, (int)Math.Round(screen.Height * scale));
-                using (Bitmap small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+                return seen;
+            }
+            catch
+            {
+                seen.Dispose();
+                throw;
+            }
+        }
+
+        /** The picture a model is given: scaled to `maxSide` on its long side, as a JPEG. */
+        public static Shot Encode(Bitmap seen, int maxSide, Rectangle screen, int chosen, int screens, int shown)
+        {
+            double scale = Math.Min(1.0, (double)maxSide / Math.Max(screen.Width, screen.Height));
+            int width = Math.Max(1, (int)Math.Round(screen.Width * scale));
+            int height = Math.Max(1, (int)Math.Round(screen.Height * scale));
+            using (Bitmap small = new Bitmap(width, height, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(small))
                 {
-                    using (Graphics g = Graphics.FromImage(small))
-                    {
-                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-                        g.DrawImage(seen, new Rectangle(0, 0, width, height));
-                    }
-                    Dictionary<string, object> result = new Dictionary<string, object>();
-                    result["jpeg"] = Convert.ToBase64String(Jpeg(small, 72));
-                    result["width"] = width;
-                    result["height"] = height;
-                    result["screen"] = chosen + 1;
-                    result["screens"] = screens.Length;
-                    result["screenWidth"] = screen.Width;
-                    result["screenHeight"] = screen.Height;
-                    result["left"] = screen.Left;
-                    result["top"] = screen.Top;
-                    result["windows"] = shown;
-                    return result;
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.DrawImage(seen, new Rectangle(0, 0, width, height));
                 }
+                Shot s = new Shot();
+                s.Jpeg = Jpeg(small, 72);
+                s.Width = width;
+                s.Height = height;
+                s.Screen = chosen + 1;
+                s.Screens = screens;
+                s.ScreenWidth = screen.Width;
+                s.ScreenHeight = screen.Height;
+                s.Left = screen.Left;
+                s.Top = screen.Top;
+                s.Windows = shown;
+                return s;
+            }
+        }
+
+        public static Dictionary<string, object> ShotResult(Shot s)
+        {
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            result["jpeg"] = Convert.ToBase64String(s.Jpeg);
+            result["width"] = s.Width;
+            result["height"] = s.Height;
+            result["screen"] = s.Screen;
+            result["screens"] = s.Screens;
+            result["screenWidth"] = s.ScreenWidth;
+            result["screenHeight"] = s.ScreenHeight;
+            result["left"] = s.Left;
+            result["top"] = s.Top;
+            result["windows"] = s.Windows;
+            return result;
+        }
+
+        public const int ThumbWidth = 96, ThumbHeight = 60;
+
+        /**
+         * A small grey picture of what a task may see, to tell whether the screen changed
+         * (decisions §90.5). Every pixel counts towards it, so a little change still shows.
+         */
+        public static byte[] Thumb(Bitmap seen)
+        {
+            using (Bitmap small = new Bitmap(ThumbWidth, ThumbHeight, PixelFormat.Format24bppRgb))
+            {
+                using (Graphics g = Graphics.FromImage(small))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                    g.PixelOffsetMode = PixelOffsetMode.Half;
+                    g.DrawImage(seen, new Rectangle(0, 0, ThumbWidth, ThumbHeight));
+                }
+                BitmapData data = small.LockBits(new Rectangle(0, 0, ThumbWidth, ThumbHeight), ImageLockMode.ReadOnly, PixelFormat.Format24bppRgb);
+                try
+                {
+                    byte[] row = new byte[data.Stride];
+                    byte[] grey = new byte[ThumbWidth * ThumbHeight];
+                    for (int y = 0; y < ThumbHeight; y++)
+                    {
+                        System.Runtime.InteropServices.Marshal.Copy(new IntPtr(data.Scan0.ToInt64() + (long)y * data.Stride), row, 0, data.Stride);
+                        for (int x = 0; x < ThumbWidth; x++)
+                            grey[y * ThumbWidth + x] = (byte)((row[x * 3 + 2] * 299 + row[x * 3 + 1] * 587 + row[x * 3] * 114) / 1000);
+                    }
+                    return grey;
+                }
+                finally { small.UnlockBits(data); }
             }
         }
 
@@ -180,7 +265,7 @@ namespace Titan117.Computer
             catch { return false; }
         }
 
-        static Dictionary<string, object> Element(AutomationElement e)
+        public static Dictionary<string, object> Element(AutomationElement e)
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             AutomationElement.AutomationElementInformation c = e.Current;
@@ -236,6 +321,8 @@ namespace Titan117.Computer
             try { child = TreeWalker.ControlViewWalker.GetFirstChild(parent); }
             catch { return; }
             int siblings = 0;
+            // A control's place among the siblings of its kind: one of the ways it is found again (decisions §90.4).
+            Dictionary<int, int> places = new Dictionary<int, int>();
             while (child != null)
             {
                 if (list.Count >= max) { more = true; return; }
@@ -244,6 +331,9 @@ namespace Titan117.Computer
                 try
                 {
                     AutomationElement.AutomationElementInformation c = child.Current;
+                    int place;
+                    places.TryGetValue(c.ControlType.Id, out place);
+                    places[c.ControlType.Id] = place + 1;
                     if (!c.IsOffscreen)
                     {
                         string type = TypeName(c.ControlType);
@@ -251,6 +341,7 @@ namespace Titan117.Computer
                         if (!Skipped.Contains(type) || (named && type == "Custom"))
                         {
                             Dictionary<string, object> d = Element(child);
+                            d["index"] = place;
                             if (d.ContainsKey("x") && (named || type != "Text")) list.Add(d);
                         }
                         Walk(child, depth + 1, list, max, ref more);
@@ -406,7 +497,7 @@ namespace Titan117.Computer
                     Thread.Sleep(70);
                 }
             }
-            finally { Release(held); }
+            finally { Release(held); Frames.Acted(); }
         }
 
         public static void Drag(int x1, int y1, int x2, int y2, string hold)
@@ -435,6 +526,7 @@ namespace Titan117.Computer
                 // The button is never left down, whatever stopped the drag.
                 if (down) Native.SendInput(1, new Native.INPUT[] { Mouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0) }, 40);
                 Release(held);
+                Frames.Acted();
             }
         }
 
@@ -451,7 +543,7 @@ namespace Titan117.Computer
                 if (dy != 0) Send(Mouse(Native.MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(-dy * 120))));
                 if (dx != 0) Send(Mouse(Native.MOUSEEVENTF_HWHEEL, 0, 0, unchecked((uint)(dx * 120))));
             }
-            finally { Release(held); }
+            finally { Release(held); Frames.Acted(); }
         }
 
         static WindowInfo RequireKeys(string what)
@@ -474,6 +566,8 @@ namespace Titan117.Computer
             catch (Refused) { throw; }
             catch { }
             int typed = 0;
+            try
+            {
             foreach (char ch in text)
             {
                 if (ch < 32 && ch != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
@@ -492,6 +586,8 @@ namespace Titan117.Computer
                 // The window in front may change while typing (a dialog): stop rather than type into it.
                 if (++typed % 20 == 0) RequireKeys("typing");
             }
+            }
+            finally { Frames.Acted(); }
         }
 
         static readonly Dictionary<string, ushort> Keys = new Dictionary<string, ushort>(StringComparer.OrdinalIgnoreCase) {
@@ -531,6 +627,7 @@ namespace Titan117.Computer
             foreach (ushort code in codes) inputs.Add(KeyInput(code, false));
             for (int i = codes.Count - 1; i >= 0; i--) inputs.Add(KeyInput(codes[i], true));
             Send(inputs.ToArray());
+            Frames.Acted();
         }
 
         static int fn;

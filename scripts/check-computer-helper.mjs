@@ -136,6 +136,33 @@ try {
     check(`${what} is refused`, refused(answer), answer.error)
   }
   await call('watch', { on: false })
+  // The always-ready screen (decisions §90.5): the same blackouts as a screenshot.
+  check('it says it keeps frames', hello.speed === 1)
+  const frames = await call('frames', { on: true })
+  check('it starts keeping frames', frames.ok === true, frames.error)
+  const frame = await call('frame', { settle: 300 })
+  check(
+    'the latest frame is a JPEG',
+    frame.ok === true && frame.jpeg?.startsWith('/9j/') && frame.seq >= 1,
+    frame.error
+  )
+  check('with nothing approved, no window is in a frame', frame.windows === 0)
+  check('it stops keeping frames', (await call('frames', { on: false })).ok === true)
+  const late = await call('frame', { settle: 300 })
+  check('no frame is given once they are stopped', refused(late), late.error)
+  // Numbered controls (decisions §90.4): found again only in a window of the task's apps.
+  const some = (windows.windows ?? [])[0]
+  if (some) {
+    const target = { name: 'Save', kind: 'Button', index: 0 }
+    for (const [what, cmd, args] of [
+      ['finding a numbered control outside the task’s apps', 'control-peek', {}],
+      ['pressing a numbered control outside the task’s apps', 'control-press', { asked: true }],
+      ['filling a numbered field outside the task’s apps', 'control-fill', { text: 'x' }]
+    ]) {
+      const answer = await call(cmd, { hwnd: some.hwnd, target, ...args })
+      check(`${what} is refused`, refused(answer), answer.error)
+    }
+  }
   // Recordings in a desktop app (decisions §89.9): only in an app the user allowed.
   const save = { name: 'Save', kind: 'Button' }
   for (const [what, cmd, args] of [
@@ -187,6 +214,9 @@ try {
   check('through a folder it starts and answers', hello.ok === true && hello.vm === true)
   const list = await ask('windows')
   check('through a folder it lists windows', list.ok === true && Array.isArray(list.windows))
+  // Answers are files there, and a frame must never be one (decisions §90.5).
+  const kept = await ask('frames', { on: true })
+  check('through a folder no frames are kept', refused(kept), kept.error)
   const click = await ask('click', { x: 200, y: 200 })
   check('through a folder a click outside the task’s apps is refused', refused(click), click.error)
   await ask('leave')
