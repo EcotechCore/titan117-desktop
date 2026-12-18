@@ -32,6 +32,14 @@ import { FINAL_STEP } from '../final-step'
 
 /** Claude Haiku 5.5 on the user's own Anthropic key. */
 export const CHECKER_OWN_KEY = `${OWN_KEY_PREFIXES.anthropic}claude-haiku-5-5`
+/**
+ * GPT-6 Luna on the user's own OpenAI key (decisions §90.14). The id was checked against
+ * OpenAI's model list on 18 Dec 2026 (guardrails §11b):
+ * developers.openai.com/api/docs/models/gpt-6-luna gives the model id and its only
+ * snapshot as `gpt-6-luna`, and says Chat Completions supports it, which is how Titan117
+ * calls OpenAI. The checks send no tools.
+ */
+export const CHECKER_OPENAI_KEY = `${OWN_KEY_PREFIXES.openai}gpt-6-luna`
 /** A cheap model through credits, for a task that already runs through credits. */
 export const CHECKER_CREDITS = `${CLOUD_MODEL_PREFIX}google/gemini-3.5-flash-lite`
 
@@ -41,6 +49,7 @@ export const CHECKER_CREDITS = `${CLOUD_MODEL_PREFIX}google/gemini-3.5-flash-lit
  *   - Switched off in Settings → Computer use: none.
  *   - A task on a model on this laptop: none. What it sees never goes to a cloud model.
  *   - The user's Anthropic key is there: Claude Haiku 5.5 on it.
+ *   - Otherwise, the user's OpenAI key is there: GPT-6 Luna on it.
  *   - Otherwise, a task that runs through credits: a cheap model through credits.
  *   - Otherwise (a task on another provider's key): none. It never adds a second bill.
  */
@@ -48,11 +57,13 @@ export function checkerModel(input: {
   setting: ComputerChecks
   taskModel: string
   hasAnthropicKey: boolean
+  hasOpenAiKey?: boolean
   reachable(model: string): boolean
 }): string | null {
   if (input.setting === 'off') return null
   if (!input.taskModel || input.taskModel.startsWith(LOCAL_MODEL_PREFIX)) return null
   if (input.hasAnthropicKey && input.reachable(CHECKER_OWN_KEY)) return CHECKER_OWN_KEY
+  if (input.hasOpenAiKey && input.reachable(CHECKER_OPENAI_KEY)) return CHECKER_OPENAI_KEY
   if (input.taskModel.startsWith(CLOUD_MODEL_PREFIX) && input.reachable(CHECKER_CREDITS))
     return CHECKER_CREDITS
   return null
