@@ -171,6 +171,13 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - Pick another model in Settings → Computer use, and check that it is used.
   - Look at a click's picture in Activity while another app's window overlaps the spot: that part should be black.
   - Add a desktop app's password, and let a recording fill it.
+- [ ] **Decisions §90, faster computer use** (your answers in chat, 18 Dec 2026). Confirm as written:
+  - two steps;
+  - the small model only adds checks;
+  - input goes straight to the app's window whenever the app allows, falling back to the real mouse;
+  - instant phrases in computer use only;
+  - every §89 rule stays.
+- [ ] **After step one is built and the helper is signed:** run the same Excel task as before and note how long it takes; the bench's numbers are in the desktop repo.
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 
 ## Phase 5 · Error reports end to end (17 Dec 2026)

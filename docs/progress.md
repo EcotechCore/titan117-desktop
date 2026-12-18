@@ -32,6 +32,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Phase 13: faster computer use planned (decisions §90, docs copied from web)
+
+- Decision §90, after reading freefall (MIT, in the references at `auto/freefall`). Step one, to build next on Fable: numbered controls checked again before acting, a screen frame that is always ready, lines run while the model writes (a refused line stops the rest), and a speed test with no model. Step two: instant phrases in computer use only, a small model that only adds checks, and input sent straight to the app's window with the real mouse as fallback. Every rule of §89 stays.
+- Also: §89's sync-test item is ticked (fixed in #114).
+
 ### 17 Dec 2026 · Phase 13: computer use's follow-ups (decisions §89.18, desktop #113; docs copied from web)
 
 - **Built on Fable in #113**, alongside that PR's docs:
