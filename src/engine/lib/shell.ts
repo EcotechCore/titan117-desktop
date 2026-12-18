@@ -269,7 +269,7 @@ export function createShell(deps: {
     options: RunOptions
   ): Promise<ShellResult> {
     const policy = deps.policy()
-    if (policy.allowed.length === 0)
+    if (policy.allowed.length === 0 && !policy.anywhere)
       throw new PermissionError('No folder is allowed yet. Choose a folder first.')
     const cwd = await resolveAllowed(policy, options.cwd ?? '.')
     // A command can read anything below where it runs (7.7).

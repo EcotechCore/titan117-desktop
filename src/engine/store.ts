@@ -38,7 +38,7 @@ function toTask(r: Row): Task {
     note: (r.note as string | null) ?? null,
     steps: r.steps as number,
     costUsd: r.cost_usd as number,
-    mode: r.mode === 'research' ? 'research' : 'normal',
+    mode: r.mode === 'research' ? 'research' : r.mode === 'guide' ? 'guide' : 'normal',
     parentId: (r.parent_id as string | null) ?? null,
     syncedFrom: (r.synced_from as string | null) ?? null,
     folder: (r.folder as string | null) ?? null,
@@ -390,7 +390,8 @@ export function createStore(db: Db, emit: Emit): Store {
           note: t.note,
           steps: t.steps,
           costUsd: t.costUsd,
-          mode: t.mode,
+          // Show me how is of this laptop's screen: carried elsewhere, it is a plain conversation.
+          mode: t.mode === 'research' ? 'research' : 'normal',
           createdAt: t.createdAt,
           updatedAt: t.updatedAt,
           messages: store

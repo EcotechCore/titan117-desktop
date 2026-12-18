@@ -2173,6 +2173,29 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect((await none.run({ name: 'computer_look', input: {} })).status).toBe('refused')
   },
 
+  async computer_guide_look() {
+    // Show me how's look works only in a task the user started as that (decisions §92.6):
+    // anywhere else nothing is looked at, with or without a desktop service.
+    const b = bench()
+    expect((await b.run({ name: 'computer_guide_look', input: {} })).status).toBe('refused')
+    expect(b.computer.commands).not.toContain('screenshot')
+    expect(b.computer.commands).not.toContain('controls')
+    const none = bench({ noServices: true })
+    expect((await none.run({ name: 'computer_guide_look', input: {} })).status).toBe('refused')
+  },
+
+  async computer_guide_draw() {
+    const b = bench()
+    expect(
+      (await b.run({ name: 'computer_guide_draw', input: { lines: 'box 1 1 50 50' } })).status
+    ).toBe('refused')
+    expect(b.computer.scenes.every((scene) => scene.marks.length === 0)).toBe(true)
+    const none = bench({ noServices: true })
+    expect(
+      (await none.run({ name: 'computer_guide_draw', input: { lines: 'box 1 1 50 50' } })).status
+    ).toBe('refused')
+  },
+
   async computer_plan() {
     // The plan card: denied, nothing starts. Laptop-only, never "always".
     const b = bench()

@@ -1,5 +1,6 @@
 // Fakes for the network, the browser and speech, so tool tests run offline
 // and still go through the real network policy.
+import type { OverlayScene } from '../src/shared/screen-overlay'
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
 import { builtInLevel, type ComputerSettings } from '../src/engine/lib/computer/levels'
 import { coveredByYes, FINAL_STEP } from '../src/engine/lib/final-step'
@@ -202,6 +203,8 @@ export interface FakeWindow {
   direct?: boolean
   /** Not a window anyone works in: a notification, a tool window. Not listed among the apps. */
   tool?: boolean
+  /** A window the task opened itself in an app the user is using (decisions §92.2). */
+  byTask?: boolean
 }
 
 export interface FakeComputer {
@@ -260,6 +263,21 @@ export interface FakeComputer {
   backgroundOn?: boolean
   /** Whether the user's own mouse and keyboard are watched right now. */
   watchOn?: boolean
+  /**
+   * The helper can keep the user's windows of an app apart from the task's (decisions
+   * §92.2). Off unless a test says so: an older helper.
+   */
+  ownWindows?: boolean
+  /** How the user is using the app windows, as the helper's hooks saw it: for `in-use`. */
+  usage: { hwnd: number; front?: boolean; ago?: number }[]
+  /** The user's own windows of the apps they are using: never the task's. */
+  theirs: Set<number>
+  /** The programs shared with the user that way, by path in small letters. */
+  shared: Set<string>
+  /** Each window of its own the task asked a program for, with what it was started with. */
+  opened: { path: string; args: string[] }[]
+  /** The program opens no second window, whatever it is started with. */
+  noNewWindow?: boolean
   /** What the bar asked while a step needed the user's mouse and keyboard, in order. */
   needs: string[]
   /**
@@ -277,6 +295,10 @@ export interface FakeComputer {
   emit(event: HelperEvent): void
   stopped: string[]
   settings: ComputerSettings
+  /** Every command the helper was sent, with what it was sent with, in order. */
+  sent: { cmd: string; args: Record<string, unknown> }[]
+  /** What the host said to draw on the screen, in order (decisions §92.3). */
+  scenes: OverlayScene[]
 }
 
 const inside = (r: [number, number, number, number], x: number, y: number): boolean =>
@@ -305,6 +327,10 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     never: [],
     needs: [],
     landed: [],
+    usage: [],
+    theirs: new Set(),
+    shared: new Set(),
+    opened: [],
     user(kind, hwnd) {
       const w = state.windows.find((each) => each.hwnd === hwnd)
       if (!w) return
@@ -316,10 +342,16 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       if (!state.watchOn) return
       // While the user works in other apps, only input into one of the task's own windows
       // is taking over (decisions §90.14); before, any of it was.
-      const tasks = !into.own && !into.elevated && state.policy.has(into.path.toLowerCase())
+      const tasks =
+        !into.own &&
+        !into.elevated &&
+        state.policy.has(into.path.toLowerCase()) &&
+        !state.theirs.has(into.hwnd)
       if (!state.backgroundOn || tasks)
         state.emit({ event: 'took-over', why: kind === 'click' ? 'mouse' : 'keyboard' })
     },
+    sent: [],
+    scenes: [],
     settings: {
       raised: [],
       never: [],
@@ -327,6 +359,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       model: null,
       lines: 'auto',
       goOn: false,
+      overlay: 'tasks',
       checks: 'auto'
     }
   }
@@ -339,6 +372,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     level: null,
     own: w.own ?? false,
     ...(w.aumid ? { aumid: w.aumid } : {}),
+    ...(state.shared.has(w.path.toLowerCase())
+      ? { whose: state.theirs.has(w.hwnd) ? 'user' : 'task' }
+      : {}),
     left: w.rect[0],
     top: w.rect[1],
     width: w.rect[2],
@@ -352,6 +388,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     enabled: true,
     x: c.rect[0] + Math.floor(c.rect[2] / 2),
     y: c.rect[1] + Math.floor(c.rect[3] / 2),
+    w: c.rect[2],
+    h: c.rect[3],
     // Its place among the controls of its kind, as the real helper counts siblings.
     ...(among.includes(c)
       ? { index: among.filter((each) => each.type === c.type).indexOf(c) }
@@ -409,11 +447,17 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
   const helper: ComputerHelper = {
     async call<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
       state.commands.push(cmd)
+      state.sent.push({ cmd, args })
       const x = Number(args['x'])
       const y = Number(args['y'])
       const at = (): FakeWindow | undefined => state.windows.find((w) => inside(w.rect, x, y))
+      // The user's own window of an app they are using is never the task's (decisions §92.2).
       const tasks = (w: FakeWindow | undefined): w is FakeWindow =>
-        !!w && !w.own && !w.elevated && state.policy.has(w.path.toLowerCase())
+        !!w &&
+        !w.own &&
+        !w.elevated &&
+        state.policy.has(w.path.toLowerCase()) &&
+        !state.theirs.has(w.hwnd)
       /** The task's own window at the point, whatever lies over it (decisions §90.14). */
       const taskAt = (px = x, py = y): FakeWindow | undefined => {
         // In the task's own order: the app it works in on top, as the real helper has it.
@@ -480,8 +524,61 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               version: 1,
               hooks: true,
               vm: true,
-              ...(state.background ? { background: 1 } : {})
+              ...(state.background ? { background: 1 } : {}),
+              ...(state.ownWindows ? { own: 1 } : {})
             }
+          case 'in-use':
+            if (!state.ownWindows) throw new Error('Unknown command: in-use')
+            return {
+              windows: state.usage.flatMap((u) => {
+                const w = windowOf(u.hwnd)
+                return w
+                  ? [
+                      {
+                        hwnd: w.hwnd,
+                        path: w.path,
+                        title: w.title,
+                        front: u.front === true,
+                        ...(u.ago === undefined ? {} : { ago: u.ago })
+                      }
+                    ]
+                  : []
+              }),
+              watched: 600_000
+            }
+          case 'own-window': {
+            if (!state.ownWindows) throw new Error('Unknown command: own-window')
+            const path = String(args['path']).toLowerCase()
+            const of = state.windows.filter((w) => w.path.toLowerCase() === path)
+            if (args['on'] === true) {
+              const known = state.shared.has(path)
+              state.shared.add(path)
+              // What the task opened itself stays the task's.
+              for (const w of of) if (!known || !w.byTask) state.theirs.add(w.hwnd)
+            } else {
+              state.shared.delete(path)
+              for (const w of of) state.theirs.delete(w.hwnd)
+            }
+            return { theirs: of.filter((w) => state.theirs.has(w.hwnd)).length }
+          }
+          case 'open-own': {
+            if (!state.ownWindows) throw new Error('Unknown command: open-own')
+            const path = String(args['path'])
+            state.opened.push({ path, args: ((args['args'] ?? []) as string[]).map(String) })
+            const like = state.windows.find((w) => w.path.toLowerCase() === path.toLowerCase())
+            if (state.noNewWindow || !like) return {}
+            const fresh: FakeWindow = {
+              ...like,
+              hwnd: 1000 + state.opened.length,
+              title: `New window - ${like.title}`,
+              controls: like.controls.map((c) => ({ ...c })),
+              byTask: true
+            }
+            // It opens behind the window the user is in: they get the front back at once.
+            state.windows.splice(state.windows.indexOf(like) + 1, 0, fresh)
+            state.taskWindow = fresh.hwnd
+            return { window: describe(fresh) }
+          }
           case 'background':
             if (!state.background) throw new Error('Unknown command: background')
             state.backgroundOn = args['on'] === true
@@ -513,7 +610,12 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               ])
             )
             state.never = ((args['never'] ?? []) as string[]).map((path) => path.toLowerCase())
-            if (args['keep'] !== true) state.taskWindow = undefined
+            if (args['keep'] !== true) {
+              state.taskWindow = undefined
+              // Whose window is whose belonged to the task before.
+              state.theirs.clear()
+              state.shared.clear()
+            }
             return { apps: state.policy.size }
           }
           case 'bring-back': {
@@ -899,6 +1001,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       void state.lockNotes.push(`${taskId} ${locked ? 'waits' : 'goes on'}`),
     onUsing: (using) => void state.using.push(using),
     onAside: (aside) => void state.asides.push(aside),
+    onOverlay: (scene) => void state.scenes.push(scene),
     lockPollMs: 20,
     stepSettleMs: 1,
     launchWaitMs: 50

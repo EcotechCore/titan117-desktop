@@ -31,6 +31,8 @@ import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
 import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
+import { createTalk, type TalkState } from './talk'
+import { playSound } from './sound'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
 import { VoiceBar } from './VoiceBar'
 import { ArtifactPanel, ArtifactsView } from './Artifacts'
@@ -126,6 +128,8 @@ function App(): React.JSX.Element {
   const [voice, setVoice] = useState<'off' | 'recording' | 'transcribing'>('off')
   // Deep research (16.8): the next new task runs as research.
   const [research, setResearch] = useState(false)
+  // Show me how (decisions §92.6): the next new task only looks at the screen and draws on it.
+  const [guide, setGuide] = useState(false)
   // Error reports (19.7): "never" means no card after an error; Report a problem still works.
   const [reportMode, setReportMode] = useState<ReportMode>('ask')
   // The first-launch wizard (1.12), until it's finished or skipped.
@@ -198,6 +202,12 @@ function App(): React.JSX.Element {
 
   const { engine, view, model } = state
   const viewKind = useRef(view.kind)
+  // The talk key (decisions §92.7): what the window shows while Titan listens.
+  const [talk, setTalk] = useState<{ state: TalkState; note?: string }>({ state: 'off' })
+  const modelNow = useRef(model)
+  useEffect(() => {
+    modelNow.current = model
+  }, [model])
   useEffect(() => {
     viewKind.current = view.kind
   }, [view.kind])
@@ -276,6 +286,44 @@ function App(): React.JSX.Element {
               : { kind: 'task', id }
       })
     )
+    // The talk key (decisions §92.7): pressed in any app. The microphone opens only here,
+    // only after the key; the words start a task as if they were typed.
+    let noteTimer: ReturnType<typeof setTimeout> | null = null
+    const talking = createTalk({
+      record,
+      transcribe: async (pcm16) =>
+        (await client.current!.send<{ text: string }>('POST', '/v1/speech/transcribe', { pcm16 }))
+          .text,
+      start: async (words) => {
+        const using = modelNow.current
+        if (!using) {
+          dispatch({ type: 'view', view: { kind: 'models' } })
+          throw new Error('No model chosen.')
+        }
+        const { task: created } = await client.current!.send<{ task: Task }>('POST', '/v1/tasks', {
+          text: words,
+          model: using,
+          heard: true
+        })
+        dispatch({
+          type: 'detail',
+          detail: { task: created, messages: [], approvals: [], activity: [] }
+        })
+        dispatch({ type: 'view', view: { kind: 'task', id: created.id } })
+      },
+      sound: (name) => playSound(name),
+      show: (next, note) => {
+        setTalk({ state: next, ...(note ? { note } : {}) })
+        if (noteTimer) clearTimeout(noteTimer)
+        if (note) noteTimer = setTimeout(() => setTalk({ state: 'off' }), 6000)
+        void client.current
+          ?.send('POST', '/v1/computer-talk', { listening: next === 'listening' })
+          .catch(() => undefined)
+      }
+    })
+    window.titan117.talkKey.onPressed(() => {
+      if (client.current) void talking.press()
+    })
     // Ask about the screen (decisions §80): a crop lands in the message box, never sent by itself.
     window.titan117.screenAsk.onPicture((picture) => {
       setPictures((list) => [...list, picture].slice(-MAX_PICTURES))
@@ -329,7 +377,7 @@ function App(): React.JSX.Element {
     return () => clearTimeout(timer)
   }, [model, text, taskId, state.status])
 
-  const mayBeFree = !taskId && agentName === 'Titan' && !research
+  const mayBeFree = !taskId && agentName === 'Titan' && !research && !guide
   useEffect(() => {
     if (!mayBeFree || !text.trim() || state.status !== 'ready') return
     const timer = setTimeout(() => {
@@ -421,10 +469,11 @@ function App(): React.JSX.Element {
           ...(model ? { model } : {}),
           ...(shots.length ? { pictures: shots } : {}),
           ...(withAi ? { free: false } : {}),
-          mode: research || /^research\b/i.test(message) ? 'research' : 'normal',
+          mode: guide ? 'guide' : research || /^research\b/i.test(message) ? 'research' : 'normal',
           agent: agentName
         })
         setResearch(false)
+        setGuide(false)
         setWithAi(false)
         dispatch({
           type: 'detail',
@@ -646,6 +695,15 @@ function App(): React.JSX.Element {
 
   return (
     <div className={panel && state.showSidebar ? 'win' : 'win no-panel'}>
+      {(talk.state !== 'off' || talk.note) && (
+        <div className="talk-pill" role="status" aria-live="polite">
+          {talk.state === 'listening'
+            ? 'Listening… Press the talk key again, or stay quiet, to stop.'
+            : talk.state === 'transcribing'
+              ? 'Turning what you said into text…'
+              : talk.note}
+        </div>
+      )}
       <Rail
         view={view}
         titan={titan}
@@ -1355,7 +1413,7 @@ function App(): React.JSX.Element {
                   <div className="menu-wrap">
                     <button
                       className="chip chip-icon"
-                      aria-label="Add files or switch on deep research"
+                      aria-label="Add files, or switch on deep research or Show me how"
                       title="Add files"
                       aria-expanded={plus}
                       onClick={() => setPlus(!plus)}
@@ -1391,9 +1449,24 @@ function App(): React.JSX.Element {
                             onClick={() => {
                               setPlus(false)
                               setResearch(!research)
+                              setGuide(false)
                             }}
                           >
                             <Icon name="globe" /> Deep research {research ? '· on' : ''}
+                          </button>
+                        )}
+                        {!task && (
+                          <button
+                            role="menuitemcheckbox"
+                            aria-checked={guide}
+                            title="Titan looks at your screen and points at what to press. It never clicks or types: you do."
+                            onClick={() => {
+                              setPlus(false)
+                              setGuide(!guide)
+                              setResearch(false)
+                            }}
+                          >
+                            <Icon name="screen" /> Show me how {guide ? '· on' : ''}
                           </button>
                         )}
                       </div>
@@ -1453,6 +1526,16 @@ function App(): React.JSX.Element {
                       onClick={() => setResearch(false)}
                     >
                       <Icon name="globe" /> Deep research
+                    </button>
+                  )}
+                  {guide && !task && (
+                    <button
+                      className="chip chip-on"
+                      aria-pressed
+                      title="Show me how is on for the next task: Titan looks at your screen and points, and never clicks or types. Click to switch it off."
+                      onClick={() => setGuide(false)}
+                    >
+                      <Icon name="screen" /> Show me how
                     </button>
                   )}
                   <span className="spacer" />

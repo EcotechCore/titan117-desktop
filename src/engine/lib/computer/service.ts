@@ -45,6 +45,16 @@ import {
 } from '../final-step'
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
+import { appsInUse, newWindowArgs, type UsedWindow } from './own-window'
+import { createCompanion, type CompanionShow } from './companion'
+import {
+  MAX_MARKS,
+  type OverlayMark,
+  type OverlayScene,
+  type ScreenPoint,
+  type ScreenRect
+} from '../../../shared/screen-overlay'
+import type { GuideDraw, GuidePlace } from './guide'
 import {
   appName,
   builtInLevel,
@@ -92,6 +102,11 @@ export interface TaskSays {
    * is "named" only by these (§91.4).
    */
   said?(): string[]
+  /**
+   * The plan card was just answered "Show me first" (decisions §92.5), asked once. That is
+   * not a yes: the card's answer is no, and this says why.
+   */
+  takePreview?(): boolean
   /** A recording replayed with AI: its final steps keep asking (§89.9, §91.7). */
   recording?(): boolean
   /** A line for the activity log that no tool call carries: a browser used at Full, an app added by name. */
@@ -106,6 +121,12 @@ export const PLAN_STOPS =
 /** Said instead when the user keeps working in other apps while it runs (decisions §90.14). */
 export const PLAN_WORKS_BESIDE =
   'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
+/** On the plan card, of an app the user is using that can open a second window (decisions §92.2). */
+export const OWN_WINDOW_LINE =
+  'You are using it, so Titan opens a window of its own and leaves yours alone.'
+/** On the plan card, of an app the user is using that has one window only. */
+export const WAITS_FOR_YOU_LINE =
+  'You are using it and it has one window only, so Titan waits until you say you are done with it.'
 /** Told to the model after input that was sent to a window and showed nothing (decisions §90.10, §90.14). */
 const UNSEEN = '. Nothing was seen to change on the screen: look before the next step.'
 /** A recording replayed with AI, and anything else that keeps the older rule (§89.3). */
@@ -224,12 +245,37 @@ export interface ComputerAccess {
   wait(seconds: number): Promise<string>
   /** Whether this task's plan was approved under the one-approval rule (decisions §91). */
   oneApproval(): boolean
+  /** Show me how (decisions §92.6): looking and drawing. The permission layer hands it out. */
+  guide(): GuideAccess
+  /**
+   * Show me first is on (decisions §92.5): the plan isn't approved, and every action is
+   * drawn on the screen instead of being done.
+   */
+  previewing(): boolean
   /**
    * The final step the last action pressed under the plan's yes, without its own card
    * (decisions §91.4), once: the activity log marks the step. Null when it asked, or
    * pressed no final step.
    */
   takeCovered(): string | null
+}
+
+/** What a Show me how task can do with the desktop (decisions §92.6): look, and draw. */
+export interface GuideAccess {
+  /**
+   * A picture of the user's open app windows and the numbered controls of the one they are
+   * in. Apps set to Never are never in it; no card is shown, since nothing can be done.
+   */
+  look(): Promise<{ picture: ComputerPicture; note: string }>
+  /**
+   * Puts a reply's drawings on the overlay. `shown` is false when the user switched Titan
+   * on the screen off; `refused` names each drawing that couldn't be placed.
+   */
+  draw(reply: { draws: { raw: string; draw: GuideDraw }[]; erase: string[]; clear: boolean }): {
+    drawn: number
+    shown: boolean
+    refused: string[]
+  }
 }
 
 export interface ComputerHost {
@@ -261,8 +307,20 @@ export interface ComputerHost {
    * window stays where it is and doesn't take the front from what the user is doing.
    */
   asking?(taskId: string, waiting: boolean, forward?: boolean): Promise<void>
-  /** The task's run ended: the bar goes, the user's windows come back. */
-  release(taskId: string): Promise<void>
+  /**
+   * The task's run ended: the bar goes, the user's windows come back. `how` is for Titan's
+   * mark on the screen: a tick for done, one sentence for an error (decisions §92.4).
+   */
+  release(taskId: string, how?: 'done' | 'error'): Promise<void>
+  /** Titan on the screen (decisions §92.3): the companion's state and the drawings. */
+  overlay?: CompanionShow
+  /**
+   * Show me how (decisions §92.6): looking at the screen and drawing on the overlay, and
+   * nothing else. There is no way to act in it, and it shows no plan card.
+   */
+  guide?(taskId: string): GuideAccess
+  /** Show me first is on for this task (decisions §92.5): its steps are drawn, not done. */
+  previewing?(taskId: string): boolean
   /**
    * A numbered control as the task's last list read it, without touching the desktop:
    * for the local check that needs no model (decisions §90.9). Null when there is none.
@@ -281,8 +339,14 @@ export interface ComputerHost {
   close(): void
 }
 
-/** `pause`: the user took over the mouse or keyboard, and is asked whether Titan may go on. */
-export type ComputerCardKind = 'plan' | 'final' | 'pause'
+/**
+ * `pause`: the user took over the mouse or keyboard, and is asked whether Titan may go on.
+ * `wait`: the task needs an app the user is using that has one window only (decisions
+ * §92.2); the card's buttons are Go on and Stop.
+ */
+/** `do-it`: the card that comes back after Show me first, with Do it and Cancel (decisions §92.5). */
+/** `app`: an app that wasn't on the plan, which belongs with the plan card. */
+export type ComputerCardKind = 'plan' | 'final' | 'pause' | 'wait' | 'do-it' | 'app'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -297,6 +361,11 @@ interface Window {
   own: boolean
   /** A packaged (Store) app's name for Windows: such an app is started by it, not by its file. */
   aumid?: string
+  /**
+   * In an app the user is using (decisions §92.2): `user` for their own window, which the
+   * task never touches, `task` for one the task opened. Absent: the app isn't shared.
+   */
+  whose?: 'user' | 'task'
   /** Where it is on the screen, in screen pixels; an older helper doesn't say. */
   left?: number
   top?: number
@@ -311,6 +380,9 @@ interface Control {
   enabled: boolean
   x?: number
   y?: number
+  /** Its frame's size, in screen pixels; an older helper doesn't say. */
+  w?: number
+  h?: number
   value?: string
   /** The app's own id for it, and its place among the siblings of its kind: for finding it again. */
   automationId?: string
@@ -345,6 +417,12 @@ interface Approved {
   aumid?: string
   /** A view-only browser used at Full for this task because the user's message names it (§91.5). */
   named?: true
+  /**
+   * The user was using this app when the task took it (decisions §92.2). `own`: the task
+   * works in a window it opened itself, and the user's windows are never touched. `wait`:
+   * the app has one window only, so the task waits until the user says they are done.
+   */
+  shared?: 'own' | 'wait'
 }
 
 interface Session {
@@ -389,7 +467,54 @@ interface Session {
    * §90.14). False: the first one showed nothing, so that app gets the real mouse and keys.
    */
   takes: Map<string, boolean>
+  /**
+   * Show me first (decisions §92.5): the plan isn't approved yet. Titan looks and plans,
+   * and each action it would take is drawn on the overlay instead of being done. While
+   * this is set the helper is sent nothing but looking (`PREVIEW_COMMANDS`).
+   */
+  preview?: Preview | null
 }
+
+interface Preview {
+  /** The plan and its apps, as the first card said them: the card that comes back says them again. */
+  steps: string[]
+  apps: string[]
+  /** What starting for real needs, kept from before the first card. */
+  beside: boolean
+  using: Set<string>
+  /** Each action it would take, in words, in order. */
+  acts: string[]
+  marks: OverlayMark[]
+  /** How often it looked at the screen before it showed a step. */
+  looks: number
+  /** Where the last click would land: typing and keys are shown there. */
+  last: ScreenPoint | null
+}
+
+/**
+ * Everything the helper may be sent during Show me first (decisions §92.5): it looks and it
+ * reads, and that is all. No click, key, typing, focus, launch or hiding is among them.
+ */
+export const PREVIEW_COMMANDS: ReadonlySet<string> = new Set([
+  'status',
+  'windows',
+  'facts',
+  'policy',
+  'background',
+  'screenshot',
+  'task-window',
+  'foreground',
+  'controls',
+  'at',
+  'window-at',
+  'in-use'
+])
+/** How many steps one preview shows. */
+export const PREVIEW_STEPS = 12
+/** How often it may look before it must have shown a step. */
+const PREVIEW_LOOKS = 3
+export const PREVIEW_NOTHING_SENT = 'Show me first: nothing is done until the user says Do it.'
+export const PREVIEW_WAITS = 'This is what Titan would do. Answer in Titan117: Do it or Cancel'
 
 /** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
 const QUIET_UNNAMED = new Set([
@@ -441,6 +566,8 @@ const CLICK_CROP = 160
 const MAX_WAIT = 30
 /** After an action, the longest a step waits for the screen to change before it looks (decisions §90.5). */
 const SETTLE_MS = 500
+/** How long Show me how's drawings stay when nothing else takes them away. */
+export const GUIDE_SHOWS_MS = 10 * 60_000
 /** Controls whose text `type #N` may replace. A button is never "typed into": it would be pressed. */
 const FILLABLE = new Set(['Edit', 'Document', 'ComboBox', 'Spinner', 'DataItem'])
 
@@ -518,6 +645,8 @@ export function createComputerHost(deps: {
   settings(): ComputerSettings
   /** Titan117's own programs: never used, never shown. */
   own(): string[]
+  /** Whether our own view-only and click-only limits apply; they do when this isn't given. */
+  appLimits?(): boolean
   /** Esc twice or the bar's Stop: the task is stopped. */
   onStop?(taskId: string): void
   /** The laptop is locked and the task waits (true), or it was unlocked and goes on (false). */
@@ -529,6 +658,16 @@ export function createComputerHost(deps: {
    * come back (false) when it ends or while one of its cards waits (decisions §91.6).
    */
   onAside?(aside: boolean): void
+  /**
+   * Show me how drew on the screen (decisions §92.6): Titan117's own window gets out of the
+   * way, so the drawings are seen on the app they point at.
+   */
+  onGuide?(): void
+  /**
+   * What Titan shows on the screen (decisions §92.3, §92.4): the companion and the drawings,
+   * for the overlay. A scene is only something to draw.
+   */
+  onOverlay?(scene: OverlayScene): void
   /** How often a waiting task asks the helper whether the laptop is still locked. */
   lockPollMs?: number
   /** Tests: the notice before a scheduled replay, the pause after a step, the wait for an app to open. */
@@ -542,6 +681,13 @@ export function createComputerHost(deps: {
   vm?: boolean
 }): ComputerHost {
   let active: Session | null = null
+  // Titan on the screen (decisions §92.4): what it is doing, and where.
+  const companion = createCompanion({
+    emit: (scene) => deps.onOverlay?.(scene),
+    mode: () => deps.settings().overlay
+  })
+  // "Always" in Settings: there from the start, out of the way.
+  companion.refresh()
   // The lock screen (decisions §89.5): Windows keeps input off it, so a task waits.
   let locked = false
   let unlockWaiters: (() => void)[] = []
@@ -563,16 +709,57 @@ export function createComputerHost(deps: {
   const facts = new Map<string, AppFacts>()
   /** Whether the helper lets the user keep working in other apps (decisions §90.14); null: not asked yet. */
   let besideKnown: boolean | null = null
+  /** Whether the helper can keep the user's windows of an app apart from the task's (decisions §92.2). */
+  let ownKnown = false
   async function canWorkBeside(): Promise<boolean> {
     if (deps.vm) return false
-    besideKnown ??= await theHelper()
-      .call<{ background?: number }>('hello')
-      .then((hello) => Number(hello.background ?? 0) >= 1)
-      .catch(() => false)
+    if (besideKnown === null) {
+      const hello = await theHelper()
+        .call<{ background?: number; own?: number }>('hello')
+        .catch(() => null)
+      besideKnown = Number(hello?.background ?? 0) >= 1
+      ownKnown = besideKnown && Number(hello?.own ?? 0) >= 1
+    }
     return besideKnown
   }
 
+  /**
+   * The apps the user is using right now (decisions §92.2), by path in small letters:
+   * the one in front, and any that had their own mouse or keyboard in the last 60 seconds.
+   * Asked before a card is shown: answering it is using Titan117, not the app.
+   */
+  async function inUseNow(): Promise<Set<string>> {
+    if (!ownKnown) return new Set()
+    try {
+      const seen = await theHelper().call<{ windows?: UsedWindow[] }>('in-use', {
+        own: deps.own()
+      })
+      return appsInUse(seen.windows ?? [])
+    } catch {
+      return new Set()
+    }
+  }
+
+  /**
+   * The helper as a preview may use it (decisions §92.5): a command that isn't looking is
+   * refused here, in the engine, whatever asked for it. Nothing reaches the helper.
+   */
+  let looking: ComputerHelper | null = null
   function theHelper(): ComputerHelper {
+    const real = realHelper()
+    if (!active?.preview) return real
+    looking ??= {
+      call: <T>(cmd: string, args?: Record<string, unknown>): Promise<T> =>
+        PREVIEW_COMMANDS.has(cmd) || !active?.preview
+          ? real.call<T>(cmd, args)
+          : Promise.reject(new PermissionError(`${PREVIEW_NOTHING_SENT} (${cmd} was not sent.)`)),
+      onEvent: (listener) => real.onEvent(listener),
+      close: () => real.close()
+    }
+    return looking
+  }
+
+  function realHelper(): ComputerHelper {
     const problem = deps.problem()
     if (problem) throw new PermissionError(problem)
     if (helper) return helper
@@ -606,11 +793,13 @@ export function createComputerHost(deps: {
       if (event.event === 'took-over') {
         if (active.paused) return
         active.paused = true
+        companion.tookOver(true)
         let settle: (yes: boolean) => void = () => undefined
         const answer = new Promise<boolean>((resolve) => (settle = resolve))
         active.bar = { answer, settle }
       } else if (event.event === 'continue') {
         active.paused = false
+        companion.tookOver(false)
         active.bar?.settle(true)
         active.bar = null
       } else if (event.event === 'stop') {
@@ -644,7 +833,7 @@ export function createComputerHost(deps: {
       name: appName(f),
       signer: f.signer,
       builtIn: own ? 'never' : builtInLevel(f),
-      level: levelFor(f, deps.settings(), deps.own()),
+      level: levelFor(f, deps.settings(), deps.own(), deps.appLimits?.() ?? true),
       raiseWarning: !own && canRaise(f) ? raiseWarning(f) : null,
       own
     }
@@ -652,7 +841,7 @@ export function createComputerHost(deps: {
 
   async function levelOf(path: string): Promise<{ facts: AppFacts; level: AppLevel }> {
     const f = await factsOf(path)
-    return { facts: f, level: levelFor(f, deps.settings(), deps.own()) }
+    return { facts: f, level: levelFor(f, deps.settings(), deps.own(), deps.appLimits?.() ?? true) }
   }
 
   /** Waits while the laptop is locked. The helper is asked too: an event can be missed. */
@@ -712,11 +901,293 @@ export function createComputerHost(deps: {
     return `Titan is using ${shown}${names.length > 2 ? ' and more' : ''}`
   }
 
+  /**
+   * Show me how (decisions §92.6): what the last look saw, and what is drawn. Nothing here
+   * can act: the helper is asked for a picture and a list of controls, and for nothing else.
+   */
+  let guiding: {
+    taskId: string
+    view: { left: number; top: number; sx: number; sy: number }
+    size: { width: number; height: number }
+    controls: Control[]
+    hwnd: number
+    marks: Map<string, OverlayMark>
+    count: number
+    hide: (() => void) | null
+  } | null = null
+
+  function endGuide(): void {
+    if (!guiding) return
+    guiding.hide?.()
+    guiding = null
+    companion.draw([])
+  }
+
+  function guideFor(taskId: string): GuideAccess {
+    return {
+      async look() {
+        if (deps.vm)
+          throw new PermissionError(
+            'Show me how works on your own screen, not inside the virtual machine. Nothing was looked at.'
+          )
+        if (active)
+          throw new PermissionError(
+            'A task is using the desktop right now, so Titan can’t look at the screen for Show me how. Try again when it is done.'
+          )
+        if (recordingNow)
+          throw new PermissionError('A recording is being made right now. Stop it first.')
+        const h = theHelper()
+        // Every app that is open and not set to Never, to look at only (decisions §89.4).
+        const apps = new Map<string, { path: string; name: string }>()
+        for (const w of await openWindows()) {
+          if (w.elevated || w.minimized || apps.has(key(w.path))) continue
+          const { facts, level } = await levelOf(w.path)
+          if (level === 'never') continue
+          apps.set(key(w.path), { path: facts.path, name: appName(facts) })
+        }
+        if (!apps.size)
+          throw new PermissionError(
+            'No app window is open that Titan may look at. Open the app you want to be shown, then ask again.'
+          )
+        interface Shot {
+          jpeg: string
+          width: number
+          height: number
+          screenWidth: number
+          screenHeight: number
+          left: number
+          top: number
+          windows: number
+        }
+        companion.task(true)
+        let shot: Shot
+        let window: Window | undefined
+        let controls: Control[] = []
+        try {
+          await h.call('policy', {
+            apps: [...apps.values()].map((a) => ({ path: a.path, level: 'view' })),
+            own: deps.own(),
+            never: deps.settings().never.map((choice) => choice.path)
+          })
+          // Each window as it is, whatever lies over it (decisions §90.14): Titan117's own
+          // window, which the user asked from, is not in the picture and hides nothing.
+          const each = await h
+            .call<{ on?: boolean }>('background', { on: true })
+            .then((answer) => answer.on === true)
+            .catch(() => false)
+          shot = await h.call<Shot>('screenshot', { maxSide: 1370 })
+          window = await h
+            .call<{ window?: Window }>(each ? 'task-window' : 'foreground')
+            .then((answer) => answer.window)
+            .catch(() => undefined)
+          if (window && (window.own || !apps.has(key(window.path)))) window = undefined
+          if (window) controls = await listGuideControls(window.hwnd)
+        } finally {
+          // Nothing of the look stays in the helper: no app is left approved for anything.
+          await h.call('background', { on: false }).catch(() => undefined)
+          await h.call('policy', { apps: [], own: deps.own() }).catch(() => undefined)
+          companion.task(false)
+        }
+        const view = {
+          left: shot.left,
+          top: shot.top,
+          sx: shot.screenWidth / shot.width,
+          sy: shot.screenHeight / shot.height
+        }
+        // Drawings made on another window, or for another task, point at nothing now.
+        const kept =
+          guiding && guiding.taskId === taskId && window && guiding.hwnd === window.hwnd
+            ? guiding
+            : null
+        if (!kept) endGuide()
+        guiding = {
+          taskId,
+          view,
+          size: { width: shot.width, height: shot.height },
+          controls,
+          hwnd: window?.hwnd ?? 0,
+          marks: kept?.marks ?? new Map(),
+          count: kept?.count ?? 0,
+          hide: kept?.hide ?? null
+        }
+        const lines = controls.map((c, i) => {
+          const at =
+            c.x === undefined || c.y === undefined
+              ? ''
+              : ` at (${Math.round((c.x - view.left) / view.sx)}, ${Math.round((c.y - view.top) / view.sy)})`
+          // What a field holds is never read out of a password field.
+          const value = c.password ? ' (a password field)' : c.value ? ` = ${quote(c.value)}` : ''
+          return `#${i + 1} ${c.type}${c.name ? ` ${quote(c.name)}` : ''}${value}${c.enabled ? '' : ' (disabled)'}${at}`
+        })
+        const drawn = [...guiding.marks.values()].map((m) => `@${m.id} ${m.kind}`)
+        return {
+          picture: {
+            mime: 'image/jpeg',
+            width: shot.width,
+            height: shot.height,
+            data: Buffer.from(shot.jpeg, 'base64')
+          },
+          note: [
+            `The user's open app windows, ${shot.width}×${shot.height}. Nothing else is in the picture. Points are in this picture's pixels.`,
+            ...(window
+              ? [
+                  `The window the user is in: ${window.title}`,
+                  'Its controls (point at one by its number, #N):',
+                  ...lines
+                ]
+              : [
+                  'Which window the user is in couldn’t be told, so there are no numbered controls: use points.'
+                ]),
+            drawn.length
+              ? `Drawn on the screen now: ${drawn.join(', ')}. Write clear, or erase @name, for what no longer fits.`
+              : 'Nothing is drawn on the screen now.'
+          ].join('\n')
+        }
+      },
+
+      draw(reply) {
+        const g = guiding
+        if (!g || g.taskId !== taskId)
+          throw new PermissionError('Nothing was looked at yet, so there is nowhere to draw.')
+        if (reply.clear) g.marks.clear()
+        for (const id of reply.erase) g.marks.delete(id)
+        const refused: string[] = []
+        let drawn = 0
+        for (const { raw, draw } of reply.draws) {
+          const made = guideMark(g, draw)
+          if (typeof made === 'string') {
+            refused.push(`${raw}: ${made}`)
+            continue
+          }
+          if (!g.marks.has(made.id) && g.marks.size >= MAX_MARKS) {
+            refused.push(`${raw}: too many drawings are on the screen. Write clear first.`)
+            continue
+          }
+          g.marks.set(made.id, made)
+          drawn++
+        }
+        // The user switched Titan on the screen off: the answer is in writing only.
+        if (!companion.allowed()) return { drawn: 0, shown: false, refused }
+        companion.draw([...g.marks.values()])
+        g.hide?.()
+        g.hide = null
+        if (g.marks.size) {
+          deps.onGuide?.()
+          const timer = setTimeout(() => {
+            if (guiding === g) endGuide()
+          }, GUIDE_SHOWS_MS)
+          timer.unref?.()
+          g.hide = () => clearTimeout(timer)
+        }
+        return { drawn, shown: true, refused }
+      }
+    }
+  }
+
+  async function listGuideControls(hwnd: number): Promise<Control[]> {
+    try {
+      const read = await theHelper().call<{ controls: Control[] }>('controls', { hwnd, max: 250 })
+      return read.controls
+    } catch {
+      // An app that tells nothing about its controls: the picture is still there.
+      return []
+    }
+  }
+
+  /** One drawing, placed on the screen; or why it can't be. */
+  function guideMark(g: NonNullable<typeof guiding>, draw: GuideDraw): OverlayMark | string {
+    const id = draw.id ?? `g${++g.count}`
+    const said = draw.text ? { text: draw.text } : {}
+    const toScreen = (x: number, y: number): ScreenPoint | string =>
+      x > g.size.width || y > g.size.height
+        ? `(${x}, ${y}) is outside the picture, which is ${g.size.width}×${g.size.height}`
+        : { x: Math.round(g.view.left + x * g.view.sx), y: Math.round(g.view.top + y * g.view.sy) }
+    /** A numbered control's own frame, in screen pixels. */
+    const frame = (n: number): ScreenRect | string => {
+      const c = g.controls[n - 1]
+      if (!c) return `there is no control #${n} in the list`
+      if (c.x === undefined || c.y === undefined) return `control #${n} has no place on the screen`
+      const width = Math.max(c.w ?? 0, 16)
+      const height = Math.max(c.h ?? 0, 16)
+      return { x: Math.round(c.x - width / 2), y: Math.round(c.y - height / 2), width, height }
+    }
+    const spot = (at: GuidePlace, where: (r: ScreenRect) => ScreenPoint): ScreenPoint | string => {
+      if ('control' in at) {
+        const r = frame(at.control)
+        return typeof r === 'string' ? r : where(r)
+      }
+      return toScreen(at.x, at.y)
+    }
+    switch (draw.kind) {
+      case 'box': {
+        if ('control' in draw.at) {
+          const r = frame(draw.at.control)
+          if (typeof r === 'string') return r
+          return {
+            kind: 'box',
+            id,
+            rect: { x: r.x - 4, y: r.y - 4, width: r.width + 8, height: r.height + 8 },
+            ...said
+          }
+        }
+        const a = toScreen(draw.at.x, draw.at.y)
+        const b = toScreen(draw.at.x + draw.at.w, draw.at.y + draw.at.h)
+        if (typeof a === 'string') return a
+        if (typeof b === 'string') return b
+        return {
+          kind: 'box',
+          id,
+          rect: { x: a.x, y: a.y, width: b.x - a.x, height: b.y - a.y },
+          ...said
+        }
+      }
+      case 'arrow': {
+        if ('control' in draw.at) {
+          const r = frame(draw.at.control)
+          if (typeof r === 'string') return r
+          // It comes in from the lower right and ends on the control's edge.
+          const to = { x: r.x + r.width, y: r.y + r.height }
+          return { kind: 'arrow', id, from: { x: to.x + 90, y: to.y + 60 }, to, ...said }
+        }
+        const from = toScreen(draw.at.x1, draw.at.y1)
+        const to = toScreen(draw.at.x2, draw.at.y2)
+        if (typeof from === 'string') return from
+        if (typeof to === 'string') return to
+        return { kind: 'arrow', id, from, to, ...said }
+      }
+      case 'step': {
+        // On the control's top left corner, so the control itself stays readable.
+        const at = spot(draw.at, (r) => ({ x: r.x, y: r.y }))
+        return typeof at === 'string' ? at : { kind: 'step', id, at, n: draw.n, ...said }
+      }
+      case 'label': {
+        const at = spot(draw.at, (r) => ({ x: r.x, y: r.y + r.height + 6 }))
+        return typeof at === 'string' ? at : { kind: 'label', id, at, text: draw.text }
+      }
+      case 'card': {
+        if (!draw.at) return { kind: 'card', id, text: draw.text }
+        const at = spot(draw.at, (r) => ({ x: r.x + r.width + 12, y: r.y }))
+        return typeof at === 'string' ? at : { kind: 'card', id, at, text: draw.text }
+      }
+    }
+  }
+
   async function end(session: Session): Promise<void> {
     if (active === session) active = null
     cardsUp = []
     stepAside(false)
     deps.onUsing?.(false)
+    companion.task(false)
+    if (session.preview) {
+      // Show me first never started: only what the look set is undone, and its marks go.
+      session.preview = null
+      companion.draw([])
+      if (helper) {
+        await helper.call('background', { on: false }).catch(() => undefined)
+        await helper.call('policy', { apps: [], own: deps.own() }).catch(() => undefined)
+      }
+      return
+    }
     if (!helper) return
     for (const [cmd, args] of [
       // The frames go first: nothing of the screen is kept once the task is done with it.
@@ -750,11 +1221,14 @@ export function createComputerHost(deps: {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         carded = true
+        companion.paused(true, active?.preview ? PREVIEW_WAITS : undefined)
         try {
           return await ask(summary, elsewhere, picture, kind)
         } finally {
+          companion.paused(false)
           if (active && !active.stopped) {
             active.paused = false
+            companion.tookOver(false)
             active.bar = null
             await h.call('watch', { on: true }).catch(() => undefined)
           }
@@ -867,10 +1341,13 @@ export function createComputerHost(deps: {
           target.y < 0
         )
           throw new PermissionError('That point is not on the screen.')
-        return {
+        const at = {
           x: Math.round(view.left + target.x * view.sx),
           y: Math.round(view.top + target.y * view.sy)
         }
+        // Titan's mark goes to the spot before anything is done there (decisions §92.4).
+        companion.working(at)
+        return at
       }
 
       /**
@@ -986,6 +1463,7 @@ export function createComputerHost(deps: {
           throw new PermissionError(
             `Control #${n} has no place on the screen. Read the controls again.`
           )
+        companion.working({ x: found.x, y: found.y })
         return { x: found.x, y: found.y }
       }
 
@@ -1051,6 +1529,7 @@ export function createComputerHost(deps: {
               : 'another app'
             await theHelper().call('need', { text: 'Titan needs your mouse and keyboard' })
             session.paused = true
+            companion.tookOver(true)
             let settle: (yes: boolean) => void = () => undefined
             const onBar = new Promise<boolean>((resolve) => (settle = resolve))
             session.bar = { answer: onBar, settle }
@@ -1093,8 +1572,64 @@ export function createComputerHost(deps: {
             'That window runs as administrator, which Titan117 never controls. Nothing was done.'
           )
         const known = session.apps.get(key(window.path))
+        // The user's own window of an app they are using: never the task's (decisions §92.2).
+        if (window.whose === 'user')
+          throw new PermissionError(
+            `That window of ${known?.name ?? 'that app'} is the user's own: they are using it, so this task works only in the window it opened itself. Nothing was done.`
+          )
         if (known) return known
         return addApp(session, window.path, window.aumid)
+      }
+
+      /**
+       * An app the user is using joins the task (decisions §92.2). Its windows stay the
+       * user's for the rest of the task, and the task gets a window of its own. An app
+       * that can't open one, or didn't, is waited for: "Go on" when the user is done with
+       * it, and then it is used as an app nobody was using.
+       */
+      async function share(session: Session, app: Approved): Promise<void> {
+        const h = theHelper()
+        const path = app.facts.path
+        await h.call('own-window', { path, on: true })
+        const args = newWindowArgs(app.facts)
+        let opened: Window | undefined
+        if (args)
+          opened = (
+            await h.call<{ window?: Window }>('open-own', {
+              path,
+              args,
+              ...(app.aumid ? { aumid: app.aumid } : {}),
+              wait: deps.launchWaitMs ?? 8000
+            })
+          ).window
+        if (opened) {
+          app.shared = 'own'
+          says?.log?.(
+            `You are using ${app.name}, so Titan opened a window of its own there and leaves your windows alone`
+          )
+          return
+        }
+        app.shared = 'wait'
+        const yes = await card(
+          `I need ${app.name}, which you're using. Go on when you're done.`,
+          undefined,
+          undefined,
+          'wait'
+        )
+        if (!yes) {
+          session.stopped = true
+          deps.onStop?.(taskId)
+          throw new PermissionError(
+            `The user is using ${app.name} and chose to stop instead of handing it over. Stop here.`
+          )
+        }
+        await h.call('own-window', { path, on: false })
+        says?.log?.(`You were using ${app.name} and said Titan may go on in it`)
+      }
+
+      /** Whether an app that joins the task now is one the user is using, and may be acted in. */
+      function sharable(session: Session, app: Approved, using: Set<string>): boolean {
+        return session.background && app.level !== 'view' && using.has(key(app.facts.path))
       }
 
       async function addApp(session: Session, path: string, aumid?: string): Promise<Approved> {
@@ -1108,11 +1643,16 @@ export function createComputerHost(deps: {
         const raised = named && fullByName(f, listed)
         const level = raised ? 'full' : listed
         const warning = reachWarning(f)
+        // Looked at before any card: answering it is using Titan117, not the app (§92.2).
+        const using = session.background ? await inUseNow() : new Set<string>()
         const yes =
           deps.vm ||
           named ||
           (await card(
-            `Let Titan also use ${name} in this task? ${name} wasn't on the plan${session.strict ? '' : " and your message doesn't name it"}. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+            `Let Titan also use ${name} in this task? ${name} wasn't on the plan${session.strict ? '' : " and your message doesn't name it"}. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`,
+            undefined,
+            undefined,
+            'app'
           ))
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)
@@ -1132,6 +1672,7 @@ export function createComputerHost(deps: {
           )
         await sendPolicy(session, true)
         await theHelper().call('bar', { text: barText(session) })
+        if (sharable(session, approved, using)) await share(session, approved)
         return approved
       }
 
@@ -1342,6 +1883,7 @@ export function createComputerHost(deps: {
             const app = session.apps.get(key(w.path))
             return (
               app &&
+              w.whose !== 'user' &&
               (app.name.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
             )
           })
@@ -1391,6 +1933,217 @@ export function createComputerHost(deps: {
           : `Brought ${app.name} to the front`
       }
 
+      /**
+       * The plan's yes was given: the task takes the desktop (decisions §89.3). After Show
+       * me first this is the "Do it" (§92.5); nothing before it reached an app.
+       */
+      async function begin(
+        session: Session,
+        beside: boolean,
+        using: Set<string>,
+        afterPreview = false
+      ): Promise<string[]> {
+        const chosen = session.apps
+        const h = theHelper()
+        if (afterPreview) {
+          // The preview drew each window as it is and moved Titan117's window away: both
+          // are set again from here, the way a plan approved at once sets them.
+          stepAside(false)
+          await h.call('background', { on: false }).catch(() => undefined)
+        }
+        await sendPolicy(session)
+        // The user keeps working in other apps (decisions §90.14): nothing is hidden and
+        // Titan117's own windows stay. Otherwise, as before: Titan117's windows stay out
+        // of pictures and step aside before the others do (§91.6).
+        session.background =
+          beside &&
+          (await h
+            .call<{ on?: boolean }>('background', { on: true })
+            .then((answer) => answer.on === true)
+            .catch(() => false))
+        if (!session.background) {
+          deps.onUsing?.(true)
+          stepAside(true)
+        }
+        // Titan's mark is on the screen from here, also while the user works in other apps.
+        companion.task(true)
+        for (const a of chosen.values())
+          if (a.named)
+            says?.log?.(
+              `${a.name} is used with full use in this task, because your message names it. ${BROWSER_FULL_WARNING}`
+            )
+        if (!session.background) await h.call('hide')
+        await h.call('bar', { text: barText(session) })
+        await h.call('watch', { on: true })
+        // Before anything is looked at: the user's own windows of an app they are using
+        // leave the task, and the task gets its own (decisions §92.2).
+        for (const a of chosen.values()) if (sharable(session, a, using)) await share(session, a)
+        // From here the helper keeps the screen ready (decisions §90.5). A helper that
+        // can't (an older one) leaves the task with screenshots, as before.
+        session.frames = await h
+          .call('frames', { on: true })
+          .then(() => true)
+          .catch(() => false)
+        const names = [...chosen.values()].map((a) => a.name)
+        for (const listener of startedListeners) listener(taskId, names)
+        return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
+      }
+
+      /**
+       * Show me first (decisions §92.5): an action Titan would take is drawn, not done. The
+       * mark is where it would land, with the text it would type. Nothing is sent to the
+       * helper here; what it reads comes from the last look.
+       */
+      function show(session: Session, name: string, args: unknown[]): string {
+        const p = session.preview!
+        if (name === 'replay')
+          throw new PermissionError(
+            `${PREVIEW_NOTHING_SENT} A recording isn't replayed in a preview.`
+          )
+        if (p.acts.length >= PREVIEW_STEPS)
+          throw new PermissionError(
+            `The preview shows at most ${PREVIEW_STEPS} steps. Look at the screen now (computer_look).`
+          )
+        const spot = (
+          target: unknown
+        ): { at: ScreenPoint; name: string; password: boolean } | null => {
+          const t = (target ?? {}) as { control?: number; x?: number; y?: number }
+          if (typeof t.control === 'number') {
+            const c = session.controls[t.control - 1]
+            if (!c)
+              throw new PermissionError(
+                `There is no control #${t.control} in the last list. Read the controls again.`
+              )
+            if (c.x === undefined || c.y === undefined) return null
+            return {
+              at: { x: c.x, y: c.y },
+              name: c.name ? quote(c.name) : c.type.toLowerCase(),
+              password: c.password
+            }
+          }
+          if (typeof t.x !== 'number' || typeof t.y !== 'number') return null
+          if (!session.view)
+            throw new PermissionError(
+              'Look at the screen first (computer_look), then show the steps.'
+            )
+          return {
+            at: {
+              x: Math.round(session.view.left + t.x * session.view.sx),
+              y: Math.round(session.view.top + t.y * session.view.sy)
+            },
+            name: '',
+            password: false
+          }
+        }
+        const few = (text: string): string => (text.length > 60 ? `${text.slice(0, 59)}…` : text)
+        let words: string
+        let at: ScreenPoint | null = null
+        let to: ScreenPoint | null = null
+        switch (name) {
+          case 'click': {
+            const where = spot(args[0])
+            at = where?.at ?? null
+            const how =
+              args[2] === 2 ? 'Double-click' : args[1] === 'right' ? 'Right-click' : 'Click'
+            words = `${how} ${where?.name || 'here'}`
+            p.last = at ?? p.last
+            break
+          }
+          case 'type': {
+            const where = args[1] ? spot(args[1]) : null
+            if (where?.password) throw new PermissionError('A password is never typed.')
+            at = where?.at ?? p.last
+            words = `Type ${quote(few(String(args[0] ?? '')))}${where?.name ? ` into ${where.name}` : ''}`
+            p.last = at ?? p.last
+            break
+          }
+          case 'key':
+            at = p.last
+            words = `Press ${few(String(args[0] ?? ''))}`
+            break
+          case 'scroll': {
+            at = spot(args[0])?.at ?? p.last
+            words = `Scroll ${String(args[1] ?? 'down')}`
+            break
+          }
+          case 'drag': {
+            at = spot(args[0])?.at ?? null
+            to = spot(args[1])?.at ?? null
+            words = 'Drag from here to there'
+            break
+          }
+          default:
+            words = `Open ${few(String(args[0] ?? ''))}`
+        }
+        p.acts.push(words)
+        const n = p.acts.length
+        if (at) {
+          // Several steps on the same spot sit under each other, so each number is read.
+          const here = p.marks.filter(
+            (m) => m.kind === 'step' && Math.abs(m.at.x - at.x) < 24 && Math.abs(m.at.y - at.y) < 24
+          ).length
+          if (to) p.marks.push({ kind: 'arrow', id: `p${n}a`, from: at, to })
+          p.marks.push({
+            kind: 'step',
+            id: `p${n}`,
+            at: { x: at.x, y: at.y + here * 34 },
+            n,
+            text: words
+          })
+          companion.draw(p.marks)
+        }
+        return `Step ${n} is shown on the screen, not done: ${words}. Nothing was clicked or typed, so the screen is the same. Show the other steps you would take on this screen, then look at the screen (computer_look)`
+      }
+
+      /**
+       * Show me first, when Titan looks again: what it would do on this screen is shown, so
+       * the card comes back with Do it and Cancel. Do it is the plan's one yes (§91.3), and
+       * only from there does the task take the desktop.
+       */
+      async function afterPreview(session: Session): Promise<string> {
+        const p = session.preview
+        if (!p) return ''
+        if (p.acts.length === 0 && p.looks < PREVIEW_LOOKS) {
+          p.looks++
+          return ''
+        }
+        const yes = await card(
+          [
+            p.acts.length
+              ? 'Titan marked on your screen what it would do first. Nothing was done. Do it?'
+              : 'Titan found no first step to mark on your screen. Nothing was done. Do it anyway?',
+            ...(p.acts.length
+              ? ['Marked on the screen:', ...p.acts.map((a, i) => `${i + 1}. ${a}`)]
+              : []),
+            p.acts.length ? 'The whole plan, in words:' : 'Steps:',
+            ...p.steps,
+            'Apps:',
+            ...p.apps,
+            PLAN_COVERS,
+            p.beside ? PLAN_WORKS_BESIDE : PLAN_STOPS
+          ].join('\n'),
+          undefined,
+          undefined,
+          'do-it'
+        )
+        if (active !== session) throw new PermissionError('The user stopped this. Do not go on.')
+        if (!yes) {
+          await end(session)
+          throw new PermissionError(
+            'The user looked at what you would do and cancelled. Nothing was done. Do not try again.'
+          )
+        }
+        session.preview = null
+        companion.draw([])
+        // What the look read belongs to the preview: the task reads the screen afresh.
+        session.view = null
+        session.controls = []
+        session.controlsHwnd = 0
+        await begin(session, p.beside, p.using, true)
+        says?.log?.('You looked at what Titan would do and said Do it')
+        return 'The user looked at the steps you showed and said Do it: the plan is approved now. Nothing was done during the preview, so do the steps for real, from the first one. Buttons and keys that pay, order or delete will ask the user each time.'
+      }
+
       const access: ComputerAccess = {
         async apps() {
           const seen = new Map<string, { name: string; title: string; level: AppLevel }>()
@@ -1432,6 +2185,8 @@ export function createComputerHost(deps: {
               background: false,
               takes: new Map()
             }
+            // Show me how's drawings go when a task takes the desktop.
+            endGuide()
             active = session
             const h = theHelper()
             await sendPolicy(session)
@@ -1455,6 +2210,8 @@ export function createComputerHost(deps: {
           const recording = says?.recording?.() === true
           // It also keeps the desktop as before: the other windows hide (§89.9).
           const beside = !recording && (await canWorkBeside())
+          // The apps the user is using, as it is before the card takes their mouse (§92.2).
+          const using = beside ? await inUseNow() : new Set<string>()
           const chosen = new Map<string, Approved>()
           for (const want of wanted) {
             const needle = want.trim().toLowerCase()
@@ -1499,9 +2256,14 @@ export function createComputerHost(deps: {
           }
           const lines = [...chosen.values()].map((a) => {
             const warning = reachWarning(a.facts)
+            // An app the user is using is never taken from them (decisions §92.2).
+            const theirs =
+              a.level !== 'view' && using.has(key(a.facts.path))
+                ? ` ${newWindowArgs(a.facts) ? OWN_WINDOW_LINE : WAITS_FOR_YOU_LINE}`
+                : ''
             return a.named
-              ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}`
-              : `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
+              ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}${theirs}`
+              : `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}${theirs}`
           })
           const yes = await ask(
             [
@@ -1518,7 +2280,11 @@ export function createComputerHost(deps: {
             undefined,
             'plan'
           )
-          if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
+          // "Show me first" (decisions §92.5) is not a yes: Titan looks and plans on the real
+          // screen, draws where each action would land, and does nothing.
+          const first = !yes && says?.takePreview?.() === true
+          if (!yes && !first)
+            throw new PermissionError("You didn't approve the plan. Nothing was done.")
           const session: Session = {
             taskId,
             apps: chosen,
@@ -1536,40 +2302,37 @@ export function createComputerHost(deps: {
             background: false,
             takes: new Map()
           }
+          // Show me how's drawings go when a task takes the desktop.
+          endGuide()
           active = session
-          const h = theHelper()
-          await sendPolicy(session)
-          // The user keeps working in other apps (decisions §90.14): nothing is hidden and
-          // Titan117's own windows stay. Otherwise, as before: Titan117's windows stay out
-          // of pictures and step aside before the others do (§91.6).
-          session.background =
-            beside &&
-            (await h
+          if (first) {
+            session.preview = {
+              steps: planSteps(plan),
+              apps: lines,
+              beside,
+              using,
+              acts: [],
+              marks: [],
+              looks: 0,
+              last: null
+            }
+            const h = theHelper()
+            await sendPolicy(session)
+            // Each window as it is, whatever lies over it (decisions §90.14): nothing is
+            // brought to the front or hidden for a preview.
+            session.background = await h
               .call<{ on?: boolean }>('background', { on: true })
               .then((answer) => answer.on === true)
-              .catch(() => false))
-          if (!session.background) {
-            deps.onUsing?.(true)
+              .catch(() => false)
+            // Titan117's own window gets out of the way, so the marks are seen on the apps.
             stepAside(true)
+            companion.task(true)
+            return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
           }
-          for (const a of chosen.values())
-            if (a.named)
-              says?.log?.(
-                `${a.name} is used with full use in this task, because your message names it. ${BROWSER_FULL_WARNING}`
-              )
-          if (!session.background) await h.call('hide')
-          await h.call('bar', { text: barText(session) })
-          await h.call('watch', { on: true })
-          // From here the helper keeps the screen ready (decisions §90.5). A helper that
-          // can't (an older one) leaves the task with screenshots, as before.
-          session.frames = await h
-            .call('frames', { on: true })
-            .then(() => true)
-            .catch(() => false)
-          const names = [...chosen.values()].map((a) => a.name)
-          for (const listener of startedListeners) listener(taskId, names)
-          return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
+          return begin(session, beside, using)
         },
+
+        previewing: () => active?.taskId === taskId && !!active.preview,
 
         async open(wanted) {
           const session = await ready()
@@ -1595,8 +2358,23 @@ export function createComputerHost(deps: {
               `"${wanted}" isn't one of this task's apps (${[...session.apps.values()].map((a) => a.name).join(', ')}) and isn't open. Nothing was started.`
             )
           }
-          const window = open.find((w) => key(w.path) === key(app.facts.path))
+          // Never the user's own window of an app they are using (decisions §92.2).
+          const window = open.find((w) => key(w.path) === key(app.facts.path) && w.whose !== 'user')
           if (window) return workIn(session, app, window.hwnd)
+          if (app.shared === 'own') {
+            // The task's own window was closed: another one, again beside the user's.
+            const again = await theHelper().call<{ window?: Window }>('open-own', {
+              path: app.facts.path,
+              args: newWindowArgs(app.facts) ?? [],
+              ...(app.aumid ? { aumid: app.aumid } : {}),
+              wait: deps.launchWaitMs ?? 8000
+            })
+            if (!again.window)
+              throw new PermissionError(
+                `${app.name} didn't open a new window, and the ones it has are the user's own. Nothing was done.`
+              )
+            return `Opened a new window of ${app.name} for this task`
+          }
           await theHelper().call('launch', {
             path: app.facts.path,
             ...(app.aumid ? { aumid: app.aumid } : {})
@@ -1606,16 +2384,24 @@ export function createComputerHost(deps: {
 
         async screenshot(screen) {
           const session = await ready()
+          const said = await afterPreview(session)
           const shot = await shoot(session, screen)
-          return { picture: shot.picture, note: shotNote(shot) }
+          return {
+            picture: shot.picture,
+            note: said ? `${said}\n\n${shotNote(shot)}` : shotNote(shot)
+          }
         },
 
         async controls(appWanted) {
-          return readControls(await ready(), appWanted)
+          const session = await ready()
+          const said = await afterPreview(session)
+          const read = await readControls(session, appWanted)
+          return said ? `${said}\n\n${read}` : read
         },
 
         async look() {
           const session = await ready()
+          const said = await afterPreview(session)
           const shot = await shoot(session)
           let list: string
           try {
@@ -1625,7 +2411,10 @@ export function createComputerHost(deps: {
             // The picture still says what is there; the numbers come with the next list.
             list = `No controls were read: ${e.message}`
           }
-          return { picture: shot.picture, note: `${shotNote(shot)}\n${list}` }
+          return {
+            picture: shot.picture,
+            note: `${said ? `${said}\n\n` : ''}${shotNote(shot)}\n${list}`
+          }
         },
 
         async click(target, button = 'left', count = 1, hold) {
@@ -1751,6 +2540,9 @@ export function createComputerHost(deps: {
             // Automation where the field takes it, by clicking it and typing otherwise.
             const n = into.control
             const seen = await numbered(session, n, 'control-peek')
+            // Titan's mark goes to the field before anything is put in it (decisions §92.4).
+            if (seen.x !== undefined && seen.y !== undefined)
+              companion.working({ x: seen.x, y: seen.y })
             const where = await appOf(session, seen.window)
             if (where.level !== 'full')
               throw new PermissionError(
@@ -1971,7 +2763,10 @@ export function createComputerHost(deps: {
           return `Waited ${s} second${s === 1 ? '' : 's'}`
         },
 
-        oneApproval: () => active?.taskId === taskId && !active.strict && !deps.vm,
+        oneApproval: () =>
+          active?.taskId === taskId && !active.strict && !deps.vm && !active.preview,
+
+        guide: () => guideFor(taskId),
 
         takeCovered() {
           if (active?.taskId !== taskId) return null
@@ -2031,8 +2826,11 @@ export function createComputerHost(deps: {
             background: false,
             takes: new Map()
           }
+          // Show me how's drawings go when a task takes the desktop.
+          endGuide()
           active = session
           deps.onUsing?.(true)
+          companion.task(true)
           const started = Date.now()
           const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
           const settle = deps.stepSettleMs ?? 400
@@ -2180,6 +2978,32 @@ export function createComputerHost(deps: {
         },
         vmStop: async () => false
       }
+      // Show me first shows what would be done on the user's own screen: no virtual machine
+      // is opened from inside one.
+      const vmStart = access.vmStart
+      access.vmStart = (options) => {
+        if (active?.taskId === taskId && active.preview)
+          throw new PermissionError(`${PREVIEW_NOTHING_SENT} No virtual machine was opened.`)
+        return vmStart.call(access, options)
+      }
+      // While one of these runs Titan is working; between them the model reads and plans.
+      for (const name of ['open', 'click', 'type', 'key', 'scroll', 'drag', 'replay'] as const) {
+        const run = access[name] as (...args: unknown[]) => Promise<unknown>
+        ;(access as unknown as Record<string, unknown>)[name] = async (...args: unknown[]) => {
+          // Show me first (decisions §92.5): drawn, not done. Nothing below this line runs.
+          if (active?.taskId === taskId && active.preview) {
+            const session = await ready()
+            const shown = show(session, name, args)
+            return name === 'click' ? { text: shown } : shown
+          }
+          companion.working()
+          try {
+            return await run.apply(access, args)
+          } finally {
+            companion.thinking()
+          }
+        }
+      }
       return access
     },
 
@@ -2256,14 +3080,29 @@ export function createComputerHost(deps: {
       onStopped: (listener) => void stoppedListeners.push(listener)
     },
 
-    async release(taskId) {
-      if (active?.taskId === taskId) await end(active)
+    async release(taskId, how) {
+      // Show me how: its drawings stay after its answer, and go when the user stops the task.
+      if (guiding?.taskId === taskId && how !== 'done') endGuide()
+      if (active?.taskId !== taskId) return
+      // A tick where it ended, a sentence for an error, nothing when the user stopped it (§92.4).
+      companion.ended(active.stopped ? 'stopped' : (how ?? 'stopped'))
+      await end(active)
     },
+
+    overlay: companion,
+
+    guide: guideFor,
+
+    previewing: (taskId) => active?.taskId === taskId && !!active.preview,
 
     async asking(taskId, waiting, forward = true) {
       const session = active
       // Only while this task has the mouse and keyboard: a card before its plan changes nothing.
       if (!session || session.taskId !== taskId || !helper) return
+      // Show me first: the helper is told nothing, and Titan117's window stays where the
+      // user put it. The card is answered when they come back to it (decisions §92.5).
+      if (session.preview) return
+      companion.paused(waiting)
       if (waiting) {
         if (!aside && cardsUp.length === 0) return
         cardsUp.push(forward)
@@ -2304,8 +3143,10 @@ export function createComputerHost(deps: {
 
     close() {
       active = null
+      companion.close()
       helper?.close()
       helper = null
+      looking = null
       besideKnown = null
     }
   }

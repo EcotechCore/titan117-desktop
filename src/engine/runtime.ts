@@ -46,6 +46,16 @@ import {
   linesFor,
   type LinesChoice
 } from './lib/computer/lines'
+import {
+  GUIDE_DRAWINGS_OFF,
+  GUIDE_DRAWINGS_OFF_NOTE,
+  GUIDE_LAPTOP_ONLY,
+  GUIDE_REFUSED,
+  GUIDE_TURNS,
+  drawingLines,
+  guideSystem,
+  readGuideReply
+} from './lib/computer/guide'
 import { acceptsToolset, NOT_EXECUTED } from './lib/computer/toolset'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
@@ -77,6 +87,7 @@ import {
 } from './lib/computer/checker'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
+import type { Protections } from '../shared/protections'
 
 /**
  * The allowed folder a tool call worked in, from its path-like input (decisions §67):
@@ -101,6 +112,10 @@ export const AGENT = TITAN
 
 /** What an agent knows at the start of a run: memory, skills, similar past tasks. */
 export interface PromptContext {
+  /** The "folders" protection is off: files anywhere on the laptop may be used. */
+  anywhere?: boolean
+  /** The "approvals" protection is off: nothing waits for the user's yes. */
+  unasked?: boolean
   memories?: string[]
   skills?: { name: string; description: string }[]
   pastTasks?: string[]
@@ -155,11 +170,17 @@ export function systemParts(
       ? 'You do one-off tasks yourself with your tools: files, the shell, small scripts, the browser, web pages, memory, speech and any connectors the user added.'
       : 'Use only the tools you are given. If the task needs something you cannot do, say so plainly.',
     'Be brief and plain. Work step by step: act, check the result, fix what went wrong. When done, say what you did and what you found.',
-    folders.length
-      ? `You may use files only inside these folders: ${folders.join('; ')}. "." means the first one.`
-      : 'No folder is allowed yet, so you cannot use files or the shell. If the user asks for that, tell them to choose a folder first.',
+    context.anywhere
+      ? folders.length
+        ? `You may use files anywhere on this laptop. The user's own folders are: ${folders.join('; ')}. "." means the first one.`
+        : 'You may use files anywhere on this laptop. "." means the user\'s home folder.'
+      : folders.length
+        ? `You may use files only inside these folders: ${folders.join('; ')}. "." means the first one.`
+        : 'No folder is allowed yet, so you cannot use files or the shell. If the user asks for that, tell them to choose a folder first.',
     `The laptop runs ${platform === 'win32' ? 'Windows; run_command uses PowerShell' : platform === 'darwin' ? 'macOS; run_command uses /bin/sh' : platform}.`,
-    'Reading runs at once. Changing files, most commands and scripts ask the user first; deleting, sending, posting and paying always ask. If the user denies something, do not try again another way.',
+    context.unasked
+      ? 'The user switched approvals off: what you do runs at once, without asking them. So be careful, do only what they asked for, and say plainly what you changed, deleted or sent.'
+      : 'Reading runs at once. Changing files, most commands and scripts ask the user first; deleting, sending, posting and paying always ask. If the user denies something, do not try again another way.',
     'If a tool is refused, tell the user what was refused and why, and stop that line of work.',
     'For bulk work (many files, many pages), write one run_code script that calls your tools with titan.call and prints a short summary, instead of many separate tool calls.',
     'Search the web with web_search, then read the best pages with web_fetch (read_site for a whole site, browser_open when a page needs clicking); not with the shell. Every fact from the web gets its address next to it. Use the file tools for files and run_command for real commands.',
@@ -354,6 +375,8 @@ export function createRuntime(deps: {
   permissions: PermissionLayer
   tools: ToolRegistry
   folders(): string[]
+  /** The protections the user switched on; all of them are assumed when this isn't given. */
+  protections?: () => Protections
   memory?: MemoryStore
   skills?: SkillStore
   records?: RecordStore
@@ -407,6 +430,9 @@ export function createRuntime(deps: {
   const CHECK_TIMEOUT_MS = 8_000
   /** How a call that came from an instant phrase is told apart (decisions §90.8). */
   const PHRASE_ID = 'phrase_'
+  /** Show me how's two tools (decisions §92.6): the engine calls them; the model is shown the look. */
+  const GUIDE_LOOK = 'computer_guide_look'
+  const GUIDE_DRAW = 'computer_guide_draw'
 
   function cancelTask(taskId: string): void {
     // Its parts stop with it (4.6).
@@ -501,6 +527,10 @@ export function createRuntime(deps: {
 
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
+    // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
+    const guide = store.getTask(taskId)?.mode === 'guide'
+    let guideLooked = false
+    let guideTurns = 0
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const kind = rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
     const meter = createBudgetMeter(deps.limits?.budget(base, kind) ?? base, deps.now)
@@ -585,7 +615,8 @@ export function createRuntime(deps: {
       }
       // The screen's frames go with the run: nothing of them is kept (decisions §90.5).
       frames.delete(taskId)
-      void permissions.release(taskId)
+      // How it ended is for Titan's mark on the screen: a tick, or a sentence (decisions §92.4).
+      void permissions.release(taskId, status === 'done' || status === 'error' ? status : undefined)
     }
 
     /**
@@ -670,6 +701,9 @@ export function createRuntime(deps: {
      */
     async function riskCheck(call: ToolCall): Promise<CallOutcome | null> {
       if (desktopCapUsd === null || !isAction(call.name)) return null
+      // Show me first (decisions §92.5): the step is drawn, not done, so there is nothing
+      // to check yet. It is checked when it runs for real, after Do it.
+      if (permissions.computerPreviewing(taskId)) return null
       // What the user said themself (an instant phrase, §90.8) isn't put to the small model.
       if (call.id.startsWith(PHRASE_ID)) return null
       const n = call.input['control']
@@ -753,6 +787,8 @@ export function createRuntime(deps: {
       const mayUse = !known || agentMayUse(agent!.def, known, { isPart: agent!.isPart })
       // The small model may add a card in front of the step. It never takes one away:
       // a step it has nothing against goes through the permission layer as always.
+      // A step shown in a preview did nothing: the check between turns doesn't count it.
+      const shownOnly = permissions.computerPreviewing(taskId)
       const flagged = mayUse ? await riskCheck(call) : null
       const outcome = flagged
         ? flagged
@@ -770,7 +806,8 @@ export function createRuntime(deps: {
       if (
         desktopCapUsd !== null &&
         call.name.startsWith('computer_') &&
-        !call.id.startsWith(PHRASE_ID)
+        !call.id.startsWith(PHRASE_ID) &&
+        !shownOnly
       )
         turnActs.push({ call, outcome })
       if (outcome.status === 'done' && call.name === 'computer_plan') {
@@ -837,9 +874,30 @@ export function createRuntime(deps: {
         })
         return finish('stopped', note)
       }
+      // A Show me how task is shown its own tool and no other; no other task is shown it.
       const offered = tools
         .values()
         .filter((t) => agentMayUse(agent.def, t, { isPart: agent.isPart }))
+        .filter((t) => (guide ? t.name === GUIDE_LOOK : !t.guideOnly))
+      if (guide) {
+        // The drawings are on the laptop's screen: only a task started at the laptop.
+        const mine = store.getTask(taskId)
+        if (mine?.startedFrom || mine?.parentId) {
+          store.log({
+            taskId,
+            kind: 'refused',
+            agent: agentName,
+            model: null,
+            tool: null,
+            summary: GUIDE_LAPTOP_ONLY,
+            costUsd: 0,
+            approvedBy: null
+          })
+          return finish('stopped', GUIDE_LAPTOP_ONLY)
+        }
+        // It reads a picture of the screen, like every task that uses desktop apps.
+        switchToComputerModel(taskId, agentName, agent.def.model)
+      }
       // Shown tools differ for a local model, which reads far less (decisions §72).
       const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
       const choiceFor = (local: boolean): ToolChoice =>
@@ -958,10 +1016,30 @@ export function createRuntime(deps: {
           })
           return finish('stopped', daily)
         }
+        if (guide && !guideLooked) {
+          // The screen as it is now, before the model answers. No plan card: nothing can be
+          // done in this task, and the look goes through the permission layer like any call.
+          guideLooked = true
+          const look: ToolCall = {
+            id: `guide_${randomUUID().replace(/-/g, '')}`,
+            name: GUIDE_LOOK,
+            input: {}
+          }
+          const seen = await executeCall(look, usedModel)
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
+          answerCall(look, seen)
+        }
         const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
 
         const choice = choiceFor(route.source === 'local')
-        const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
+        const off = deps.protections?.()
+        const system = systemParts(deps.folders(), {
+          ...context,
+          moreTools: !choice.all,
+          ...(off && !off.folders ? { anywhere: true } : {}),
+          ...(off && !off.approvals ? { unasked: true } : {})
+        })
         // Once the plan is approved, the model may answer with lines, and each runs as soon
         // as it is written (decisions §90.6): as the matching call, through the permission layer.
         const byLines =
@@ -1005,8 +1083,10 @@ export function createRuntime(deps: {
         try {
           result = await route.provider.turn({
             model: route.model,
-            system: (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
-            stableSystem: system.stable,
+            system: guide
+              ? guideSystem(agentName, UNTRUSTED_RULE)
+              : (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
+            ...(guide ? {} : { stableSystem: system.stable }),
             messages,
             pictures: picturesFor(taskId, messages),
             tools: choice.specs(messages),
@@ -1052,6 +1132,62 @@ export function createRuntime(deps: {
           costUsd: result.usage.costUsd,
           approvedBy: null
         })
+
+        if (guide) {
+          // The reply is the written answer and the drawings. A line that would act (click,
+          // type, key, open, focus…) is refused here by name and goes nowhere; a tool call
+          // that would act is refused by the permission layer, like every call of this task.
+          const reply = readGuideReply(result.text)
+          for (const act of reply.acts)
+            store.log({
+              taskId,
+              kind: 'refused',
+              agent: agentName,
+              model: usedModel,
+              tool: null,
+              summary: `Refused the line "${act.raw.slice(0, 120)}": ${GUIDE_REFUSED}`,
+              costUsd: 0,
+              approvedBy: null
+            })
+          // The drawings first: a look the model asked for in the same reply sees them.
+          const drawing = drawingLines(reply)
+          const calls: ToolCall[] = [
+            ...(drawing && !signal.aborted
+              ? [
+                  {
+                    id: `guide_${randomUUID().replace(/-/g, '')}`,
+                    name: GUIDE_DRAW,
+                    input: { lines: drawing }
+                  }
+                ]
+              : []),
+            ...result.toolCalls
+          ]
+          const outcomes: CallOutcome[] = []
+          for (const call of calls)
+            outcomes.push(
+              signal.aborted
+                ? { status: 'refused', output: 'Not run: the task was stopped.' }
+                : await executeCall(call, usedModel)
+            )
+          const off = outcomes.some((o) => o.output.startsWith(GUIDE_DRAWINGS_OFF))
+          const answer = [
+            reply.answer || (drawing && !off ? 'I marked it on your screen.' : ''),
+            ...(off ? [GUIDE_DRAWINGS_OFF_NOTE] : [])
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+          store.addMessage(taskId, {
+            role: 'assistant',
+            text: answer,
+            ...(calls.length ? { toolCalls: calls } : {})
+          })
+          calls.forEach((call, i) => answerCall(call, outcomes[i]!))
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          // It asked to look again: one more answer, with the screen as it is now.
+          if (result.toolCalls.length && ++guideTurns < GUIDE_TURNS) continue
+          return finish('done', null)
+        }
 
         if (report && (report.mode === 'lines' || (report.mixed && !result.toolCalls.length))) {
           // A reply of lines. What ran is kept as the calls it was, each with its answer, so
@@ -1419,7 +1555,10 @@ export function createRuntime(deps: {
         result: Ended
       ): { result: Ended; carryOn: false } => {
         store.updateTask(taskId, { status, note: why, steps: ran })
-        void permissions.release(taskId)
+        void permissions.release(
+          taskId,
+          status === 'done' || status === 'error' ? status : undefined
+        )
         return { result, carryOn: false }
       }
       const handOver = (text: string, model: string, why: string): void => {
@@ -1468,7 +1607,7 @@ export function createRuntime(deps: {
               ? error.message
               : `Something went wrong (ref ${id.slice(0, 8)}). It was saved to the local log.`
         })
-        void permissions.release(taskId)
+        void permissions.release(taskId, 'error')
         return { result: 'failed' as Ended, carryOn: false }
       })
       .then(({ result, carryOn }) => {
@@ -1535,7 +1674,7 @@ export function createRuntime(deps: {
         title: message.split('\n')[0].slice(0, 80),
         agent: def.name,
         model,
-        mode: mode === 'research' ? 'research' : 'normal'
+        mode: mode === 'research' ? 'research' : mode === 'guide' ? 'guide' : 'normal'
       })
       store.log({
         taskId: task.id,
@@ -1662,7 +1801,10 @@ export function createRuntime(deps: {
           return true
         }
         store.updateTask(taskId, { status, note, steps: 1 })
-        void permissions.release(taskId)
+        void permissions.release(
+          taskId,
+          status === 'done' || status === 'error' ? status : undefined
+        )
         return false
       })()
         .then((carryOn) => {

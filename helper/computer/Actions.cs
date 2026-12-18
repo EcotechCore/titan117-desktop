@@ -2,6 +2,7 @@
 // Every action checks the window it lands in first (decisions §89.12).
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
@@ -555,6 +556,9 @@ namespace Titan117.Computer
             d["minimized"] = w.Minimized;
             d["level"] = Windows.LevelOf(w.App);
             d["own"] = Windows.IsOwn(w.App);
+            // In a program the user is using: the user's own window, or the task's (decisions §92.2).
+            string whose = Own.Whose(w.Hwnd, w.App.Path);
+            if (whose != null) d["whose"] = whose;
             if (w.App.Aumid.Length > 0) d["aumid"] = w.App.Aumid;
             // Where it is, for "scroll down" said of the window in front (decisions §90.8).
             d["left"] = w.Rect.Left;
@@ -886,6 +890,58 @@ namespace Titan117.Computer
             uint pid;
             int hr = manager.ActivateApplication(aumid, null, 0, out pid);
             if (hr < 0) throw new Refused("Windows couldn't start that app (0x" + hr.ToString("X8") + ").");
+        }
+
+        /**
+         * The signed-in user's own environment, as Windows makes it for a program they start
+         * themselves. The helper runs with almost none (the engine gives it only what it
+         * needs), and a program started with that looks for its data in the wrong place: on
+         * the first real run of decisions §92.2, Edge opened with a fresh profile in a
+         * temporary folder instead of the user's own. Null when Windows couldn't say.
+         */
+        static Dictionary<string, string> UserEnvironment()
+        {
+            IntPtr token;
+            // TOKEN_QUERY | TOKEN_DUPLICATE | TOKEN_IMPERSONATE
+            if (!Native.OpenProcessToken(Native.GetCurrentProcess(), 0x0008 | 0x0002 | 0x0004, out token)) return null;
+            IntPtr block = IntPtr.Zero;
+            try
+            {
+                if (!Native.CreateEnvironmentBlock(out block, token, false) || block == IntPtr.Zero) return null;
+                Dictionary<string, string> env = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                IntPtr at = block;
+                for (int i = 0; i < 4000; i++)
+                {
+                    string entry = System.Runtime.InteropServices.Marshal.PtrToStringUni(at);
+                    if (string.IsNullOrEmpty(entry)) break;
+                    at = new IntPtr(at.ToInt64() + (entry.Length + 1) * 2);
+                    // "=C:=C:\..." entries are the drives' current folders, not variables.
+                    int eq = entry.IndexOf('=', 1);
+                    if (entry[0] == '=' || eq <= 0) continue;
+                    env[entry.Substring(0, eq)] = entry.Substring(eq + 1);
+                }
+                return env.Count > 0 ? env : null;
+            }
+            catch { return null; }
+            finally
+            {
+                if (block != IntPtr.Zero) Native.DestroyEnvironmentBlock(block);
+                Native.CloseHandle(token);
+            }
+        }
+
+        /** Starts an approved program as the user would: with their environment, never through a shell. */
+        public static void StartProgram(string path, string arguments)
+        {
+            ProcessStartInfo start = new ProcessStartInfo(path, arguments ?? "");
+            start.UseShellExecute = false;
+            Dictionary<string, string> env = UserEnvironment();
+            if (env != null)
+            {
+                start.EnvironmentVariables.Clear();
+                foreach (KeyValuePair<string, string> pair in env) start.EnvironmentVariables[pair.Key] = pair.Value;
+            }
+            Process.Start(start);
         }
 
         public static int HideOthers()

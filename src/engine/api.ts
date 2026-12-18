@@ -64,6 +64,8 @@ import { AndroidError } from './lib/apps/android'
 import { GitError } from './lib/git'
 import { PermissionError } from './lib/folders'
 import { checkChange, ComputerSettingsError } from './lib/computer/settings'
+import { checkProtections, type Protections } from '../shared/protections'
+import { GUIDE_LAPTOP_ONLY, isGuideAsk } from './lib/computer/guide'
 import { AutomationError } from './lib/automation/schedule'
 import { MarketingError } from './lib/marketing/brand'
 import type { SetupInterest, SetupState } from '../shared/protocol'
@@ -254,6 +256,8 @@ export function createApi(deps: {
     call(id: string, method: string, args: unknown): unknown
   }
   /** Laptop-only categories answered remotely after a second factor (decisions §65.7). */
+  /** The protections the user switched on; none by default. */
+  protections?: { get(): Protections; set(next: Protections): void }
   remoteSecondFactor?: {
     get(): string[]
     set(next: string[]): void
@@ -784,6 +788,10 @@ export function createApi(deps: {
     }
     return a.list()
   }
+
+  /** The talk key's listening mark goes off by itself after this long (decisions §92.7). */
+  const LISTENING_MS = 90_000
+  let listeningOff: ReturnType<typeof setTimeout> | null = null
 
   /** Memory, skills, past tasks, connectors and speech for the window. Null when the route isn't one of these. */
   async function phase3(
@@ -1589,10 +1597,23 @@ export function createApi(deps: {
             store.markStartedFrom(task.id, from)
             return { task: store.getTask(task.id) ?? task }
           }
+          // Spoken after the talk key, at the laptop (decisions §92.7): the plan card will
+          // show these words. Set before the task's first step can reach a tool.
+          if (field(body, 'heard') === true && typeof field(body, 'text') === 'string')
+            permissions.heard(task.id, field(body, 'text') as string)
           return { task }
         }
-        // A simple request to Titan runs free, unless the user wants AI (decisions §73).
+        // Show me how (decisions §92.6): chosen in the composer, or asked for in words
+        // ("show me how to…"). At the laptop only: the drawings are on its screen.
         const text = field(body, 'text')
+        const remote = from === 'device' || from === 'chat'
+        if (field(body, 'mode') === 'guide' && remote)
+          throw new ApiError(400, 'BAD_REQUEST', GUIDE_LAPTOP_ONLY)
+        const guide =
+          !remote &&
+          (field(body, 'mode') === 'guide' ||
+            (field(body, 'mode') !== 'research' && typeof text === 'string' && isGuideAsk(text)))
+        // A simple request to Titan runs free, unless the user wants AI (decisions §73).
         const agent = field(body, 'agent')
         const forTitan = agent === undefined || agent === TITAN
         const hasPictures = Array.isArray(field(body, 'pictures'))
@@ -1601,6 +1622,7 @@ export function createApi(deps: {
           forTitan &&
           !hasPictures &&
           field(body, 'mode') !== 'research' &&
+          !guide &&
           field(body, 'free') !== false
         ) {
           const match = deps.actions?.match(text)
@@ -1615,7 +1637,7 @@ export function createApi(deps: {
           runtime.start(
             field(body, 'text') as string,
             model,
-            field(body, 'mode') === 'research' ? 'research' : 'normal',
+            guide ? 'guide' : field(body, 'mode') === 'research' ? 'research' : 'normal',
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
             pictures
           )
@@ -1658,8 +1680,28 @@ export function createApi(deps: {
         runtime.cancel(id)
         return { ok: true }
 
+      case 'POST computer-talk': {
+        // The talk key (decisions §92.7): Titan's mark on the screen shows listening while
+        // the window records. It can't stay on by mistake: it goes off by itself.
+        const on = field(body, 'listening') === true
+        if (listeningOff) clearTimeout(listeningOff)
+        listeningOff = null
+        permissions.computerListening(on)
+        if (on) {
+          listeningOff = setTimeout(() => permissions.computerListening(false), LISTENING_MS)
+          listeningOff.unref?.()
+        }
+        return { ok: true }
+      }
+
       case 'POST approvals/:id': {
         const answer = field(body, 'answer')
+        // "Show me first" on a computer-use plan card (decisions §92.5): this API is the
+        // laptop's own window, the only place it can be chosen.
+        if (answer === 'preview') {
+          permissions.showFirst(id)
+          return { ok: true }
+        }
         if (answer !== 'approve' && answer !== 'always' && answer !== 'deny')
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve, always or deny.')
         // The local API is the laptop's own window. Remote answers will come
@@ -1698,10 +1740,24 @@ export function createApi(deps: {
         // device's message to a working task is refused as it always was.
         if (runtime.isRunning(id))
           throw new ApiError(409, 'CONFLICT', 'This task is still working. Stop it or wait.')
+        // Show me how looks at the laptop's screen and draws on it (decisions §92.6).
+        if (target.mode === 'guide') throw new ApiError(400, 'BAD_REQUEST', GUIDE_LAPTOP_ONLY)
         const task = runtime.send(id, field(body, 'text') as string)
         // `send` refuses a running task, and its first step can't reach a tool before this.
         store.clearAllows(id)
         return { task }
+      }
+
+      // What Titan asks about and holds back from. Only the window changes it: there is no
+      // tool and no remote command for it.
+      case 'GET protections':
+        return { protections: need(deps.protections).get() }
+
+      case 'PUT protections': {
+        const change = checkProtections(body)
+        if (!change) throw new ApiError(400, 'BAD_REQUEST', 'Each protection is on or off.')
+        need(deps.protections).set({ ...need(deps.protections).get(), ...change })
+        return { protections: need(deps.protections).get() }
       }
 
       // The laptop's own switches for those categories; only the window changes them.

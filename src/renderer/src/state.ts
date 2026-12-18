@@ -83,6 +83,7 @@ export type SettingsPage =
   | 'screen'
   | 'profiles'
   | 'computer'
+  | 'protections'
   | 'updates'
 
 /** What the right panel shows: the task's details, the open artifact, or a file the task made. */

@@ -64,7 +64,7 @@ namespace Titan117.Computer
         /** From the keyboard hook: the user's own key went to the window in front. */
         public static void UserKey()
         {
-            IntPtr front = Native.GetForegroundWindow();
+            IntPtr front = Windows.FrontHwnd();
             lock (gate) { used = front; }
         }
 

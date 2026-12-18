@@ -5,6 +5,7 @@ import {
   clipboard,
   crashReporter,
   dialog,
+  globalShortcut,
   ipcMain,
   net,
   Notification,
@@ -12,7 +13,9 @@ import {
   powerSaveBlocker,
   protocol,
   safeStorage,
+  screen,
   session,
+  systemPreferences,
   utilityProcess,
   type IpcMainInvokeEvent,
   type UtilityProcess
@@ -43,7 +46,9 @@ import { SiteLogins } from './lib/site-logins'
 import { agentsForProfiles } from '../engine/lib/agents'
 import { listBrowserProfiles, wipeBrowserProfile } from '../engine/lib/browser-profiles'
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
+import { startComputerOverlay, type ComputerOverlay } from './lib/computer-overlay'
 import { startScreenAsk } from './lib/screen-ask'
+import { createTalkKey, readTalkKey, writeTalkKey, type Microphone } from './lib/talk-key'
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -284,6 +289,7 @@ function startEngine(): void {
       running?: number
       using?: unknown
       aside?: unknown
+      scene?: unknown
       mode?: unknown
       note?: { title: string; body: string; taskId: string }
       url?: unknown
@@ -298,10 +304,20 @@ function startEngine(): void {
         // A task is using desktop apps (decisions §89.5): our own windows stay out of every
         // picture of the screen meanwhile, the helper's included.
         desktopInUse = message.using === true
-        for (const window of BrowserWindow.getAllWindows())
-          window.setContentProtection(desktopInUse)
+        // The overlay Titan draws on is never in a picture, task or no task (decisions §92.3).
+        for (const window of appWindows()) window.setContentProtection(desktopInUse)
       } else if (message?.type === 'desktopAside') {
         stepAside(message.aside === true)
+      } else if (message?.type === 'desktopGuide') {
+        // Show me how drew on the screen (decisions §92.6): Titan117's window gets out of
+        // the way, so the drawings sit on the app they point at. The user brings it back
+        // themself; the written answer is in the task.
+        for (const window of appWindows())
+          if (!window.isDestroyed() && window.isVisible() && !window.isMinimized())
+            window.minimize()
+      } else if (message?.type === 'overlay') {
+        // What Titan shows on the screen while it uses desktop apps (decisions §92.3).
+        computerOverlay?.show(message.scene)
       } else if (message?.type === 'awake' && isAwakeMode(message.mode)) {
         awakeMode = message.mode
         keepAwake()
@@ -330,6 +346,8 @@ function startEngine(): void {
     }
     // The engine is gone, and with it any task that had the desktop: our windows come back.
     stepAside(false)
+    // Nothing is left drawn on the screen by an engine that is gone.
+    computerOverlay?.show(null)
     if (quitting) return
     crashed = code
     // The engine crashed: start it again (a few times), and tell the window.
@@ -355,9 +373,18 @@ let desktopInUse = false
  */
 const steppedAside = new Set<BrowserWindow>()
 
+/** The overlay Titan draws on while a task uses desktop apps (decisions §92.3). */
+let computerOverlay: ComputerOverlay | null = null
+
+/** The app's windows a person can see and use: never the overlay, which is only a drawing. */
+function appWindows(): BrowserWindow[] {
+  const overlay = computerOverlay?.window() ?? null
+  return BrowserWindow.getAllWindows().filter((window) => window !== overlay)
+}
+
 function stepAside(aside: boolean): void {
   if (aside) {
-    for (const window of BrowserWindow.getAllWindows()) {
+    for (const window of appWindows()) {
       if (window.isDestroyed() || window.isMinimized() || !window.isVisible()) continue
       steppedAside.add(window)
       window.minimize()
@@ -397,7 +424,7 @@ function quietNotice(title: string, body: string): void {
 
 /** Done, failed, paused or needs approval (1.9): only when the window isn't in front. */
 function notify(note: { title: string; body: string; taskId: string }, always = false): void {
-  const [window] = BrowserWindow.getAllWindows()
+  const [window] = appWindows()
   if ((window?.isFocused() && !always) || !Notification.isSupported()) return
   const shown = new Notification({
     title: note.title.slice(0, 80),
@@ -824,6 +851,10 @@ function createWindow(): void {
 
   appWindow = mainWindow
   mainWindow.on('closed', () => {
+    // The overlay is no window of its own to the user: without the app's window it goes too,
+    // so closing the app's window still quits.
+    computerOverlay?.show(null)
+    computerOverlay?.window()?.destroy()
     if (appWindow === mainWindow) appWindow = null
   })
 
@@ -889,7 +920,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    const [window] = BrowserWindow.getAllWindows()
+    const [window] = appWindows()
     if (window) {
       if (window.isMinimized()) window.restore()
       window.focus()
@@ -923,6 +954,7 @@ function start(): void {
   // F12 opens DevTools in development; reload shortcuts are ignored in production.
   app.on('browser-window-created', (_, window) => {
     // Opened while a task uses desktop apps: left out of screen pictures like the others.
+    // (The overlay Titan draws on protects itself, always: decisions §92.3.)
     if (desktopInUse) window.setContentProtection(true)
     optimizer.watchWindowShortcuts(window)
   })
@@ -1000,8 +1032,56 @@ function start(): void {
   })
   app.on('will-quit', () => screenAsk.stop())
 
+  // The talk key (decisions §92.7): off until turned on in Settings → Computer use. The
+  // window records, and only after this key; nothing here ever opens the microphone.
+  const talkKey = createTalkKey({
+    read: () => readTalkKey(app.getPath('userData')),
+    write: (settings) => writeTalkKey(app.getPath('userData'), settings),
+    shortcuts: {
+      register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    },
+    pressed: () => {
+      if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send('talkKey:pressed')
+    },
+    microphone: (): Microphone => {
+      try {
+        const status = systemPreferences.getMediaAccessStatus('microphone')
+        return status === 'granted' ? 'granted' : status === 'denied' ? 'denied' : 'unknown'
+      } catch {
+        return 'unknown'
+      }
+    },
+    changed: (view) => appWindow?.webContents.send('talkKey:changed', view)
+  })
+  ipcMain.handle('talkKey:status', (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    return talkKey.view()
+  })
+  ipcMain.handle('talkKey:set', (event, next: unknown) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    return talkKey.set(next)
+  })
+  app.on('will-quit', () => talkKey.stop())
+
+  // The overlay Titan draws on while a task uses desktop apps (decisions §92.3): made when
+  // there is first something to draw. Windows only: the helper that acts is Windows only.
+  if (process.platform === 'win32') {
+    computerOverlay = startComputerOverlay({
+      webPreferences: windowWebPreferences(join(__dirname, '../preload/screen-overlay.js')),
+      url: devServerUrl
+        ? new URL('screen-overlay.html', devServerUrl).toString()
+        : `${APP_ORIGIN}/screen-overlay.html`,
+      create: (options) => new BrowserWindow(options),
+      toPoints: (pixel) => screen.screenToDipPoint(pixel),
+      displayAt: (point) => screen.getDisplayNearestPoint(point),
+      pointer: () => screen.getCursorScreenPoint()
+    })
+    app.on('will-quit', () => computerOverlay?.stop())
+  }
+
   app.on('activate', function () {
-    if (BrowserWindow.getAllWindows().length === 0) createWindow()
+    if (appWindows().length === 0) createWindow()
   })
 }
 

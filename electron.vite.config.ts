@@ -35,15 +35,17 @@ export default defineConfig({
       }
     }
   },
-  // Bundled, so the sandboxed preload needs nothing but `electron` at run time. Two: the
-  // window's, and the "Ask about the screen" overlay's (decisions §80).
+  // Bundled, so the sandboxed preload needs nothing but `electron` at run time. Three: the
+  // window's, the "Ask about the screen" overlay's (decisions §80), and the one of the
+  // overlay Titan draws on while it uses desktop apps (decisions §92.3).
   preload: {
     build: {
       externalizeDeps: false,
       rollupOptions: {
         input: {
           index: resolve('src/preload/index.ts'),
-          overlay: resolve('src/preload/overlay.ts')
+          overlay: resolve('src/preload/overlay.ts'),
+          'screen-overlay': resolve('src/preload/screen-overlay.ts')
         }
       }
     }
@@ -61,7 +63,8 @@ export default defineConfig({
       rollupOptions: {
         input: {
           index: resolve('src/renderer/index.html'),
-          overlay: resolve('src/renderer/overlay.html')
+          overlay: resolve('src/renderer/overlay.html'),
+          'screen-overlay': resolve('src/renderer/screen-overlay.html')
         }
       }
     }

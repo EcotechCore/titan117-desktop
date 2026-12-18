@@ -20,6 +20,12 @@ namespace Titan117.Computer
         public bool Elevated;
         /** A packaged (Store) app's name for Windows; empty for an ordinary program. */
         public string Aumid = "";
+        /**
+         * The top-level window this was read from, or zero when only the program is known.
+         * In a program the user is using, each window is the user's or the task's (decisions
+         * §92.2): `Windows.LevelOf` asks by this.
+         */
+        public IntPtr Window = IntPtr.Zero;
     }
 
     internal class WindowInfo
@@ -74,6 +80,12 @@ namespace Titan117.Computer
                 taskWindows[hwnd] = new KeyValuePair<long, bool>(now, task);
             }
             return task;
+        }
+
+        /** Whose a window is has changed (decisions §92.2): nothing remembered about it holds. */
+        public static void ForgetTaskWindows()
+        {
+            lock (gate) { taskWindows.Clear(); }
         }
 
         /**
@@ -163,6 +175,9 @@ namespace Titan117.Computer
 
         public static string LevelOf(AppInfo app)
         {
+            // The user's own window of a program they are using is never the task's
+            // (decisions §92.2), whatever level the program has.
+            if (app.Window != IntPtr.Zero && Own.IsTheirs(app.Window, app.Path)) return null;
             lock (gate)
             {
                 if (app.Elevated || app.Path.Length == 0 || own.Contains(app.Path)) return null;
@@ -179,6 +194,8 @@ namespace Titan117.Computer
         public static AppInfo AppOf(IntPtr hwnd)
         {
             AppInfo info = new AppInfo();
+            IntPtr top = Native.GetAncestor(hwnd, Native.GA_ROOT);
+            info.Window = top == IntPtr.Zero ? hwnd : top;
             uint pid;
             Native.GetWindowThreadProcessId(hwnd, out pid);
             // A Store app's frame belongs to ApplicationFrameHost; the app itself is the window inside.
@@ -252,9 +269,8 @@ namespace Titan117.Computer
                 if (!Native.IsWindowVisible(hwnd) || Cloaked(hwnd)) return true;
                 bool minimized = Native.IsIconic(hwnd);
                 if (minimized && !withMinimized) return true;
-                long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
-                // Click-through overlays (screen recorders, input helpers) aren't windows anyone uses.
-                if ((ex & Native.WS_EX_TRANSPARENT) != 0 && (ex & Native.WS_EX_LAYERED) != 0) return true;
+                // Click-through overlays aren't windows anyone uses.
+                if (IsOverlay(hwnd)) return true;
                 WindowInfo w = new WindowInfo();
                 w.Hwnd = hwnd;
                 w.Minimized = minimized;
@@ -291,9 +307,35 @@ namespace Titan117.Computer
             return Describe(root == IntPtr.Zero ? hit : root);
         }
 
-        public static WindowInfo Foreground()
+        /**
+         * A see-through window that lets the mouse through: Titan117's own overlay, where it
+         * draws while a task runs (decisions §92.3), and those of screen recorders and input
+         * helpers. Such a window is a drawing over the screen. It is never anyone's window
+         * here: not listed, not the user's, not the task's, and not the window in front.
+         */
+        public static bool IsOverlay(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
+            return (ex & Native.WS_EX_TRANSPARENT) != 0 && (ex & Native.WS_EX_LAYERED) != 0;
+        }
+
+        /**
+         * The window in front. An overlay can't take the keyboard, but should Windows ever
+         * say one is in front, the window in front is the app window under it.
+         */
+        public static IntPtr FrontHwnd()
         {
             IntPtr hwnd = Native.GetForegroundWindow();
+            if (!IsOverlay(hwnd)) return hwnd;
+            foreach (WindowInfo w in OnScreen(false))
+                if (IsAppWindow(w)) return w.Hwnd;
+            return IntPtr.Zero;
+        }
+
+        public static WindowInfo Foreground()
+        {
+            IntPtr hwnd = FrontHwnd();
             return hwnd == IntPtr.Zero ? null : Describe(hwnd);
         }
 
@@ -318,6 +360,8 @@ namespace Titan117.Computer
             if (w.App.Elevated) throw new Refused("That window runs as administrator, which Titan117 never controls.");
             string level = LevelOf(w.App);
             string name = w.App.Path.Length > 0 ? System.IO.Path.GetFileName(w.App.Path) : "that program";
+            if (level == null && Own.Shares(w.App.Path))
+                throw new Refused("\"" + Short(w.Title) + "\" (" + name + ") is the user's own window: they are using " + name + ", so this task works only in the window it opened itself. Nothing was done.");
             if (level == null)
                 throw new Refused("\"" + Short(w.Title) + "\" (" + name + ") isn't one of the apps approved for this task. Nothing was done.");
             if (Array.IndexOf(allowed, level) < 0)

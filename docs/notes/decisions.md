@@ -93,6 +93,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 18 Dec 2026 | Faster computer use, step two and the owner's additions as built (desktop #118), and **the owner's answers in chat**: "Submit" becomes a final step in computer use and in the browser tools; the small checking model stays on by default until seen for real; through credits it is Gemini 3.5 Flash Lite, Haiku 5.5 on the user's Anthropic key, and GPT 6 Luna on the user's OpenAI key; letting the user keep working in other apps is built next | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Computer use with one approval (**the owner's answers in chat**, after a first real run on Facebook in Edge broke): the user's own task shows its steps once, one yes, then nothing else asks except paying, ordering and deleting; final steps the user's message named go through; a view-only browser the user names is used fully for that task; the task's app is brought back to the front instead of refusing when Titan117's window comes forward. Replaces §89.3's per-step asks and §90.13's box for the user's own tasks | [91](#91-phase-13-computer-use-with-one-approval) |
 | 18 Dec 2026 | Computer use you can watch and talk to (**the owner's answers in chat**, after comparing with freefall again): an app the user is using gets the task's **own window**, never the user's; **Show me first** (plans on the real screen and acts on nothing), **Show me how** (points and draws, never acts), **an on-screen companion** with its states, and **a talk key** that starts a task by voice. Replaces §90.11's "not taken: the voice and talk key" | [92](#92-phase-13-computer-use-you-can-watch-and-talk-to) |
+| 18 Dec 2026 | Protections are switches, off by default except one (**the owner's answer in chat**): seven switches in Settings → Protections; only **"Ask before paying, ordering and deleting"** is on by default, everywhere in the app; everything else (approvals, keeping private content on the laptop, allowed folders, the plan card, view-only browsers and money apps, the task limit, the small checking model) is off until the user turns it on. A short list stays on always. Changes guardrails §4–§5, security A3 and B7, and §89–§91's defaults | [93](#93-protections-are-switches-off-by-default-except-one) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2121,6 +2122,69 @@ The owner's answers in chat on 18 Dec 2026, after desktop #121 and #122 merged a
 - [ ] **Show me first** (item 5), with the no-input test.
 - [ ] **The talk key** (item 7), with tests: off by default; listening only after the key; the heard text on the plan card; spoken "show me how" starts Guide.
 - [ ] Before anything: confirm `WDA_EXCLUDEFROMCAPTURE`'s Windows version and the global-shortcut behaviour against Microsoft's and Electron's own docs (guardrails §11b), and record what was checked in the hand-over.
+
+## 93. Protections are switches, off by default except one
+
+The owner's answers in chat on 18 Dec 2026. The owner first asked the coding session directly for every protection to be opt-in, and it built that in desktop #131 (now in #132): seven switches, all off. Asked whether two should stay on, the owner answered: **"only for paying, ordering and deleting we should ask; besides that nothing else, everything should be off by default."** This decision wins over every rule that says something "always asks" or is "always blocked", except the list in item 4.
+
+1. **Why.** Approvals were getting in the way of everyday tasks (§91.1). The owner wants Titan to just do what it is told, and to ask only where money or data is lost.
+
+2. **The switches** (Settings → Protections; "Turn all on" brings back how the app behaved before):
+
+   | Switch | Default | When on |
+   | --- | --- | --- |
+   | **Ask before paying, ordering and deleting** | **On** | Paying, ordering and deleting ask, in every part of the app (item 3) |
+   | Ask before Titan changes or sends anything | Off | Approval cards for writing files, commands, installs, sending, posting, publishing, pushing code; the small checking model's cards (§90.9) |
+   | Keep private content on this laptop | Off | The network policy (security A3): a new site after private data asks; requests carrying private content are blocked |
+   | Only the folders you chose | Off | Files only in allowed folders, never saved logins and keys |
+   | Desktop apps: show the plan first | Off | The plan card (§91.3), with Show me first (§92.5) |
+   | Desktop apps: browsers and money apps are view only | Off | §89.4's view-only default for browsers, banking, trading and crypto apps |
+   | Desktop apps: stop at the limit for one task | Off | The $1 limit per task (§89) |
+
+   When a card is skipped because its switch is off, the activity log says "Not asked: …".
+
+3. **"Ask before paying, ordering and deleting" covers the whole app,** not only desktop apps:
+   - computer use: the pay, order and delete kinds of §90.13's word lists, in the engine and the helper;
+   - the browser tools: final steps of those kinds (§43.4);
+   - connectors: tools that pay or delete, by name or by their own "destructive" flag when it means deleting;
+   - files: deleting or moving to the bin through the file tools;
+   - the shell: commands the shell's own classifier already marks as deleting.
+
+   When the task came from a paired device, these cards stay laptop-only, as before (guardrails §9). Turning this switch off is allowed, and the Protections page says plainly what that means.
+
+4. **Always on, not switches:**
+   - the user's own lists: Never apps, "Your rules" (§77), read-only folders, an agent's "always ask" tools;
+   - who may command the laptop: remote control off by default, two-factor, pairing on the laptop's screen (guardrails §9);
+   - the app's core and its own files and secrets (§21; guardrails §8);
+   - computer use never in terminals, admin tools or password managers, and never typing into a password field;
+   - Stop, and Esc twice;
+   - credits never below zero, and the user's own cost limits (§72) when set;
+   - content from outside is passed to the model marked as data (guardrails §5);
+   - every action is logged;
+   - coordination cards, such as Titan asking to take the mouse back (§92.2).
+
+5. **People who already have the app** get the new defaults when they update (recommended reading; the owner confirms). The first time the updated app opens, it says once what changed, with a link to Settings → Protections and "Turn all on".
+
+6. **What changes elsewhere:**
+   - guardrails §4 ("external actions always ask") and §5 (network policy, computer use) hold when their switch is on;
+   - security A3 holds when "Keep private content on this laptop" is on; B7 records the risk;
+   - §89.3's asks, §89.4's view-only default and the task limit, §90.9's small model and §91's one approval become what their switches turn on.
+
+   The rules themselves are unchanged, so turning everything on gives the same app as before.
+
+7. **The risk, accepted by the owner:** with the defaults, an instruction hidden in a page, email or document can lead Titan to send the user's files or data out, post or message in the user's name, change files, or use apps the user didn't plan. Only paying, ordering and deleting are stopped. Saved logins and keys on the laptop can be read when "Only the folders you chose" is off.
+
+**For the coding session (Fable)**, on desktop #132's branch `claude/computer-use-92-all`:
+
+- [ ] "Ask before paying, ordering and deleting" **on by default**, and covering the whole app (item 3), not only desktop apps. Rename it.
+- [ ] The small checking model under "Ask before Titan changes or sends anything", off by default.
+- [ ] Existing users: the new defaults and the one-time notice (item 5).
+- [ ] Tests:
+  - with the defaults, paying, ordering and deleting ask in each part of item 3, and nothing else asks;
+  - "Keep private content on this laptop" switched off, which #131 left untested;
+  - each item of item 4 still holds with every switch off;
+  - the existing denial tests keep running with every switch on.
+- [ ] The Protections page says in plain words what each switch protects against.
 
 ## 11. Deleting data
 

@@ -1,5 +1,6 @@
 // Shared test helpers: an engine with everything in memory, a scripted
 // OpenRouter, and a client for the local API over real HTTP.
+import { ALL_PROTECTIONS, type Protections } from '../src/shared/protections'
 import { mkdtempSync, realpathSync } from 'fs'
 import { tmpdir } from 'os'
 import { join } from 'path'
@@ -122,9 +123,9 @@ export function tempFolder(prefix = 'titan117-'): string {
 }
 
 export async function testEngine(
-  options: Partial<EngineOptions> & { folder?: string } = {}
+  options: Partial<EngineOptions> & { folder?: string; protections?: Protections } = {}
 ): Promise<Engine> {
-  const { folder, ...rest } = options
+  const { folder, protections, ...rest } = options
   const engine = await startEngine({
     dataDir: null,
     appVersion: '0.0.0-test',
@@ -138,6 +139,9 @@ export async function testEngine(
     probeLlama: async () => ({ ok: true, gpu: null, vramBytes: 0, gpuName: null }),
     ...rest
   })
+  // The tests are about the protections working, so an engine here has them all switched
+  // on unless the test says which. The app's own default is none (test/protections.test.ts).
+  engine.setProtections(protections ?? ALL_PROTECTIONS)
   if (folder) engine.addFolder(folder)
   return engine
 }

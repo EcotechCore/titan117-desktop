@@ -34,6 +34,17 @@ export interface BrowserProfileView {
 }
 
 /** Ask about the screen's settings (decisions §80). */
+/** The talk key as Settings → Computer use shows it (decisions §92.7). */
+export interface TalkKeyView {
+  on: boolean
+  shortcut: string
+  /** False when another app holds the keys. */
+  registered: boolean
+  /** Windows' own answer on the microphone for desktop apps. */
+  microphone: 'granted' | 'denied' | 'unknown'
+  error?: string
+}
+
 export interface ScreenAskView {
   on: boolean
   shortcut: string
@@ -114,6 +125,14 @@ declare global {
         start(): Promise<boolean>
         onPicture(listener: (picture: ScreenPicture) => void): void
         onChange(listener: (view: ScreenAskView) => void): void
+      }
+      /** The talk key (decisions §92.7). */
+      talkKey: {
+        status(): Promise<TalkKeyView>
+        set(next: { on?: boolean; shortcut?: string }): Promise<TalkKeyView>
+        /** The key was pressed, in any app: start or stop listening. */
+        onPressed(listener: () => void): void
+        onChange(listener: (view: TalkKeyView) => void): void
       }
       /** `process.platform`, for labels such as ⌘ or Ctrl. */
       platform: string

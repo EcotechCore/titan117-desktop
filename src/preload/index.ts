@@ -57,6 +57,17 @@ contextBridge.exposeInMainWorld('titan117', {
       ipcRenderer.on('screenAsk:changed', (_event, view) => listener(view))
     }
   },
+  /** The talk key (decisions §92.7): its settings, and the key being pressed. */
+  talkKey: {
+    status: () => ipcRenderer.invoke('talkKey:status'),
+    set: (next: { on?: boolean; shortcut?: string }) => ipcRenderer.invoke('talkKey:set', next),
+    onPressed: (listener: () => void) => {
+      ipcRenderer.on('talkKey:pressed', () => listener())
+    },
+    onChange: (listener: (view: unknown) => void) => {
+      ipcRenderer.on('talkKey:changed', (_event, view) => listener(view))
+    }
+  },
   platform: process.platform,
   /** A notification was clicked (1.9): open that task. */
   onOpenTask: (listener: (taskId: string) => void) => {

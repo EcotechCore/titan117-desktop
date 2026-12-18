@@ -43,6 +43,8 @@ Requests, step summaries and results travel between the user's devices and their
 
 ### A3. Agents and browsing: no quiet data leaks
 
+**Since decisions §93 this is a switch, "Keep private content on this laptop", off by default.** What follows describes it when it is on.
+
 A tricked agent doesn't need to "send" anything; opening a web address with private data in it is enough. Approvals cover sending, posting and uploading; the network policy covers the rest. This follows how Claude Code, OpenAI Codex, Cursor and the browser agents handle it (site allow lists, asking before new sites, internet off unless needed).
 
 - **Every task has a site list.** Tasks that don't need the internet get none. Tasks that do start from the sites they're about (the URL you gave, the tools' declared hosts); the user can allow more once or always.
@@ -128,6 +130,7 @@ Our own admin app, in its own repo (`titan117-pop`), separate from the user web 
 - **Chat channels aren't end-to-end** (A2); Telegram and WhatsApp see those messages.
 - **Users who approve a harmful action** after being shown what it does. We make approvals clear; the decision is theirs.
 - **Desktop apps the agent uses** (computer use, decisions §89) make their own network requests, outside the per-task network policy (A3). Per-app approval, view-only browsers, final steps that always ask and screen content treated as data carry the weight. Since decisions §91, the plan card's one yes on the user's own task covers its sends, posts, publishes and submits (and controls whose name can't be read), so a planted instruction that changes what a send does inside an approved app is no longer caught by a card; paying, ordering and deleting still ask, screen text can't add apps or steps, and the small checking model may still add a card; a VM with its network off is the safer place for risky jobs.
+- **Protections off by default** (decisions §93, the owner's choice): only paying, ordering and deleting ask unless the user turns more on. With the defaults, an instruction hidden in a page, email or document can lead an agent to send files or data out, post or message as the user, change files, or read saved logins and keys; nothing but the model's own judgement and the activity log stands in the way. Settings → Protections says so, and "Turn all on" restores every check.
 - **Vendors' terms change** for the coding tools users bring (decisions §20); each adapter has a kill switch.
 
 ### B8. When something goes wrong

@@ -109,6 +109,7 @@ describe('app levels', () => {
       model: null,
       lines: 'auto',
       goOn: false,
+      overlay: 'tasks',
       checks: 'auto'
     })
     expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)

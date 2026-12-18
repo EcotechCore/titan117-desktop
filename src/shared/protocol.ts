@@ -25,6 +25,8 @@ export type TaskStatus = 'running' | 'waiting' | 'done' | 'stopped' | 'error'
  */
 export type TaskOrigin = 'device' | 'chat' | 'automation'
 
+export type TaskMode = 'normal' | 'research' | 'guide'
+
 export interface Task {
   id: string
   title: string
@@ -35,8 +37,12 @@ export interface Task {
   note: string | null
   steps: number
   costUsd: number
-  /** Deep research (feature 16.8) runs with a bigger budget and its own instructions. */
-  mode: 'normal' | 'research'
+  /**
+   * Deep research (feature 16.8) runs with a bigger budget and its own instructions.
+   * `guide` is Show me how (decisions §92.6): Titan looks at the screen and draws on it,
+   * and never acts.
+   */
+  mode: TaskMode
   /** The task this one is a part of, when a manager agent handed it out (4.6). */
   parentId: string | null
   /** The laptop this conversation was carried from by sync (decisions §65.3), if any. */
@@ -393,7 +399,16 @@ export interface ComputerUseSettings {
    * credits, otherwise none. `off`: none. It only ever adds a stop, a question or a new look.
    */
   checks: ComputerChecks
+  /**
+   * Titan on the screen (decisions §92.3, §92.4): the companion and the drawings, on a
+   * see-through overlay that takes no click and no key. `tasks`: while a task uses desktop
+   * apps. `always`: also when none does, out of the way. `off`: nothing is drawn; the bar
+   * with Stop, and Esc twice, stay.
+   */
+  overlay: ComputerOverlayMode
 }
+
+export type ComputerOverlayMode = 'tasks' | 'always' | 'off'
 
 export type ComputerLines = 'auto' | 'lines' | 'tools'
 export type ComputerChecks = 'auto' | 'off'

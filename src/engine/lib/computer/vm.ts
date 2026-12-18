@@ -407,9 +407,9 @@ export function withVm(desktop: ComputerHost, vm: ComputerVm): ComputerHost {
         vmStop: () => vm.stop(taskId)
       }
     },
-    async release(taskId) {
+    async release(taskId, how) {
       await vm.stop(taskId)
-      await desktop.release(taskId)
+      await desktop.release(taskId, how)
     }
   }
 }

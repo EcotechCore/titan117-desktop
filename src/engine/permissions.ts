@@ -22,6 +22,7 @@ import {
   type ComputerHost,
   type ComputerPicture
 } from './lib/computer/service'
+import { GUIDE_LAPTOP_ONLY, GUIDE_REFUSED } from './lib/computer/guide'
 import { isAiReplay } from './lib/automation/recorder'
 import {
   checkWritable,
@@ -37,6 +38,12 @@ import type { SpeechAccess } from './lib/speech'
 import { createTaskNet, hostsIn, type TaskNet } from './lib/web'
 import { createMemoryAccess, MemoryError, type MemoryAccess, type MemoryStore } from './memory'
 import { createTaskPrivacy, type TaskPrivacy } from './privacy'
+import {
+  ALL_PROTECTIONS,
+  NOT_ASKED,
+  type ProtectionKey,
+  type Protections
+} from '../shared/protections'
 import type { RecordAccess, RecordStore } from './records'
 import type { Store } from './store'
 import { checkInput, type Assessment, type ToolContext } from './tools/lib/define-tool'
@@ -131,6 +138,11 @@ export const COST_LIMIT = 'cost_limit'
 /** The card the small model's quick check adds in a computer-use task (decisions §90.9). */
 export const QUICK_CHECK = 'computer_check'
 
+/** How a plan card starts when its task was spoken (decisions §92.7). */
+export const HEARD_LABEL = 'Titan heard:'
+/** The longest spoken message shown on a card; a task's message is far shorter. */
+const MAX_HEARD = 600
+
 export interface PermissionLayer {
   execute(call: ToolCall, ctx: CallContext): Promise<CallOutcome>
   /**
@@ -143,6 +155,21 @@ export interface PermissionLayer {
     answer: ApprovalAnswer,
     from: 'window' | 'remote' | 'remote-second-factor'
   ): void
+  /**
+   * "Show me first" on the plan card of a computer-use task (decisions §92.5), chosen in
+   * the laptop's own window. It is not a yes: the plan stays unapproved and nothing is done.
+   */
+  showFirst(approvalId: string): void
+  /** Show me first is on for this task (decisions §92.5): its steps are drawn, not done. */
+  computerPreviewing(taskId: string): boolean
+  /**
+   * The task's message was spoken after the talk key (decisions §92.7): the plan card shows
+   * the words Titan heard, so the one yes is given on exactly those. Only the text is kept,
+   * in the activity log; there is no sound to keep.
+   */
+  heard(taskId: string, text: string): void
+  /** Titan's mark on the screen shows listening while the talk key records (decisions §92.7). */
+  computerListening(on: boolean): void
   /** Whether an approval can only be answered on the laptop (guardrails §9); true when unsure. */
   laptopOnly(approvalId: string): boolean
   /**
@@ -180,7 +207,8 @@ export interface PermissionLayer {
   /** Keep passages of private content the task was given (memory in the prompt) from leaving. */
   sawPrivate(taskId: string, text: string, source: string, quiet?: boolean): void
   /** The task ended: let go of its browser page. */
-  release(taskId: string): Promise<void>
+  /** `how`: for Titan's mark on the screen when the task used desktop apps (decisions §92.4). */
+  release(taskId: string, how?: 'done' | 'error'): Promise<void>
   /** Services made after the layer (search needs the model router). */
   useServices(more: Partial<Services>): void
   /** The task read from a local-models-only folder: cloud models may not see it (7.7). */
@@ -305,7 +333,9 @@ interface Waiting {
    * §89.6): that device may approve it after a fresh second factor, whatever the switches say.
    */
   remotePlan: boolean
-  resolve(answer: ApprovalAnswer | 'cancelled'): void
+  /** The card offers "Show me first" (decisions §92.5): only the laptop's window may choose it. */
+  preview: boolean
+  resolve(answer: ApprovalAnswer | 'cancelled' | 'preview'): void
 }
 
 interface TaskState {
@@ -351,8 +381,14 @@ export function createPermissionLayer(deps: {
   services?: Services
   /** The categories the user switched on for a second factor (decisions §65.7). */
   remoteSecondFactor?: () => RemoteCategory[]
+  /**
+   * Which protections the user switched on. The engine passes the saved ones, where the
+   * default is none; a layer not told assumes them all.
+   */
+  protections?: () => Protections
 }): PermissionLayer {
   const { tools, store, log } = deps
+  const protections = (): Protections => deps.protections?.() ?? ALL_PROTECTIONS
   const services = deps.services ?? {}
   const waiting = new Map<string, Waiting>()
   const states = new Map<string, TaskState>()
@@ -375,6 +411,12 @@ export function createPermissionLayer(deps: {
     let task = store.getTask(taskId)
     for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
     return task?.startedFrom ?? null
+  }
+  /** A task the user started as Show me how (decisions §92.6): it looks and draws, never acts. */
+  function isGuide(taskId: string): boolean {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    return task?.mode === 'guide'
   }
   const planCovers = (taskId: string, folder: string | undefined): boolean =>
     !!folder && !!approvedPlans.get(taskId)?.has(folder)
@@ -449,6 +491,24 @@ export function createPermissionLayer(deps: {
     return wrote.get(task?.id ?? taskId) ?? []
   }
 
+  /** Tasks whose plan card was just answered "Show me first" (decisions §92.5). */
+  const previews = new Set<string>()
+
+  /** Nothing is private to a task while the user has that protection switched off. */
+  const NOT_PRIVATE: TaskPrivacy = {
+    isPrivate: false,
+    sources: [],
+    saw: () => undefined,
+    leak: () => null
+  }
+  /**
+   * What the task has read that must not leave: tracked always, so switching the protection
+   * on takes effect in a running task, but only looked at while it is on.
+   */
+  const privacyOf = (taskId: string): TaskPrivacy =>
+    protections().privateData ? stateOf(taskId).privacy : NOT_PRIVATE
+  /** Tasks whose message the talk key heard, and the words (decisions §92.7). */
+  const heardWords = new Map<string, string>()
   /** The calls that showed the user a card while they ran. */
   const askedCalls = new Set<string>()
   /** Those whose card was the pause after the user took over the mouse or keyboard. */
@@ -470,8 +530,21 @@ export function createPermissionLayer(deps: {
       remotePlan?: boolean
       /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
       elsewhere?: Promise<boolean>
+      /** The plan card of computer use offers "Show me first" (decisions §92.5). */
+      preview?: boolean
+      /**
+       * The protection this card belongs to. While the user has it switched off (the
+       * default) the card is not shown and the answer is yes. Left out for a card that is
+       * no protection: the user's own rule, or Titan asking for the mouse back.
+       */
+      protects?: ProtectionKey
     }
-  ): Promise<ApprovalAnswer | 'cancelled'> {
+  ): Promise<ApprovalAnswer | 'cancelled' | 'preview'> {
+    if (input.protects && !protections()[input.protects]) {
+      if (ctx.signal.aborted) return 'cancelled'
+      activity(ctx, 'approval', input.tool, `Not asked: ${input.summary}`, NOT_ASKED)
+      return 'approve'
+    }
     askedCalls.add(input.callId)
     const approval = store.createApproval({
       taskId: ctx.taskId,
@@ -493,13 +566,14 @@ export function createPermissionLayer(deps: {
     const up = services.computer
       ?.asking?.(ctx.taskId, true, !input.elsewhere)
       .catch(() => undefined)
-    const answer = await new Promise<ApprovalAnswer | 'cancelled'>((resolve) => {
+    const answer = await new Promise<ApprovalAnswer | 'cancelled' | 'preview'>((resolve) => {
       if (ctx.signal.aborted) return resolve('cancelled')
       waiting.set(approval.id, {
         taskId: ctx.taskId,
         laptopOnly: input.laptopOnly,
         category: input.laptopOnly ? (input.category ?? null) : null,
         remotePlan: input.laptopOnly && input.remotePlan === true,
+        preview: input.preview === true,
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -542,7 +616,7 @@ export function createPermissionLayer(deps: {
     if (ruled?.refuse) return { allowed: false, why: ruled.refuse }
     if (ruled?.ask) assessment = stricter(assessment, ruled.ask)
     // Private content on its way out is blocked before the user is even asked (security.md A3).
-    const leak = assessment.outgoing ? stateOf(ctx.taskId).privacy.leak(assessment.outgoing) : null
+    const leak = assessment.outgoing ? privacyOf(ctx.taskId).leak(assessment.outgoing) : null
     if (leak)
       return {
         allowed: false,
@@ -559,7 +633,11 @@ export function createPermissionLayer(deps: {
 
     if (risk === 'external' || (risk === 'write' && !allowedBefore)) {
       const canAlways = risk === 'write' && !assessment.alwaysAsks
+      // The user's own rule, or their agent's "always ask" list, asks whatever is switched off.
+      const own = !!ruled?.ask || !!given.byUser
+      const quiet = !own && !protections().approvals
       const answer = await waitFor(ctx, {
+        ...(own ? {} : { protects: 'approvals' as const }),
         callId,
         tool: name,
         risk,
@@ -587,7 +665,7 @@ export function createPermissionLayer(deps: {
         if (standing) store.addStanding(standing.folder, standing.command)
         else store.allowAlways(ctx.taskId, name)
       }
-      return { allowed: true, approvedBy: 'you' }
+      return { allowed: true, approvedBy: quiet ? NOT_ASKED : 'you' }
     }
     if (risk === 'write')
       return {
@@ -618,17 +696,46 @@ export function createPermissionLayer(deps: {
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
       if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
-      const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      // What the talk key heard (decisions §92.7) leads the plan card, and the card after a
+      // preview: the yes is given on those exact words.
+      const spoken = kind === 'plan' || kind === 'do-it' ? heardWords.get(ctx.taskId) : undefined
+      const words = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      // Which protection the card is: none for the user's own rule, for Titan asking for
+      // the mouse back, and for the card after a preview the user asked for.
+      const protects: ProtectionKey | undefined =
+        ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it'
+          ? undefined
+          : kind === 'plan' || kind === 'app'
+            ? 'computerPlan'
+            : kind === 'final'
+              ? 'finalSteps'
+              : 'approvals'
+      const summary = spoken ? `${HEARD_LABEL} “${spoken}”\n${words}` : words
       if (kind === 'pause') pausedCalls.add(callId)
+      // "Show me first" (decisions §92.5) is offered on the plan card of a task started at
+      // the laptop, where the marks are drawn: not on a recording's replay, which keeps its
+      // own rules, and not when the user switched Titan on the screen off.
+      const preview =
+        kind === 'plan' &&
+        originOf(ctx.taskId) === null &&
+        !isAiReplay(store.getTask(ctx.taskId)?.title) &&
+        services.computer?.overlay?.allowed() === true
       const answer = await waitFor(ctx, {
+        ...(protects ? { protects } : {}),
         callId,
         tool: tool.name,
         risk: 'external',
         summary,
         // A picture for the card stays on the laptop with the task; the card names it.
         args: {
-          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {})
+          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {}),
+          // "I need <app>, which you're using" (decisions §92.2): the card says Go on and Stop.
+          ...(kind === 'wait' ? { buttons: { yes: 'Go on', no: 'Stop' } } : {}),
+          // After a preview the card comes back with Do it and Cancel (decisions §92.5).
+          ...(kind === 'do-it' ? { buttons: { yes: 'Do it', no: 'Cancel' } } : {}),
+          ...(preview ? { buttons: { preview: 'Show me first' } } : {})
         },
+        ...(preview ? { preview: true } : {}),
         canAlways: false,
         laptopOnly: true,
         // Where a paired device may answer after a second factor (decisions §89.6): the plan
@@ -638,6 +745,17 @@ export function createPermissionLayer(deps: {
         ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
+      // Show me first is not a yes: the plan isn't approved, and nothing may be done. The
+      // service asks whether that was the answer, once, and then only shows.
+      if (answer === 'preview') {
+        previews.add(ctx.taskId)
+        activity(
+          ctx,
+          'approval',
+          tool.name,
+          'You chose Show me first: Titan shows on your screen what it would do, and does nothing.'
+        )
+      }
       return answer === 'approve' || answer === 'always'
     }
 
@@ -648,18 +766,20 @@ export function createPermissionLayer(deps: {
     const says: TaskSays = {
       said: () => ownWords(ctx.taskId),
       recording: () => isAiReplay(store.getTask(ctx.taskId)?.title),
+      takePreview: () => previews.delete(ctx.taskId),
       log: (summary) => activity(ctx, 'tool', tool.name, summary, 'you (your message)')
     }
 
     const net: TaskNet = createTaskNet({
       taskId: ctx.taskId,
-      privacy: state.privacy,
+      privacy: privacyOf(ctx.taskId),
       sites: store.sites,
       fetch: services.fetch,
       enginePorts: services.enginePorts ?? (() => []),
       log: (summary) => activity(ctx, 'tool', tool.name, summary),
       ask: async ({ summary }) => {
         const answer = await waitFor(ctx, {
+          protects: 'privateData',
           callId,
           tool: 'open_site',
           risk: 'external',
@@ -682,7 +802,7 @@ export function createPermissionLayer(deps: {
           toolApi: () => services.toolApi?.(ctx.taskId) ?? null,
           guard(commandLine, network) {
             if (!network) return
-            const leak = state.privacy.leak(commandLine)
+            const leak = privacyOf(ctx.taskId).leak(commandLine)
             if (leak)
               throw new PermissionError(
                 `Blocked: this command would send private content (from ${leak.source}) over the internet. Nothing ran.`
@@ -700,13 +820,24 @@ export function createPermissionLayer(deps: {
     const origin = p.computer ? originOf(ctx.taskId) : null
     const whole: ComputerAccess = !p.computer
       ? denied<ComputerAccess>('desktop apps')
-      : origin === 'chat' || (origin === 'automation' && !tool.desktopReplay)
-        ? refusing<ComputerAccess>(
-            origin === 'chat'
-              ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
-              : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
-          )
-        : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask, says)
+      : tool.guideOnly
+        ? // Show me how: the only thing of the desktop such a tool is handed is the look and
+          // the drawing. Clicks, keys, typing, focus and opening apps don't exist for it.
+          {
+            ...refusing<ComputerAccess>(GUIDE_REFUSED),
+            guide: () => {
+              const host = needService(services.computer, 'Using desktop apps')
+              if (!host.guide) throw new PermissionError('Show me how isn’t available here.')
+              return host.guide(ctx.taskId)
+            }
+          }
+        : origin === 'chat' || (origin === 'automation' && !tool.desktopReplay)
+          ? refusing<ComputerAccess>(
+              origin === 'chat'
+                ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+                : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+            )
+          : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask, says)
     // On a schedule the replay shows its ten-second notice first (decisions §89.9).
     const computer: ComputerAccess =
       p.computer && origin === 'automation' && tool.desktopReplay
@@ -1086,7 +1217,7 @@ export function createPermissionLayer(deps: {
     const online: SearchAccess | null = p.search
       ? needService(searchService, 'Web search').forAgent(ctx.agent, (query) => {
           // A query is a request too: private passages never leave in one (security.md A3).
-          const leak = state.privacy.leak(query)
+          const leak = privacyOf(ctx.taskId).leak(query)
           if (leak)
             throw new PermissionError(
               `Blocked: this search would send private content (from ${leak.source}). Nothing was sent.`
@@ -1330,6 +1461,7 @@ export function createPermissionLayer(deps: {
             const real = await appFolder(folder)
             const name = appService().info(real).title
             const answer = await waitFor(ctx, {
+              protects: 'approvals',
               callId: `${callId}-plan`,
               tool: 'app_plan',
               risk: 'write',
@@ -1639,6 +1771,23 @@ export function createPermissionLayer(deps: {
       const tool = tools.get(call.name)
       if (!tool) return refuse(call, ctx, 'there is no such tool.')
 
+      // Show me how (decisions §92.6) never acts. In such a task nothing works but looking
+      // at the screen and drawing on it: every other tool is refused here, before it can
+      // reach the helper, a file, the shell or the network. Its two tools work nowhere else,
+      // and only in a task started at the laptop, where the drawings are.
+      const guide = isGuide(ctx.taskId)
+      if (guide && !tool.guideOnly) return refuse(call, ctx, GUIDE_REFUSED)
+      if (tool.guideOnly) {
+        if (!guide)
+          return refuse(
+            call,
+            ctx,
+            'this only works in a task the user started as Show me how. Do not try again.'
+          )
+        if (originOf(ctx.taskId) !== null || store.getTask(ctx.taskId)?.parentId)
+          return refuse(call, ctx, GUIDE_LAPTOP_ONLY)
+      }
+
       const problem = checkInput(tool.params, call.input)
       if (problem) return refuse(call, ctx, problem)
 
@@ -1686,7 +1835,9 @@ export function createPermissionLayer(deps: {
         assessment = {
           ...assessment,
           risk: assessment.risk === 'read' ? 'write' : assessment.risk,
-          alwaysAsks: true
+          alwaysAsks: true,
+          // The user's own choice for this agent: it asks whatever protections are off.
+          byUser: true
         }
       const gated = await gate(
         ctx,
@@ -1799,6 +1950,41 @@ export function createPermissionLayer(deps: {
       pending.resolve(answer)
     },
 
+    heard(taskId, text) {
+      const words = text.replace(/\s+/g, ' ').trim().slice(0, MAX_HEARD)
+      if (!words) return
+      heardWords.set(taskId, words)
+      const task = store.getTask(taskId)
+      store.log({
+        taskId,
+        kind: 'tool',
+        agent: task?.agent ?? '',
+        model: task?.model ?? '',
+        tool: 'talk_key',
+        summary: `${HEARD_LABEL} “${words}” (the talk key; the sound was not kept)`,
+        costUsd: 0,
+        approvedBy: 'you (the talk key)'
+      })
+    },
+
+    computerListening(on) {
+      services.computer?.overlay?.listening(on)
+    },
+
+    showFirst(approvalId) {
+      const approval = store.getApproval(approvalId)
+      if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
+      if (approval.status !== 'pending')
+        throw new ApprovalError('CONFLICT', 'That approval was already answered.')
+      const pending = waiting.get(approvalId)
+      if (!pending) throw new ApprovalError('CONFLICT', 'That task is no longer waiting.')
+      if (!pending.preview)
+        throw new ApprovalError('FORBIDDEN', 'This card has no “Show me first”.')
+      // Not a yes: the card is closed as not approved, and the task only shows.
+      store.answerApproval(approvalId, 'denied', 'window (show me first)')
+      pending.resolve('preview')
+    },
+
     secondFactorAllowed(approvalId) {
       const approval = store.getApproval(approvalId)
       const pending = waiting.get(approvalId)
@@ -1833,10 +2019,11 @@ export function createPermissionLayer(deps: {
       stateOf(taskId).privacy.saw(text, source, quiet)
     },
 
-    async release(taskId) {
+    async release(taskId, how) {
       states.delete(taskId)
+      heardWords.delete(taskId)
       await services.browser?.release(taskId)
-      await services.computer?.release(taskId)
+      await services.computer?.release(taskId, how)
     },
 
     useServices(more) {
@@ -1847,6 +2034,7 @@ export function createPermissionLayer(deps: {
 
     async askSpend(ctx, summary) {
       const answer = await waitFor(ctx, {
+        protects: 'spendLimit',
         callId: `spend-${ctx.taskId}-${Date.now()}`,
         tool: COST_LIMIT,
         risk: 'read',
@@ -1869,6 +2057,7 @@ export function createPermissionLayer(deps: {
     async askCheck(ctx, summary) {
       const answer = await waitFor(ctx, {
         callId: `check-${ctx.taskId}-${Date.now()}`,
+        protects: 'finalSteps',
         tool: QUICK_CHECK,
         risk: 'external',
         summary,
@@ -1890,6 +2079,7 @@ export function createPermissionLayer(deps: {
     },
 
     computerControl: (taskId, n) => services.computer?.control?.(taskId, n) ?? null,
+    computerPreviewing: (taskId) => services.computer?.previewing?.(taskId) === true,
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.

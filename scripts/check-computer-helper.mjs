@@ -240,6 +240,49 @@ try {
     const answer = await call(cmd, args)
     check(`${what} is refused`, refused(answer), answer.error)
   }
+  // The task's own window (decisions §92.2): the user's windows of an app they are using
+  // are kept apart from the task's. Nothing is opened here: only what must be refused.
+  check('it says it keeps the user’s windows apart from the task’s', hello.own === 1)
+  const using = await call('in-use', { own: [] })
+  check(
+    'it says which app windows the user is using',
+    using.ok === true && Array.isArray(using.windows) && typeof using.watched === 'number',
+    using.error
+  )
+  check(
+    'a window in use is told by its program, never by what was typed',
+    (using.windows ?? []).every(
+      (w) => typeof w.path === 'string' && typeof w.front === 'boolean' && !('keys' in w)
+    )
+  )
+  const shareOther = await call('own-window', { path: notepad, on: true })
+  check('sharing an app that isn’t approved is refused', refused(shareOther), shareOther.error)
+  const openOther = await call('open-own', { path: notepad, args: [] })
+  check(
+    'a window of its own in an app that isn’t approved is refused',
+    refused(openOther),
+    openOther.error
+  )
+  await call('policy', { apps: [{ path: notepad, level: 'full' }] })
+  const unshared = await call('open-own', { path: notepad, args: [] })
+  check(
+    'a window of its own in an app that isn’t shared with the user is refused',
+    refused(unshared),
+    unshared.error
+  )
+  const shared = await call('own-window', { path: notepad, on: true })
+  check('an approved app can be shared with the user', shared.ok === true, shared.error)
+  const evil = await call('open-own', { path: notepad, args: ['/c calc.exe'] })
+  check(
+    'a program is never started with anything but a known way to ask for a new window',
+    refused(evil),
+    evil.error
+  )
+  check(
+    'the user being done with an app is accepted',
+    (await call('own-window', { path: notepad, on: false })).ok === true
+  )
+  await call('policy', { apps: [] })
   // A step that needs the user's mouse and keyboard waits for their answer: nothing is done meanwhile.
   check('it can wait for the user’s answer', (await call('need', { text: 'Checking' })).ok === true)
   check('nothing is done while it waits', (await call('status')).paused === true)
@@ -248,6 +291,14 @@ try {
   await call('watch', { on: false })
   const back = await call('background', { on: false })
   check('it goes back to the whole screen', back.ok === true && back.on === false)
+  await call('policy', { apps: [{ path: notepad, level: 'full' }] })
+  const whole = await call('own-window', { path: notepad, on: true })
+  check(
+    'an app is shared with the user only while they keep working in other apps',
+    refused(whole),
+    whole.error
+  )
+  await call('policy', { apps: [] })
   // Recordings in a desktop app (decisions §89.9): only in an app the user allowed.
   const save = { name: 'Save', kind: 'Button' }
   for (const [what, cmd, args] of [

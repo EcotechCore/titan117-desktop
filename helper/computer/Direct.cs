@@ -188,6 +188,13 @@ namespace Titan117.Computer
         {
             foreach (char c in text ?? "")
                 if (c < 32 && c != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
+            // A window that is named has to be one of the task's, in front or not: never the
+            // user's own window of an app they are using (decisions §92.2).
+            if (hwnd != IntPtr.Zero)
+            {
+                if (!Native.IsWindow(hwnd)) throw new Refused("That window is gone. Nothing was done.");
+                Windows.Require(Windows.Describe(hwnd), "typing", "full");
+            }
             // Into the task's window while another app is in front (decisions §90.14).
             if (Windows.Background && hwnd != IntPtr.Zero && hwnd != Native.GetForegroundWindow())
                 return TypeBehind(text, hwnd);

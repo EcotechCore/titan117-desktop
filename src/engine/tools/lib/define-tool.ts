@@ -521,6 +521,8 @@ export interface Assessment {
   standing?: { folder: string; command: string; label: string }
   /** On the always-ask list (decisions §33.1): asks every time, never "always". */
   alwaysAsks?: boolean
+  /** The asking is the user's own choice (their agent's "always ask" list), not a protection. */
+  byUser?: boolean
   /** Refused outright, with the reason. */
   refuse?: string
   /**
@@ -554,6 +556,11 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
    * use itself, so a schedule may start it; it then shows its notice first.
    */
   desktopReplay?: boolean
+  /**
+   * A tool of Show me how (decisions §92.6): it looks or draws, and never acts. It works
+   * only in a task the user started as Show me how, where no other tool works at all.
+   */
+  guideOnly?: boolean
   /** One line for the approval card: what will happen. */
   describe(input: Input): string
   /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */
