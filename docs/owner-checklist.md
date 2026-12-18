@@ -187,6 +187,12 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - In a computer-use task, type "scroll down", "next tab" and "again": they should run at once with no model.
   - Tick "Don't ask for final steps in this task" on a plan card. A "Send" should go through and be marked in the activity; a "Pay" or "Delete" should still ask.
   - With an Anthropic key, watch for "Quick check" lines in the activity and note how much slower a step gets. Then decide whether the small model stays on by default.
+- [x] ~~**Try computer use for real**~~ First run 18 Dec 2026, after you switched Smart App Control off: the Facebook task in Edge broke when Titan117's window came to the front, which led to decisions §91.
+- [ ] **Decisions §91, one approval** (your answers in chat, 18 Dec 2026). Confirm as written:
+  - one yes on the plan card, then only paying, ordering and deleting ask, plus an app not on the plan and not named by you, plus the money limit;
+  - a browser you name is used fully for that task;
+  - §90.13's box goes away.
+- [ ] **Smart App Control:** you switched it off on 18 Dec 2026 to try computer use. Switch it back on once the app is signed, if your Windows allows that without a reset.
 - [ ] **Look again at Claude's toolset against lines** when real timings exist (§90.13).
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 
