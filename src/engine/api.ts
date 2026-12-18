@@ -1671,6 +1671,12 @@ export function createApi(deps: {
 
       case 'POST approvals/:id': {
         const answer = field(body, 'answer')
+        // "Show me first" on a computer-use plan card (decisions §92.5): this API is the
+        // laptop's own window, the only place it can be chosen.
+        if (answer === 'preview') {
+          permissions.showFirst(id)
+          return { ok: true }
+        }
         if (answer !== 'approve' && answer !== 'always' && answer !== 'deny')
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve, always or deny.')
         // The local API is the laptop's own window. Remote answers will come

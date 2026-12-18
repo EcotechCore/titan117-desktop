@@ -144,6 +144,13 @@ export interface PermissionLayer {
     answer: ApprovalAnswer,
     from: 'window' | 'remote' | 'remote-second-factor'
   ): void
+  /**
+   * "Show me first" on the plan card of a computer-use task (decisions §92.5), chosen in
+   * the laptop's own window. It is not a yes: the plan stays unapproved and nothing is done.
+   */
+  showFirst(approvalId: string): void
+  /** Show me first is on for this task (decisions §92.5): its steps are drawn, not done. */
+  computerPreviewing(taskId: string): boolean
   /** Whether an approval can only be answered on the laptop (guardrails §9); true when unsure. */
   laptopOnly(approvalId: string): boolean
   /**
@@ -307,7 +314,9 @@ interface Waiting {
    * §89.6): that device may approve it after a fresh second factor, whatever the switches say.
    */
   remotePlan: boolean
-  resolve(answer: ApprovalAnswer | 'cancelled'): void
+  /** The card offers "Show me first" (decisions §92.5): only the laptop's window may choose it. */
+  preview: boolean
+  resolve(answer: ApprovalAnswer | 'cancelled' | 'preview'): void
 }
 
 interface TaskState {
@@ -457,6 +466,8 @@ export function createPermissionLayer(deps: {
     return wrote.get(task?.id ?? taskId) ?? []
   }
 
+  /** Tasks whose plan card was just answered "Show me first" (decisions §92.5). */
+  const previews = new Set<string>()
   /** The calls that showed the user a card while they ran. */
   const askedCalls = new Set<string>()
   /** Those whose card was the pause after the user took over the mouse or keyboard. */
@@ -478,8 +489,10 @@ export function createPermissionLayer(deps: {
       remotePlan?: boolean
       /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
       elsewhere?: Promise<boolean>
+      /** The plan card of computer use offers "Show me first" (decisions §92.5). */
+      preview?: boolean
     }
-  ): Promise<ApprovalAnswer | 'cancelled'> {
+  ): Promise<ApprovalAnswer | 'cancelled' | 'preview'> {
     askedCalls.add(input.callId)
     const approval = store.createApproval({
       taskId: ctx.taskId,
@@ -501,13 +514,14 @@ export function createPermissionLayer(deps: {
     const up = services.computer
       ?.asking?.(ctx.taskId, true, !input.elsewhere)
       .catch(() => undefined)
-    const answer = await new Promise<ApprovalAnswer | 'cancelled'>((resolve) => {
+    const answer = await new Promise<ApprovalAnswer | 'cancelled' | 'preview'>((resolve) => {
       if (ctx.signal.aborted) return resolve('cancelled')
       waiting.set(approval.id, {
         taskId: ctx.taskId,
         laptopOnly: input.laptopOnly,
         category: input.laptopOnly ? (input.category ?? null) : null,
         remotePlan: input.laptopOnly && input.remotePlan === true,
+        preview: input.preview === true,
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -628,6 +642,14 @@ export function createPermissionLayer(deps: {
       if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
       const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
       if (kind === 'pause') pausedCalls.add(callId)
+      // "Show me first" (decisions §92.5) is offered on the plan card of a task started at
+      // the laptop, where the marks are drawn: not on a recording's replay, which keeps its
+      // own rules, and not when the user switched Titan on the screen off.
+      const preview =
+        kind === 'plan' &&
+        originOf(ctx.taskId) === null &&
+        !isAiReplay(store.getTask(ctx.taskId)?.title) &&
+        services.computer?.overlay?.allowed() === true
       const answer = await waitFor(ctx, {
         callId,
         tool: tool.name,
@@ -637,8 +659,12 @@ export function createPermissionLayer(deps: {
         args: {
           ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {}),
           // "I need <app>, which you're using" (decisions §92.2): the card says Go on and Stop.
-          ...(kind === 'wait' ? { buttons: { yes: 'Go on', no: 'Stop' } } : {})
+          ...(kind === 'wait' ? { buttons: { yes: 'Go on', no: 'Stop' } } : {}),
+          // After a preview the card comes back with Do it and Cancel (decisions §92.5).
+          ...(kind === 'do-it' ? { buttons: { yes: 'Do it', no: 'Cancel' } } : {}),
+          ...(preview ? { buttons: { preview: 'Show me first' } } : {})
         },
+        ...(preview ? { preview: true } : {}),
         canAlways: false,
         laptopOnly: true,
         // Where a paired device may answer after a second factor (decisions §89.6): the plan
@@ -648,6 +674,17 @@ export function createPermissionLayer(deps: {
         ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
+      // Show me first is not a yes: the plan isn't approved, and nothing may be done. The
+      // service asks whether that was the answer, once, and then only shows.
+      if (answer === 'preview') {
+        previews.add(ctx.taskId)
+        activity(
+          ctx,
+          'approval',
+          tool.name,
+          'You chose Show me first: Titan shows on your screen what it would do, and does nothing.'
+        )
+      }
       return answer === 'approve' || answer === 'always'
     }
 
@@ -658,6 +695,7 @@ export function createPermissionLayer(deps: {
     const says: TaskSays = {
       said: () => ownWords(ctx.taskId),
       recording: () => isAiReplay(store.getTask(ctx.taskId)?.title),
+      takePreview: () => previews.delete(ctx.taskId),
       log: (summary) => activity(ctx, 'tool', tool.name, summary, 'you (your message)')
     }
 
@@ -1837,6 +1875,20 @@ export function createPermissionLayer(deps: {
       pending.resolve(answer)
     },
 
+    showFirst(approvalId) {
+      const approval = store.getApproval(approvalId)
+      if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
+      if (approval.status !== 'pending')
+        throw new ApprovalError('CONFLICT', 'That approval was already answered.')
+      const pending = waiting.get(approvalId)
+      if (!pending) throw new ApprovalError('CONFLICT', 'That task is no longer waiting.')
+      if (!pending.preview)
+        throw new ApprovalError('FORBIDDEN', 'This card has no “Show me first”.')
+      // Not a yes: the card is closed as not approved, and the task only shows.
+      store.answerApproval(approvalId, 'denied', 'window (show me first)')
+      pending.resolve('preview')
+    },
+
     secondFactorAllowed(approvalId) {
       const approval = store.getApproval(approvalId)
       const pending = waiting.get(approvalId)
@@ -1928,6 +1980,7 @@ export function createPermissionLayer(deps: {
     },
 
     computerControl: (taskId, n) => services.computer?.control?.(taskId, n) ?? null,
+    computerPreviewing: (taskId) => services.computer?.previewing?.(taskId) === true,
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.

@@ -161,6 +161,17 @@ function cardButtons(input: Record<string, unknown>): { yes: string; no: string 
   return { yes: b.yes, no: b.no }
 }
 
+/**
+ * The plan card of a task that uses desktop apps may offer a third button, "Show me first"
+ * (decisions §92.5): Titan marks on the screen what it would do, and does nothing.
+ */
+function previewButton(input: Record<string, unknown>): string | null {
+  const b = input.buttons as { preview?: unknown } | undefined
+  return b && typeof b.preview === 'string' && b.preview.trim() && b.preview.length <= 24
+    ? b.preview
+    : null
+}
+
 export function ApprovalCard({
   approval,
   onAnswer,
@@ -185,6 +196,7 @@ export function ApprovalCard({
   const counts = diff ? diffCounts(diff) : null
   // A card may name its own two buttons (decisions §92.2: "Go on" and "Stop").
   const buttons = cardButtons(approval.input)
+  const preview = client ? previewButton(approval.input) : null
   return (
     <div className="approval" role="group" aria-label="Approval needed">
       <p className="approval-q">
@@ -236,6 +248,19 @@ export function ApprovalCard({
         {approval.canAlways && (
           <button className="btn" onClick={() => onAnswer(approval.id, 'always')}>
             {approval.alwaysLabel ?? 'Always in this task'}
+          </button>
+        )}
+        {preview && client && (
+          <button
+            className="btn"
+            title="Titan marks on your screen where it would click and what it would type. Nothing is done until you say Do it."
+            onClick={() =>
+              void client
+                .send('POST', `/v1/approvals/${approval.id}`, { answer: 'preview' })
+                .catch(() => undefined)
+            }
+          >
+            {preview}
           </button>
         )}
         <button className="btn" onClick={() => onAnswer(approval.id, 'deny')}>

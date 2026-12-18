@@ -688,6 +688,9 @@ export function createRuntime(deps: {
      */
     async function riskCheck(call: ToolCall): Promise<CallOutcome | null> {
       if (desktopCapUsd === null || !isAction(call.name)) return null
+      // Show me first (decisions §92.5): the step is drawn, not done, so there is nothing
+      // to check yet. It is checked when it runs for real, after Do it.
+      if (permissions.computerPreviewing(taskId)) return null
       // What the user said themself (an instant phrase, §90.8) isn't put to the small model.
       if (call.id.startsWith(PHRASE_ID)) return null
       const n = call.input['control']
@@ -771,6 +774,8 @@ export function createRuntime(deps: {
       const mayUse = !known || agentMayUse(agent!.def, known, { isPart: agent!.isPart })
       // The small model may add a card in front of the step. It never takes one away:
       // a step it has nothing against goes through the permission layer as always.
+      // A step shown in a preview did nothing: the check between turns doesn't count it.
+      const shownOnly = permissions.computerPreviewing(taskId)
       const flagged = mayUse ? await riskCheck(call) : null
       const outcome = flagged
         ? flagged
@@ -788,7 +793,8 @@ export function createRuntime(deps: {
       if (
         desktopCapUsd !== null &&
         call.name.startsWith('computer_') &&
-        !call.id.startsWith(PHRASE_ID)
+        !call.id.startsWith(PHRASE_ID) &&
+        !shownOnly
       )
         turnActs.push({ call, outcome })
       if (outcome.status === 'done' && call.name === 'computer_plan') {

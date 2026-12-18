@@ -79,6 +79,13 @@ export const computerPlan = defineTool<{ plan: string; apps: string[] }>({
       (a): a is string => typeof a === 'string'
     )
     const approved = await ctx.computer.plan(input.plan, apps)
+    // Show me first (decisions §92.5): the plan is not approved. Every action is drawn on
+    // the user's screen instead of being done, until they say Do it.
+    if (ctx.computer.previewing())
+      return {
+        output: `The user chose "Show me first" on the plan card: the plan is NOT approved yet. Apps: ${approved.join('; ')}. Look at the screen (computer_look), then take the steps you would take on that screen, in order. Each one is drawn on the user's screen as a numbered mark where it would land, with the text it would type, and is not done: the screen stays the same, so show only the steps this screen allows. Then look at the screen again: the user is asked Do it or Cancel.`,
+        summary: 'Showing first: what Titan would do is marked on the screen, and nothing is done'
+      }
     return {
       output: `The user approved the plan. Apps: ${approved.join('; ')}. Take a screenshot or read the controls to begin. ${
         ctx.computer.oneApproval()
