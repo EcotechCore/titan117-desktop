@@ -251,6 +251,14 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           'computer use desktop apps excel never use view only full raise browser banking limit per task screenshots mouse keyboard'
       },
       {
+        id: 'protections',
+        label: 'Protections',
+        icon: 'shield',
+        view: page('protections'),
+        words:
+          'protections approvals ask approve deny permission allow private data folders plan card paying deleting safety security'
+      },
+      {
         id: 'updates',
         label: 'Updates',
         icon: 'down',

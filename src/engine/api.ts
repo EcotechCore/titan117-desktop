@@ -64,6 +64,7 @@ import { AndroidError } from './lib/apps/android'
 import { GitError } from './lib/git'
 import { PermissionError } from './lib/folders'
 import { checkChange, ComputerSettingsError } from './lib/computer/settings'
+import { checkProtections, type Protections } from '../shared/protections'
 import { GUIDE_LAPTOP_ONLY, isGuideAsk } from './lib/computer/guide'
 import { AutomationError } from './lib/automation/schedule'
 import { MarketingError } from './lib/marketing/brand'
@@ -255,6 +256,8 @@ export function createApi(deps: {
     call(id: string, method: string, args: unknown): unknown
   }
   /** Laptop-only categories answered remotely after a second factor (decisions §65.7). */
+  /** The protections the user switched on; none by default. */
+  protections?: { get(): Protections; set(next: Protections): void }
   remoteSecondFactor?: {
     get(): string[]
     set(next: string[]): void
@@ -1743,6 +1746,18 @@ export function createApi(deps: {
         // `send` refuses a running task, and its first step can't reach a tool before this.
         store.clearAllows(id)
         return { task }
+      }
+
+      // What Titan asks about and holds back from. Only the window changes it: there is no
+      // tool and no remote command for it.
+      case 'GET protections':
+        return { protections: need(deps.protections).get() }
+
+      case 'PUT protections': {
+        const change = checkProtections(body)
+        if (!change) throw new ApiError(400, 'BAD_REQUEST', 'Each protection is on or off.')
+        need(deps.protections).set({ ...need(deps.protections).get(), ...change })
+        return { protections: need(deps.protections).get() }
       }
 
       // The laptop's own switches for those categories; only the window changes them.

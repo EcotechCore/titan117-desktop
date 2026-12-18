@@ -4,6 +4,7 @@
  * Tools never import `fs`: they get a `FileAccess` from the permission layer.
  */
 import { promises as fs, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 
 export class PermissionError extends Error {
@@ -111,6 +112,11 @@ export interface FolderPolicy {
   localOnly?: string[]
   /** Called when a tool reads inside a local-models-only folder. */
   onLocalOnly?: () => void
+  /**
+   * The "folders" protection is off: a path may be anywhere on the laptop, saved logins
+   * included. The app's own files stay off-limits, and read-only folders stay read-only.
+   */
+  anywhere?: boolean
 }
 
 /** The read-only and local-only rules on a resolved path (decisions §51). */
@@ -159,16 +165,19 @@ export function isInsideFolder(child: string, parent: string): boolean {
 async function resolveAllowedPath(policy: FolderPolicy, path: string): Promise<string> {
   if (typeof path !== 'string' || path.length === 0 || path.includes('\0'))
     throw new PermissionError('That is not a valid path.')
-  if (policy.allowed.length === 0)
+  if (policy.allowed.length === 0 && !policy.anywhere)
     throw new PermissionError('No folder is allowed yet. Choose a folder first.')
 
-  const absolute = isAbsolute(path) ? resolve(path) : resolve(policy.allowed[0], path)
+  // With no folder chosen and no folder protection, a relative path starts at the user's home.
+  const absolute = isAbsolute(path) ? resolve(path) : resolve(policy.allowed[0] ?? homedir(), path)
   const real = await realTarget(absolute)
   const realCmp = comparable(real)
 
   for (const core of policy.core)
     if (isInside(realCmp, comparable(core)))
       throw new PermissionError('The app and its own data are off-limits to agents.')
+
+  if (policy.anywhere) return real
 
   const home = policy.allowed.find((folder) => isInside(realCmp, comparable(folder)))
   if (!home) throw new PermissionError(`"${path}" is outside the folders you allowed.`)

@@ -38,6 +38,12 @@ import type { SpeechAccess } from './lib/speech'
 import { createTaskNet, hostsIn, type TaskNet } from './lib/web'
 import { createMemoryAccess, MemoryError, type MemoryAccess, type MemoryStore } from './memory'
 import { createTaskPrivacy, type TaskPrivacy } from './privacy'
+import {
+  ALL_PROTECTIONS,
+  NOT_ASKED,
+  type ProtectionKey,
+  type Protections
+} from '../shared/protections'
 import type { RecordAccess, RecordStore } from './records'
 import type { Store } from './store'
 import { checkInput, type Assessment, type ToolContext } from './tools/lib/define-tool'
@@ -375,8 +381,14 @@ export function createPermissionLayer(deps: {
   services?: Services
   /** The categories the user switched on for a second factor (decisions §65.7). */
   remoteSecondFactor?: () => RemoteCategory[]
+  /**
+   * Which protections the user switched on. The engine passes the saved ones, where the
+   * default is none; a layer not told assumes them all.
+   */
+  protections?: () => Protections
 }): PermissionLayer {
   const { tools, store, log } = deps
+  const protections = (): Protections => deps.protections?.() ?? ALL_PROTECTIONS
   const services = deps.services ?? {}
   const waiting = new Map<string, Waiting>()
   const states = new Map<string, TaskState>()
@@ -481,6 +493,20 @@ export function createPermissionLayer(deps: {
 
   /** Tasks whose plan card was just answered "Show me first" (decisions §92.5). */
   const previews = new Set<string>()
+
+  /** Nothing is private to a task while the user has that protection switched off. */
+  const NOT_PRIVATE: TaskPrivacy = {
+    isPrivate: false,
+    sources: [],
+    saw: () => undefined,
+    leak: () => null
+  }
+  /**
+   * What the task has read that must not leave: tracked always, so switching the protection
+   * on takes effect in a running task, but only looked at while it is on.
+   */
+  const privacyOf = (taskId: string): TaskPrivacy =>
+    protections().privateData ? stateOf(taskId).privacy : NOT_PRIVATE
   /** Tasks whose message the talk key heard, and the words (decisions §92.7). */
   const heardWords = new Map<string, string>()
   /** The calls that showed the user a card while they ran. */
@@ -506,8 +532,19 @@ export function createPermissionLayer(deps: {
       elsewhere?: Promise<boolean>
       /** The plan card of computer use offers "Show me first" (decisions §92.5). */
       preview?: boolean
+      /**
+       * The protection this card belongs to. While the user has it switched off (the
+       * default) the card is not shown and the answer is yes. Left out for a card that is
+       * no protection: the user's own rule, or Titan asking for the mouse back.
+       */
+      protects?: ProtectionKey
     }
   ): Promise<ApprovalAnswer | 'cancelled' | 'preview'> {
+    if (input.protects && !protections()[input.protects]) {
+      if (ctx.signal.aborted) return 'cancelled'
+      activity(ctx, 'approval', input.tool, `Not asked: ${input.summary}`, NOT_ASKED)
+      return 'approve'
+    }
     askedCalls.add(input.callId)
     const approval = store.createApproval({
       taskId: ctx.taskId,
@@ -579,7 +616,7 @@ export function createPermissionLayer(deps: {
     if (ruled?.refuse) return { allowed: false, why: ruled.refuse }
     if (ruled?.ask) assessment = stricter(assessment, ruled.ask)
     // Private content on its way out is blocked before the user is even asked (security.md A3).
-    const leak = assessment.outgoing ? stateOf(ctx.taskId).privacy.leak(assessment.outgoing) : null
+    const leak = assessment.outgoing ? privacyOf(ctx.taskId).leak(assessment.outgoing) : null
     if (leak)
       return {
         allowed: false,
@@ -596,7 +633,11 @@ export function createPermissionLayer(deps: {
 
     if (risk === 'external' || (risk === 'write' && !allowedBefore)) {
       const canAlways = risk === 'write' && !assessment.alwaysAsks
+      // The user's own rule, or their agent's "always ask" list, asks whatever is switched off.
+      const own = !!ruled?.ask || !!given.byUser
+      const quiet = !own && !protections().approvals
       const answer = await waitFor(ctx, {
+        ...(own ? {} : { protects: 'approvals' as const }),
         callId,
         tool: name,
         risk,
@@ -624,7 +665,7 @@ export function createPermissionLayer(deps: {
         if (standing) store.addStanding(standing.folder, standing.command)
         else store.allowAlways(ctx.taskId, name)
       }
-      return { allowed: true, approvedBy: 'you' }
+      return { allowed: true, approvedBy: quiet ? NOT_ASKED : 'you' }
     }
     if (risk === 'write')
       return {
@@ -659,6 +700,16 @@ export function createPermissionLayer(deps: {
       // preview: the yes is given on those exact words.
       const spoken = kind === 'plan' || kind === 'do-it' ? heardWords.get(ctx.taskId) : undefined
       const words = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      // Which protection the card is: none for the user's own rule, for Titan asking for
+      // the mouse back, and for the card after a preview the user asked for.
+      const protects: ProtectionKey | undefined =
+        ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it'
+          ? undefined
+          : kind === 'plan' || kind === 'app'
+            ? 'computerPlan'
+            : kind === 'final'
+              ? 'finalSteps'
+              : 'approvals'
       const summary = spoken ? `${HEARD_LABEL} “${spoken}”\n${words}` : words
       if (kind === 'pause') pausedCalls.add(callId)
       // "Show me first" (decisions §92.5) is offered on the plan card of a task started at
@@ -670,6 +721,7 @@ export function createPermissionLayer(deps: {
         !isAiReplay(store.getTask(ctx.taskId)?.title) &&
         services.computer?.overlay?.allowed() === true
       const answer = await waitFor(ctx, {
+        ...(protects ? { protects } : {}),
         callId,
         tool: tool.name,
         risk: 'external',
@@ -720,13 +772,14 @@ export function createPermissionLayer(deps: {
 
     const net: TaskNet = createTaskNet({
       taskId: ctx.taskId,
-      privacy: state.privacy,
+      privacy: privacyOf(ctx.taskId),
       sites: store.sites,
       fetch: services.fetch,
       enginePorts: services.enginePorts ?? (() => []),
       log: (summary) => activity(ctx, 'tool', tool.name, summary),
       ask: async ({ summary }) => {
         const answer = await waitFor(ctx, {
+          protects: 'privateData',
           callId,
           tool: 'open_site',
           risk: 'external',
@@ -749,7 +802,7 @@ export function createPermissionLayer(deps: {
           toolApi: () => services.toolApi?.(ctx.taskId) ?? null,
           guard(commandLine, network) {
             if (!network) return
-            const leak = state.privacy.leak(commandLine)
+            const leak = privacyOf(ctx.taskId).leak(commandLine)
             if (leak)
               throw new PermissionError(
                 `Blocked: this command would send private content (from ${leak.source}) over the internet. Nothing ran.`
@@ -1164,7 +1217,7 @@ export function createPermissionLayer(deps: {
     const online: SearchAccess | null = p.search
       ? needService(searchService, 'Web search').forAgent(ctx.agent, (query) => {
           // A query is a request too: private passages never leave in one (security.md A3).
-          const leak = state.privacy.leak(query)
+          const leak = privacyOf(ctx.taskId).leak(query)
           if (leak)
             throw new PermissionError(
               `Blocked: this search would send private content (from ${leak.source}). Nothing was sent.`
@@ -1408,6 +1461,7 @@ export function createPermissionLayer(deps: {
             const real = await appFolder(folder)
             const name = appService().info(real).title
             const answer = await waitFor(ctx, {
+              protects: 'approvals',
               callId: `${callId}-plan`,
               tool: 'app_plan',
               risk: 'write',
@@ -1781,7 +1835,9 @@ export function createPermissionLayer(deps: {
         assessment = {
           ...assessment,
           risk: assessment.risk === 'read' ? 'write' : assessment.risk,
-          alwaysAsks: true
+          alwaysAsks: true,
+          // The user's own choice for this agent: it asks whatever protections are off.
+          byUser: true
         }
       const gated = await gate(
         ctx,
@@ -1978,6 +2034,7 @@ export function createPermissionLayer(deps: {
 
     async askSpend(ctx, summary) {
       const answer = await waitFor(ctx, {
+        protects: 'spendLimit',
         callId: `spend-${ctx.taskId}-${Date.now()}`,
         tool: COST_LIMIT,
         risk: 'read',
@@ -2000,6 +2057,7 @@ export function createPermissionLayer(deps: {
     async askCheck(ctx, summary) {
       const answer = await waitFor(ctx, {
         callId: `check-${ctx.taskId}-${Date.now()}`,
+        protects: 'finalSteps',
         tool: QUICK_CHECK,
         risk: 'external',
         summary,

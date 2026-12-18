@@ -129,7 +129,14 @@ describe('Settings', () => {
       ['Account', ['Profile', 'Plan and credits', 'Remote control']],
       [
         'This computer',
-        ['Engine and health', 'Ask about the screen', 'Browser profiles', 'Computer use', 'Updates']
+        [
+          'Engine and health',
+          'Ask about the screen',
+          'Browser profiles',
+          'Computer use',
+          'Protections',
+          'Updates'
+        ]
       ],
       ['Customize', ['Memory', 'Skills', 'Connectors', 'Models and keys', 'Web search', 'Add-ons']]
     ])
@@ -187,7 +194,14 @@ describe('Settings', () => {
   })
 
   it('matches a group by its title', () => {
-    expect(ids('this computer')).toEqual(['engine', 'screen', 'profiles', 'computer', 'updates'])
+    expect(ids('this computer')).toEqual([
+      'engine',
+      'screen',
+      'profiles',
+      'computer',
+      'protections',
+      'updates'
+    ])
   })
 
   it('returns nothing for a word no page has', () => {

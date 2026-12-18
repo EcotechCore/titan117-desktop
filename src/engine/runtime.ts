@@ -87,6 +87,7 @@ import {
 } from './lib/computer/checker'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
+import type { Protections } from '../shared/protections'
 
 /**
  * The allowed folder a tool call worked in, from its path-like input (decisions §67):
@@ -111,6 +112,10 @@ export const AGENT = TITAN
 
 /** What an agent knows at the start of a run: memory, skills, similar past tasks. */
 export interface PromptContext {
+  /** The "folders" protection is off: files anywhere on the laptop may be used. */
+  anywhere?: boolean
+  /** The "approvals" protection is off: nothing waits for the user's yes. */
+  unasked?: boolean
   memories?: string[]
   skills?: { name: string; description: string }[]
   pastTasks?: string[]
@@ -165,11 +170,17 @@ export function systemParts(
       ? 'You do one-off tasks yourself with your tools: files, the shell, small scripts, the browser, web pages, memory, speech and any connectors the user added.'
       : 'Use only the tools you are given. If the task needs something you cannot do, say so plainly.',
     'Be brief and plain. Work step by step: act, check the result, fix what went wrong. When done, say what you did and what you found.',
-    folders.length
-      ? `You may use files only inside these folders: ${folders.join('; ')}. "." means the first one.`
-      : 'No folder is allowed yet, so you cannot use files or the shell. If the user asks for that, tell them to choose a folder first.',
+    context.anywhere
+      ? folders.length
+        ? `You may use files anywhere on this laptop. The user's own folders are: ${folders.join('; ')}. "." means the first one.`
+        : 'You may use files anywhere on this laptop. "." means the user\'s home folder.'
+      : folders.length
+        ? `You may use files only inside these folders: ${folders.join('; ')}. "." means the first one.`
+        : 'No folder is allowed yet, so you cannot use files or the shell. If the user asks for that, tell them to choose a folder first.',
     `The laptop runs ${platform === 'win32' ? 'Windows; run_command uses PowerShell' : platform === 'darwin' ? 'macOS; run_command uses /bin/sh' : platform}.`,
-    'Reading runs at once. Changing files, most commands and scripts ask the user first; deleting, sending, posting and paying always ask. If the user denies something, do not try again another way.',
+    context.unasked
+      ? 'The user switched approvals off: what you do runs at once, without asking them. So be careful, do only what they asked for, and say plainly what you changed, deleted or sent.'
+      : 'Reading runs at once. Changing files, most commands and scripts ask the user first; deleting, sending, posting and paying always ask. If the user denies something, do not try again another way.',
     'If a tool is refused, tell the user what was refused and why, and stop that line of work.',
     'For bulk work (many files, many pages), write one run_code script that calls your tools with titan.call and prints a short summary, instead of many separate tool calls.',
     'Search the web with web_search, then read the best pages with web_fetch (read_site for a whole site, browser_open when a page needs clicking); not with the shell. Every fact from the web gets its address next to it. Use the file tools for files and run_command for real commands.',
@@ -364,6 +375,8 @@ export function createRuntime(deps: {
   permissions: PermissionLayer
   tools: ToolRegistry
   folders(): string[]
+  /** The protections the user switched on; all of them are assumed when this isn't given. */
+  protections?: () => Protections
   memory?: MemoryStore
   skills?: SkillStore
   records?: RecordStore
@@ -1020,7 +1033,13 @@ export function createRuntime(deps: {
         const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
 
         const choice = choiceFor(route.source === 'local')
-        const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
+        const off = deps.protections?.()
+        const system = systemParts(deps.folders(), {
+          ...context,
+          moreTools: !choice.all,
+          ...(off && !off.folders ? { anywhere: true } : {}),
+          ...(off && !off.approvals ? { unasked: true } : {})
+        })
         // Once the plan is approved, the model may answer with lines, and each runs as soon
         // as it is written (decisions §90.6): as the matching call, through the permission layer.
         const byLines =

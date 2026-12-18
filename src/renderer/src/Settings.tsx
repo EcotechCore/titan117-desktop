@@ -10,6 +10,7 @@ import type { CloudModel, EngineState, OwnKeyModel, SetupState } from '../../sha
 import { shortcutLabel } from '../../shared/shortcut'
 import { BrowserProfiles } from './BrowserProfiles'
 import { ComputerUse } from './ComputerUse'
+import { ProtectionsView } from './Protections'
 import type { EngineClient } from './engine'
 import { filterSettings, PLAN_NAME, settingsEntryFor } from './frame-lib'
 import { ScreenAskRow } from './ScreenAsk'
@@ -134,6 +135,10 @@ const PAGES: Record<SettingsPage, { title: string; desc: string }> = {
     title: 'Computer use',
     desc: 'What Titan may do in your desktop apps. Only you can change this, on this computer.'
   },
+  protections: {
+    title: 'Protections',
+    desc: 'What Titan asks you about and holds back from. All are off until you switch them on. Only you can change this, on this computer.'
+  },
   updates: { title: 'Updates', desc: 'Titan117 downloads updates and installs them on restart.' }
 }
 
@@ -214,6 +219,7 @@ export function SettingsPageView({
           onProblem={onProblem}
         />
       )}
+      {page === 'protections' && <ProtectionsView client={client} onProblem={onProblem} />}
       {page === 'updates' && <Updates version={engine.appVersion} />}
     </div>
   )

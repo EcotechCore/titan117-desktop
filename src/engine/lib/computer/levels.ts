@@ -253,13 +253,20 @@ export function builtInLevel(facts: AppFacts): AppLevel {
 export function levelFor(
   facts: AppFacts,
   settings: ComputerSettings,
-  own: string[] = []
+  own: string[] = [],
+  /**
+   * Whether our own view-only and click-only limits apply (the "app limits" protection).
+   * Off, a browser, a money app or an editor is used in full. Our never list (terminals,
+   * admin tools, password managers) and the user's own stay either way.
+   */
+  limits = true
 ): AppLevel {
   if (own.some((path) => same(path, facts.path))) return 'never'
   const built = builtInLevel(facts)
   if (built === 'never') return 'never'
   // Never goes by the place alone: stricter is always safe.
   if (settings.never.some((choice) => same(choice.path, facts.path))) return 'never'
+  if (!limits) return 'full'
   if (built === 'view' && settings.raised.some((choice) => stillThe(choice, facts))) return 'full'
   return built
 }

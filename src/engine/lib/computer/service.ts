@@ -345,7 +345,8 @@ export interface ComputerHost {
  * §92.2); the card's buttons are Go on and Stop.
  */
 /** `do-it`: the card that comes back after Show me first, with Do it and Cancel (decisions §92.5). */
-export type ComputerCardKind = 'plan' | 'final' | 'pause' | 'wait' | 'do-it'
+/** `app`: an app that wasn't on the plan, which belongs with the plan card. */
+export type ComputerCardKind = 'plan' | 'final' | 'pause' | 'wait' | 'do-it' | 'app'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -644,6 +645,8 @@ export function createComputerHost(deps: {
   settings(): ComputerSettings
   /** Titan117's own programs: never used, never shown. */
   own(): string[]
+  /** Whether our own view-only and click-only limits apply; they do when this isn't given. */
+  appLimits?(): boolean
   /** Esc twice or the bar's Stop: the task is stopped. */
   onStop?(taskId: string): void
   /** The laptop is locked and the task waits (true), or it was unlocked and goes on (false). */
@@ -830,7 +833,7 @@ export function createComputerHost(deps: {
       name: appName(f),
       signer: f.signer,
       builtIn: own ? 'never' : builtInLevel(f),
-      level: levelFor(f, deps.settings(), deps.own()),
+      level: levelFor(f, deps.settings(), deps.own(), deps.appLimits?.() ?? true),
       raiseWarning: !own && canRaise(f) ? raiseWarning(f) : null,
       own
     }
@@ -838,7 +841,7 @@ export function createComputerHost(deps: {
 
   async function levelOf(path: string): Promise<{ facts: AppFacts; level: AppLevel }> {
     const f = await factsOf(path)
-    return { facts: f, level: levelFor(f, deps.settings(), deps.own()) }
+    return { facts: f, level: levelFor(f, deps.settings(), deps.own(), deps.appLimits?.() ?? true) }
   }
 
   /** Waits while the laptop is locked. The helper is asked too: an event can be missed. */
@@ -1646,7 +1649,10 @@ export function createComputerHost(deps: {
           deps.vm ||
           named ||
           (await card(
-            `Let Titan also use ${name} in this task? ${name} wasn't on the plan${session.strict ? '' : " and your message doesn't name it"}. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`
+            `Let Titan also use ${name} in this task? ${name} wasn't on the plan${session.strict ? '' : " and your message doesn't name it"}. It would be ${levelWords(level)}${warning ? ` (${name} ${warning})` : ''}.`,
+            undefined,
+            undefined,
+            'app'
           ))
         if (!yes)
           throw new PermissionError(`You didn't allow ${name} for this task. Nothing was done.`)

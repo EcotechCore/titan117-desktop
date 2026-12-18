@@ -5,6 +5,7 @@
  */
 import { randomBytes } from 'node:crypto'
 import { tmpdir } from 'node:os'
+import { readProtections, type Protections } from '../../shared/protections'
 import { dirname, extname, join } from 'node:path'
 import { readFile, stat } from 'node:fs/promises'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -243,6 +244,8 @@ export interface Engine {
   port: number
   token: string
   addFolder(path: string): string[]
+  /** Switch protections on or off, as Settings → Protections does. */
+  setProtections(next: Protections): void
   removeFolder(path: string): string[]
   setAccount(account: AccountState): void
   /** The user's own API keys; only providers present have one. */
@@ -411,6 +414,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     }
   })
   const folders = (): string[] => getMeta<string[]>(db, 'folders', [])
+  // What Titan asks about and holds back from: nothing, until the user switches it on.
+  const protections = (): Protections => readProtections(getMeta<unknown>(db, 'protections', null))
 
   // The folder agent (§7): document folders, their index, and search by meaning on the laptop.
   const embedder: Embedder | null =
@@ -431,6 +436,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     return {
       allowed: folders(),
       core,
+      ...(protections().folders ? {} : { anywhere: true }),
       readOnly: docs.filter((f) => f.readOnly).map((f) => f.path),
       localOnly: docs.filter((f) => f.localOnly).map((f) => f.path)
     }
@@ -624,6 +630,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       helper: () => startHelper(options.computerHelper ?? ''),
       problem: () => helperProblem(options.computerHelper),
       settings: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)),
+      appLimits: () => protections().appLimits,
       own: () => [process.execPath, ...(options.computerHelper ? [options.computerHelper] : [])],
       onStop: (taskId) => stopTask(taskId),
       onLocked: (taskId, locked) => lockedTask(taskId, locked),
@@ -838,6 +845,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     store,
     log,
     folders: policy,
+    protections,
     // Laptop-only categories the user lets be answered remotely with a second factor (decisions §65.7).
     remoteSecondFactor: () =>
       getMeta<RemoteCategory[]>(db, 'remoteSecondFactor', []).filter((c) =>
@@ -1190,13 +1198,21 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     onBusy: options.onBusy,
     budget: options.budget,
     limits,
-    computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
+    protections,
+    // No limit for one computer-use task unless that protection is on.
+    computerLimit: () =>
+      protections().spendLimit
+        ? readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd
+        : Infinity,
     // Claude Sonnet 5.5 on the user's Anthropic key unless they picked a model (decisions §89.7).
     computerLines: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).lines,
     computerGoOn: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).goOn,
     computerChecker: (taskModel) =>
       checkerModel({
-        setting: readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks,
+        // The quick checks only ever add an ask: they go with the final-steps protection.
+        setting: protections().finalSteps
+          ? readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks
+          : 'off',
         taskModel,
         hasAnthropicKey: !!ownKeys.anthropic,
         hasOpenAiKey: !!ownKeys.openai,
@@ -2116,6 +2132,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     apps: appView,
     sidebar: sidebarView,
     // Sync between laptops (decisions §65): records as they are, for the shell to seal.
+    protections: {
+      get: protections,
+      set: (next) => setMeta(db, 'protections', readProtections(next))
+    },
     remoteSecondFactor: {
       get: () => getMeta<string[]>(db, 'remoteSecondFactor', []),
       set: (next) => setMeta(db, 'remoteSecondFactor', next)
@@ -2411,6 +2431,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   return {
     port: server.port,
     token,
+    setProtections(next) {
+      setMeta(db, 'protections', readProtections(next))
+    },
     addFolder(path) {
       const real = realFolder(path)
       const current = folders()

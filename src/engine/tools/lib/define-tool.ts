@@ -521,6 +521,8 @@ export interface Assessment {
   standing?: { folder: string; command: string; label: string }
   /** On the always-ask list (decisions §33.1): asks every time, never "always". */
   alwaysAsks?: boolean
+  /** The asking is the user's own choice (their agent's "always ask" list), not a protection. */
+  byUser?: boolean
   /** Refused outright, with the reason. */
   refuse?: string
   /**
