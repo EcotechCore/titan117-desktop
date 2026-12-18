@@ -1,0 +1,235 @@
+// A screen that is always ready (decisions §90.5). While a task uses the desktop
+// a worker thread looks at the screen a few times a second and keeps a frame
+// only when a small grey thumbnail of it changed, plus one every two seconds or
+// so. A step takes the latest frame instead of waiting for a screenshot; after
+// an action it waits for the screen to change, or for a short settle time.
+//
+// Frames are drawn exactly as screenshots are (Actions.Compose): the task's
+// apps only, everything else black. They are held in memory only: nothing in
+// this file writes a file, and inside the virtual machine, where answers travel
+// as files, the watcher is refused (Program, "frames").
+//
+// The change gate (thumbnail size, threshold, heartbeat) is translated from
+// freefall's capture/gate.py (MIT; see SOURCES.md).
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Threading;
+
+namespace Titan117.Computer
+{
+    internal class Frame
+    {
+        public Shot Shot;
+        public long Seq;
+        /** When its pixels were taken, in milliseconds on the watcher's own clock. */
+        public long Tick;
+        /** Kept because the screen changed, not because time passed. */
+        public bool Changed;
+        public byte[] Thumb;
+    }
+
+    internal static class Frames
+    {
+        /** How often the screen is looked at. */
+        const int IntervalMs = 120;
+        /** A frame is kept at least this often, so a step never works from an old view. */
+        const int HeartbeatMs = 2000;
+        /** Mean difference of two grey thumbnails, 0 to 255, from which the screen counts as changed. */
+        const double Threshold = 1.5;
+        /** The latest this many are kept (decisions §89.7: the latest 3 go with each step). */
+        const int Keep = 3;
+        /** After a change, how long the screen must stay still before a step takes the frame. */
+        const int QuietMs = 150;
+        const int MaxSide = 1370;
+
+        static readonly object gate = new object();
+        static readonly object capturing = new object();
+        static readonly List<Frame> ring = new List<Frame>();
+        static readonly Stopwatch clock = Stopwatch.StartNew();
+        static Thread worker;
+        static volatile bool on;
+        /** Goes up when the task's apps change: a frame drawn under the old list is never kept. */
+        static int generation;
+        static long seq;
+        static long acted = -1, lastChange = -1, lastSeen = -1;
+        /** The last look differs from the newest kept frame, by less than a change. */
+        static bool dirty;
+
+        public static bool On { get { return on; } }
+
+        public static void Start()
+        {
+            lock (gate)
+            {
+                Drop();
+                on = true;
+                if (worker != null) return;
+                worker = new Thread(Work);
+                worker.IsBackground = true;
+                worker.SetApartmentState(ApartmentState.MTA);
+                worker.Start();
+            }
+        }
+
+        public static void Stop()
+        {
+            lock (gate)
+            {
+                on = false;
+                Drop();
+                Monitor.PulseAll(gate);
+            }
+        }
+
+        /** The task's apps changed: what was kept may show a window that is no longer approved. */
+        public static void Reset()
+        {
+            lock (gate) { Drop(); }
+        }
+
+        /** Under the gate. */
+        static void Drop()
+        {
+            generation++;
+            ring.Clear();
+            dirty = false;
+            lastChange = lastSeen = -1;
+        }
+
+        /** An action was just done: the next step's frame must show the screen after it. */
+        public static void Acted()
+        {
+            lock (gate) { acted = clock.ElapsedMilliseconds; }
+        }
+
+        static void Work()
+        {
+            for (;;)
+            {
+                if (on)
+                {
+                    try { Capture(false); }
+                    catch { }
+                }
+                Thread.Sleep(IntervalMs);
+            }
+        }
+
+        /** Mean absolute difference of two grey thumbnails; 255 when there is nothing to compare with. */
+        static double Difference(byte[] a, byte[] b, out bool same)
+        {
+            same = false;
+            if (a == null || b == null || a.Length != b.Length) return 255.0;
+            long sum = 0;
+            for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
+            same = sum == 0;
+            return (double)sum / a.Length;
+        }
+
+        /** Looks at the screen once. The frame is kept when it changed, when time is up, or when asked for. */
+        static Frame Capture(bool force)
+        {
+            lock (capturing)
+            {
+                int drawnUnder;
+                Frame newest;
+                lock (gate)
+                {
+                    if (!on) return null;
+                    drawnUnder = generation;
+                    newest = ring.Count > 0 ? ring[ring.Count - 1] : null;
+                }
+                long tick = clock.ElapsedMilliseconds;
+                Rectangle screen;
+                int chosen, screens, shown;
+                using (Bitmap seen = Actions.Compose(0, out screen, out chosen, out screens, out shown))
+                {
+                    byte[] thumb = Actions.Thumb(seen);
+                    bool same;
+                    double score = Difference(newest == null ? null : newest.Thumb, thumb, out same);
+                    bool changed = score >= Threshold;
+                    bool heartbeat = newest == null || tick - newest.Tick >= HeartbeatMs;
+                    if (!changed && !heartbeat && !force)
+                    {
+                        lock (gate)
+                        {
+                            if (drawnUnder == generation) { dirty = !same; lastSeen = tick; }
+                        }
+                        return null;
+                    }
+                    Frame frame = new Frame();
+                    frame.Shot = Actions.Encode(seen, MaxSide, screen, chosen, screens, shown);
+                    frame.Tick = tick;
+                    frame.Changed = changed;
+                    frame.Thumb = thumb;
+                    lock (gate)
+                    {
+                        // Drawn under a list of apps that has changed since: thrown away.
+                        if (!on || drawnUnder != generation) return null;
+                        frame.Seq = ++seq;
+                        ring.Add(frame);
+                        while (ring.Count > Keep) ring.RemoveAt(0);
+                        dirty = false;
+                        lastSeen = tick;
+                        if (changed) lastChange = tick;
+                        Monitor.PulseAll(gate);
+                    }
+                    return frame;
+                }
+            }
+        }
+
+        /**
+         * The latest frame. After an action it waits until the screen changed and stood still
+         * again, or until `settleMs` passed since the action; a frame from before the action
+         * is never handed over.
+         */
+        public static Dictionary<string, object> Latest(int settleMs)
+        {
+            if (!on) throw new Refused("The screen isn't being watched: no task is using the desktop.");
+            settleMs = Math.Max(0, Math.Min(settleMs, 5000));
+            long waited = clock.ElapsedMilliseconds;
+            Frame frame = null;
+            bool settled = false;
+            lock (gate)
+            {
+                for (;;)
+                {
+                    if (!on) throw new Refused("The screen isn't being watched: no task is using the desktop.");
+                    long now = clock.ElapsedMilliseconds;
+                    Frame newest = ring.Count > 0 ? ring[ring.Count - 1] : null;
+                    long deadline = acted + settleMs;
+                    if (acted < 0 || now >= deadline)
+                    {
+                        // Nothing was done lately: the newest frame is the screen, unless a small change was seen since.
+                        if (newest != null && newest.Tick > acted && !dirty && lastSeen > acted) frame = newest;
+                        break;
+                    }
+                    if (newest != null && newest.Tick > acted && lastChange > acted)
+                    {
+                        long still = lastChange + QuietMs;
+                        if (now >= still)
+                        {
+                            if (!dirty) frame = newest;
+                            settled = true;
+                            break;
+                        }
+                        Monitor.Wait(gate, (int)Math.Max(1, Math.Min(still, deadline) - now));
+                        continue;
+                    }
+                    Monitor.Wait(gate, (int)Math.Max(1, Math.Min(deadline - now, IntervalMs)));
+                }
+            }
+            if (frame == null) frame = Capture(true);
+            if (frame == null) throw new Refused("The screen isn't being watched: no task is using the desktop.");
+            Dictionary<string, object> result = Actions.ShotResult(frame.Shot);
+            result["seq"] = frame.Seq;
+            result["changed"] = settled || frame.Changed;
+            result["waited"] = clock.ElapsedMilliseconds - waited;
+            result["age"] = clock.ElapsedMilliseconds - frame.Tick;
+            return result;
+        }
+    }
+}

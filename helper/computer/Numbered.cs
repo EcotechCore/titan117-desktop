@@ -1,0 +1,238 @@
+// Numbered controls (decisions §90.4). Each step's control list numbers its
+// controls, and an action may name "#N" instead of a point. The engine sends
+// back what the list remembered about that control (its id, name, kind, window
+// and place among its siblings); just before acting, the control is found again
+// here, and the action is refused when it is gone, has changed, or is now a
+// final-step control the user wasn't asked about. A named control is used
+// through UI Automation where it can be; otherwise the engine clicks its middle.
+//
+// The idea comes from freefall's element table and its "stale_target" refusal
+// (MIT; see SOURCES.md). The code is ours.
+using System;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using System.Windows.Automation;
+
+namespace Titan117.Computer
+{
+    /** Words on a control that make pressing it a final step: it sends, pays, publishes or deletes. */
+    internal static class FinalStep
+    {
+        // The same words as the engine's src/engine/lib/final-step.ts; a test keeps the two in step.
+        public const string Words = "publish|post|tweet|send|pay|buy|purchase|order|checkout|check out|place order|subscribe|donate|transfer|delete|remove account|confirm payment|submit payment|book now|sign up|register|launch|go live|share";
+        static readonly Regex pattern = new Regex("\\b(" + Words + ")\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        public static bool Is(string name)
+        {
+            return !string.IsNullOrEmpty(name) && pattern.IsMatch(name);
+        }
+    }
+
+    internal static class Numbered
+    {
+        const string Again = " Read the controls again.";
+
+        static string Str(Dictionary<string, object> t, string key)
+        {
+            object value;
+            return t != null && t.TryGetValue(key, out value) && value != null ? Convert.ToString(value) : "";
+        }
+
+        static int Int(Dictionary<string, object> t, string key, int fallback)
+        {
+            object value;
+            if (t == null || !t.TryGetValue(key, out value) || value == null) return fallback;
+            return (int)Math.Round(Convert.ToDouble(value));
+        }
+
+        static bool Flag(Dictionary<string, object> t, string key)
+        {
+            object value;
+            return t != null && t.TryGetValue(key, out value) && value != null && Convert.ToBoolean(value);
+        }
+
+        static string NameOf(AutomationElement e)
+        {
+            try { return Windows.Short(e.Current.Name); }
+            catch { return ""; }
+        }
+
+        static string IdOf(AutomationElement e)
+        {
+            try { return Windows.Short(e.Current.AutomationId); }
+            catch { return ""; }
+        }
+
+        static List<AutomationElement> All(AutomationElement root, Condition way)
+        {
+            List<AutomationElement> list = new List<AutomationElement>();
+            try
+            {
+                foreach (AutomationElement e in root.FindAll(TreeScope.Descendants, way)) list.Add(e);
+            }
+            catch { }
+            return list;
+        }
+
+        /**
+         * The control the list remembered, as it is now. Refused when its window is gone or no
+         * longer one of the task's, when the control can't be found, or when it isn't the same
+         * any more: another name, a password field now, switched off, or off the screen.
+         */
+        static AutomationElement Find(IntPtr hwnd, Dictionary<string, object> target, string what, out WindowInfo w, params string[] levels)
+        {
+            Watch.RequireRunning();
+            if (target == null) throw new Refused("No control was named.");
+            if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
+            w = Windows.Describe(hwnd);
+            Windows.Require(w, what, levels);
+            string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
+            int index = Int(target, "index", -1);
+            ControlType type = Replay.TypeOf(kind);
+            if (type == null) throw new Refused("That control can't be found again by its kind." + Again);
+            AutomationElement root;
+            try { root = AutomationElement.FromHandle(hwnd); }
+            catch { throw new Refused("That control is gone: its window can't be read." + Again); }
+            Condition ofKind = new PropertyCondition(AutomationElement.ControlTypeProperty, type);
+            List<AutomationElement> same = new List<AutomationElement>();
+            string nowNamed = null;
+            if (id.Length == 0 && name.Length == 0)
+            {
+                // Nothing to know it by but its kind and its place: what is at that place now must be of that kind, and still unnamed.
+                if (!target.ContainsKey("x") || !target.ContainsKey("y"))
+                    throw new Refused("That control has no name, id or place to find it again by." + Again);
+                int x = Int(target, "x", 0), y = Int(target, "y", 0);
+                WindowInfo there = Windows.RootAt(x, y);
+                if (there == null || there.Hwnd != hwnd) throw new Refused("That control is gone: another window is there now." + Again);
+                AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+                if (e == null || e.Current.ControlType != type || NameOf(e).Length > 0 || IdOf(e).Length > 0)
+                    throw new Refused("That control has changed since the controls were read." + Again);
+                same.Add(e);
+            }
+            else
+            {
+                List<AutomationElement> candidates = new List<AutomationElement>();
+                if (id.Length > 0)
+                    candidates = All(root, new AndCondition(new PropertyCondition(AutomationElement.AutomationIdProperty, id), ofKind));
+                else
+                    candidates = All(root, new AndCondition(new PropertyCondition(AutomationElement.NameProperty, name), ofKind));
+                // A name or id that was shortened for the list, or carries spaces at its ends: looked for among all of its kind.
+                if (candidates.Count == 0) candidates = All(root, ofKind);
+                foreach (AutomationElement e in candidates)
+                {
+                    if (IdOf(e) != id) continue;
+                    string current = NameOf(e);
+                    if (current == name) same.Add(e);
+                    else if (id.Length > 0 && nowNamed == null) nowNamed = current;
+                }
+            }
+            if (same.Count == 0)
+            {
+                if (nowNamed != null)
+                    throw new Refused("That control has changed since the controls were read: it was \"" + name + "\" and is now \"" + nowNamed + "\"." + Again);
+                throw new Refused("That control is gone: " + (name.Length > 0 ? "\"" + name + "\"" : "it") + " is no longer in the window." + Again);
+            }
+            AutomationElement found = same[0];
+            if (same.Count > 1)
+            {
+                // Several alike (rows of a list): only the one at the remembered place among its siblings.
+                found = null;
+                foreach (AutomationElement e in same)
+                    if (index >= 0 && Replay.SiblingIndex(e) == index) { found = e; break; }
+                if (found == null)
+                    throw new Refused("That control has changed since the controls were read: several are called that now." + Again);
+            }
+            AutomationElement.AutomationElementInformation c = found.Current;
+            if (Replay.IsPassword(found) != Flag(target, "password"))
+                throw new Refused("That control has changed since the controls were read: it is " + (Replay.IsPassword(found) ? "a password field now" : "no longer a password field") + "." + Again);
+            if (c.IsOffscreen) throw new Refused("That control is no longer on the screen." + Again);
+            if (!c.IsEnabled) throw new Refused("\"" + Windows.Short(c.Name) + "\" is switched off in the app right now." + Again);
+            return found;
+        }
+
+        static Dictionary<string, object> Describe(AutomationElement e, WindowInfo w)
+        {
+            Dictionary<string, object> d = Actions.Element(e);
+            d["hwnd"] = w.Hwnd.ToInt64();
+            d["window"] = Actions.Describe(w);
+            return d;
+        }
+
+        /** The control as it is now, without using it: the engine reads its name before a final step. */
+        public static Dictionary<string, object> Peek(IntPtr hwnd, Dictionary<string, object> target)
+        {
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "looking", out w, "full", "click", "view");
+            return Describe(e, w);
+        }
+
+        /**
+         * Presses, toggles, selects or opens the control through UI Automation. `done` false:
+         * it can't be used that way and has to be clicked at its middle. `asked`: the user
+         * approved this press as a final step; without it a control whose name is one is refused.
+         */
+        public static Dictionary<string, object> Press(IntPtr hwnd, Dictionary<string, object> target, bool asked)
+        {
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "clicking", out w, "full", "click");
+            Dictionary<string, object> d = Describe(e, w);
+            if (!asked && FinalStep.Is((string)d["name"]))
+                throw new Refused("\"" + d["name"] + "\" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.");
+            object pattern;
+            bool done = false;
+            if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
+            {
+                InvokePattern p = (InvokePattern)pattern;
+                done = Replay.Soon(delegate () { p.Invoke(); });
+                d["how"] = "invoke";
+            }
+            else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
+            {
+                TogglePattern p = (TogglePattern)pattern;
+                done = Replay.Soon(delegate () { p.Toggle(); });
+                d["how"] = "toggle";
+            }
+            else if (e.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern))
+            {
+                SelectionItemPattern p = (SelectionItemPattern)pattern;
+                done = Replay.Soon(delegate () { p.Select(); });
+                d["how"] = "select";
+            }
+            else if (e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
+            {
+                ExpandCollapsePattern p = (ExpandCollapsePattern)pattern;
+                done = Replay.Soon(delegate () { p.Expand(); });
+                d["how"] = "expand";
+            }
+            d["done"] = done;
+            if (done) Frames.Acted();
+            return d;
+        }
+
+        /** Sets a field's text. Never a password field. `done` false: click it and type instead. */
+        public static Dictionary<string, object> Fill(IntPtr hwnd, Dictionary<string, object> target, string text)
+        {
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "typing", out w, "full");
+            Dictionary<string, object> d = Describe(e, w);
+            if (Replay.IsPassword(e))
+                throw new Refused("That is a password field. Titan117 never types into one: the user types it.");
+            foreach (char ch in text)
+                if (ch < 32 && ch != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
+            object pattern;
+            bool done = false;
+            if (e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
+            {
+                ValuePattern p = (ValuePattern)pattern;
+                if (!p.Current.IsReadOnly)
+                {
+                    try { p.SetValue(text); done = true; }
+                    catch { done = false; }
+                }
+            }
+            d["done"] = done;
+            if (done) Frames.Acted();
+            return d;
+        }
+    }
+}

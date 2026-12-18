@@ -305,7 +305,9 @@ export function createAnthropic(deps: {
             costUsd: 0
           },
           via: 'via your Anthropic key',
-          raw: { source: 'anthropic', content: message.content as unknown[], prefix }
+          raw: { source: 'anthropic', content: message.content as unknown[], prefix },
+          // A reply cut short may end in half a line: a turn of lines never runs it (§90.6).
+          ...(message.stop_reason === 'max_tokens' ? { cutOff: true } : {})
         }
       } catch (error) {
         if (request.signal.aborted) throw error

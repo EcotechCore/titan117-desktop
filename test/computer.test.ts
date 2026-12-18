@@ -106,7 +106,8 @@ describe('app levels', () => {
       raised: [{ path: 'C:\\x\\chrome.exe', signer: '', name: '' }],
       never: [],
       taskLimitUsd: 1,
-      model: null
+      model: null,
+      lines: 'auto'
     })
     expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)
     expect(readSettings({ taskLimitUsd: 2.5 }).taskLimitUsd).toBe(2.5)
@@ -157,7 +158,7 @@ describe('a computer-use task', () => {
     expect(t.asked[0]).toContain('Copy the note into a mail')
     expect(t.asked[0]).toContain('Notes: full')
     expect(t.asked[0]).toContain('Google Chrome: view only')
-    expect(computer.commands.slice(-4)).toEqual(['policy', 'hide', 'bar', 'watch'])
+    expect(computer.commands.slice(-5)).toEqual(['policy', 'hide', 'bar', 'watch', 'frames'])
   })
 
   it('does nothing before a plan, and nothing when the plan is refused', async () => {

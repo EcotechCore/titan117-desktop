@@ -375,7 +375,15 @@ export interface ComputerUseSettings {
    * to keep the model the task started with, or the id of the model the user picked.
    */
   model: string | null
+  /**
+   * How a task's model acts in desktop apps (decisions §90.6). `lines`: short lines that
+   * run as it writes them. `tools`: tool calls only, as before. `auto`: lines, except for
+   * Claude on the user's own Anthropic key, which keeps Claude's computer toolset.
+   */
+  lines: ComputerLines
 }
+
+export type ComputerLines = 'auto' | 'lines' | 'tools'
 
 /** In `ComputerUseSettings.model`: always the model the task itself was started with. */
 export const COMPUTER_MODEL_OF_TASK = 'task'

@@ -505,6 +505,8 @@ namespace Titan117.Computer
             {
                 case "hello":
                     result["version"] = 1;
+                    // 1: the always-ready screen and numbered controls (decisions §90).
+                    result["speed"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -538,6 +540,8 @@ namespace Titan117.Computer
                     List<string> own = new List<string>();
                     if (c.ContainsKey("own")) foreach (object path in (IEnumerable)c["own"]) own.Add(Convert.ToString(path));
                     Windows.SetPolicy(apps, own);
+                    // A frame kept under the old list may show a window that is no longer approved.
+                    Frames.Reset();
                     result["apps"] = apps.Count;
                     return result;
                 }
@@ -656,6 +660,30 @@ namespace Titan117.Computer
                     result["cancelled"] = cancelled;
                     return result;
                 }
+                case "frames":
+                {
+                    // The always-ready screen (decisions §90.5), in memory only. Inside the virtual
+                    // machine answers travel as files, so no frame is ever made there.
+                    bool watching = Convert.ToBoolean(c["on"]);
+                    if (watching && exchange != null)
+                        throw new Refused("Frames are kept in memory only, and inside the virtual machine answers are files.");
+                    if (watching) Frames.Start();
+                    else Frames.Stop();
+                    result["on"] = Frames.On;
+                    return result;
+                }
+                case "frame":
+                    return Frames.Latest(Int(c, "settle", 500));
+                case "control-peek":
+                    return Numbered.Peek(Hwnd(c), Target(c));
+                case "control-press":
+                {
+                    object asked;
+                    return Numbered.Press(Hwnd(c), Target(c),
+                        c.TryGetValue("asked", out asked) && asked != null && Convert.ToBoolean(asked));
+                }
+                case "control-fill":
+                    return Numbered.Fill(Hwnd(c), Target(c), Str(c, "text"));
                 case "peek":
                     return Replay.Peek(Str(c, "path"), Target(c));
                 case "press":

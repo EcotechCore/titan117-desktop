@@ -1178,6 +1178,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     limits,
     computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
     // Claude Sonnet 5.5 on the user's Anthropic key unless they picked a model (decisions §89.7).
+    computerLines: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).lines,
     computerModel: (taskModel, agentModel) =>
       computerModel({
         taskModel,

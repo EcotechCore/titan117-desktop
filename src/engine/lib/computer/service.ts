@@ -42,6 +42,11 @@ export interface ComputerPicture {
   width: number
   height: number
   data: Buffer
+  /**
+   * A frame of the always-ready screen (decisions §90.5): held in memory only, for the
+   * task's model steps, and never written to disk.
+   */
+  frame?: true
 }
 
 /** What a click did, in words, with a small picture of the spot for the activity log (§89.10). */
@@ -116,6 +121,11 @@ export interface ComputerAccess {
   screenshot(screen?: number): Promise<{ picture: ComputerPicture; note: string }>
   controls(app?: string): Promise<string>
   /**
+   * The screen as it is now and the numbered controls of the window in front, in one go
+   * (decisions §90.4, §90.5): what a step is given after its lines ran.
+   */
+  look(): Promise<{ picture: ComputerPicture; note: string }>
+  /**
    * Replays a recording made in a desktop app, without AI (decisions §89.9): each step uses
    * its control through UI Automation; one that can't be reached that way is clicked, and
    * from then on the other windows hide and the user's own mouse pauses it.
@@ -138,7 +148,8 @@ export interface ComputerAccess {
     count?: number,
     hold?: string
   ): Promise<ClickDone>
-  type(text: string): Promise<string>
+  /** `into`: a control by its number, whose text is replaced. Without it, where the cursor is. */
+  type(text: string, into?: { control: number }): Promise<string>
   key(keys: string): Promise<string>
   scroll(
     target: Target,
@@ -210,6 +221,16 @@ interface Control {
   x?: number
   y?: number
   value?: string
+  /** The app's own id for it, and its place among the siblings of its kind: for finding it again. */
+  automationId?: string
+  index?: number
+}
+
+/** A numbered control as the helper found it again, just now. */
+interface Found extends Control {
+  window?: Window
+  /** It was used through UI Automation; false: it has to be clicked at its middle. */
+  done?: boolean
 }
 
 interface Approved {
@@ -225,6 +246,10 @@ interface Session {
   /** How the last screenshot maps onto the screen. */
   view: { left: number; top: number; sx: number; sy: number } | null
   controls: Control[]
+  /** The window the numbered controls were read from. */
+  controlsHwnd: number
+  /** The helper keeps the screen ready (decisions §90.5): a step takes its latest frame. */
+  frames: boolean
   paused: boolean
   stopped: boolean
   /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
@@ -273,6 +298,10 @@ const SPOT = 240
 const CLICK_CROP = 160
 /** The longest one wait lasts, in seconds. */
 const MAX_WAIT = 30
+/** After an action, the longest a step waits for the screen to change before it looks (decisions §90.5). */
+const SETTLE_MS = 500
+/** Controls whose text `type #N` may replace. A button is never "typed into": it would be pressed. */
+const FILLABLE = new Set(['Edit', 'Document', 'ComboBox', 'Spinner', 'DataItem'])
 
 const key = (path: string): string => path.toLowerCase()
 const quote = (text: string): string => `"${text.slice(0, 80)}"`
@@ -496,6 +525,8 @@ export function createComputerHost(deps: {
     deps.onUsing?.(false)
     if (!helper) return
     for (const [cmd, args] of [
+      // The frames go first: nothing of the screen is kept once the task is done with it.
+      ['frames', { on: false }],
       ['watch', { on: false }],
       ['bar', { text: '' }],
       ['restore', {}],
@@ -559,7 +590,7 @@ export function createComputerHost(deps: {
         session: Session,
         screen?: number
       ): Promise<{ picture: ComputerPicture; windows: number; screen: number; screens: number }> {
-        const shot = await theHelper().call<{
+        interface Shot {
           jpeg: string
           width: number
           height: number
@@ -570,7 +601,22 @@ export function createComputerHost(deps: {
           windows: number
           screen?: number
           screens?: number
-        }>('screenshot', { maxSide: 1370, ...(screen ? { screen } : {}) })
+        }
+        // The always-ready screen (decisions §90.5): the latest frame, which after an action
+        // is one from after the screen changed or settled. Another screen is asked for as before.
+        let shot: Shot | null = null
+        let frame = false
+        if (session.frames && !screen)
+          try {
+            shot = await theHelper().call<Shot>('frame', { settle: SETTLE_MS })
+            frame = true
+          } catch {
+            // No frame (the watcher stopped): a screenshot says why, if anything is wrong.
+          }
+        shot ??= await theHelper().call<Shot>('screenshot', {
+          maxSide: 1370,
+          ...(screen ? { screen } : {})
+        })
         session.view = {
           left: shot.left,
           top: shot.top,
@@ -582,7 +628,8 @@ export function createComputerHost(deps: {
             mime: 'image/jpeg',
             width: shot.width,
             height: shot.height,
-            data: Buffer.from(shot.jpeg, 'base64')
+            data: Buffer.from(shot.jpeg, 'base64'),
+            ...(frame ? { frame: true as const } : {})
           },
           windows: shot.windows,
           screen: shot.screen ?? 1,
@@ -593,12 +640,9 @@ export function createComputerHost(deps: {
       /** A screen point for what the model named. */
       async function point(session: Session, target: Target): Promise<{ x: number; y: number }> {
         if ('control' in target) {
-          const control = session.controls[target.control - 1]
-          if (!control || control.x === undefined || control.y === undefined)
-            throw new PermissionError(
-              `There is no control ${target.control} in the last list. Read the controls again.`
-            )
-          return { x: control.x, y: control.y }
+          // Found again just now: one that is gone or has changed is refused (decisions §90.4).
+          const found = await numbered(session, target.control, 'control-peek')
+          return middle(found, target.control)
         }
         if (!session.view) await shoot(session)
         const view = session.view!
@@ -616,11 +660,61 @@ export function createComputerHost(deps: {
       }
 
       /**
+       * A control by its number in the last list, found again by what the list remembered:
+       * its id, name, kind, window and place among its siblings (decisions §90.4). The helper
+       * refuses when it is gone or has changed, and so does every use of it here.
+       */
+      async function numbered(
+        session: Session,
+        n: number,
+        cmd: 'control-peek' | 'control-press' | 'control-fill',
+        more: Record<string, unknown> = {}
+      ): Promise<Found> {
+        const control = Number.isInteger(n) ? session.controls[n - 1] : undefined
+        if (!control)
+          throw new PermissionError(
+            `There is no control #${n} in the last list. Read the controls again.`
+          )
+        try {
+          return await theHelper().call<Found>(cmd, {
+            hwnd: session.controlsHwnd,
+            target: {
+              ...(control.automationId ? { id: control.automationId } : {}),
+              ...(control.name ? { name: control.name } : {}),
+              kind: control.type,
+              ...(control.index === undefined ? {} : { index: control.index }),
+              ...(control.x === undefined || control.y === undefined
+                ? {}
+                : { x: control.x, y: control.y }),
+              password: control.password
+            },
+            ...more
+          })
+        } catch (e) {
+          if (e instanceof PermissionError)
+            throw new PermissionError(`Control #${n} wasn't used. ${e.message}`)
+          throw e
+        }
+      }
+
+      function middle(found: Found, n: number): { x: number; y: number } {
+        if (found.x === undefined || found.y === undefined)
+          throw new PermissionError(
+            `Control #${n} has no place on the screen. Read the controls again.`
+          )
+        return { x: found.x, y: found.y }
+      }
+
+      /**
        * The window at a point must belong to an approved app. One that isn't
        * on the plan asks first (§89.3); a never-app is refused outright.
        */
       async function appAt(session: Session, at: { x: number; y: number }): Promise<Approved> {
         const { window } = await theHelper().call<{ window?: Window }>('window-at', at)
+        return appOf(session, window)
+      }
+
+      async function appOf(session: Session, window: Window | undefined): Promise<Approved> {
         if (!window) throw new PermissionError('There is no window there. Nothing was done.')
         if (window.own)
           throw new PermissionError("That is Titan117's own window, which is never used.")
@@ -699,9 +793,28 @@ export function createComputerHost(deps: {
             `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
           )
         const control = await theHelper().call<Control>('at', at)
+        return (await judge(control, at, app, what)).label
+      }
+
+      /**
+       * Asks when pressing this control is a final step, or when its name can't be read
+       * (decisions §89.3). The name is the control's own, read just before: for a numbered
+       * control, the one the helper found again.
+       */
+      async function judge(
+        control: Control,
+        at: { x: number; y: number },
+        app: Approved,
+        what: string
+      ): Promise<{ label: string; final: boolean }> {
+        if (app.level === 'view')
+          throw new PermissionError(
+            `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
+          )
         const name = String(control.name ?? '').trim()
         const type = String(control.type ?? '')
-        if (name && FINAL_STEP.test(name)) {
+        const final = !!name && FINAL_STEP.test(name)
+        if (final) {
           const yes = await card(
             `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`,
             undefined,
@@ -719,7 +832,7 @@ export function createComputerHost(deps: {
           )
           if (!yes) throw new PermissionError("You didn't approve that click. Nothing was clicked.")
         }
-        return name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control'
+        return { label: name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control', final }
       }
 
       async function frontApp(session: Session): Promise<{ window: Window; app: Approved }> {
@@ -741,6 +854,65 @@ export function createComputerHost(deps: {
       async function listControls(hwnd: number): Promise<Control[]> {
         const read = await theHelper().call<{ controls: Control[] }>('controls', { hwnd, max: 250 })
         return read.controls
+      }
+
+      function shotNote(shot: {
+        picture: ComputerPicture
+        windows: number
+        screen: number
+        screens: number
+      }): string {
+        // With several screens the picture is of one; the others are asked for by number.
+        const which = shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}` : 'The screen'
+        return shot.windows
+          ? `${which}, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
+          : `${shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}: none` : 'None'} of this task's apps is on ${shot.screens > 1 ? 'it' : 'screen'} (they may be minimized${shot.screens > 1 ? ' or on another screen' : ''}). Everything else is black.`
+      }
+
+      /** The controls of one of the task's windows, numbered for this step (decisions §90.4). */
+      async function readControls(session: Session, appWanted?: string): Promise<string> {
+        let hwnd: number
+        let title: string
+        if (appWanted) {
+          const needle = appWanted.trim().toLowerCase()
+          const match = (await openWindows()).find((w) => {
+            const app = session.apps.get(key(w.path))
+            return (
+              app &&
+              (app.name.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
+            )
+          })
+          if (!match)
+            throw new PermissionError(`No window of "${appWanted}" is open among this task's apps.`)
+          hwnd = match.hwnd
+          title = match.title
+        } else {
+          const { window } = await theHelper().call<{ window?: Window }>('foreground')
+          if (!window || !session.apps.has(key(window.path)))
+            throw new PermissionError(
+              "The window in front isn't one of this task's apps. Name the app whose controls you want."
+            )
+          hwnd = window.hwnd
+          title = window.title
+        }
+        if (!session.view) await shoot(session)
+        const view = session.view!
+        // The numbers are this list's: an older list's numbers mean nothing any more.
+        session.controls = await listControls(hwnd)
+        session.controlsHwnd = hwnd
+        const lines = session.controls.map((c, i) => {
+          const at =
+            c.x === undefined || c.y === undefined
+              ? ''
+              : ` at (${Math.round((c.x - view.left) / view.sx)}, ${Math.round((c.y - view.top) / view.sy)})`
+          const value = c.password ? ' (a password field)' : c.value ? ` = ${quote(c.value)}` : ''
+          return `#${i + 1} ${c.type}${c.name ? ` ${quote(c.name)}` : ''}${value}${c.enabled ? '' : ' (disabled)'}${at}`
+        })
+        return [
+          `Window: ${title}`,
+          'Controls (use one by its number, #N, or click at its point):',
+          ...lines
+        ].join('\n')
       }
 
       const access: ComputerAccess = {
@@ -771,6 +943,8 @@ export function createComputerHost(deps: {
               apps: new Map(),
               view: null,
               controls: [],
+              controlsHwnd: 0,
+              frames: false,
               paused: false,
               stopped: false,
               bar: null
@@ -849,6 +1023,8 @@ export function createComputerHost(deps: {
             apps: chosen,
             view: null,
             controls: [],
+            controlsHwnd: 0,
+            frames: false,
             paused: false,
             stopped: false,
             bar: null
@@ -860,6 +1036,12 @@ export function createComputerHost(deps: {
           await h.call('hide')
           await h.call('bar', { text: barText(session) })
           await h.call('watch', { on: true })
+          // From here the helper keeps the screen ready (decisions §90.5). A helper that
+          // can't (an older one) leaves the task with screenshots, as before.
+          session.frames = await h
+            .call('frames', { on: true })
+            .then(() => true)
+            .catch(() => false)
           const names = [...chosen.values()].map((a) => a.name)
           for (const listener of startedListeners) listener(taskId, names)
           return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
@@ -893,67 +1075,30 @@ export function createComputerHost(deps: {
         async screenshot(screen) {
           const session = await ready()
           const shot = await shoot(session, screen)
-          // With several screens the picture is of one; the others are asked for by number.
-          const which = shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}` : 'The screen'
-          return {
-            picture: shot.picture,
-            note: shot.windows
-              ? `${which}, ${shot.picture.width}×${shot.picture.height}. Only this task's apps are shown; everything else is black. Points are in this picture's pixels.`
-              : `${shot.screens > 1 ? `Screen ${shot.screen} of ${shot.screens}: none` : 'None'} of this task's apps is on ${shot.screens > 1 ? 'it' : 'screen'} (they may be minimized${shot.screens > 1 ? ' or on another screen' : ''}). Everything else is black.`
-          }
+          return { picture: shot.picture, note: shotNote(shot) }
         },
 
         async controls(appWanted) {
+          return readControls(await ready(), appWanted)
+        },
+
+        async look() {
           const session = await ready()
-          let hwnd: number
-          let title: string
-          if (appWanted) {
-            const needle = appWanted.trim().toLowerCase()
-            const match = (await openWindows()).find((w) => {
-              const app = session.apps.get(key(w.path))
-              return (
-                app &&
-                (app.name.toLowerCase().includes(needle) || w.title.toLowerCase().includes(needle))
-              )
-            })
-            if (!match)
-              throw new PermissionError(
-                `No window of "${appWanted}" is open among this task's apps.`
-              )
-            hwnd = match.hwnd
-            title = match.title
-          } else {
-            const { window } = await theHelper().call<{ window?: Window }>('foreground')
-            if (!window || !session.apps.has(key(window.path)))
-              throw new PermissionError(
-                "The window in front isn't one of this task's apps. Name the app whose controls you want."
-              )
-            hwnd = window.hwnd
-            title = window.title
+          const shot = await shoot(session)
+          let list: string
+          try {
+            list = await readControls(session)
+          } catch (e) {
+            if (!(e instanceof PermissionError)) throw e
+            // The picture still says what is there; the numbers come with the next list.
+            list = `No controls were read: ${e.message}`
           }
-          if (!session.view) await shoot(session)
-          const view = session.view!
-          session.controls = await listControls(hwnd)
-          const lines = session.controls.map((c, i) => {
-            const at =
-              c.x === undefined || c.y === undefined
-                ? ''
-                : ` at (${Math.round((c.x - view.left) / view.sx)}, ${Math.round((c.y - view.top) / view.sy)})`
-            const value = c.password ? ' (a password field)' : c.value ? ` = ${quote(c.value)}` : ''
-            return `[${i + 1}] ${c.type}${c.name ? ` ${quote(c.name)}` : ''}${value}${c.enabled ? '' : ' (disabled)'}${at}`
-          })
-          return [
-            `Window: ${title}`,
-            'Controls (click one by its number, or at its point):',
-            ...lines
-          ].join('\n')
+          return { picture: shot.picture, note: `${shotNote(shot)}\n${list}` }
         },
 
         async click(target, button = 'left', count = 1, hold) {
           const session = await ready()
           const keys = heldKeys(hold)
-          const at = await point(session, target)
-          const app = await appAt(session, at)
           const clicks = Math.max(1, Math.min(3, Math.round(count) || 1))
           const what =
             clicks === 3
@@ -963,6 +1108,32 @@ export function createComputerHost(deps: {
                 : button === 'right'
                   ? 'Right-click'
                   : 'Click'
+          if ('control' in target) {
+            // A numbered control (decisions §90.4): its own name, as it is now, is what is judged.
+            const n = target.control
+            const seen = await numbered(session, n, 'control-peek')
+            const app = await appOf(session, seen.window)
+            mayHold(app, keys)
+            const { label, final } = await judge(seen, middle(seen, n), app, what)
+            const crop = await spot(middle(seen, n), CLICK_CROP)
+            const said = `${what === 'Click' ? 'Clicked' : `${what}ed`} ${label} in ${app.name}${keys ? `, holding ${keys}` : ''}`
+            // Found again just before acting. A plain click goes through UI Automation where
+            // the control takes it; `asked` says the user approved a final step.
+            const plain = button === 'left' && clicks === 1 && !keys
+            const now = await numbered(session, n, plain ? 'control-press' : 'control-peek', {
+              ...(plain ? { asked: final } : {})
+            })
+            if (!plain || !now.done)
+              await theHelper().call('click', {
+                ...middle(now, n),
+                button,
+                count: clicks,
+                ...(keys ? { hold: keys } : {})
+              })
+            return { text: said, ...(crop ? { crop } : {}) }
+          }
+          const at = await point(session, target)
+          const app = await appAt(session, at)
           mayHold(app, keys)
           const name = await mayPress(at, app, what)
           // Only now, when the click is allowed: a refused click leaves no picture.
@@ -979,13 +1150,37 @@ export function createComputerHost(deps: {
           }
         },
 
-        async type(text) {
+        async type(text, into) {
           const session = await ready()
           if (!text) throw new PermissionError('There is nothing to type.')
           if (/[\r\n]/.test(text))
             throw new PermissionError(
               'Type one line at a time; press Enter with computer_key when a new line is wanted.'
             )
+          if (into) {
+            // Into a numbered field (decisions §90.4): its text is replaced, through UI
+            // Automation where the field takes it, by clicking it and typing otherwise.
+            const n = into.control
+            const seen = await numbered(session, n, 'control-peek')
+            const where = await appOf(session, seen.window)
+            if (where.level !== 'full')
+              throw new PermissionError(
+                `${where.name} is ${where.level === 'view' ? 'view only' : 'click only'}: typing isn't allowed there. Nothing was done.`
+              )
+            if (seen.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never types a password: ask the user to type it, then continue.'
+              )
+            if (!FILLABLE.has(seen.type))
+              throw new PermissionError(
+                `Control #${n} is a ${seen.type.toLowerCase()}, not a field to type in. Click it instead, or name a field.`
+              )
+            const filled = await numbered(session, n, 'control-fill', { text })
+            const field = seen.name ? quote(seen.name.trim()) : `a ${seen.type.toLowerCase()}`
+            if (filled.done) return `Put ${text.length} characters in ${field} in ${where.name}`
+            await theHelper().call('click', { ...middle(filled, n), button: 'left', count: 1 })
+            await theHelper().call('key', { keys: 'ctrl+a' })
+          }
           const { app } = await frontApp(session)
           const focused = await theHelper().call<{ control?: Control }>('focused')
           if (focused.control?.password)
@@ -1124,6 +1319,8 @@ export function createComputerHost(deps: {
             apps: new Map([[key(f.path), { facts: f, level, name }]]),
             view: null,
             controls: [],
+            controlsHwnd: 0,
+            frames: false,
             paused: false,
             stopped: false,
             bar: null

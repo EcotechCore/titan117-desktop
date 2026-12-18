@@ -19,10 +19,11 @@ import {
   type Value,
   type Values
 } from './learn/recipe'
-import type { Recipe, ToolCall } from '../shared/protocol'
+import type { PictureRef, Recipe, ToolCall } from '../shared/protocol'
 import {
   CREDITS_PER_USD,
   FREE_MODEL,
+  MAX_PICTURES,
   type AgentDef,
   type ChatMessage,
   type Task
@@ -38,7 +39,14 @@ import {
 } from './budgets'
 import { DEFAULT_TASK_LIMIT_USD } from './lib/computer/levels'
 import { COMPUTER_DEFAULT_NAME, type ComputerModelChoice } from './lib/computer/model'
-import { NOT_EXECUTED } from './lib/computer/toolset'
+import {
+  createLineTurn,
+  LINES_RULES,
+  lineSummary,
+  linesFor,
+  type LinesChoice
+} from './lib/computer/lines'
+import { acceptsToolset, NOT_EXECUTED } from './lib/computer/toolset'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
@@ -47,13 +55,14 @@ import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
 import { ModelError } from './models/types'
 import { isNetworkFailure, OFFLINE_NOTE } from './lib/online'
-import type { PermissionLayer } from './permissions'
+import type { CallOutcome, PermissionLayer } from './permissions'
 import { formatRecord, type RecordStore } from './records'
 import type { Router } from './router'
 import type { Emit, Store } from './store'
 import type { ToolRegistry } from './tools'
 import { createToolChoice, FIND_TOOL, type ToolChoice } from './tool-choice'
 import { UNTRUSTED_RULE, wrapUntrusted } from './untrusted'
+import { randomUUID } from 'node:crypto'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
 
@@ -356,12 +365,38 @@ export function createRuntime(deps: {
    * the user's Anthropic key unless they picked one. `agentModel`: the agent's own, if any.
    */
   computerModel?: (taskModel: string, agentModel: string | null) => ComputerModelChoice
+  /**
+   * Whether a computer-use task's model may answer with lines that run as it writes them
+   * (decisions §90.6): by default wherever our own tools are used, or what the user chose.
+   */
+  computerLines?: () => LinesChoice
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
   /** Tasks AI took over from a free action, until that run ends: their own cost limit. */
   const rescued = new Set<string>()
   const running = new Map<string, { abort: AbortController; done: Promise<void> }>()
+  /**
+   * Frames of the always-ready screen (decisions §90.5), by task: in memory only, never in
+   * the database. The latest few, which is all a model is sent; an older one becomes a note.
+   */
+  const frames = new Map<string, Map<string, Picture>>()
+
+  /** A picture a tool took: a frame stays in memory, anything else is kept with the task. */
+  function keepPicture(taskId: string, picture: Picture & { frame?: true }): PictureRef {
+    if (!picture.frame) return store.addPicture(taskId, picture)
+    const held = frames.get(taskId) ?? new Map<string, Picture>()
+    frames.set(taskId, held)
+    const id = randomUUID()
+    held.set(id, {
+      mime: picture.mime,
+      width: picture.width,
+      height: picture.height,
+      data: picture.data
+    })
+    while (held.size > MAX_PICTURES) held.delete(held.keys().next().value!)
+    return { id, mime: picture.mime, width: picture.width, height: picture.height }
+  }
 
   function agentOf(taskId: string): TaskAgent | null {
     const task = store.getTask(taskId)
@@ -451,7 +486,68 @@ export function createRuntime(deps: {
       } catch (error) {
         log.capture('runtime', error, { taskId, part: 'task record' })
       }
+      // The screen's frames go with the run: nothing of them is kept (decisions §90.5).
+      frames.delete(taskId)
       void permissions.release(taskId)
+    }
+
+    /** One call through the permission layer, for a tool call and for a line alike. */
+    async function executeCall(call: ToolCall, usedModel: string): Promise<CallOutcome> {
+      meter.pause()
+      const known = tools.get(call.name)
+      const outcome =
+        known && !agentMayUse(agent!.def, known, { isPart: agent!.isPart })
+          ? refuseForAgent(taskId, agentName, call.name, agent!.isPart)
+          : await permissions.execute(call, {
+              taskId,
+              agent: agentName,
+              model: usedModel,
+              signal,
+              alwaysAsk: agent!.def.alwaysAsk,
+              ownMemory: agent!.def.memory === 'own'
+            })
+      meter.resume()
+      // The plan was approved: from here it is a computer-use task (decisions §89.8).
+      if (
+        outcome.status === 'done' &&
+        (call.name === 'computer_plan' || call.name === 'computer_vm_start') &&
+        desktopCapUsd === null
+      ) {
+        desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
+        meter.widen({
+          maxSteps: COMPUTER_STEPS,
+          maxSeconds: COMPUTER_SECONDS,
+          maxCostUsd: ownCap
+        })
+        switchToComputerModel(taskId, agentName, agent!.def.model)
+      }
+      // A search through credits counts towards the task's budget (16.12).
+      if (outcome.status === 'done' && outcome.costUsd) {
+        meter.addCost(outcome.costUsd)
+        store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
+      }
+      return outcome
+    }
+
+    /** The answer to a call, as the conversation keeps it. `note`: said before the tool's own words. */
+    function answerCall(call: ToolCall, outcome: CallOutcome, note = ''): void {
+      store.addMessage(taskId, {
+        role: 'tool',
+        callId: call.id,
+        name: call.name,
+        output: note ? `${note}\n\n${outcome.output}` : outcome.output,
+        ...(outcome.status === 'done' ? {} : { isError: true }),
+        // A screenshot stays on the laptop with the task; the model gets the latest few.
+        // A frame of the always-ready screen stays in memory (decisions §90.5).
+        ...(outcome.status === 'done' && outcome.pictures?.length
+          ? { pictures: outcome.pictures.map((p) => keepPicture(taskId, p)) }
+          : {})
+      })
+      // The first folder it works in places the task under that folder in the sidebar.
+      if (outcome.status === 'done' && !store.getTask(taskId)?.folder) {
+        const folder = folderOfCall(call.input, deps.folders())
+        if (folder) store.updateTask(taskId, { folder })
+      }
     }
 
     try {
@@ -583,16 +679,69 @@ export function createRuntime(deps: {
 
         const choice = choiceFor(route.source === 'local')
         const system = systemParts(deps.folders(), { ...context, moreTools: !choice.all })
-        const result = await route.provider.turn({
-          model: route.model,
-          system: system.text,
-          stableSystem: system.stable,
-          messages,
-          pictures: picturesFor(taskId, messages),
-          tools: choice.specs(messages),
-          signal,
-          onText: (text) => emit({ type: 'delta', taskId, text })
-        })
+        // Once the plan is approved, the model may answer with lines, and each runs as soon
+        // as it is written (decisions §90.6): as the matching call, through the permission layer.
+        const byLines =
+          desktopCapUsd !== null &&
+          linesFor(
+            route.source,
+            route.source === 'anthropic' && acceptsToolset(route.model),
+            deps.computerLines?.() ?? 'auto'
+          )
+        const ran: { call: ToolCall; outcome: CallOutcome }[] = []
+        let lineLoop: string | null = null
+        let lineFailed = false
+        const lineId = (): string => `line_${randomUUID().replace(/-/g, '')}`
+        const lines = byLines
+          ? createLineTurn({
+              async run(lineCall) {
+                if (signal.aborted) return false
+                const call: ToolCall = { id: lineId(), ...lineCall }
+                lineLoop ??= meter.onToolCall(call)
+                const outcome: CallOutcome = lineLoop
+                  ? { status: 'refused', output: 'Not run: the task was stopped.' }
+                  : await executeCall(call, usedModel)
+                ran.push({ call, outcome })
+                if (outcome.status !== 'done') lineFailed = true
+                // A refusal, a failure or any card ends the turn: the screen isn't what the
+                // lines after it were written for.
+                return outcome.status === 'done' && !outcome.asked && !signal.aborted
+              }
+            })
+          : null
+        let streamed = ''
+        let result
+        try {
+          result = await route.provider.turn({
+            model: route.model,
+            system: byLines ? `${system.text}\n\n${LINES_RULES}` : system.text,
+            stableSystem: system.stable,
+            messages,
+            pictures: picturesFor(taskId, messages),
+            tools: choice.specs(messages),
+            signal,
+            onText: (text, at) => {
+              emit({ type: 'delta', taskId, text })
+              streamed += text
+              lines?.feed(text, at)
+            }
+          })
+        } catch (error) {
+          // The reply broke off after some lines ran: what they did is kept, then it fails as before.
+          if (lines?.started) {
+            await lines.end('', true)
+            if (ran.length) {
+              store.addMessage(taskId, {
+                role: 'assistant',
+                text: streamed,
+                toolCalls: ran.map((r) => r.call)
+              })
+              for (const r of ran) answerCall(r.call, r.outcome)
+            }
+          }
+          throw error
+        }
+        const report = lines ? await lines.end(result.text, result.cutOff === true) : null
         meter.addCost(result.usage.costUsd)
         firstStep = false
         // Steps and cost show while the task runs, not only at the end.
@@ -612,6 +761,72 @@ export function createRuntime(deps: {
           costUsd: result.usage.costUsd,
           approvedBy: null
         })
+
+        if (report && (report.mode === 'lines' || (report.mixed && !result.toolCalls.length))) {
+          // A reply of lines. What ran is kept as the calls it was, each with its answer, so
+          // every model reads the conversation the same way; the last answer says which
+          // lines ran and shows the screen as it is now.
+          const said = lineSummary(report)
+          const finished = report.mode === 'lines' && report.done !== null
+          const lastRan = ran[ran.length - 1]
+          if (
+            !finished &&
+            !signal.aborted &&
+            !lineLoop &&
+            !(
+              lastRan?.call.name === 'computer_look' &&
+              lastRan.outcome.status === 'done' &&
+              report.stopped === null
+            )
+          ) {
+            const call: ToolCall = { id: lineId(), name: 'computer_look', input: {} }
+            ran.push({ call, outcome: await executeCall(call, usedModel) })
+          }
+          // Tool calls in the same reply are not run: the lines already acted.
+          const unrun = result.toolCalls
+          if (ran.length + unrun.length === 0) {
+            // Only "done": the task's answer is what the model said it did.
+            store.addMessage(taskId, { role: 'assistant', text: report.done || 'Done.' })
+            return finish('done', null)
+          }
+          store.addMessage(taskId, {
+            role: 'assistant',
+            text: result.text,
+            toolCalls: [...ran.map((r) => r.call), ...unrun]
+          })
+          ran.forEach((r, i) =>
+            answerCall(r.call, r.outcome, i === ran.length - 1 && !unrun.length ? said : '')
+          )
+          unrun.forEach((call, i) =>
+            store.addMessage(taskId, {
+              role: 'tool',
+              callId: call.id,
+              name: call.name,
+              output: `${i === unrun.length - 1 ? `${said}\n\n` : ''}Not run: this reply already ran command lines. Write lines, or make tool calls, not both in one reply.`,
+              isError: true
+            })
+          )
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          if (lineLoop) {
+            store.log({
+              taskId,
+              kind: 'budget',
+              agent: agentName,
+              model: null,
+              tool: null,
+              summary: lineLoop,
+              costUsd: 0,
+              approvedBy: null
+            })
+            return finish('stopped', lineLoop)
+          }
+          if (finished) {
+            if (report.done) store.addMessage(taskId, { role: 'assistant', text: report.done })
+            return finish('done', null)
+          }
+          lastFailed = lineFailed
+          continue
+        }
 
         if (signal.aborted) {
           if (result.text) store.addMessage(taskId, { role: 'assistant', text: result.text })
@@ -676,57 +891,10 @@ export function createRuntime(deps: {
             })
             continue
           }
-          meter.pause()
-          const known = tools.get(call.name)
-          const outcome =
-            known && !agentMayUse(agent.def, known, { isPart: agent.isPart })
-              ? refuseForAgent(taskId, agentName, call.name, agent.isPart)
-              : await permissions.execute(call, {
-                  taskId,
-                  agent: agentName,
-                  model: usedModel,
-                  signal,
-                  alwaysAsk: agent.def.alwaysAsk,
-                  ownMemory: agent.def.memory === 'own'
-                })
-          meter.resume()
+          const outcome = await executeCall(call, usedModel)
           if (outcome.status !== 'done') stepFailed = true
           if (outcome.status !== 'done' && call.name.startsWith('computer_')) computerFailed = true
-          // The plan was approved: from here it is a computer-use task (decisions §89.8).
-          if (
-            outcome.status === 'done' &&
-            (call.name === 'computer_plan' || call.name === 'computer_vm_start') &&
-            desktopCapUsd === null
-          ) {
-            desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
-            meter.widen({
-              maxSteps: COMPUTER_STEPS,
-              maxSeconds: COMPUTER_SECONDS,
-              maxCostUsd: ownCap
-            })
-            switchToComputerModel(taskId, agentName, agent.def.model)
-          }
-          // A search through credits counts towards the task's budget (16.12).
-          if (outcome.status === 'done' && outcome.costUsd) {
-            meter.addCost(outcome.costUsd)
-            store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
-          }
-          store.addMessage(taskId, {
-            role: 'tool',
-            callId: call.id,
-            name: call.name,
-            output: outcome.output,
-            ...(outcome.status === 'done' ? {} : { isError: true }),
-            // A screenshot stays on the laptop with the task; the model gets the latest few.
-            ...(outcome.status === 'done' && outcome.pictures?.length
-              ? { pictures: outcome.pictures.map((p) => store.addPicture(taskId, p)) }
-              : {})
-          })
-          // The first folder it works in places the task under that folder in the sidebar.
-          if (outcome.status === 'done' && !store.getTask(taskId)?.folder) {
-            const folder = folderOfCall(call.input, deps.folders())
-            if (folder) store.updateTask(taskId, { folder })
-          }
+          answerCall(call, outcome)
         }
         lastFailed = stepFailed
         if (loop) {
@@ -1056,7 +1224,8 @@ export function createRuntime(deps: {
   function picturesFor(taskId: string, messages: ChatMessage[]): Record<string, string> {
     const out: Record<string, string> = {}
     for (const id of latestPictures(messages)) {
-      const picture = store.getPicture(taskId, id)
+      // A frame of the screen is only ever in memory (decisions §90.5).
+      const picture = frames.get(taskId)?.get(id) ?? store.getPicture(taskId, id)
       if (picture) out[id] = picture.data.toString('base64')
     }
     return out

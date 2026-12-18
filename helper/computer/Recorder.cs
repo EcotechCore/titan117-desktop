@@ -219,7 +219,7 @@ namespace Titan117.Computer
             catch { return false; }
         }
 
-        static ControlType TypeOf(string kind)
+        public static ControlType TypeOf(string kind)
         {
             if (string.IsNullOrEmpty(kind)) return null;
             FieldInfo field = typeof(ControlType).GetField(kind, BindingFlags.Public | BindingFlags.Static);
@@ -232,7 +232,7 @@ namespace Titan117.Computer
             return t != null && t.TryGetValue(key, out value) && value != null ? Convert.ToString(value) : "";
         }
 
-        static int SiblingIndex(AutomationElement e)
+        public static int SiblingIndex(AutomationElement e)
         {
             try
             {
@@ -332,7 +332,7 @@ namespace Titan117.Computer
         }
 
         /** Runs something that may open a dialog and not come back until it closes: it isn't waited for. */
-        static bool Soon(ThreadStart work)
+        public static bool Soon(ThreadStart work)
         {
             Exception failed = null;
             ManualResetEvent done = new ManualResetEvent(false);
