@@ -25,6 +25,8 @@ export type TaskStatus = 'running' | 'waiting' | 'done' | 'stopped' | 'error'
  */
 export type TaskOrigin = 'device' | 'chat' | 'automation'
 
+export type TaskMode = 'normal' | 'research' | 'guide'
+
 export interface Task {
   id: string
   title: string
@@ -35,8 +37,12 @@ export interface Task {
   note: string | null
   steps: number
   costUsd: number
-  /** Deep research (feature 16.8) runs with a bigger budget and its own instructions. */
-  mode: 'normal' | 'research'
+  /**
+   * Deep research (feature 16.8) runs with a bigger budget and its own instructions.
+   * `guide` is Show me how (decisions §92.6): Titan looks at the screen and draws on it,
+   * and never acts.
+   */
+  mode: TaskMode
   /** The task this one is a part of, when a manager agent handed it out (4.6). */
   parentId: string | null
   /** The laptop this conversation was carried from by sync (decisions §65.3), if any. */

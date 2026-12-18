@@ -49,6 +49,7 @@ body {
   position: absolute;
   left: 0;
   bottom: calc(100% + 6px);
+  width: max-content;
   max-width: 320px;
   padding: 3px 8px;
   border-radius: 8px;
@@ -59,6 +60,106 @@ body {
   line-height: 1.35;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* Words that go with a drawing but aren't tied to a box's top edge. */
+.mark-text-free {
+  bottom: auto;
+  width: max-content;
+}
+
+/* An arrow: a tomato line with a white edge, so it reads on any screen. */
+.mark-arrow svg {
+  display: block;
+  overflow: visible;
+}
+
+.mark-arrow-edge,
+.mark-arrow-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.mark-arrow-edge {
+  stroke: rgba(255, 255, 255, 0.95);
+  stroke-width: 7px;
+}
+
+.mark-arrow-line {
+  stroke: var(--tomato);
+  stroke-width: 3px;
+}
+
+/* A numbered step: the order the user does things in. */
+.mark-step {
+  width: 28px;
+  height: 28px;
+}
+
+/* Up and to the right of the badge, so the control it marks stays readable. */
+.mark-step .mark-step-text {
+  position: absolute;
+  left: 22px;
+  bottom: 22px;
+}
+
+.mark-step-n {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  /* The deeper tomato: white numbers read on it (5.4:1). */
+  background: var(--tomato-deep);
+  color: var(--white);
+  font-weight: 700;
+  font-size: 14px;
+  line-height: 28px;
+  text-align: center;
+  box-shadow:
+    0 0 0 2px rgba(255, 255, 255, 0.95),
+    0 2px 8px rgba(31, 31, 31, 0.22);
+}
+
+.mark-step-text,
+.mark-label {
+  width: max-content;
+  max-width: 320px;
+  padding: 3px 9px;
+  border-radius: 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(31, 31, 31, 0.16);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.mark-label {
+  border-left: 3px solid var(--tomato);
+}
+
+/* A short note: the written answer's place on the screen. */
+.mark-card {
+  width: 320px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--tomato);
+  box-shadow: 0 10px 30px -14px rgba(31, 31, 31, 0.35);
+  line-height: 1.45;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.mark-card-corner {
+  right: 24px;
+  bottom: 72px;
+}
+
+.mark-card-title {
+  margin-bottom: 4px;
+  font-weight: 700;
 }
 
 /* ---- Titan on the screen (decisions §92.4) ---- */

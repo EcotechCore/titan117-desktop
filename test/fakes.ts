@@ -388,6 +388,8 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     enabled: true,
     x: c.rect[0] + Math.floor(c.rect[2] / 2),
     y: c.rect[1] + Math.floor(c.rect[3] / 2),
+    w: c.rect[2],
+    h: c.rect[3],
     // Its place among the controls of its kind, as the real helper counts siblings.
     ...(among.includes(c)
       ? { index: among.filter((each) => each.type === c.type).indexOf(c) }

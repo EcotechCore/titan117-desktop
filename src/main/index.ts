@@ -305,6 +305,13 @@ function startEngine(): void {
         for (const window of appWindows()) window.setContentProtection(desktopInUse)
       } else if (message?.type === 'desktopAside') {
         stepAside(message.aside === true)
+      } else if (message?.type === 'desktopGuide') {
+        // Show me how drew on the screen (decisions §92.6): Titan117's window gets out of
+        // the way, so the drawings sit on the app they point at. The user brings it back
+        // themself; the written answer is in the task.
+        for (const window of appWindows())
+          if (!window.isDestroyed() && window.isVisible() && !window.isMinimized())
+            window.minimize()
       } else if (message?.type === 'overlay') {
         // What Titan shows on the screen while it uses desktop apps (decisions §92.3).
         computerOverlay?.show(message.scene)

@@ -554,6 +554,11 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
    * use itself, so a schedule may start it; it then shows its notice first.
    */
   desktopReplay?: boolean
+  /**
+   * A tool of Show me how (decisions §92.6): it looks or draws, and never acts. It works
+   * only in a task the user started as Show me how, where no other tool works at all.
+   */
+  guideOnly?: boolean
   /** One line for the approval card: what will happen. */
   describe(input: Input): string
   /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */

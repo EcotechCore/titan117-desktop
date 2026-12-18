@@ -201,6 +201,8 @@ export interface EngineOptions {
    * back when it ends or while one of its cards waits (decisions §91.6).
    */
   onAside?: (aside: boolean) => void
+  /** Show me how drew on the screen: Titan117's window gets out of the way (decisions §92.6). */
+  onGuide?: () => void
   /** What Titan shows on the screen while it uses desktop apps (decisions §92.3). */
   onOverlay?: (scene: unknown) => void
   /** How many tasks are running (1.5): the shell keeps the laptop awake while any is. */
@@ -627,6 +629,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       onLocked: (taskId, locked) => lockedTask(taskId, locked),
       onUsing: (using) => options.onDesktop?.(using),
       onAside: (aside) => options.onAside?.(aside),
+      onGuide: () => options.onGuide?.(),
       onOverlay: (scene) => options.onOverlay?.(scene)
     })
   const computer = withVm(desktop, computerVm)

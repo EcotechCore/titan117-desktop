@@ -126,6 +126,8 @@ function App(): React.JSX.Element {
   const [voice, setVoice] = useState<'off' | 'recording' | 'transcribing'>('off')
   // Deep research (16.8): the next new task runs as research.
   const [research, setResearch] = useState(false)
+  // Show me how (decisions §92.6): the next new task only looks at the screen and draws on it.
+  const [guide, setGuide] = useState(false)
   // Error reports (19.7): "never" means no card after an error; Report a problem still works.
   const [reportMode, setReportMode] = useState<ReportMode>('ask')
   // The first-launch wizard (1.12), until it's finished or skipped.
@@ -329,7 +331,7 @@ function App(): React.JSX.Element {
     return () => clearTimeout(timer)
   }, [model, text, taskId, state.status])
 
-  const mayBeFree = !taskId && agentName === 'Titan' && !research
+  const mayBeFree = !taskId && agentName === 'Titan' && !research && !guide
   useEffect(() => {
     if (!mayBeFree || !text.trim() || state.status !== 'ready') return
     const timer = setTimeout(() => {
@@ -421,10 +423,11 @@ function App(): React.JSX.Element {
           ...(model ? { model } : {}),
           ...(shots.length ? { pictures: shots } : {}),
           ...(withAi ? { free: false } : {}),
-          mode: research || /^research\b/i.test(message) ? 'research' : 'normal',
+          mode: guide ? 'guide' : research || /^research\b/i.test(message) ? 'research' : 'normal',
           agent: agentName
         })
         setResearch(false)
+        setGuide(false)
         setWithAi(false)
         dispatch({
           type: 'detail',
@@ -1355,7 +1358,7 @@ function App(): React.JSX.Element {
                   <div className="menu-wrap">
                     <button
                       className="chip chip-icon"
-                      aria-label="Add files or switch on deep research"
+                      aria-label="Add files, or switch on deep research or Show me how"
                       title="Add files"
                       aria-expanded={plus}
                       onClick={() => setPlus(!plus)}
@@ -1391,9 +1394,24 @@ function App(): React.JSX.Element {
                             onClick={() => {
                               setPlus(false)
                               setResearch(!research)
+                              setGuide(false)
                             }}
                           >
                             <Icon name="globe" /> Deep research {research ? '· on' : ''}
+                          </button>
+                        )}
+                        {!task && (
+                          <button
+                            role="menuitemcheckbox"
+                            aria-checked={guide}
+                            title="Titan looks at your screen and points at what to press. It never clicks or types: you do."
+                            onClick={() => {
+                              setPlus(false)
+                              setGuide(!guide)
+                              setResearch(false)
+                            }}
+                          >
+                            <Icon name="screen" /> Show me how {guide ? '· on' : ''}
                           </button>
                         )}
                       </div>
@@ -1453,6 +1471,16 @@ function App(): React.JSX.Element {
                       onClick={() => setResearch(false)}
                     >
                       <Icon name="globe" /> Deep research
+                    </button>
+                  )}
+                  {guide && !task && (
+                    <button
+                      className="chip chip-on"
+                      aria-pressed
+                      title="Show me how is on for the next task: Titan looks at your screen and points, and never clicks or types. Click to switch it off."
+                      onClick={() => setGuide(false)}
+                    >
+                      <Icon name="screen" /> Show me how
                     </button>
                   )}
                   <span className="spacer" />

@@ -42,6 +42,7 @@ async function main(): Promise<void> {
     onBusy: (running) => process.parentPort.postMessage({ type: 'busy', running }),
     onDesktop: (using) => process.parentPort.postMessage({ type: 'desktop', using }),
     onAside: (aside) => process.parentPort.postMessage({ type: 'desktopAside', aside }),
+    onGuide: () => process.parentPort.postMessage({ type: 'desktopGuide' }),
     onOverlay: (scene) => process.parentPort.postMessage({ type: 'overlay', scene }),
     onRemoteDesktop: (note) => process.parentPort.postMessage({ type: 'remoteDesktop', note }),
     onAwake: (mode) => process.parentPort.postMessage({ type: 'awake', mode }),

@@ -46,6 +46,16 @@ import {
   linesFor,
   type LinesChoice
 } from './lib/computer/lines'
+import {
+  GUIDE_DRAWINGS_OFF,
+  GUIDE_DRAWINGS_OFF_NOTE,
+  GUIDE_LAPTOP_ONLY,
+  GUIDE_REFUSED,
+  GUIDE_TURNS,
+  drawingLines,
+  guideSystem,
+  readGuideReply
+} from './lib/computer/guide'
 import { acceptsToolset, NOT_EXECUTED } from './lib/computer/toolset'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
@@ -407,6 +417,9 @@ export function createRuntime(deps: {
   const CHECK_TIMEOUT_MS = 8_000
   /** How a call that came from an instant phrase is told apart (decisions §90.8). */
   const PHRASE_ID = 'phrase_'
+  /** Show me how's two tools (decisions §92.6): the engine calls them; the model is shown the look. */
+  const GUIDE_LOOK = 'computer_guide_look'
+  const GUIDE_DRAW = 'computer_guide_draw'
 
   function cancelTask(taskId: string): void {
     // Its parts stop with it (4.6).
@@ -501,6 +514,10 @@ export function createRuntime(deps: {
 
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
+    // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
+    const guide = store.getTask(taskId)?.mode === 'guide'
+    let guideLooked = false
+    let guideTurns = 0
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const kind = rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
     const meter = createBudgetMeter(deps.limits?.budget(base, kind) ?? base, deps.now)
@@ -585,7 +602,8 @@ export function createRuntime(deps: {
       }
       // The screen's frames go with the run: nothing of them is kept (decisions §90.5).
       frames.delete(taskId)
-      void permissions.release(taskId)
+      // How it ended is for Titan's mark on the screen: a tick, or a sentence (decisions §92.4).
+      void permissions.release(taskId, status === 'done' || status === 'error' ? status : undefined)
     }
 
     /**
@@ -837,9 +855,30 @@ export function createRuntime(deps: {
         })
         return finish('stopped', note)
       }
+      // A Show me how task is shown its own tool and no other; no other task is shown it.
       const offered = tools
         .values()
         .filter((t) => agentMayUse(agent.def, t, { isPart: agent.isPart }))
+        .filter((t) => (guide ? t.name === GUIDE_LOOK : !t.guideOnly))
+      if (guide) {
+        // The drawings are on the laptop's screen: only a task started at the laptop.
+        const mine = store.getTask(taskId)
+        if (mine?.startedFrom || mine?.parentId) {
+          store.log({
+            taskId,
+            kind: 'refused',
+            agent: agentName,
+            model: null,
+            tool: null,
+            summary: GUIDE_LAPTOP_ONLY,
+            costUsd: 0,
+            approvedBy: null
+          })
+          return finish('stopped', GUIDE_LAPTOP_ONLY)
+        }
+        // It reads a picture of the screen, like every task that uses desktop apps.
+        switchToComputerModel(taskId, agentName, agent.def.model)
+      }
       // Shown tools differ for a local model, which reads far less (decisions §72).
       const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
       const choiceFor = (local: boolean): ToolChoice =>
@@ -958,6 +997,20 @@ export function createRuntime(deps: {
           })
           return finish('stopped', daily)
         }
+        if (guide && !guideLooked) {
+          // The screen as it is now, before the model answers. No plan card: nothing can be
+          // done in this task, and the look goes through the permission layer like any call.
+          guideLooked = true
+          const look: ToolCall = {
+            id: `guide_${randomUUID().replace(/-/g, '')}`,
+            name: GUIDE_LOOK,
+            input: {}
+          }
+          const seen = await executeCall(look, usedModel)
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
+          answerCall(look, seen)
+        }
         const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
 
         const choice = choiceFor(route.source === 'local')
@@ -1005,8 +1058,10 @@ export function createRuntime(deps: {
         try {
           result = await route.provider.turn({
             model: route.model,
-            system: (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
-            stableSystem: system.stable,
+            system: guide
+              ? guideSystem(agentName, UNTRUSTED_RULE)
+              : (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
+            ...(guide ? {} : { stableSystem: system.stable }),
             messages,
             pictures: picturesFor(taskId, messages),
             tools: choice.specs(messages),
@@ -1052,6 +1107,62 @@ export function createRuntime(deps: {
           costUsd: result.usage.costUsd,
           approvedBy: null
         })
+
+        if (guide) {
+          // The reply is the written answer and the drawings. A line that would act (click,
+          // type, key, open, focus…) is refused here by name and goes nowhere; a tool call
+          // that would act is refused by the permission layer, like every call of this task.
+          const reply = readGuideReply(result.text)
+          for (const act of reply.acts)
+            store.log({
+              taskId,
+              kind: 'refused',
+              agent: agentName,
+              model: usedModel,
+              tool: null,
+              summary: `Refused the line "${act.raw.slice(0, 120)}": ${GUIDE_REFUSED}`,
+              costUsd: 0,
+              approvedBy: null
+            })
+          // The drawings first: a look the model asked for in the same reply sees them.
+          const drawing = drawingLines(reply)
+          const calls: ToolCall[] = [
+            ...(drawing && !signal.aborted
+              ? [
+                  {
+                    id: `guide_${randomUUID().replace(/-/g, '')}`,
+                    name: GUIDE_DRAW,
+                    input: { lines: drawing }
+                  }
+                ]
+              : []),
+            ...result.toolCalls
+          ]
+          const outcomes: CallOutcome[] = []
+          for (const call of calls)
+            outcomes.push(
+              signal.aborted
+                ? { status: 'refused', output: 'Not run: the task was stopped.' }
+                : await executeCall(call, usedModel)
+            )
+          const off = outcomes.some((o) => o.output.startsWith(GUIDE_DRAWINGS_OFF))
+          const answer = [
+            reply.answer || (drawing && !off ? 'I marked it on your screen.' : ''),
+            ...(off ? [GUIDE_DRAWINGS_OFF_NOTE] : [])
+          ]
+            .filter(Boolean)
+            .join('\n\n')
+          store.addMessage(taskId, {
+            role: 'assistant',
+            text: answer,
+            ...(calls.length ? { toolCalls: calls } : {})
+          })
+          calls.forEach((call, i) => answerCall(call, outcomes[i]!))
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          // It asked to look again: one more answer, with the screen as it is now.
+          if (result.toolCalls.length && ++guideTurns < GUIDE_TURNS) continue
+          return finish('done', null)
+        }
 
         if (report && (report.mode === 'lines' || (report.mixed && !result.toolCalls.length))) {
           // A reply of lines. What ran is kept as the calls it was, each with its answer, so
@@ -1538,7 +1649,7 @@ export function createRuntime(deps: {
         title: message.split('\n')[0].slice(0, 80),
         agent: def.name,
         model,
-        mode: mode === 'research' ? 'research' : 'normal'
+        mode: mode === 'research' ? 'research' : mode === 'guide' ? 'guide' : 'normal'
       })
       store.log({
         taskId: task.id,

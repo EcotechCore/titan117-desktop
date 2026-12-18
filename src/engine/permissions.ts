@@ -22,6 +22,7 @@ import {
   type ComputerHost,
   type ComputerPicture
 } from './lib/computer/service'
+import { GUIDE_LAPTOP_ONLY, GUIDE_REFUSED } from './lib/computer/guide'
 import { isAiReplay } from './lib/automation/recorder'
 import {
   checkWritable,
@@ -377,6 +378,12 @@ export function createPermissionLayer(deps: {
     for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
     return task?.startedFrom ?? null
   }
+  /** A task the user started as Show me how (decisions §92.6): it looks and draws, never acts. */
+  function isGuide(taskId: string): boolean {
+    let task = store.getTask(taskId)
+    for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
+    return task?.mode === 'guide'
+  }
   const planCovers = (taskId: string, folder: string | undefined): boolean =>
     !!folder && !!approvedPlans.get(taskId)?.has(folder)
 
@@ -703,13 +710,24 @@ export function createPermissionLayer(deps: {
     const origin = p.computer ? originOf(ctx.taskId) : null
     const whole: ComputerAccess = !p.computer
       ? denied<ComputerAccess>('desktop apps')
-      : origin === 'chat' || (origin === 'automation' && !tool.desktopReplay)
-        ? refusing<ComputerAccess>(
-            origin === 'chat'
-              ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
-              : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
-          )
-        : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask, says)
+      : tool.guideOnly
+        ? // Show me how: the only thing of the desktop such a tool is handed is the look and
+          // the drawing. Clicks, keys, typing, focus and opening apps don't exist for it.
+          {
+            ...refusing<ComputerAccess>(GUIDE_REFUSED),
+            guide: () => {
+              const host = needService(services.computer, 'Using desktop apps')
+              if (!host.guide) throw new PermissionError('Show me how isn’t available here.')
+              return host.guide(ctx.taskId)
+            }
+          }
+        : origin === 'chat' || (origin === 'automation' && !tool.desktopReplay)
+          ? refusing<ComputerAccess>(
+              origin === 'chat'
+                ? 'Desktop apps can’t be used in a task started from a chat. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+                : 'Desktop apps can’t be used in a task a schedule or a trigger started. Tell the user to start it on the laptop, or from the Titan117 web or phone app.'
+            )
+          : needService(services.computer, 'Using desktop apps').forTask(ctx.taskId, ask, says)
     // On a schedule the replay shows its ten-second notice first (decisions §89.9).
     const computer: ComputerAccess =
       p.computer && origin === 'automation' && tool.desktopReplay
@@ -1641,6 +1659,23 @@ export function createPermissionLayer(deps: {
     async execute(call, ctx) {
       const tool = tools.get(call.name)
       if (!tool) return refuse(call, ctx, 'there is no such tool.')
+
+      // Show me how (decisions §92.6) never acts. In such a task nothing works but looking
+      // at the screen and drawing on it: every other tool is refused here, before it can
+      // reach the helper, a file, the shell or the network. Its two tools work nowhere else,
+      // and only in a task started at the laptop, where the drawings are.
+      const guide = isGuide(ctx.taskId)
+      if (guide && !tool.guideOnly) return refuse(call, ctx, GUIDE_REFUSED)
+      if (tool.guideOnly) {
+        if (!guide)
+          return refuse(
+            call,
+            ctx,
+            'this only works in a task the user started as Show me how. Do not try again.'
+          )
+        if (originOf(ctx.taskId) !== null || store.getTask(ctx.taskId)?.parentId)
+          return refuse(call, ctx, GUIDE_LAPTOP_ONLY)
+      }
 
       const problem = checkInput(tool.params, call.input)
       if (problem) return refuse(call, ctx, problem)
