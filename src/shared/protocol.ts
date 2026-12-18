@@ -381,9 +381,22 @@ export interface ComputerUseSettings {
    * Claude on the user's own Anthropic key, which keeps Claude's computer toolset.
    */
   lines: ComputerLines
+  /**
+   * "Go on after I say yes" (decisions §90.13), off by default: after a card answered yes,
+   * the rest of the reply's lines run instead of stopping for a new look. Each line still
+   * goes through the permission layer, and each further final step still asks.
+   */
+  goOn: boolean
+  /**
+   * The small model's quick checks (decisions §90.9). `auto`: Claude Haiku 5.5 on the
+   * user's Anthropic key, otherwise a cheap model through credits when the task runs on
+   * credits, otherwise none. `off`: none. It only ever adds a stop, a question or a new look.
+   */
+  checks: ComputerChecks
 }
 
 export type ComputerLines = 'auto' | 'lines' | 'tools'
+export type ComputerChecks = 'auto' | 'off'
 
 /** In `ComputerUseSettings.model`: always the model the task itself was started with. */
 export const COMPUTER_MODEL_OF_TASK = 'task'

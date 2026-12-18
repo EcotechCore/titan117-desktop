@@ -14,12 +14,16 @@
 import { dirname } from 'node:path'
 import type { ApprovalAnswer, PictureRef, Risk, TaskOrigin, ToolCall } from '../shared/protocol'
 import type { BrowserAccess, BrowserHost } from './lib/browser'
-import type {
-  ComputerAccess,
-  ComputerCardKind,
-  ComputerHost,
-  ComputerPicture
+import {
+  UNASKED_FINAL_LABEL,
+  UNASKED_FINAL_WARNING,
+  type CardAnswer,
+  type ComputerAccess,
+  type ComputerCardKind,
+  type ComputerHost,
+  type ComputerPicture
 } from './lib/computer/service'
+import { isAiReplay } from './lib/automation/recorder'
 import {
   checkWritable,
   createFileAccess,
@@ -115,6 +119,8 @@ export type CallOutcome =
       pictures?: ComputerPicture[]
       /** The user was shown a card while it ran (a final step, a new app, a pause): §90.6. */
       asked?: true
+      /** One of those cards was the pause: the user took over, so the screen may have changed. */
+      paused?: true
     }
   /** The layer or the user said no. The tool did not run. */
   | { status: 'refused'; output: string }
@@ -134,7 +140,13 @@ export interface PermissionLayer {
   answer(
     approvalId: string,
     answer: ApprovalAnswer,
-    from: 'window' | 'remote' | 'remote-second-factor'
+    from: 'window' | 'remote' | 'remote-second-factor',
+    /**
+     * `unaskedFinal`: the plan card's "Don't ask for final steps in this task" was ticked
+     * (decisions §90.13). Only the laptop's own window may say so, only on a plan card,
+     * and only with a yes; from anywhere else the answer is refused whole.
+     */
+    more?: { unaskedFinal?: boolean }
   ): void
   /** Whether an approval can only be answered on the laptop (guardrails §9); true when unsure. */
   laptopOnly(approvalId: string): boolean
@@ -280,6 +292,11 @@ interface Waiting {
    * §89.6): that device may approve it after a fresh second factor, whatever the switches say.
    */
   remotePlan: boolean
+  /**
+   * A plan card that offers "Don't ask for final steps in this task" (decisions §90.13);
+   * `ticked` is set by the laptop's own answer, never by a paired device.
+   */
+  box: { ticked: boolean } | null
   resolve(answer: ApprovalAnswer | 'cancelled'): void
 }
 
@@ -414,6 +431,8 @@ export function createPermissionLayer(deps: {
 
   /** The calls that showed the user a card while they ran. */
   const askedCalls = new Set<string>()
+  /** Those whose card was the pause after the user took over the mouse or keyboard. */
+  const pausedCalls = new Set<string>()
 
   /** Create an approval and wait for the user's answer. */
   async function waitFor(
@@ -429,6 +448,8 @@ export function createPermissionLayer(deps: {
       laptopOnly: boolean
       category?: RemoteCategory | null
       remotePlan?: boolean
+      /** The plan card's box, ticked or not by the laptop's own answer (decisions §90.13). */
+      box?: { ticked: boolean }
       /** The same question answered outside the window (the computer-use bar, decisions §89.5). */
       elsewhere?: Promise<boolean>
     }
@@ -453,6 +474,7 @@ export function createPermissionLayer(deps: {
         laptopOnly: input.laptopOnly,
         category: input.laptopOnly ? (input.category ?? null) : null,
         remotePlan: input.laptopOnly && input.remotePlan === true,
+        box: input.box ?? null,
         resolve
       })
       ctx.signal.addEventListener('abort', () => resolve('cancelled'), { once: true })
@@ -564,19 +586,31 @@ export function createPermissionLayer(deps: {
       elsewhere?: Promise<boolean>,
       picture?: ComputerPicture,
       kind?: ComputerCardKind
-    ): Promise<boolean> => {
+    ): Promise<CardAnswer> => {
       // A final step's label may show an amount: the money rule reads it (decisions §77).
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
       if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
       const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      if (kind === 'pause') pausedCalls.add(callId)
+      // The plan card offers "Don't ask for final steps in this task" (decisions §90.13).
+      // Not for a recording replayed with AI: a recording's final steps keep asking (§89.9).
+      const box =
+        kind === 'plan' && !isAiReplay(store.getTask(ctx.taskId)?.title) ? { ticked: false } : null
       const answer = await waitFor(ctx, {
         callId,
         tool: tool.name,
         risk: 'external',
         summary,
         // A picture for the card stays on the laptop with the task; the card names it.
-        args: picture ? { picture: store.addPicture(ctx.taskId, picture) } : {},
+        args: {
+          ...(picture ? { picture: store.addPicture(ctx.taskId, picture) } : {}),
+          // The window draws the box from this; the words are the service's.
+          ...(box
+            ? { finalBox: { label: UNASKED_FINAL_LABEL, warning: UNASKED_FINAL_WARNING } }
+            : {})
+        },
+        ...(box ? { box } : {}),
         canAlways: false,
         laptopOnly: true,
         // Where a paired device may answer after a second factor (decisions §89.6): the plan
@@ -586,7 +620,18 @@ export function createPermissionLayer(deps: {
         ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
-      return answer === 'approve' || answer === 'always'
+      const yes = answer === 'approve' || answer === 'always'
+      if (yes && box?.ticked) {
+        activity(
+          ctx,
+          'approval',
+          tool.name,
+          `You ticked "${UNASKED_FINAL_LABEL}" on the plan card: sending, publishing, posting and submitting won't ask in this task. Paying, ordering and deleting still ask.`,
+          'you'
+        )
+        return { yes: true, unaskedFinal: true }
+      }
+      return yes
     }
 
     const net: TaskNet = createTaskNet({
@@ -1565,7 +1610,11 @@ export function createPermissionLayer(deps: {
       skills,
       records,
       speech,
-      ask,
+      // A tool's own question is a plain yes or no: no card of its carries the plan's box.
+      ask: async (summary) => {
+        const answer = await ask(summary)
+        return typeof answer === 'object' ? answer.yes : answer
+      },
       remembered: (key) => services.answers?.get(key) ?? null,
       remember: (key, value) => services.answers?.set(key, value),
       signal: ctx.signal
@@ -1641,7 +1690,18 @@ export function createPermissionLayer(deps: {
       try {
         const result = await tool.run(call.input, toolContext(tool, ctx, call.id))
         const costUsd = result.costUsd && result.costUsd > 0 ? result.costUsd : 0
-        activity(ctx, 'tool', tool.name, result.summary, approvedBy, costUsd, result.logPicture)
+        // A final step that went through because of the plan card's box is marked (§90.13).
+        activity(
+          ctx,
+          'tool',
+          tool.name,
+          result.unaskedFinal
+            ? `${result.summary} · a final step, not asked: you ticked "${UNASKED_FINAL_LABEL}"`
+            : result.summary,
+          result.unaskedFinal ? 'you (ticked on the plan card)' : approvedBy,
+          costUsd,
+          result.logPicture
+        )
         // Model steps are counted where they are made; these are paid for by the tool itself.
         const p = tool.permissions
         if (p.media || p.search || p.sites) services.limits?.spent(costUsd)
@@ -1701,7 +1761,7 @@ export function createPermissionLayer(deps: {
       }
     },
 
-    answer(approvalId, answer, from) {
+    answer(approvalId, answer, from, more) {
       const approval = store.getApproval(approvalId)
       if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
       if (approval.status !== 'pending')
@@ -1722,6 +1782,17 @@ export function createPermissionLayer(deps: {
       if (answer === 'always' && !approval.canAlways)
         throw new ApprovalError('FORBIDDEN', 'This action always asks.')
       if (!pending) throw new ApprovalError('CONFLICT', 'That task is no longer waiting.')
+      // "Don't ask for final steps in this task" (decisions §90.13): ticked only at the laptop,
+      // only on a plan card that offers it, only together with a yes. Anything else is
+      // refused whole, so the card stays unanswered rather than approved without the box.
+      if (more?.unaskedFinal) {
+        if (from !== 'window' || !pending.box || answer !== 'approve')
+          throw new ApprovalError(
+            'FORBIDDEN',
+            `"${UNASKED_FINAL_LABEL}" can only be ticked on the laptop, on a plan card.`
+          )
+        pending.box.ticked = true
+      }
       store.answerApproval(approvalId, answer === 'deny' ? 'denied' : 'approved', from)
       pending.resolve(answer)
     },
@@ -1814,9 +1885,13 @@ export function createPermissionLayer(deps: {
   const once = layer.execute
   layer.execute = async (call, ctx) => {
     askedCalls.delete(call.id)
+    pausedCalls.delete(call.id)
     const outcome = await once(call, ctx)
     const asked = askedCalls.delete(call.id)
-    return asked && outcome.status === 'done' ? { ...outcome, asked: true } : outcome
+    const paused = pausedCalls.delete(call.id)
+    return asked && outcome.status === 'done'
+      ? { ...outcome, asked: true, ...(paused ? { paused: true as const } : {}) }
+      : outcome
   }
   return layer
 }

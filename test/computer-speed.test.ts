@@ -5,7 +5,13 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { FINAL_STEP } from '../src/engine/lib/final-step'
+import {
+  FINAL_KINDS,
+  FINAL_STEP,
+  FINAL_WORDS,
+  STILL_ASKS_WORDS,
+  UNASKED_KINDS
+} from '../src/engine/lib/final-step'
 import { PermissionError } from '../src/engine/lib/folders'
 import {
   createLineTurn,
@@ -426,9 +432,21 @@ describe('numbered controls (decisions §90.4)', () => {
 
   it('keeps the helper’s own list of final-step words the same as the engine’s', () => {
     const source = readFileSync(join(__dirname, '..', 'helper', 'computer', 'Numbered.cs'), 'utf8')
-    const words = /Words\s*=\s*@?"([^"]+)"/.exec(source)?.[1]
-    expect(words).toBeTruthy()
-    expect(FINAL_STEP.source).toContain(words)
+    // By kind (decisions §90.13): the plan card's box lets only four of the kinds through,
+    // and the helper decides that again from its own copy.
+    const listed = (name: string): string | undefined =>
+      new RegExp(`const string ${name}\\s*=\\s*"([^"]+)"`).exec(source)?.[1]
+    for (const kind of FINAL_KINDS) {
+      const name = kind[0].toUpperCase() + kind.slice(1)
+      expect(listed(name), name).toBe(FINAL_WORDS[kind].join('|'))
+    }
+    expect(listed('StillAsks')).toBe(STILL_ASKS_WORDS)
+    expect(source).toContain('Of(Send + "|" + Publish + "|" + Post + "|" + Submit)')
+    expect(source).toContain('Of(Pay + "|" + Order + "|" + Delete)')
+    expect(UNASKED_KINDS).toEqual(['send', 'publish', 'post', 'submit'])
+    // Every word is in the one pattern the browser tools and computer use read names with.
+    for (const kind of FINAL_KINDS)
+      for (const word of FINAL_WORDS[kind]) expect(FINAL_STEP.test(`The ${word} button`)).toBe(true)
   })
 
   it('keeps the app’s level: view only is never clicked, click only is never typed in', async () => {

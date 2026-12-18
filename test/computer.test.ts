@@ -107,7 +107,9 @@ describe('app levels', () => {
       never: [],
       taskLimitUsd: 1,
       model: null,
-      lines: 'auto'
+      lines: 'auto',
+      goOn: false,
+      checks: 'auto'
     })
     expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)
     expect(readSettings({ taskLimitUsd: 2.5 }).taskLimitUsd).toBe(2.5)

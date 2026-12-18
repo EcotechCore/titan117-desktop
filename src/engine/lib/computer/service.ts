@@ -20,7 +20,7 @@ import {
   type Recording,
   type RunResult
 } from '../automation/recorder'
-import { FINAL_STEP } from '../final-step'
+import { FINAL_STEP, passesUnasked } from '../final-step'
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import {
@@ -55,6 +55,17 @@ export interface ClickDone {
   /** Taken just before the click, inside the approved app only; none when it couldn't be taken. */
   crop?: ComputerPicture
 }
+
+/**
+ * A card's answer. The plan card's may also say that the user ticked "Don't ask for final
+ * steps in this task" (decisions §90.13); only the laptop's own window can say so.
+ */
+export type CardAnswer = boolean | { yes: boolean; unaskedFinal?: boolean }
+
+/** The words of the plan card's box and its warning, shown beside the card in the window. */
+export const UNASKED_FINAL_LABEL = "Don't ask for final steps in this task"
+export const UNASKED_FINAL_WARNING =
+  'Sending, publishing, posting and submitting will go through without asking, for this task only. Paying, ordering and deleting still ask.'
 
 /** A point in the last screenshot, or a control's number from the last list. */
 export type Target = { x: number; y: number } | { control: number }
@@ -160,6 +171,13 @@ export interface ComputerAccess {
   drag(from: Target, to: Target, hold?: string): Promise<string>
   /** Give an app time to load. */
   wait(seconds: number): Promise<string>
+  /** Whether the user ticked "Don't ask for final steps in this task" on this task's plan card. */
+  unaskedFinal(): boolean
+  /**
+   * What the last action pressed without asking because of that box (decisions §90.13), once:
+   * the activity log marks the step. Null when it asked, or pressed no final step.
+   */
+  takeUnasked(): string | null
 }
 
 export interface ComputerHost {
@@ -179,7 +197,7 @@ export interface ComputerHost {
        * The permission layer decides from this whether a paired device may answer (§89.6).
        */
       kind?: ComputerCardKind
-    ) => Promise<boolean>
+    ) => Promise<CardAnswer>
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
@@ -196,7 +214,8 @@ export interface ComputerHost {
   close(): void
 }
 
-export type ComputerCardKind = 'plan' | 'final'
+/** `pause`: the user took over the mouse or keyboard, and is asked whether Titan may go on. */
+export type ComputerCardKind = 'plan' | 'final' | 'pause'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView
@@ -254,6 +273,13 @@ interface Session {
   stopped: boolean
   /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
   bar: { answer: Promise<boolean>; settle(yes: boolean): void } | null
+  /**
+   * The user ticked "Don't ask for final steps in this task" on the plan card, at the laptop
+   * (decisions §90.13): sending, publishing, posting and submitting go through unasked.
+   */
+  unaskedFinal: boolean
+  /** The final step the action now running pressed without asking, for the activity log. */
+  wentUnasked: string | null
 }
 
 /** Unnamed, but a place to read or write text rather than a button: a click there doesn't ask. */
@@ -289,6 +315,8 @@ const PRESSABLE = new Set([
 ])
 /** Shortcuts that act like a final step in most apps: send, print, delete for good. */
 const FINAL_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+p', 'shift+delete', 'ctrl+shift+enter'])
+/** The ones that act like "send" (decisions §90.13); printing and deleting are not among them. */
+const SEND_KEYS = new Set(['ctrl+enter', 'alt+s', 'ctrl+shift+enter'])
 
 /** How far below or above a field a button still counts as that field's button, in screen pixels. */
 const NEAR = 150
@@ -549,7 +577,9 @@ export function createComputerHost(deps: {
         const h = theHelper()
         await h.call('watch', { on: false }).catch(() => undefined)
         try {
-          return await ask(summary, elsewhere, picture, kind)
+          const answer = await ask(summary, elsewhere, picture, kind)
+          // Only the plan card carries a box, and the plan reads it itself.
+          return typeof answer === 'object' ? answer.yes : answer
         } finally {
           if (active && !active.stopped) {
             active.paused = false
@@ -575,7 +605,9 @@ export function createComputerHost(deps: {
           // The paused bar asks the same thing; whichever is answered first counts.
           const yes = await card(
             'Paused: you took over the mouse or keyboard. Let Titan continue?',
-            session.bar?.answer
+            session.bar?.answer,
+            undefined,
+            'pause'
           )
           if (!yes) {
             session.stopped = true
@@ -786,14 +818,26 @@ export function createComputerHost(deps: {
       async function mayPress(
         at: { x: number; y: number },
         app: Approved,
-        what: string
+        what: string,
+        session?: Session
       ): Promise<string> {
         if (app.level === 'view')
           throw new PermissionError(
             `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
           )
         const control = await theHelper().call<Control>('at', at)
-        return (await judge(control, at, app, what)).label
+        return (await judge(control, at, app, what, session)).label
+      }
+
+      /**
+       * The plan card's box (decisions §90.13): a final step of a kind it covers goes through
+       * without a card, and the step is marked for the activity log. Anything that pays,
+       * orders or deletes, or isn't clearly one of the four kinds, still asks.
+       */
+      function unasked(session: Session | undefined, name: string, app: Approved): boolean {
+        if (!session?.unaskedFinal || deps.vm || !passesUnasked(name)) return false
+        session.wentUnasked = `${quote(name)} in ${app.name}`
+        return true
       }
 
       /**
@@ -805,8 +849,10 @@ export function createComputerHost(deps: {
         control: Control,
         at: { x: number; y: number },
         app: Approved,
-        what: string
-      ): Promise<{ label: string; final: boolean }> {
+        what: string,
+        /** Given when the plan card's box may spare the card: a click, never a drop. */
+        session?: Session
+      ): Promise<{ label: string; final: boolean; unasked: boolean }> {
         if (app.level === 'view')
           throw new PermissionError(
             `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
@@ -814,7 +860,10 @@ export function createComputerHost(deps: {
         const name = String(control.name ?? '').trim()
         const type = String(control.type ?? '')
         const final = !!name && FINAL_STEP.test(name)
-        if (final) {
+        const free = final && unasked(session, name, app)
+        if (free) {
+          // Not asked: the user said so on the plan card, for this kind of step.
+        } else if (final) {
           const yes = await card(
             `${what} ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`,
             undefined,
@@ -832,7 +881,11 @@ export function createComputerHost(deps: {
           )
           if (!yes) throw new PermissionError("You didn't approve that click. Nothing was clicked.")
         }
-        return { label: name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control', final }
+        return {
+          label: name ? quote(name) : type ? `a ${type.toLowerCase()}` : 'a control',
+          final,
+          unasked: free
+        }
       }
 
       async function frontApp(session: Session): Promise<{ window: Window; app: Approved }> {
@@ -947,7 +1000,10 @@ export function createComputerHost(deps: {
               frames: false,
               paused: false,
               stopped: false,
-              bar: null
+              bar: null,
+              // No plan card inside the virtual machine, so no box either.
+              unaskedFinal: false,
+              wentUnasked: null
             }
             active = session
             const h = theHelper()
@@ -1005,7 +1061,7 @@ export function createComputerHost(deps: {
             const warning = reachWarning(a.facts)
             return `• ${a.name}: ${levelWords(a.level)}${warning ? ` (${warning})` : ''}`
           })
-          const yes = await ask(
+          const answer = await ask(
             [
               'Let Titan use your desktop for this?',
               plan.trim().slice(0, 1500),
@@ -1017,6 +1073,7 @@ export function createComputerHost(deps: {
             undefined,
             'plan'
           )
+          const yes = typeof answer === 'object' ? answer.yes : answer
           if (!yes) throw new PermissionError("You didn't approve the plan. Nothing was done.")
           const session: Session = {
             taskId,
@@ -1027,7 +1084,10 @@ export function createComputerHost(deps: {
             frames: false,
             paused: false,
             stopped: false,
-            bar: null
+            bar: null,
+            // The box on this plan's card, for this plan's task only; a new plan asks again.
+            unaskedFinal: typeof answer === 'object' && answer.yes && answer.unaskedFinal === true,
+            wentUnasked: null
           }
           active = session
           deps.onUsing?.(true)
@@ -1114,15 +1174,27 @@ export function createComputerHost(deps: {
             const seen = await numbered(session, n, 'control-peek')
             const app = await appOf(session, seen.window)
             mayHold(app, keys)
-            const { label, final } = await judge(seen, middle(seen, n), app, what)
+            session.wentUnasked = null
+            const {
+              label,
+              final,
+              unasked: free
+            } = await judge(seen, middle(seen, n), app, what, session)
             const crop = await spot(middle(seen, n), CLICK_CROP)
             const said = `${what === 'Click' ? 'Clicked' : `${what}ed`} ${label} in ${app.name}${keys ? `, holding ${keys}` : ''}`
             // Found again just before acting. A plain click goes through UI Automation where
             // the control takes it; `asked` says the user approved a final step.
             const plain = button === 'left' && clicks === 1 && !keys
+            // `unasked`: not asked because of the plan card's box; the helper checks the name's
+            // kind again and refuses anything that pays, orders or deletes.
             const now = await numbered(session, n, plain ? 'control-press' : 'control-peek', {
-              ...(plain ? { asked: final } : {})
+              ...(plain ? { asked: final && !free, ...(free ? { unasked: true } : {}) } : {})
             })
+            // What is clicked is what was judged: a name that changed in between is not pressed.
+            if (free && String(now.name ?? '').trim() !== String(seen.name ?? '').trim())
+              throw new PermissionError(
+                `Control #${n} changed while it was being used. Read the controls again.`
+              )
             if (!plain || !now.done)
               await theHelper().call('click', {
                 ...middle(now, n),
@@ -1135,7 +1207,8 @@ export function createComputerHost(deps: {
           const at = await point(session, target)
           const app = await appAt(session, at)
           mayHold(app, keys)
-          const name = await mayPress(at, app, what)
+          session.wentUnasked = null
+          const name = await mayPress(at, app, what, session)
           // Only now, when the click is allowed: a refused click leaves no picture.
           const crop = await spot(at, CLICK_CROP)
           await theHelper().call('click', {
@@ -1205,25 +1278,47 @@ export function createComputerHost(deps: {
           const name = (focused?.name ?? '').trim()
           const inText = type === 'Edit' || type === 'Document'
           let question: string | null = null
-          if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText))
+          session.wentUnasked = null
+          const finalButtons = async (): Promise<Control[]> =>
+            (await listControls(window.hwnd)).filter(
+              (c) => c.enabled && /Button/.test(c.type) && FINAL_STEP.test(c.name)
+            )
+          if (FINAL_KEYS.has(combo) || (combo === 'delete' && !inText)) {
             question = `Press ${combo} in ${app.name}? That shortcut may send, print or delete.`
-          else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
-            if (name && FINAL_STEP.test(name))
-              question = `Press ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
-            else if (!name)
+            // Under the plan card's box a shortcut counts as the kind of step it acts like
+            // (decisions §90.13). These three send; they pass only when no button of the
+            // window pays, orders or deletes, since then it isn't clear what they would press.
+            if (session.unaskedFinal && !deps.vm && SEND_KEYS.has(combo)) {
+              const buttons = await finalButtons()
+              if (buttons.every((c) => passesUnasked(c.name))) {
+                question = null
+                session.wentUnasked = `${combo} in ${app.name}`
+              }
+            }
+          } else if ((combo === 'enter' || combo === 'space') && PRESSABLE.has(type)) {
+            if (name && FINAL_STEP.test(name)) {
+              if (!unasked(session, name, app))
+                question = `Press ${quote(name)} in ${app.name}? This is a final step (it may send, pay, publish or delete).`
+            } else if (!name)
               question = `Press a control in ${app.name} that Titan117 can't read the name of?`
           } else if (combo === 'enter' && type !== 'Document') {
             // Enter in a form presses its main button, and in a chat box it sends: ask when a
             // button that sends or pays sits beside the field. One far away (a toolbar's
             // Delete, a ribbon's Share) isn't what Enter presses.
-            const final = (await listControls(window.hwnd)).find(
+            const near = (await finalButtons()).filter(
               (c) =>
-                c.enabled &&
-                /Button/.test(c.type) &&
-                FINAL_STEP.test(c.name) &&
-                (focused?.y === undefined || c.y === undefined || Math.abs(c.y - focused.y) <= NEAR)
+                focused?.y === undefined || c.y === undefined || Math.abs(c.y - focused.y) <= NEAR
             )
-            if (final)
+            const final = near[0]
+            // Every button Enter might press has to be of a kind the box covers.
+            if (
+              final &&
+              session.unaskedFinal &&
+              !deps.vm &&
+              near.every((c) => passesUnasked(c.name))
+            )
+              session.wentUnasked = `Enter beside ${quote(final.name)} in ${app.name}`
+            else if (final)
               question = `Press Enter in ${app.name}? It may press ${quote(final.name)}, a final step.`
           }
           if (question && !(await card(question, undefined, undefined, 'final')))
@@ -1281,6 +1376,15 @@ export function createComputerHost(deps: {
           return `Waited ${s} second${s === 1 ? '' : 's'}`
         },
 
+        unaskedFinal: () => active?.taskId === taskId && active.unaskedFinal,
+
+        takeUnasked() {
+          if (active?.taskId !== taskId) return null
+          const what = active.wentUnasked
+          active.wentUnasked = null
+          return what
+        },
+
         async replay(recording, hooks) {
           const app = recording.app
           if (!app) throw new PermissionError('That recording was made in the browser.')
@@ -1323,7 +1427,9 @@ export function createComputerHost(deps: {
             frames: false,
             paused: false,
             stopped: false,
-            bar: null
+            bar: null,
+            unaskedFinal: false,
+            wentUnasked: null
           }
           active = session
           deps.onUsing?.(true)

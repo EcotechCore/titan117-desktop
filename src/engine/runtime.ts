@@ -370,6 +370,11 @@ export function createRuntime(deps: {
    * (decisions §90.6): by default wherever our own tools are used, or what the user chose.
    */
   computerLines?: () => LinesChoice
+  /**
+   * "Go on after I say yes" (decisions §90.13): after a card answered yes, the rest of the
+   * reply's lines run. Off unless the user switched it on in Settings, at the laptop.
+   */
+  computerGoOn?: () => boolean
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
@@ -704,8 +709,13 @@ export function createRuntime(deps: {
                 ran.push({ call, outcome })
                 if (outcome.status !== 'done') lineFailed = true
                 // A refusal, a failure or any card ends the turn: the screen isn't what the
-                // lines after it were written for.
-                return outcome.status === 'done' && !outcome.asked && !signal.aborted
+                // lines after it were written for. With "Go on after I say yes" a card
+                // answered yes doesn't (decisions §90.13); the lines after it still go through
+                // the permission layer one by one, and a final step among them asks again.
+                // The pause card always ends it: the user's own hands changed the screen.
+                if (outcome.status !== 'done' || signal.aborted) return false
+                if (!outcome.asked) return true
+                return !outcome.paused && deps.computerGoOn?.() === true
               }
             })
           : null

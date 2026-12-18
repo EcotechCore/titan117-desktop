@@ -897,6 +897,25 @@ kbd {
   font: 11px/1.5 var(--mono);
   white-space: pre-wrap;
 }
+/* The plan card's "Don't ask for final steps in this task" and its warning (decisions §90.13). */
+.approval-box {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+  margin-top: 4px;
+}
+.approval-box .choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.approval-box-warning {
+  color: var(--muted);
+  font-size: 13px;
+  margin: 4px 0 0 24px;
+}
+.approval-box-warning.on {
+  color: var(--accent-deep);
+}
 .approval-actions {
   display: flex;
   gap: 8px;

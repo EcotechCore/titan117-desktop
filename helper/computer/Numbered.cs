@@ -15,16 +15,45 @@ using System.Windows.Automation;
 
 namespace Titan117.Computer
 {
-    /** Words on a control that make pressing it a final step: it sends, pays, publishes or deletes. */
+    /**
+     * Words on a control that make pressing it a final step, by kind (decisions §89.3, §90.13).
+     * The same lists as the engine's src/engine/lib/final-step.ts; a test keeps the two in step.
+     */
     internal static class FinalStep
     {
-        // The same words as the engine's src/engine/lib/final-step.ts; a test keeps the two in step.
-        public const string Words = "publish|post|tweet|send|pay|buy|purchase|order|checkout|check out|place order|subscribe|donate|transfer|delete|remove account|confirm payment|submit payment|book now|sign up|register|launch|go live|share";
-        static readonly Regex pattern = new Regex("\\b(" + Words + ")\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        public const string Send = "send|share";
+        public const string Publish = "publish|launch|go live";
+        public const string Post = "post|tweet";
+        public const string Submit = "sign up|register";
+        public const string Pay = "pay|subscribe|donate|transfer|confirm payment|submit payment";
+        public const string Order = "buy|purchase|order|checkout|check out|place order|book now";
+        public const string Delete = "delete|remove account";
+        /** Words that keep a control asking although its name also says send or submit: money, an order, something removed. */
+        public const string StillAsks = "payment|payments|paid|money|funds|invoice|bill|price|card|cart|basket|orders|trash|bin|erase|remove|wipe|discard|permanently|unsubscribe|cancel|account|password";
+
+        static Regex Of(string words)
+        {
+            return new Regex("\\b(" + words + ")\\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        }
+
+        static readonly Regex any = Of(Send + "|" + Publish + "|" + Post + "|" + Submit + "|" + Pay + "|" + Order + "|" + Delete);
+        static readonly Regex unasked = Of(Send + "|" + Publish + "|" + Post + "|" + Submit);
+        static readonly Regex always = Of(Pay + "|" + Order + "|" + Delete);
+        static readonly Regex still = new Regex("\\b(" + StillAsks + ")\\b|[$\u20AC\u00A3\u00A5\u20B9]|[0-9]", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         public static bool Is(string name)
         {
-            return !string.IsNullOrEmpty(name) && pattern.IsMatch(name);
+            return !string.IsNullOrEmpty(name) && any.IsMatch(name);
+        }
+
+        /**
+         * The user ticked "Don't ask for final steps in this task" on the plan card: only a name
+         * that sends, publishes, posts or submits passes, and never one that also pays, orders
+         * or deletes, or that names money, an order, a deletion or a number.
+         */
+        public static bool PassesUnasked(string name)
+        {
+            return Is(name) && unasked.IsMatch(name) && !always.IsMatch(name) && !still.IsMatch(name);
         }
     }
 
@@ -171,12 +200,14 @@ namespace Titan117.Computer
          * it can't be used that way and has to be clicked at its middle. `asked`: the user
          * approved this press as a final step; without it a control whose name is one is refused.
          */
-        public static Dictionary<string, object> Press(IntPtr hwnd, Dictionary<string, object> target, bool asked)
+        public static Dictionary<string, object> Press(IntPtr hwnd, Dictionary<string, object> target, bool asked, bool unasked)
         {
             WindowInfo w;
             AutomationElement e = Find(hwnd, target, "clicking", out w, "full", "click");
             Dictionary<string, object> d = Describe(e, w);
-            if (!asked && FinalStep.Is((string)d["name"]))
+            // `unasked`: the user ticked the plan card's box (decisions §90.13). Checked here again:
+            // only sending, publishing, posting and submitting pass; paying, ordering and deleting never.
+            if (!asked && FinalStep.Is((string)d["name"]) && !(unasked && FinalStep.PassesUnasked((string)d["name"])))
                 throw new Refused("\"" + d["name"] + "\" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.");
             object pattern;
             bool done = false;

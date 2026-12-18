@@ -75,7 +75,11 @@ export const computerPlan = defineTool<{ plan: string; apps: string[] }>({
     )
     const approved = await ctx.computer.plan(input.plan, apps)
     return {
-      output: `The user approved the plan. Apps: ${approved.join('; ')}. Take a screenshot or read the controls to begin. Buttons that send, pay, delete or publish will ask the user each time.`,
+      output: `The user approved the plan. Apps: ${approved.join('; ')}. Take a screenshot or read the controls to begin. ${
+        ctx.computer.unaskedFinal()
+          ? 'The user chose not to be asked before sending, publishing, posting and submitting in this task; buttons that pay, order or delete will still ask each time.'
+          : 'Buttons that send, pay, delete or publish will ask the user each time.'
+      }`,
       summary: `Plan approved for ${approved.length} app${approved.length === 1 ? '' : 's'}`
     }
   }
@@ -208,9 +212,11 @@ export const computerClick = defineTool<{
       input.clicks ?? (input.double ? 2 : 1),
       input.hold
     )
+    const unasked = ctx.computer.takeUnasked()
     return {
       output: `${done.text}. Look again to see what changed.`,
       summary: done.text,
+      ...(unasked ? { unaskedFinal: unasked } : {}),
       // For the activity log only: the model never gets it.
       ...(done.crop ? { logPicture: done.crop } : {})
     }
@@ -265,9 +271,17 @@ export const computerKey = defineTool<{ keys: string; repeat?: number }>({
     // Each press is checked on its own: what has the focus may have changed.
     const times = Math.max(1, Math.min(100, Math.round(input.repeat ?? 1) || 1))
     let done = ''
-    for (let i = 0; i < times; i++) done = await ctx.computer.key(input.keys)
+    let unasked: string | null = null
+    for (let i = 0; i < times; i++) {
+      done = await ctx.computer.key(input.keys)
+      unasked = ctx.computer.takeUnasked() ?? unasked
+    }
     const said = times > 1 ? `${done}, ${times} times` : done
-    return { output: `${said}. Look again to see what changed.`, summary: said }
+    return {
+      output: `${said}. Look again to see what changed.`,
+      summary: said,
+      ...(unasked ? { unaskedFinal: unasked } : {})
+    }
   }
 })
 

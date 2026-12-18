@@ -2,7 +2,7 @@
 // and still go through the real network policy.
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
 import type { ComputerSettings } from '../src/engine/lib/computer/levels'
-import { FINAL_STEP } from '../src/engine/lib/final-step'
+import { FINAL_STEP, passesUnasked } from '../src/engine/lib/final-step'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
@@ -251,7 +251,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     stopped: [],
     lockNotes: [],
     using: [],
-    settings: { raised: [], never: [], taskLimitUsd: 1, model: null, lines: 'auto' }
+    settings: {
+      raised: [],
+      never: [],
+      taskLimitUsd: 1,
+      model: null,
+      lines: 'auto',
+      goOn: false,
+      checks: 'auto'
+    }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,
@@ -395,12 +403,17 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             const found = { ...control(c, w.controls), hwnd: w.hwnd, window: describe(w) }
             if (cmd === 'control-peek') return found
             if (cmd === 'control-press') {
-              // The helper's own word list: a final step nobody was asked about is refused.
-              if (FINAL_STEP.test(c.name) && args['asked'] !== true)
+              // The helper's own word list: a final step nobody was asked about is refused,
+              // unless the plan card's box was ticked and the name is of a kind it covers.
+              const unasked = args['unasked'] === true && passesUnasked(c.name)
+              if (FINAL_STEP.test(c.name) && args['asked'] !== true && !unasked)
                 throw new PermissionError(
                   `"${c.name}" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.`
                 )
-              if (!c.noPattern) state.actions.push(`press ${c.name}`)
+              if (!c.noPattern)
+                state.actions.push(
+                  `press ${c.name}${unasked && args['asked'] !== true ? ' (not asked)' : ''}`
+                )
               return { ...found, done: !c.noPattern }
             }
             if (c.password)

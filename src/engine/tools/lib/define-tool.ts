@@ -501,6 +501,11 @@ export interface ToolResult {
    * on the laptop with the task, never given to a model.
    */
   logPicture?: ComputerPicture
+  /**
+   * A final step this call pressed without asking, because the user ticked "Don't ask for
+   * final steps in this task" on the plan card (decisions §90.13): the activity log marks it.
+   */
+  unaskedFinal?: string
 }
 
 /**

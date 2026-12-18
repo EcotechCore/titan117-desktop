@@ -678,9 +678,10 @@ namespace Titan117.Computer
                     return Numbered.Peek(Hwnd(c), Target(c));
                 case "control-press":
                 {
-                    object asked;
+                    object asked, unasked;
                     return Numbered.Press(Hwnd(c), Target(c),
-                        c.TryGetValue("asked", out asked) && asked != null && Convert.ToBoolean(asked));
+                        c.TryGetValue("asked", out asked) && asked != null && Convert.ToBoolean(asked),
+                        c.TryGetValue("unasked", out unasked) && unasked != null && Convert.ToBoolean(unasked));
                 }
                 case "control-fill":
                     return Numbered.Fill(Hwnd(c), Target(c), Str(c, "text"));
