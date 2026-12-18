@@ -21,6 +21,7 @@ import {
   type OwnKeyModel
 } from '../../shared/protocol'
 import type { EngineClient } from './engine'
+import { TalkKeyRow } from './TalkKeyRow'
 import { modelName } from './format'
 
 const LEVEL: Record<ComputerAppView['level'], string> = {
@@ -272,6 +273,7 @@ export function ComputerUse({
               <option value="off">Off</option>
             </select>
           </div>
+          <TalkKeyRow />
         </div>
       </section>
 

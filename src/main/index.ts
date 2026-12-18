@@ -5,6 +5,7 @@ import {
   clipboard,
   crashReporter,
   dialog,
+  globalShortcut,
   ipcMain,
   net,
   Notification,
@@ -14,6 +15,7 @@ import {
   safeStorage,
   screen,
   session,
+  systemPreferences,
   utilityProcess,
   type IpcMainInvokeEvent,
   type UtilityProcess
@@ -46,6 +48,7 @@ import { listBrowserProfiles, wipeBrowserProfile } from '../engine/lib/browser-p
 import { startRemote, type RemoteHooks } from './lib/remote-ipc'
 import { startComputerOverlay, type ComputerOverlay } from './lib/computer-overlay'
 import { startScreenAsk } from './lib/screen-ask'
+import { createTalkKey, readTalkKey, writeTalkKey, type Microphone } from './lib/talk-key'
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -1028,6 +1031,38 @@ function start(): void {
     notice: quietNotice
   })
   app.on('will-quit', () => screenAsk.stop())
+
+  // The talk key (decisions §92.7): off until turned on in Settings → Computer use. The
+  // window records, and only after this key; nothing here ever opens the microphone.
+  const talkKey = createTalkKey({
+    read: () => readTalkKey(app.getPath('userData')),
+    write: (settings) => writeTalkKey(app.getPath('userData'), settings),
+    shortcuts: {
+      register: (accelerator, pressed) => globalShortcut.register(accelerator, pressed),
+      unregister: (accelerator) => globalShortcut.unregister(accelerator)
+    },
+    pressed: () => {
+      if (appWindow && !appWindow.isDestroyed()) appWindow.webContents.send('talkKey:pressed')
+    },
+    microphone: (): Microphone => {
+      try {
+        const status = systemPreferences.getMediaAccessStatus('microphone')
+        return status === 'granted' ? 'granted' : status === 'denied' ? 'denied' : 'unknown'
+      } catch {
+        return 'unknown'
+      }
+    },
+    changed: (view) => appWindow?.webContents.send('talkKey:changed', view)
+  })
+  ipcMain.handle('talkKey:status', (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    return talkKey.view()
+  })
+  ipcMain.handle('talkKey:set', (event, next: unknown) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    return talkKey.set(next)
+  })
+  app.on('will-quit', () => talkKey.stop())
 
   // The overlay Titan draws on while a task uses desktop apps (decisions §92.3): made when
   // there is first something to draw. Windows only: the helper that acts is Windows only.

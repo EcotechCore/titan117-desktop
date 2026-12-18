@@ -3152,3 +3152,20 @@ ol.rec-steps {
   padding-left: 20px;
   list-style: decimal;
 }
+
+/* The talk key (decisions §92.7): what Titan is doing with the microphone, said in the window. */
+.talk-pill {
+  position: fixed;
+  left: 50%;
+  bottom: 22px;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(560px, 90vw);
+  padding: 9px 16px;
+  border-radius: 999px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 6px 24px rgba(20, 20, 24, 0.12);
+}

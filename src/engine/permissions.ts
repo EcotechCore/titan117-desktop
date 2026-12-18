@@ -132,6 +132,11 @@ export const COST_LIMIT = 'cost_limit'
 /** The card the small model's quick check adds in a computer-use task (decisions §90.9). */
 export const QUICK_CHECK = 'computer_check'
 
+/** How a plan card starts when its task was spoken (decisions §92.7). */
+export const HEARD_LABEL = 'Titan heard:'
+/** The longest spoken message shown on a card; a task's message is far shorter. */
+const MAX_HEARD = 600
+
 export interface PermissionLayer {
   execute(call: ToolCall, ctx: CallContext): Promise<CallOutcome>
   /**
@@ -151,6 +156,14 @@ export interface PermissionLayer {
   showFirst(approvalId: string): void
   /** Show me first is on for this task (decisions §92.5): its steps are drawn, not done. */
   computerPreviewing(taskId: string): boolean
+  /**
+   * The task's message was spoken after the talk key (decisions §92.7): the plan card shows
+   * the words Titan heard, so the one yes is given on exactly those. Only the text is kept,
+   * in the activity log; there is no sound to keep.
+   */
+  heard(taskId: string, text: string): void
+  /** Titan's mark on the screen shows listening while the talk key records (decisions §92.7). */
+  computerListening(on: boolean): void
   /** Whether an approval can only be answered on the laptop (guardrails §9); true when unsure. */
   laptopOnly(approvalId: string): boolean
   /**
@@ -468,6 +481,8 @@ export function createPermissionLayer(deps: {
 
   /** Tasks whose plan card was just answered "Show me first" (decisions §92.5). */
   const previews = new Set<string>()
+  /** Tasks whose message the talk key heard, and the words (decisions §92.7). */
+  const heardWords = new Map<string, string>()
   /** The calls that showed the user a card while they ran. */
   const askedCalls = new Set<string>()
   /** Those whose card was the pause after the user took over the mouse or keyboard. */
@@ -640,7 +655,11 @@ export function createPermissionLayer(deps: {
       const rules = services.rules?.get()
       const ruled = rules ? judgeLabel(rules, asked) : null
       if (ruled?.refuse) throw new PermissionError(`Refused: ${ruled.refuse}`)
-      const summary = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      // What the talk key heard (decisions §92.7) leads the plan card, and the card after a
+      // preview: the yes is given on those exact words.
+      const spoken = kind === 'plan' || kind === 'do-it' ? heardWords.get(ctx.taskId) : undefined
+      const words = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
+      const summary = spoken ? `${HEARD_LABEL} “${spoken}”\n${words}` : words
       if (kind === 'pause') pausedCalls.add(callId)
       // "Show me first" (decisions §92.5) is offered on the plan card of a task started at
       // the laptop, where the marks are drawn: not on a recording's replay, which keeps its
@@ -1875,6 +1894,27 @@ export function createPermissionLayer(deps: {
       pending.resolve(answer)
     },
 
+    heard(taskId, text) {
+      const words = text.replace(/\s+/g, ' ').trim().slice(0, MAX_HEARD)
+      if (!words) return
+      heardWords.set(taskId, words)
+      const task = store.getTask(taskId)
+      store.log({
+        taskId,
+        kind: 'tool',
+        agent: task?.agent ?? '',
+        model: task?.model ?? '',
+        tool: 'talk_key',
+        summary: `${HEARD_LABEL} “${words}” (the talk key; the sound was not kept)`,
+        costUsd: 0,
+        approvedBy: 'you (the talk key)'
+      })
+    },
+
+    computerListening(on) {
+      services.computer?.overlay?.listening(on)
+    },
+
     showFirst(approvalId) {
       const approval = store.getApproval(approvalId)
       if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
@@ -1925,6 +1965,7 @@ export function createPermissionLayer(deps: {
 
     async release(taskId, how) {
       states.delete(taskId)
+      heardWords.delete(taskId)
       await services.browser?.release(taskId)
       await services.computer?.release(taskId, how)
     },

@@ -786,6 +786,10 @@ export function createApi(deps: {
     return a.list()
   }
 
+  /** The talk key's listening mark goes off by itself after this long (decisions §92.7). */
+  const LISTENING_MS = 90_000
+  let listeningOff: ReturnType<typeof setTimeout> | null = null
+
   /** Memory, skills, past tasks, connectors and speech for the window. Null when the route isn't one of these. */
   async function phase3(
     key: string,
@@ -1590,6 +1594,10 @@ export function createApi(deps: {
             store.markStartedFrom(task.id, from)
             return { task: store.getTask(task.id) ?? task }
           }
+          // Spoken after the talk key, at the laptop (decisions §92.7): the plan card will
+          // show these words. Set before the task's first step can reach a tool.
+          if (field(body, 'heard') === true && typeof field(body, 'text') === 'string')
+            permissions.heard(task.id, field(body, 'text') as string)
           return { task }
         }
         // Show me how (decisions §92.6): chosen in the composer, or asked for in words
@@ -1668,6 +1676,20 @@ export function createApi(deps: {
         if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
         runtime.cancel(id)
         return { ok: true }
+
+      case 'POST computer-talk': {
+        // The talk key (decisions §92.7): Titan's mark on the screen shows listening while
+        // the window records. It can't stay on by mistake: it goes off by itself.
+        const on = field(body, 'listening') === true
+        if (listeningOff) clearTimeout(listeningOff)
+        listeningOff = null
+        permissions.computerListening(on)
+        if (on) {
+          listeningOff = setTimeout(() => permissions.computerListening(false), LISTENING_MS)
+          listeningOff.unref?.()
+        }
+        return { ok: true }
+      }
 
       case 'POST approvals/:id': {
         const answer = field(body, 'answer')

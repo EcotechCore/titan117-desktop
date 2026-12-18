@@ -31,6 +31,8 @@ import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
 import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
+import { createTalk, type TalkState } from './talk'
+import { playSound } from './sound'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
 import { VoiceBar } from './VoiceBar'
 import { ArtifactPanel, ArtifactsView } from './Artifacts'
@@ -200,6 +202,12 @@ function App(): React.JSX.Element {
 
   const { engine, view, model } = state
   const viewKind = useRef(view.kind)
+  // The talk key (decisions §92.7): what the window shows while Titan listens.
+  const [talk, setTalk] = useState<{ state: TalkState; note?: string }>({ state: 'off' })
+  const modelNow = useRef(model)
+  useEffect(() => {
+    modelNow.current = model
+  }, [model])
   useEffect(() => {
     viewKind.current = view.kind
   }, [view.kind])
@@ -278,6 +286,44 @@ function App(): React.JSX.Element {
               : { kind: 'task', id }
       })
     )
+    // The talk key (decisions §92.7): pressed in any app. The microphone opens only here,
+    // only after the key; the words start a task as if they were typed.
+    let noteTimer: ReturnType<typeof setTimeout> | null = null
+    const talking = createTalk({
+      record,
+      transcribe: async (pcm16) =>
+        (await client.current!.send<{ text: string }>('POST', '/v1/speech/transcribe', { pcm16 }))
+          .text,
+      start: async (words) => {
+        const using = modelNow.current
+        if (!using) {
+          dispatch({ type: 'view', view: { kind: 'models' } })
+          throw new Error('No model chosen.')
+        }
+        const { task: created } = await client.current!.send<{ task: Task }>('POST', '/v1/tasks', {
+          text: words,
+          model: using,
+          heard: true
+        })
+        dispatch({
+          type: 'detail',
+          detail: { task: created, messages: [], approvals: [], activity: [] }
+        })
+        dispatch({ type: 'view', view: { kind: 'task', id: created.id } })
+      },
+      sound: (name) => playSound(name),
+      show: (next, note) => {
+        setTalk({ state: next, ...(note ? { note } : {}) })
+        if (noteTimer) clearTimeout(noteTimer)
+        if (note) noteTimer = setTimeout(() => setTalk({ state: 'off' }), 6000)
+        void client.current
+          ?.send('POST', '/v1/computer-talk', { listening: next === 'listening' })
+          .catch(() => undefined)
+      }
+    })
+    window.titan117.talkKey.onPressed(() => {
+      if (client.current) void talking.press()
+    })
     // Ask about the screen (decisions §80): a crop lands in the message box, never sent by itself.
     window.titan117.screenAsk.onPicture((picture) => {
       setPictures((list) => [...list, picture].slice(-MAX_PICTURES))
@@ -649,6 +695,15 @@ function App(): React.JSX.Element {
 
   return (
     <div className={panel && state.showSidebar ? 'win' : 'win no-panel'}>
+      {(talk.state !== 'off' || talk.note) && (
+        <div className="talk-pill" role="status" aria-live="polite">
+          {talk.state === 'listening'
+            ? 'Listening… Press the talk key again, or stay quiet, to stop.'
+            : talk.state === 'transcribing'
+              ? 'Turning what you said into text…'
+              : talk.note}
+        </div>
+      )}
       <Rail
         view={view}
         titan={titan}

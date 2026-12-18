@@ -15,7 +15,18 @@
 import type { EngineEvent, TaskStatus } from '../../shared/protocol'
 
 export type SoundName =
-  'tap' | 'toggle' | 'open' | 'close' | 'send' | 'success' | 'error' | 'done' | 'needs'
+  | 'tap'
+  | 'toggle'
+  | 'open'
+  | 'close'
+  | 'send'
+  | 'success'
+  | 'error'
+  | 'done'
+  | 'needs'
+  /** The talk key (decisions §92.7): Titan started listening, and Titan heard you. */
+  | 'listen'
+  | 'heard'
 
 export interface SoundSettings {
   /** Sound on actions (tap, toggle, send…). */
@@ -113,6 +124,14 @@ const RECIPES: Record<SoundName, Layer[]> = {
   needs: [
     { f: 784, dur: 0.2, peak: 0.18 },
     { f: 659, dur: 0.28, peak: 0.18, at: 0.14 }
+  ],
+  listen: [
+    { f: 587, dur: 0.1, peak: 0.18 },
+    { f: 880, dur: 0.16, peak: 0.18, at: 0.08 }
+  ],
+  heard: [
+    { f: 880, dur: 0.1, peak: 0.16 },
+    { f: 587, dur: 0.16, peak: 0.16, at: 0.08 }
   ]
 }
 
