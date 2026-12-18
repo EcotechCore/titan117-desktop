@@ -91,6 +91,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 18 Dec 2026 | Faster computer use, ideas from freefall (MIT; **the owner's answers in chat**): built in two steps, first numbered controls, a screen that is always ready, acting on each line while the model writes and a speed test with no model, then instant phrases (computer use only), a small model that may only add checks, and input sent straight to the app's window whenever the app allows; every rule of §89 stays | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Faster computer use, step one as built (desktop #116), and **the owner's answers in chat**: lines for every model except Claude on the user's Anthropic key (Claude's toolset); the Settings choice of how it acts stays; one reply of lines is one step; a card answered yes stops the reply, with a laptop-only switch to go on after a yes; a box on the plan card, "Don't ask for final steps in this task" (laptop only, off by default), after which sending, publishing, posting and submitting no longer ask while paying, ordering and deleting still do; not built yet | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Faster computer use, step two and the owner's additions as built (desktop #118), and **the owner's answers in chat**: "Submit" becomes a final step in computer use and in the browser tools; the small checking model stays on by default until seen for real; through credits it is Gemini 3.5 Flash Lite, Haiku 5.5 on the user's Anthropic key, and GPT 6 Luna on the user's OpenAI key; letting the user keep working in other apps is built next | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
+| 18 Dec 2026 | Computer use with one approval (**the owner's answers in chat**, after a first real run on Facebook in Edge broke): the user's own task shows its steps once, one yes, then nothing else asks except paying, ordering and deleting; final steps the user's message named go through; a view-only browser the user names is used fully for that task; the task's app is brought back to the front instead of refusing when Titan117's window comes forward. Replaces §89.3's per-step asks and §90.13's box for the user's own tasks | [91](#91-phase-13-computer-use-with-one-approval) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1983,6 +1984,60 @@ Four commits (`95ed4bb`, `d4f3877`, `47ee007`, `beb3613`); freefall's entry in `
 - [ ] **"Submit" asks** (item 14): add it to the submit kind in `final-step.ts`, the helper's copy and the browser tools' list (§43.4), with tests that a form's Submit asks in both, and that the plan card's box lets it through in computer use only.
 - [ ] **GPT 6 Luna as the small model on the user's OpenAI key** (item 14), after checking its model id against OpenAI's model list.
 - [ ] **Keep working in other apps** (item 14): a picture of the agent's own windows instead of the screen, other windows not hidden, a pause only when the user touches a window the agent is using, and clicks, drags and keys sent to the window where the app allows. Tests: the user's input in another app doesn't pause it and never reaches the agent's window; input in the agent's window pauses it; nothing reaches an unapproved or Never window.
+
+## 91. Phase 13: computer use with one approval
+
+The owner's answers in chat on 18 Dec 2026, after the first real run of computer use on the owner's laptop (desktop main after #118, GPT 6 Luna through the owner's OpenRouter key, Smart App Control switched off by the owner).
+
+1. **What happened.** The owner asked: "Open Edge browser and open facebook.com in a new tab and open the messages icon and look for Iub chat and start typing this is TITAN 117".
+   - Titan made the plan, opened Edge, looked, pressed a key, and typed `https://www.facebook.com` in the address bar.
+   - Then its Enter was refused, **because Titan117's own window was in front** (Titan117 is Never, §89.4). The task stopped after 56 seconds, 10 steps and $0.016.
+   - The owner's view: a step the user asked for isn't risky because the user asked for it, and the experience has to be seamless.
+2. **How the two products do it** (§89.1, and freefall's code, §90):
+   - **Skydive** shows no plan card; it waits a few seconds before sending or deleting, and slows down or refuses mass deletion.
+   - **freefall** asks only when its safety gate judges a single action risky. A small model checks each action as it streams, with a local fast path for plain typing.
+   - **Claude's computer use** approves each app once per session.
+   - None of them asks for every send the user asked for.
+3. **One approval, then free** (the owner: "only one approval after we see the steps and that is it nothing else"):
+   - **The plan card stays, as the one approval.** It lists the steps in plain words and the apps.
+   - After the yes, **nothing else asks, except:**
+     - **paying, ordering and deleting** (the owner's choice; the "pay", "order" and "delete" kinds of §90.13's word lists);
+     - **an app that isn't on the plan and wasn't named in the user's message.** An instruction seen on screen can't add an app;
+     - **the money limit.**
+   - Unreadable controls, new windows of the plan's apps, Enter and shortcuts go through. The small checking model (§90.9) still runs and may still add a card when a step looks risky; it never removes one.
+   - The bar, Esc twice and the pause when the user takes over are unchanged.
+4. **Final steps the user named go through.**
+   - Sending, publishing, posting and submitting are covered by the plan's yes.
+   - **Paying, ordering and deleting ask even when the message names them** (the owner's choice).
+   - "Named" means the user's own message to the task, typed at the laptop or sent from the user's paired phone or browser. It never means text on the screen, in a file, in a page or from another agent: those stay data (guardrails §5).
+5. **A browser the user names is used fully for that task** (the owner's choice).
+   - When the user's own message names a view-only browser (Edge, Chrome, Firefox…), it is used at Full for that task only, and the activity log says so.
+   - Banking, trading and crypto apps stay view only unless raised in Settings. Never apps stay Never.
+   - Clicks in the browser still skip Titan117's site checks, so the plan card says that for a browser at Full.
+6. **The window in front** (the bug from item 1):
+   - While a task uses the desktop, Titan117's own windows go behind or are minimized, as the other windows already are.
+   - When the window in front isn't the task's app at the moment of an action (Titan117's window, a notification, a pop-up of another app), the helper brings the task's window back to the front and checks it again before acting, instead of refusing the step.
+   - It still refuses when the task's window is gone, or when what is in front is a Never app or an app not on the plan that the user is using (that is the pause).
+   - Input sent straight to the window (§90.10) needs no focus where the app allows it.
+7. **Where this applies:**
+   - Tasks the user starts: at the laptop, or from the paired phone or browser, with the plan card's second factor (§89.6).
+   - Computer use still never runs from chat channels, schedules or triggers (§89.6).
+   - Desktop recordings keep their own rule: final steps ask (§89.9).
+   - Inside Windows Sandbox (§89.13), nothing changes: only final steps ask there, which now means only paying, ordering and deleting.
+8. **What it replaces:**
+   - §89.3's per-step asks (final steps, unreadable controls, new apps found mid-task), for the user's own tasks;
+   - §90.13's box "Don't ask for final steps in this task", which is no longer needed and is taken out;
+   - §90.13's "Go on after I say yes", which stays: it matters for the cards that remain (pay, order, delete, the limit).
+9. **Security:**
+   - The trade is written in security B7: the user's one yes covers the plan's sends and posts.
+   - What still holds: the plan comes from the user's own words; screen text never adds apps or steps; paying, ordering and deleting always ask; the small model and the limit; one task at a time; Esc twice.
+
+**For the coding session (Fable)**
+
+- [ ] The window in front (item 6), first: reproduce the Facebook run with a fake helper. Keep Titan117's windows out of the front while a task runs, and bring the task's window back before acting, checking it again. Tests: a Titan117 window in front is no longer a refusal; a Never app or an unplanned app in front still is; the user's own input still pauses.
+- [ ] One approval (items 3–5): after the plan card's yes, only pay, order and delete ask, plus an app not on the plan and not named in the user's message, plus the limit. Take out §90.13's box; keep "Go on after I say yes". A browser named in the user's message is used at Full for that task.
+  - Denial tests: an app named only by text on the screen or in a file still asks; pay, order and delete ask even when named; a banking app named in the message stays view only; a Never app named in the message stays never; a recording's final steps still ask; screen text can't add steps.
+- [ ] The plan card lists the steps in plain words, and for a browser at Full says that its clicks skip the site checks.
 
 ## 11. Deleting data
 

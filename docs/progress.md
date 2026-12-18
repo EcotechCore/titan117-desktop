@@ -32,6 +32,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Phase 13: computer use with one approval decided (decisions §91, docs copied from web)
+
+- The first real run (the owner's laptop, Smart App Control off) broke on Facebook in Edge: Titan117's own window came to the front and the Enter was refused.
+- Decision §91: one approval on the plan card, then only paying, ordering and deleting ask (plus an app neither planned nor named, plus the limit); a browser the user names is used fully for the task; the task's window is brought back instead of refusing; §90.13's box goes. Built next on Fable.
+
 ### 18 Dec 2026 · Phase 13: faster computer use, step two (decisions §90, #118; docs copied from web)
 
 - **Built on Fable in #118:**

@@ -127,7 +127,7 @@ Our own admin app, in its own repo (`titan117-pop`), separate from the user web 
 - **A determined person can crack the licence check** and use local features without paying (B3).
 - **Chat channels aren't end-to-end** (A2); Telegram and WhatsApp see those messages.
 - **Users who approve a harmful action** after being shown what it does. We make approvals clear; the decision is theirs.
-- **Desktop apps the agent uses** (computer use, decisions §89) make their own network requests, outside the per-task network policy (A3). Per-app approval, view-only browsers, final steps that always ask and screen content treated as data carry the weight. A user may choose, per task and at the laptop only, to let sending, publishing, posting and submitting go through without asking (decisions §90.13); paying, ordering and deleting still ask; a VM with its network off is the safer place for risky jobs.
+- **Desktop apps the agent uses** (computer use, decisions §89) make their own network requests, outside the per-task network policy (A3). Per-app approval, view-only browsers, final steps that always ask and screen content treated as data carry the weight. Since decisions §91, the plan card's one yes on the user's own task covers its sends, posts, publishes and submits (and controls whose name can't be read), so a planted instruction that changes what a send does inside an approved app is no longer caught by a card; paying, ordering and deleting still ask, screen text can't add apps or steps, and the small checking model may still add a card; a VM with its network off is the safer place for risky jobs.
 - **Vendors' terms change** for the coding tools users bring (decisions §20); each adapter has a kill switch.
 
 ### B8. When something goes wrong
