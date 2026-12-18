@@ -269,9 +269,8 @@ namespace Titan117.Computer
                 if (!Native.IsWindowVisible(hwnd) || Cloaked(hwnd)) return true;
                 bool minimized = Native.IsIconic(hwnd);
                 if (minimized && !withMinimized) return true;
-                long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
-                // Click-through overlays (screen recorders, input helpers) aren't windows anyone uses.
-                if ((ex & Native.WS_EX_TRANSPARENT) != 0 && (ex & Native.WS_EX_LAYERED) != 0) return true;
+                // Click-through overlays aren't windows anyone uses.
+                if (IsOverlay(hwnd)) return true;
                 WindowInfo w = new WindowInfo();
                 w.Hwnd = hwnd;
                 w.Minimized = minimized;
@@ -308,9 +307,35 @@ namespace Titan117.Computer
             return Describe(root == IntPtr.Zero ? hit : root);
         }
 
-        public static WindowInfo Foreground()
+        /**
+         * A see-through window that lets the mouse through: Titan117's own overlay, where it
+         * draws while a task runs (decisions §92.3), and those of screen recorders and input
+         * helpers. Such a window is a drawing over the screen. It is never anyone's window
+         * here: not listed, not the user's, not the task's, and not the window in front.
+         */
+        public static bool IsOverlay(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            long ex = Native.GetWindowLongPtr(hwnd, Native.GWL_EXSTYLE).ToInt64();
+            return (ex & Native.WS_EX_TRANSPARENT) != 0 && (ex & Native.WS_EX_LAYERED) != 0;
+        }
+
+        /**
+         * The window in front. An overlay can't take the keyboard, but should Windows ever
+         * say one is in front, the window in front is the app window under it.
+         */
+        public static IntPtr FrontHwnd()
         {
             IntPtr hwnd = Native.GetForegroundWindow();
+            if (!IsOverlay(hwnd)) return hwnd;
+            foreach (WindowInfo w in OnScreen(false))
+                if (IsAppWindow(w)) return w.Hwnd;
+            return IntPtr.Zero;
+        }
+
+        public static WindowInfo Foreground()
+        {
+            IntPtr hwnd = FrontHwnd();
             return hwnd == IntPtr.Zero ? null : Describe(hwnd);
         }
 

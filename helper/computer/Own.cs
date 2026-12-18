@@ -61,7 +61,7 @@ namespace Titan117.Computer
         /** From the keyboard hook: the user's own key went to the window in front. */
         public static void Key()
         {
-            Touch(Native.GetForegroundWindow());
+            Touch(Windows.FrontHwnd());
         }
 
         /** From the mouse hook: the user's own click or wheel landed on the window at this point. */
@@ -371,7 +371,7 @@ namespace Titan117.Computer
         {
             HashSet<string> ours = new HashSet<string>(own, StringComparer.OrdinalIgnoreCase);
             ours.Add(Process.GetCurrentProcess().MainModule.FileName);
-            IntPtr fore = Native.GetForegroundWindow();
+            IntPtr fore = Windows.FrontHwnd();
             if (fore != IntPtr.Zero)
             {
                 IntPtr root = Native.GetAncestor(fore, Native.GA_ROOT);

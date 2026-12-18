@@ -1,0 +1,66 @@
+/*
+ * The overlay Titan draws on (decisions §92.3). Everything here is a drawing over the
+ * user's own screen: see-through, never clickable. Titan's colour is tomato
+ * (docs/notes/design.md §2.3); text is ink on white; nothing is black.
+ */
+:root {
+  --tomato: #ff6347;
+  --tomato-deep: #c2371f;
+  --ink: #1f1f1f;
+  --white: #ffffff;
+  --line: #e3e3e3;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  /* Nothing on this page is for the mouse or the keyboard. */
+  pointer-events: none;
+  user-select: none;
+  cursor: default;
+  font-family:
+    'Figtree',
+    'Segoe UI',
+    system-ui,
+    sans-serif;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+#marks {
+  position: absolute;
+  inset: 0;
+}
+
+.mark {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.mark-box {
+  border: 2px solid var(--tomato);
+  border-radius: 8px;
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.9),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.9);
+}
+
+.mark-text {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  max-width: 320px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(31, 31, 31, 0.16);
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

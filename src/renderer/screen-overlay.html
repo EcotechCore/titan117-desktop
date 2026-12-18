@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Titan117 on screen</title>
+    <!-- The overlay Titan draws on (decisions §92.3): no network, nothing but drawings. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'"
+    />
+  </head>
+
+  <body>
+    <div id="marks" aria-hidden="true"></div>
+    <script type="module" src="/src/screen-overlay/main.ts"></script>
+  </body>
+</html>
