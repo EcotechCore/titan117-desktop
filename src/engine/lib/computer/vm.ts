@@ -198,6 +198,9 @@ export function createExchangeHelper(
         limit.unref?.()
         waiting.set(id, { resolve: resolve as (v: unknown) => void, reject, timer: limit })
       })
+      // `close()` may reject it while the request is still being written below, before
+      // anyone awaits it. Marked as handled here; the caller still gets the rejection.
+      answer.catch(() => undefined)
       try {
         // Whole or not at all: written beside, then renamed.
         const beside = join(inDir, `${name}.tmp`)
@@ -208,8 +211,6 @@ export function createExchangeHelper(
         if (pending) {
           waiting.delete(id)
           clearTimeout(pending.timer)
-          // Nobody waits for it any more.
-          answer.catch(() => undefined)
         }
         throw closed ? new Error('The virtual machine is closed.') : error
       }
