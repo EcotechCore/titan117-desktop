@@ -182,6 +182,11 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - Run the Excel task with a model through credits: the activity should show lines run one after another, and a "Send" should still ask.
   - Note how long it takes against before.
   - In Settings → Computer use, switch "How it acts in desktop apps" to "Tool calls only" and back.
+- [x] ~~**Step two's choices**~~ Answered 18 Dec 2026 (§90.14): "Submit" asks, in desktop apps and the browser tools; the small model stays on until seen for real; Flash Lite through credits, Haiku on your Anthropic key, GPT 6 Luna on your OpenAI key; keep working in other apps is next. Not built yet.
+- [ ] **Try step two for real** (desktop #118), once the helper is signed:
+  - In a computer-use task, type "scroll down", "next tab" and "again": they should run at once with no model.
+  - Tick "Don't ask for final steps in this task" on a plan card. A "Send" should go through and be marked in the activity; a "Pay" or "Delete" should still ask.
+  - With an Anthropic key, watch for "Quick check" lines in the activity and note how much slower a step gets. Then decide whether the small model stays on by default.
 - [ ] **Look again at Claude's toolset against lines** when real timings exist (§90.13).
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
 

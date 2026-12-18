@@ -32,6 +32,22 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Phase 13: faster computer use, step two (decisions §90, #118; docs copied from web)
+
+- **Built on Fable in #118:**
+  - "Go on after I say yes" (`computerSettings.goOn`);
+  - the plan card's "Don't ask for final steps in this task", with the final-step words split by kind in `final-step.ts` and the helper (pay, order and delete always ask);
+  - instant phrases (`src/shared/computer-phrases.ts`);
+  - the small checking model (`src/engine/lib/computer/checker.ts`, Settings "Quick checks by a small model");
+  - scrolls and plain typing sent straight to the window (`helper/computer/Direct.cs`), with fallback.
+- **Checks:** 1,492 tests passed, 13 failed (the known `test/remote-files.test.ts`); 66 new; bench passes; helper builds; CI green. The helper check was skipped on the laptop (unsigned).
+- **Not delivered:** keeping working in other apps; clicks, drags and keys sent to the window.
+- **Next on Fable (§90.14):**
+  - "Submit" asks here and in the browser tools;
+  - GPT 6 Luna as the small model on an OpenAI key;
+  - keep working in other apps.
+- Docs copied from web.
+
 ### 18 Dec 2026 · Phase 13: faster computer use, step one (decisions §90, #116; docs copied from web)
 
 - **Built on Fable in #116:**

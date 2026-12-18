@@ -90,6 +90,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 17 Dec 2026 | Computer use's follow-ups as built (desktop #113; **the owner's answers in chat**): the model for desktop apps is picked in Settings → Computer use (default Claude Sonnet 5.5 on the user's Anthropic key, "the model of the task" or any model the laptop offers), and a task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet; a 160-pixel picture of each click in the activity log, kept on the laptop; Saved logins → Desktop apps; an empty activity log no longer draws a black bar | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 18 Dec 2026 | Faster computer use, ideas from freefall (MIT; **the owner's answers in chat**): built in two steps, first numbered controls, a screen that is always ready, acting on each line while the model writes and a speed test with no model, then instant phrases (computer use only), a small model that may only add checks, and input sent straight to the app's window whenever the app allows; every rule of §89 stays | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 18 Dec 2026 | Faster computer use, step one as built (desktop #116), and **the owner's answers in chat**: lines for every model except Claude on the user's Anthropic key (Claude's toolset); the Settings choice of how it acts stays; one reply of lines is one step; a card answered yes stops the reply, with a laptop-only switch to go on after a yes; a box on the plan card, "Don't ask for final steps in this task" (laptop only, off by default), after which sending, publishing, posting and submitting no longer ask while paying, ordering and deleting still do; not built yet | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
+| 18 Dec 2026 | Faster computer use, step two and the owner's additions as built (desktop #118), and **the owner's answers in chat**: "Submit" becomes a final step in computer use and in the browser tools; the small checking model stays on by default until seen for real; through credits it is Gemini 3.5 Flash Lite, Haiku 5.5 on the user's Anthropic key, and GPT 6 Luna on the user's OpenAI key; letting the user keep working in other apps is built next | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1858,6 +1859,11 @@ The owner's answers in chat on 18 Dec 2026, after a read of **freefall** (`githu
       - The activity log marks each step that went through this way.
       - Not for desktop recordings, whose final steps keep asking (§89.9).
       - This changes §89.3's "every time" for that one task only, and only when the user chose it at the laptop.
+14. **The owner's answers on step two, in chat, 18 Dec 2026:**
+    - **"Submit" asks**, in desktop apps and in the browser tools (§43.4's word list), as §89.3 always said. The coding session had left it out, so that forms in the browser tools wouldn't ask. It belongs to the "submit" kind, so the plan card's box (item 13) lets it through in computer use. Not built yet.
+    - **The small checking model stays on by default** (Settings → Computer use → "Quick checks by a small model"), decided again after it has been seen with a real model. It adds roughly half a second to a second before most clicks and keys.
+    - **Which small model:** Claude Haiku 5.5 on the user's Anthropic key; through credits, Gemini 3.5 Flash Lite (as built); **on the user's own OpenAI key, GPT 6 Luna** (new, not built; its model id to be checked against OpenAI's model list first, guardrails §11b).
+    - **Letting the user keep working in other apps** (item 10's missing half) is built next. That means a picture of the agent's own windows instead of the screen, other windows no longer hidden, and a pause only when the user touches a window the agent is using.
 
 **As built: step one (18 Dec 2026, desktop #116, on Fable)**
 
@@ -1908,14 +1914,75 @@ Items 4–7. Five commits; freefall's MIT notice and what was translated are in 
 - The Settings row was typechecked but not seen in the app.
 - freefall's notice still has to go into the third-party licences file shipped with the app.
 
+**As built: step two and the owner's additions (18 Dec 2026, desktop #118, on Fable)**
+
+Four commits (`95ed4bb`, `d4f3877`, `47ee007`, `beb3613`); freefall's entry in `SOURCES.md` is extended. No new table, no new dependency.
+
+1. **"Go on after I say yes"** (item 13): `computerSettings.goOn`, off unless exactly on.
+   - When it's on, the lines after a card answered yes run, each still through the permission layer, and a final step among them shows its own card.
+   - A no, a refusal or a failure ends the turn. **The pause card always ends the turn**, since the user's own hands changed the screen.
+   - It matters only in lines mode.
+2. **"Don't ask for final steps in this task"** (item 13): a box on the plan card, unticked each time the card is drawn, with the warning: "Sending, publishing, posting and submitting will go through without asking, for this task only. Paying, ordering and deleting still ask."
+   - **Who can tick it:** only the laptop's own window, with a yes, on a plan card that offered it. Anything else carrying the tick is refused whole (403) and the card stays pending: a paired device (with or without a second factor), a no, or another card. The remote command forwards only the answer. No tool has a parameter for it.
+   - **What it lets through:** for that plan only, a control or shortcut (Ctrl+Enter, Alt+S, Ctrl+Shift+Enter, Enter or Space on a button) whose name is of the four kinds and nothing else.
+   - **What still asks:** pay, order and delete; a name that mixes kinds or mentions money, an order, a deletion or any number ("Send payment", "Send $50"); unreadable controls; new apps; drops onto a final step; Ctrl+P, Delete and Shift+Delete; a send shortcut in a window that also has an enabled pay, order or delete button; the limit.
+   - **Never offered:** in the VM, or to a recording replayed with AI. Recordings replayed without AI never read it.
+   - **The helper agrees:** told a press is "unasked", it lets a name through only if its own lists say it is of the four kinds, and refuses pay, order and delete whatever the engine says.
+   - The activity log marks each step that went through this way.
+   - **The word lists by kind** (their union is the old list):
+     - send: send, share;
+     - publish: publish, launch, go live;
+     - post: post, tweet;
+     - submit: sign up, register (item 14 adds "submit");
+     - pay: pay, subscribe, donate, transfer, confirm payment, submit payment;
+     - order: buy, purchase, order, checkout, check out, place order, book now;
+     - delete: delete, remove account.
+3. **Instant phrases** (item 8, `src/shared/computer-phrases.ts`). While the task runs and after its plan card, the user's message is read strictly:
+   - "scroll down/up [1–20]" scrolls the window in front, which must be one of the task's;
+   - "next tab" and "previous tab" press Ctrl+Tab and Ctrl+Shift+Tab;
+   - "go back" presses Alt+Left;
+   - "open <app>" opens it through `computer_open_app`, which refuses an app that isn't the task's or asks about it;
+   - "again" repeats the last phrase; "stop" stops the task.
+
+   Each goes through the permission layer, queued with the model's own calls, and is written into the conversation. The only keys a phrase can press are those three, so never a final step. Phrases skip the small model too. Not in Titan chat, not before the plan card, not from a paired device.
+4. **The small checking model** (item 9, `src/engine/lib/computer/checker.ts`):
+   - Claude Haiku 5.5 on the user's Anthropic key; otherwise, for a task that runs through credits, `google/gemini-3.5-flash-lite`; otherwise none. Never for a local-model task, offline, or over the daily limit. Its cost counts in the task's limit.
+   - **"Risky?"** comes before clicks, typing, keys and drags. Anything but a clear "OK" gets a laptop-only card. A no refuses the step; a yes passes the step **on to the permission layer**, which asks whatever it would have asked.
+   - **"Done? stale?"** comes between turns, after a failure or refusal, a repeated turn, or every fifth turn that acted. Its answer adds a note to look again or re-plan; "stuck" asks the user.
+   - Nothing it answers reaches the permission layer, so it never removes an ask. A failed or slow call (8 seconds) adds nothing.
+   - The local check skips only the question, for one line of plain text up to 500 characters into a named edit field that isn't a password and whose name doesn't suggest a secret, money, a command or a final step.
+   - Settings → Computer use → "Quick checks by a small model": Default or Off.
+5. **Input straight to the window** (item 10, `helper/computer/Direct.cs`):
+   - A scroll uses UI Automation's scroll pattern, or a wheel message to the window.
+   - Typing without a numbered field goes as character messages, only into Windows' own Edit and RichEdit fields.
+   - Numbered clicks and fills use UI Automation as before.
+   - Each action's effect is read back. If nothing changed, it falls back to the real mouse and keys after checking the pause again. **A press is never done twice:** if nothing was seen to change, the model is told to look.
+   - Keys and shortcuts are never sent as messages, since a posted Ctrl+S would arrive as S. The same level and password checks come first.
+   - **Not delivered:** the user can't yet keep working in other apps. Other windows are still hidden, and any mouse or keyboard use still pauses the task, as in §89. Clicks at a point, drags and every key still use the real mouse and keyboard (item 14: next).
+
+**Checks run:**
+- Lint and typecheck clean.
+- Tests 1,492 passed, 13 failed (the known ones in `test/remote-files.test.ts`). 66 new tests are in `test/computer-final-box.test.ts`, `computer-phrases.test.ts`, `computer-checker.test.ts` and `computer-direct.test.ts`.
+- `pnpm bench:computer` passed. A phrase reaches the helper in 6 ms and finishes in 61 ms (35 ms when the window takes it), against 278 ms for the same scroll through the faked model, with no model request.
+- `pnpm build:helper` built. `check-computer-helper.mjs` was skipped on the laptop (Windows blocked the unsigned helper); GitHub's Windows build runs it with the new refusals.
+- CI on the PR passed.
+
+**Never run for real:**
+- the helper's new C# (`Direct.cs`, the effect checks, the word check by kind): compiled, not tried on a real app;
+- the small model, which has only been faked;
+- the plan card's box, seen only in screenshots on a scratch profile.
+
 **For the coding session (Fable)**
 
 - [x] Read this section, §89 and guardrails §4–§5. Read freefall in `C:\Users\dniss\Officials\titan117-references\auto\freefall` (start with `src/freefall/brain/loop.py` `_turn` and `dispatcher`, `commands.py`, `brain/stream_guard.py`, `brain/prompt.py`, `capture/gate.py`, `capture/ring.py`, `elements.py`, `clients/windows/src/uia.rs`, `BENCHMARKS.md` and `scripts/bench_speed.py`). Anything translated goes in `SOURCES.md` with the MIT notice.
 - [x] **Step one:** (built in desktop #116; see "As built: step one") numbered controls (item 4), the always-ready screen (item 5), lines run while the model writes (item 6), the speed test (item 7). Denial tests: a refused line stops the rest; a repeated line runs once; an unreadable line stops the turn; `#N` for a control that changed is refused; a final-step control named by `#N` asks; frames never show a window that isn't approved and never reach the disk.
-- [ ] **The owner's additions (item 13):** the "Go on after I say yes" switch, and the plan card's "Don't ask for final steps in this task" box (laptop only, off by default; paying, ordering and deleting still ask). Denial tests: the box can't be ticked from a paired device or by an agent; with it ticked, a pay, order or delete control and an unreadable control still ask; it lasts for that task only; recordings keep asking.
+- [x] **The owner's additions (item 13):** (built in desktop #118) the "Go on after I say yes" switch, and the plan card's "Don't ask for final steps in this task" box (laptop only, off by default; paying, ordering and deleting still ask). Denial tests: the box can't be ticked from a paired device or by an agent; with it ticked, a pay, order or delete control and an unreadable control still ask; it lasts for that task only; recordings keep asking.
 - [ ] freefall's notice in the third-party licences file shipped with the app.
-- [ ] **Step two:** instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
-- [ ] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
+- [x] **Step two:** (built in desktop #118; item 10 only in part, see item 14) instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
+- [x] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
+- [ ] **"Submit" asks** (item 14): add it to the submit kind in `final-step.ts`, the helper's copy and the browser tools' list (§43.4), with tests that a form's Submit asks in both, and that the plan card's box lets it through in computer use only.
+- [ ] **GPT 6 Luna as the small model on the user's OpenAI key** (item 14), after checking its model id against OpenAI's model list.
+- [ ] **Keep working in other apps** (item 14): a picture of the agent's own windows instead of the screen, other windows not hidden, a pause only when the user touches a window the agent is using, and clicks, drags and keys sent to the window where the app allows. Tests: the user's input in another app doesn't pause it and never reaches the agent's window; input in the agent's window pauses it; nothing reaches an unapproved or Never window.
 
 ## 11. Deleting data
 
