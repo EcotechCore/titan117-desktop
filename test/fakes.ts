@@ -269,7 +269,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     minimized: false,
     level: null,
     own: w.own ?? false,
-    ...(w.aumid ? { aumid: w.aumid } : {})
+    ...(w.aumid ? { aumid: w.aumid } : {}),
+    left: w.rect[0],
+    top: w.rect[1],
+    width: w.rect[2],
+    height: w.rect[3]
   })
   const control = (c: FakeControl, among: FakeControl[] = []): Record<string, unknown> => ({
     type: c.type,

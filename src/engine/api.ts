@@ -1701,6 +1701,10 @@ export function createApi(deps: {
         if (!target) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
         if (target.parentId)
           throw new ApiError(400, 'BAD_REQUEST', 'Reply in the task this part belongs to.')
+        // An instant phrase (decisions §90.8) is for the laptop's own window: a paired
+        // device's message to a working task is refused as it always was.
+        if (runtime.isRunning(id))
+          throw new ApiError(409, 'CONFLICT', 'This task is still working. Stop it or wait.')
         const task = runtime.send(id, field(body, 'text') as string)
         // `send` refuses a running task, and its first step can't reach a tool before this.
         store.clearAllows(id)

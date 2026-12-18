@@ -30,6 +30,7 @@ import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
 import { readSettings } from './computer/levels'
 import { computerModel } from './computer/model'
+import { checkerModel } from './computer/checker'
 import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
 import { createComputerVm, withVm, type ComputerVm } from './computer/vm'
@@ -1181,6 +1182,20 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     // Claude Sonnet 5.5 on the user's Anthropic key unless they picked a model (decisions §89.7).
     computerLines: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).lines,
     computerGoOn: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).goOn,
+    computerChecker: (taskModel) =>
+      checkerModel({
+        setting: readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks,
+        taskModel,
+        hasAnthropicKey: !!ownKeys.anthropic,
+        reachable(model) {
+          try {
+            const { source } = router.route(model)
+            return source === 'openrouter' || (source !== 'local' && !!ownKeys[source])
+          } catch {
+            return false
+          }
+        }
+      }),
     computerModel: (taskModel, agentModel) =>
       computerModel({
         taskModel,

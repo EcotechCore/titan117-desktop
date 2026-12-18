@@ -70,6 +70,9 @@ export const UNASKED_FINAL_WARNING =
 /** A point in the last screenshot, or a control's number from the last list. */
 export type Target = { x: number; y: number } | { control: number }
 
+/** Where a scroll lands: a target, or the middle of the window in front (an instant phrase, §90.8). */
+export type ScrollTarget = Target | { front: true }
+
 /** What a replay in a desktop app needs from whoever runs it (decisions §89.9). */
 export interface DesktopReplayHooks {
   values?: Record<string, string>
@@ -163,7 +166,7 @@ export interface ComputerAccess {
   type(text: string, into?: { control: number }): Promise<string>
   key(keys: string): Promise<string>
   scroll(
-    target: Target,
+    target: ScrollTarget,
     direction: 'up' | 'down' | 'left' | 'right',
     amount: number,
     hold?: string
@@ -201,6 +204,11 @@ export interface ComputerHost {
   ): ComputerAccess
   /** The task's run ended: the bar goes, the user's windows come back. */
   release(taskId: string): Promise<void>
+  /**
+   * A numbered control as the task's last list read it, without touching the desktop:
+   * for the local check that needs no model (decisions §90.9). Null when there is none.
+   */
+  control?(taskId: string, n: number): { name: string; type: string; password: boolean } | null
   recorder: DesktopRecorder
   /** Told each time a plan was approved and a task starts using its apps (decisions §89.6: each start notifies). */
   onStarted(listener: (taskId: string, apps: string[]) => void): void
@@ -230,6 +238,11 @@ interface Window {
   own: boolean
   /** A packaged (Store) app's name for Windows: such an app is started by it, not by its file. */
   aumid?: string
+  /** Where it is on the screen, in screen pixels; an older helper doesn't say. */
+  left?: number
+  top?: number
+  width?: number
+  height?: number
 }
 
 interface Control {
@@ -1330,7 +1343,27 @@ export function createComputerHost(deps: {
         async scroll(target, direction, amount, hold) {
           const session = await ready()
           const keys = heldKeys(hold)
-          const at = await point(session, target)
+          let at: { x: number; y: number }
+          if ('front' in target) {
+            // The window in front, which has to be one of the task's (decisions §90.8): its
+            // middle is where the wheel turns. The window under that point is checked below,
+            // as for any scroll.
+            const { window } = await theHelper().call<{ window?: Window }>('foreground')
+            if (!window || !window.path)
+              throw new PermissionError('No window is in front. Nothing was scrolled.')
+            await appOf(session, window)
+            if (
+              window.left === undefined ||
+              window.top === undefined ||
+              !window.width ||
+              !window.height
+            )
+              throw new PermissionError('Name a control or a point to scroll at.')
+            at = {
+              x: Math.round(window.left + window.width / 2),
+              y: Math.round(window.top + window.height / 2)
+            }
+          } else at = await point(session, target)
           const app = await appAt(session, at)
           if (app.level === 'view')
             throw new PermissionError(`${app.name} is view only. Nothing was done.`)
@@ -1657,6 +1690,12 @@ export function createComputerHost(deps: {
 
     async release(taskId) {
       if (active?.taskId === taskId) await end(active)
+    },
+
+    control(taskId, n) {
+      const found =
+        active?.taskId === taskId && Number.isInteger(n) ? active.controls[n - 1] : undefined
+      return found ? { name: found.name, type: found.type, password: found.password } : null
     },
 
     async openApps() {

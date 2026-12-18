@@ -294,7 +294,8 @@ export const computerScroll = defineTool<{
   hold?: string
 }>({
   name: 'computer_scroll',
-  description: "Scroll at a point or a control in one of this task's apps.",
+  description:
+    "Scroll at a point or a control in one of this task's apps. With neither, the window in front is scrolled at its middle.",
   params: {
     type: 'object',
     properties: {
@@ -317,10 +318,15 @@ export const computerScroll = defineTool<{
   },
   risk: 'read',
   permissions: computer,
-  describe: (input) => `Scroll ${input.direction} at ${where(input)}`,
+  describe: (input) =>
+    input.control === undefined && input.x === undefined
+      ? `Scroll ${input.direction} in the window in front`
+      : `Scroll ${input.direction} at ${where(input)}`,
   async run(input, ctx) {
     const done = await ctx.computer.scroll(
-      target(input),
+      input.control === undefined && input.x === undefined && input.y === undefined
+        ? { front: true }
+        : target(input),
       input.direction,
       input.amount ?? 3,
       input.hold

@@ -5,6 +5,7 @@ import { tmpdir } from 'os'
 import { join } from 'path'
 
 import { startEngine, type Engine, type EngineOptions } from '../src/engine/lib/engine'
+import { CHECKER_CREDITS } from '../src/engine/lib/computer/checker'
 import type { ToolCall } from '../src/shared/protocol'
 
 export const ORIGIN = 'titan117://app'
@@ -22,16 +23,28 @@ export interface ScriptedTurn {
 export interface Scripted {
   fetch: typeof fetch
   requests: { url: string; headers: Record<string, string>; body: Record<string, unknown> }[]
+  /** The quick checks the small model was asked (decisions §90.9): each question, as sent. */
+  checks: string[]
 }
+
+/** The cheap model a computer-use task's quick checks go to through credits. */
+const CHECK_MODEL = CHECKER_CREDITS.slice(CHECKER_CREDITS.indexOf(':') + 1)
 
 /**
  * A fake OpenRouter: answers each chat call with the next scripted turn, or
  * with what `turns` returns for the request (when calls run at the same time).
  */
 export function scripted(
-  turns: ScriptedTurn[] | ((body: Record<string, unknown>, n: number) => ScriptedTurn)
+  turns: ScriptedTurn[] | ((body: Record<string, unknown>, n: number) => ScriptedTurn),
+  /**
+   * What the small model answers to a quick check in a computer-use task (decisions §90.9),
+   * given its question. Without it every check is answered "OK", which changes nothing.
+   * A check is never one of the scripted turns, and is kept apart in `checks`.
+   */
+  check?: (question: string) => string | { status: number }
 ): Scripted {
   const requests: Scripted['requests'] = []
+  const checks: string[] = []
   let index = 0
   const fake = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input)
@@ -53,11 +66,19 @@ export function scripted(
         ]
       })
     const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>
-    requests.push({ url, headers: (init?.headers ?? {}) as Record<string, string>, body })
-    const turn =
-      typeof turns === 'function'
-        ? turns(body, index++)
-        : turns[Math.min(index++, turns.length - 1)]
+    let turn: ScriptedTurn
+    if (body['model'] === CHECK_MODEL) {
+      const asked = JSON.stringify(body['messages'])
+      checks.push(asked)
+      const answer = check ? check(asked) : 'OK'
+      turn = typeof answer === 'string' ? { text: answer, cost: check ? 0.0001 : 0 } : answer
+    } else {
+      requests.push({ url, headers: (init?.headers ?? {}) as Record<string, string>, body })
+      turn =
+        typeof turns === 'function'
+          ? turns(body, index++)
+          : turns[Math.min(index++, turns.length - 1)]
+    }
     if (turn.status) return Response.json({ error: { message: 'nope' } }, { status: turn.status })
     const frames: unknown[] = []
     // Split the text in two, as a real stream would.
@@ -93,7 +114,7 @@ export function scripted(
     const stream = frames.map((f) => `data: ${JSON.stringify(f)}\n\n`).join('') + 'data: [DONE]\n\n'
     return new Response(stream, { headers: { 'Content-Type': 'text/event-stream' } })
   }) as typeof fetch
-  return { fetch: fake, requests }
+  return { fetch: fake, requests, checks }
 }
 
 export function tempFolder(prefix = 'titan117-'): string {

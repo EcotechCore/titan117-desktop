@@ -129,6 +129,8 @@ export type CallOutcome =
 
 /** The name an approval about a task's spending carries: not a tool an agent can call. */
 export const COST_LIMIT = 'cost_limit'
+/** The card the small model's quick check adds in a computer-use task (decisions §90.9). */
+export const QUICK_CHECK = 'computer_check'
 
 export interface PermissionLayer {
   execute(call: ToolCall, ctx: CallContext): Promise<CallOutcome>
@@ -160,6 +162,17 @@ export interface PermissionLayer {
    * spend more. Never "always"; it can be answered wherever the task can be followed.
    */
   askSpend(ctx: CallContext, summary: string): Promise<boolean>
+  /**
+   * Ask the user about something the small model's quick check flagged in a computer-use
+   * task (decisions §90.9): a card on the laptop only. It only ever adds an ask: a yes here
+   * approves nothing, and the step still goes through `execute` with every card of its own.
+   */
+  askCheck(ctx: CallContext, summary: string): Promise<boolean>
+  /** A numbered control of the task's last list, for the check that needs no model (§90.9). */
+  computerControl(
+    taskId: string,
+    n: number
+  ): { name: string; type: string; password: boolean } | null
   /** Give up on a task's waiting approvals (the task was cancelled). */
   cancelTask(taskId: string): void
   /** The user wrote a message: the sites it names join the task's site list. */
@@ -1856,6 +1869,31 @@ export function createPermissionLayer(deps: {
       )
       return yes
     },
+
+    async askCheck(ctx, summary) {
+      const answer = await waitFor(ctx, {
+        callId: `check-${ctx.taskId}-${Date.now()}`,
+        tool: QUICK_CHECK,
+        risk: 'external',
+        summary,
+        args: {},
+        canAlways: false,
+        laptopOnly: true
+      })
+      const yes = answer === 'approve'
+      activity(
+        ctx,
+        yes ? 'approval' : 'refused',
+        QUICK_CHECK,
+        yes
+          ? `You said go on after a quick check: ${summary}`
+          : `You said no after a quick check: ${summary}`,
+        yes ? 'you' : null
+      )
+      return yes
+    },
+
+    computerControl: (taskId, n) => services.computer?.control?.(taskId, n) ?? null,
 
     async decide(ctx, request) {
       // A file change inside an app whose plan the user approved in this task (6.7); refusals still apply.

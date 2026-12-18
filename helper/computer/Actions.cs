@@ -407,6 +407,11 @@ namespace Titan117.Computer
             d["level"] = Windows.LevelOf(w.App);
             d["own"] = Windows.IsOwn(w.App);
             if (w.App.Aumid.Length > 0) d["aumid"] = w.App.Aumid;
+            // Where it is, for "scroll down" said of the window in front (decisions §90.8).
+            d["left"] = w.Rect.Left;
+            d["top"] = w.Rect.Top;
+            d["width"] = Math.Max(0, w.Rect.Right - w.Rect.Left);
+            d["height"] = Math.Max(0, w.Rect.Bottom - w.Rect.Top);
             return d;
         }
 
