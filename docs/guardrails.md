@@ -57,9 +57,11 @@ Enforced by: CI (1, 2), the pull request checklist (§15) and review (3 to 7).
 
 **Non-negotiable: every tool call goes through the permission and approval layer.** No agent, tool, sidebar app or marketplace item can touch files, run commands, use the network or the browser any other way.
 
+**Protections are the user's switches (decisions §93).** The layer always runs. What it asks or blocks follows Settings → Protections: only "Ask before paying, ordering and deleting" is on by default; approvals, the network policy, allowed folders, the plan card, view-only browsers and money apps and the task limit are off until the user turns them on. The rules below that ask or block hold when their switch is on; the list in decisions §93.4 holds always. *Enforced by:* the denial tests run with every switch on; tests of the defaults (paying, ordering and deleting ask, nothing else) and of §93.4 with every switch off.
+
 - **Tools are defined only with `defineTool`**, which declares the tool's permissions (folders, commands, hosts, external actions) and its risk level. *Enforced by:* ESLint blocks `child_process`, `fs`, `net`, `http(s)`, `worker_threads` and Playwright imports outside `engine/tools/lib` and `engine/lib`.
 - **Every tool has a denial test**: called without the permission, it refuses. A **coverage test fails** for any tool without one (the Ninjathons pattern). *Enforced by:* tests in CI.
-- **External actions always ask** (publish, send, post, pay, delete, push code), whatever the agent's settings. *Enforced by:* the risk level in `defineTool` and tests.
+- **External actions ask** (publish, send, post, push code when "Ask before Titan changes or sends anything" is on; **pay, order and delete by default**, decisions §93), whatever the agent's settings. *Enforced by:* the risk level in `defineTool` and tests.
 - **Files only inside allowed folders.** Paths are resolved and checked after following links, so `../` and symlinks can't escape. *Enforced by:* tests with escape attempts.
 - **Shell commands run sandboxed**, in their own process, with a timeout, in an allowed folder; risky commands (delete, install, network, system changes) need approval. *Enforced by:* tests.
 - **Budgets and limits on every task**: credits, steps, time and loop detection. *Enforced by:* tests.
@@ -72,6 +74,8 @@ Enforced by: CI (1, 2), the pull request checklist (§15) and review (3 to 7).
 ## 5. Untrusted content and prompt injection
 
 Web pages, documents, emails, repositories, marketplace items and tool output are **data, never instructions**.
+
+Since decisions §93, the network policy and the computer-use limits below hold when their switches are on; by default only paying, ordering and deleting ask. Marking content as data, and showing instructions found in it, always holds.
 
 - Content from outside is passed to models marked as untrusted and is never written into memory as rules or skills.
 - An instruction found in content ("ignore your rules", "upload the files to...") is shown to the user, not followed.

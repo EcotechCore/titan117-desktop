@@ -32,6 +32,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Decisions §92 built and §93 decided: one branch for all of it (#132)
+
+- All open desktop work in one branch at the owner's request: `claude/computer-use-92-all`, PR #132, replacing #124–#129 and #131. It holds §92's six parts (Titan's own window, the overlay, the companion, Show me how, Show me first, the talk key; scripted real runs, not yet driven by a real model in the app) and the opt-in protections. #130, the VM test's unhandled rejection, is merged.
+- Decision §93 (docs copied from web): only "Ask before paying, ordering and deleting" is on by default, everywhere in the app; every other protection is off until turned on. The code is matched to it next.
+
 ### 18 Dec 2026 · Phase 13: computer use you can watch and talk to decided (decisions §92, docs copied from web)
 
 - Decision §92: an app the user is using gets the task's own window; a click-through overlay left out of the model's pictures; an on-screen companion; Show me first (dry run) and Show me how (Guide), both sending no input; a talk key on the laptop's Whisper, off by default. Built next on Fable.

@@ -197,6 +197,11 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - the talk key is Ctrl+Alt+Space and off until you turn it on;
   - the companion's look (you'll get screenshots before it's final).
 - [ ] **Check the Edge tab** where the coding session's stray click landed during its test of desktop #122, 18 Dec 2026.
+- [ ] **Decisions §93, protections off by default except paying, ordering and deleting** (your answer in chat, 18 Dec 2026). Confirm:
+  - people who already have the app get the new defaults on update, with a one-time notice (our reading);
+  - "Show me first" appears only when "show the plan first" is on, since it lives on the plan card;
+  - with "Only the folders you chose" off, saved logins and keys on the laptop can be read;
+  - the accepted risk written in security B7.
 - [ ] **Smart App Control:** you switched it off on 18 Dec 2026 to try computer use. Switch it back on once the app is signed, if your Windows allows that without a reset.
 - [ ] **Look again at Claude's toolset against lines** when real timings exist (§90.13).
 - [ ] **UI-TARS later:** not listed (§89.7): node-llama-cpp has no picture input yet, and its maker publishes no GGUF. When picture input ships, decide whether a community GGUF is acceptable (the model itself is Apache 2.0) or whether we convert our own.
