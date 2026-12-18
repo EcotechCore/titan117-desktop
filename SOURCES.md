@@ -7,6 +7,35 @@ Code we copied or adapted from other projects (guardrails §11, decisions §4). 
 | [jeremy-prt/bloub](https://github.com/jeremy-prt/bloub) | MIT | The framework-free avatar engine (`src/bot`): body, expressions, states, and the eyes as holes in the body. Each agent keeps one of its shapes; the shade, depth, shadow and glow finishes are ours | `src/renderer/src/avatar/bloub` | `b4bb3c1` |
 | [openai/codex](https://github.com/openai/codex) | Apache 2.0 | The Seatbelt base rules for sandboxed commands on macOS (`codex-rs/sandboxing/src/seatbelt_base_policy.sbpl`: deny by default, processes, signals and process info within the sandbox), adapted and shortened | `src/engine/lib/shell.ts` (`seatbeltProfile`) | `ce0323f2f2d3` |
 | [naptha/tesseract.js](https://github.com/naptha/tesseract.js) 7.0.0 | Apache 2.0 | Two one-line fixes to the library itself: language data given as bytes is joined by its code (`src/worker-script/index.js`), and in Node the LSTM-only flag picks the LSTM core builds (`src/worker-script/node/getCore.js`) | `patches/tesseract.js@7.0.0.patch` (applied by pnpm on install) | npm 7.0.0 |
+| [walidboulanouar/freefall](https://github.com/walidboulanouar/freefall) at commit `301ada2` | MIT, Copyright (c) 2026 Freefall contributors | Faster computer use (decisions §90). Translated to TypeScript: the stream guard that hands each part of a streamed reply on once (`StreamGuard`), in `src/engine/lib/computer/lines.ts`. Translated to C#: the change gate that keeps a frame of the screen only when a small grey thumbnail differs or a heartbeat is due, and the small ring of latest frames, in `helper/computer/Frames.cs`. Ideas only, written anew: running each line of a reply when its newline arrives, numbering a step's controls and refusing a stale one, and timing each stage offline (`test/bench/computer-speed.bench.ts`). Nothing of it is installed or run. |
+
+### freefall's notice (MIT)
+
+Kept with the code translated from it, as its licence asks:
+
+```
+MIT License
+
+Copyright (c) 2026 Freefall contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
 
 ## Programs the app downloads and runs unchanged
 
