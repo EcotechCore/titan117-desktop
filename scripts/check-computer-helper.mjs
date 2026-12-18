@@ -192,6 +192,62 @@ try {
       check(`${what} is refused`, refused(answer), answer.error)
     }
   }
+  // The user keeps working in other apps (decisions §90.14): pictures of the task's own
+  // windows, input posted to them. With nothing approved there is no such window: nothing
+  // is pictured, and nothing is posted anywhere.
+  check('it says it lets the user keep working in other apps', hello.background === 1)
+  const beside = await call('background', { on: true })
+  check('it switches to the task’s own windows', beside.ok === true && beside.on === true)
+  const own = await call('screenshot', { maxSide: 1370 })
+  check(
+    'with nothing approved, a picture of the task’s windows shows no window',
+    own.ok === true && own.jpeg?.startsWith('/9j/') && own.windows === 0,
+    own.error
+  )
+  const nobody = await call('window-at', { x: 200, y: 200 })
+  check(
+    'no window of another program is named as the task’s window at a point',
+    nobody.ok === true && nobody.window === undefined
+  )
+  await call('watch', { on: true })
+  const other = some ? { hwnd: some.hwnd } : { hwnd: 0 }
+  for (const [what, cmd, args] of [
+    ['a click posted to a window outside the task’s apps', 'click-direct', { x: 200, y: 200 }],
+    [
+      'a drag posted to a window outside the task’s apps',
+      'drag-direct',
+      { x: 200, y: 200, x2: 300, y2: 300 }
+    ],
+    ['a key posted to a window outside the task’s apps', 'key-direct', { ...other, keys: 'enter' }],
+    ['typing posted to a window outside the task’s apps', 'type-direct', { ...other, text: 'x' }],
+    [
+      'a scroll posted to a window outside the task’s apps',
+      'scroll-direct',
+      { x: 200, y: 200, dy: 1 }
+    ],
+    ['reading the control at a point outside the task’s apps', 'at', { x: 200, y: 200 }],
+    [
+      'a picture of a spot outside the task’s apps, behind or not',
+      'crop',
+      { x: 200, y: 200, size: 160 }
+    ],
+    ['working in a window outside the task’s apps', 'activate', { ...other, quiet: true }],
+    ['naming the task’s window when it has none', 'task-window', {}],
+    // Told the user said yes: still nothing to bring to the front, and nothing is pushed aside.
+    ['taking the front when the task has no window', 'bring-back', { take: true }],
+    ['the Windows key, posted', 'key-direct', { ...other, keys: 'win' }]
+  ]) {
+    const answer = await call(cmd, args)
+    check(`${what} is refused`, refused(answer), answer.error)
+  }
+  // A step that needs the user's mouse and keyboard waits for their answer: nothing is done meanwhile.
+  check('it can wait for the user’s answer', (await call('need', { text: 'Checking' })).ok === true)
+  check('nothing is done while it waits', (await call('status')).paused === true)
+  await call('watch', { on: true })
+  check('it goes on when the engine says so', (await call('status')).paused === false)
+  await call('watch', { on: false })
+  const back = await call('background', { on: false })
+  check('it goes back to the whole screen', back.ok === true && back.on === false)
   // Recordings in a desktop app (decisions §89.9): only in an app the user allowed.
   const save = { name: 'Save', kind: 'Button' }
   for (const [what, cmd, args] of [
@@ -246,6 +302,9 @@ try {
   // Answers are files there, and a frame must never be one (decisions §90.5).
   const kept = await ask('frames', { on: true })
   check('through a folder no frames are kept', refused(kept), kept.error)
+  // The virtual machine's desktop is nobody's to work on meanwhile (decisions §90.14).
+  const beside = await ask('background', { on: true })
+  check('through a folder the screen stays whole', refused(beside), beside.error)
   const click = await ask('click', { x: 200, y: 200 })
   check('through a folder a click outside the task’s apps is refused', refused(click), click.error)
   await ask('leave')

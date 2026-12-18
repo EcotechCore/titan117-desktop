@@ -89,6 +89,7 @@ namespace Titan117.Computer
             return message == WM_LBUTTONDOWN || message == WM_RBUTTONDOWN || message == WM_MBUTTONDOWN || message == WM_XBUTTONDOWN;
         }
         public const int WM_MOUSEMOVE = 0x200, WM_KEYDOWN = 0x100, WM_SYSKEYDOWN = 0x104;
+        public const int WM_MOUSEWHEEL = 0x20A, WM_MOUSEHWHEEL = 0x20E;
         public const uint LLKHF_INJECTED = 0x10, LLMHF_INJECTED = 0x1;
         public const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000, SYNCHRONIZE = 0x100000;
         public const uint TOKEN_QUERY = 0x8;
@@ -150,5 +151,16 @@ namespace Titan117.Computer
         [DllImport("advapi32.dll", SetLastError = true)] public static extern bool GetTokenInformation(IntPtr token, int cls, out uint info, uint length, out uint returned);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out int value, int size);
         [DllImport("dwmapi.dll")] public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attr, out RECT value, int size);
+        // A picture of one window, also where another covers it, and input posted to it (decisions §90.14).
+        public const uint PW_RENDERFULLCONTENT = 0x2;
+        public const uint CWP_SKIPINVISIBLE = 0x1, CWP_SKIPDISABLED = 0x2, CWP_SKIPTRANSPARENT = 0x4;
+        public const uint MAPVK_VK_TO_VSC = 0;
+        public const int ES_PASSWORD = 0x20;
+        [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr hwnd, IntPtr hdc, uint flags);
+        [DllImport("user32.dll")] public static extern IntPtr ChildWindowFromPointEx(IntPtr parent, POINT pt, uint flags);
+        [DllImport("user32.dll")] public static extern bool ScreenToClient(IntPtr hwnd, ref POINT pt);
+        [DllImport("user32.dll")] public static extern bool GetCursorPos(out POINT pt);
+        [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint code, uint type);
+        [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr hwnd);
     }
 }

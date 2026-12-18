@@ -115,6 +115,9 @@ namespace Titan117.Computer
             if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
             w = Windows.Describe(hwnd);
             Windows.Require(w, what, levels);
+            // A control the task uses is in the window it works in (decisions §90.14): the
+            // point at its middle is that window's, also under another of the task's apps.
+            if (Windows.Background) Front.Remember(w);
             string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
             int index = Int(target, "index", -1);
             ControlType type = Replay.TypeOf(kind);
@@ -131,9 +134,9 @@ namespace Titan117.Computer
                 if (!target.ContainsKey("x") || !target.ContainsKey("y"))
                     throw new Refused("That control has no name, id or place to find it again by." + Again);
                 int x = Int(target, "x", 0), y = Int(target, "y", 0);
-                WindowInfo there = Windows.RootAt(x, y);
+                WindowInfo there = Windows.At(x, y);
                 if (there == null || there.Hwnd != hwnd) throw new Refused("That control is gone: another window is there now." + Again);
-                AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+                AutomationElement e = Actions.ElementAt(there, x, y);
                 if (e == null || e.Current.ControlType != type || NameOf(e).Length > 0 || IdOf(e).Length > 0)
                     throw new Refused("That control has changed since the controls were read." + Again);
                 same.Add(e);
@@ -221,12 +224,12 @@ namespace Titan117.Computer
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
             {
                 InvokePattern p = (InvokePattern)pattern;
-                byte[] before = Direct.Look(w.Rect);
+                byte[] before = Direct.Look(w);
                 done = Replay.Soon(delegate () { p.Invoke(); });
                 d["how"] = "invoke";
                 // A press has no state to read back. It is never pressed a second time with the
                 // mouse when nothing was seen: "unseen" tells the engine to look before going on.
-                if (done) effect = Direct.SawChange(w.Rect, before) ? "frame" : "unseen";
+                if (done) effect = Direct.SawChange(w, before) ? "frame" : "unseen";
             }
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
             {

@@ -48,6 +48,74 @@ namespace Titan117.Computer
         static readonly HashSet<string> neverToo = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         static readonly object gate = new object();
 
+        /**
+         * The user keeps working in other apps while the task runs (decisions §90.14): the
+         * task sees pictures of its own windows only, nothing is hidden, and input goes to
+         * the task's window where the app takes it. Off: the whole screen, as before.
+         */
+        public static volatile bool Background;
+
+        /** Whether a window is one of the task's, remembered for a moment: asked on every key the user presses. */
+        static readonly Dictionary<IntPtr, KeyValuePair<long, bool>> taskWindows = new Dictionary<IntPtr, KeyValuePair<long, bool>>();
+
+        public static bool IsTask(IntPtr hwnd)
+        {
+            if (hwnd == IntPtr.Zero) return false;
+            long now = Environment.TickCount;
+            lock (gate)
+            {
+                KeyValuePair<long, bool> known;
+                if (taskWindows.TryGetValue(hwnd, out known) && now - known.Key >= 0 && now - known.Key < 2000) return known.Value;
+            }
+            bool task = LevelOf(AppOf(hwnd)) != null;
+            lock (gate)
+            {
+                if (taskWindows.Count > 200) taskWindows.Clear();
+                taskWindows[hwnd] = new KeyValuePair<long, bool>(now, task);
+            }
+            return task;
+        }
+
+        /**
+         * The task's window at a point: the one nearest the front among the task's own, also
+         * where a window of another program lies over it. Null when none of them is there.
+         */
+        /**
+         * The task's windows from the front to the back, as the task sees them (§90.14): the
+         * windows of the app it works in first, then its other apps, each in the order they
+         * have on the screen. An app is opened without coming to the front, so on the screen
+         * another of the task's apps may lie over it; in the task's pictures, and for the
+         * points it clicks, the app it works in is on top.
+         */
+        public static List<WindowInfo> TaskOrder(List<WindowInfo> onScreen)
+        {
+            string working = Front.WorkingPath();
+            List<WindowInfo> first = new List<WindowInfo>(), rest = new List<WindowInfo>();
+            foreach (WindowInfo w in onScreen)
+            {
+                if (LevelOf(w.App) == null) continue;
+                if (working.Length > 0 && string.Equals(w.App.Path, working, StringComparison.OrdinalIgnoreCase)) first.Add(w);
+                else rest.Add(w);
+            }
+            first.AddRange(rest);
+            return first;
+        }
+
+        public static WindowInfo TaskAt(int x, int y)
+        {
+            foreach (WindowInfo w in TaskOrder(OnScreen(false)))
+            {
+                if (x >= w.Rect.Left && x < w.Rect.Right && y >= w.Rect.Top && y < w.Rect.Bottom) return w;
+            }
+            return null;
+        }
+
+        /** The window an action at a point is meant for: the task's own there, or whatever the screen shows. */
+        public static WindowInfo At(int x, int y)
+        {
+            return Background ? TaskAt(x, y) : RootAt(x, y);
+        }
+
         public static bool IsNever(string path)
         {
             if (string.IsNullOrEmpty(path)) return true;
@@ -69,6 +137,7 @@ namespace Titan117.Computer
             lock (gate)
             {
                 levels.Clear();
+                taskWindows.Clear();
                 own.Clear();
                 neverToo.Clear();
                 foreach (string path in neverPaths) neverToo.Add(path);

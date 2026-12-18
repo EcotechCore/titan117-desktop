@@ -17,6 +17,8 @@ namespace Titan117.Computer
     {
         public byte[] Jpeg;
         public int Width, Height, Screen, Screens, ScreenWidth, ScreenHeight, Left, Top, Windows;
+        /** A picture of the task's own windows only, not of a whole screen (decisions §90.14). */
+        public bool Only;
     }
 
     internal static class Actions
@@ -66,43 +68,115 @@ namespace Titan117.Computer
         }
 
         /**
-         * One screen as a task may see it: its approved windows drawn from the back to the
-         * front, every other window black, also where it covers an approved one. Screenshots
-         * and the always-ready frames (decisions §90.5) are both made here, so they follow
-         * the same rules.
+         * A window's own picture, as the program draws it, also where another window lies
+         * over it on the screen (decisions §90.14). `full` is the rectangle the picture
+         * covers. Null when Windows couldn't make it.
          */
-        public static Bitmap Compose(int wanted, out Rectangle screen, out int chosen, out int screens, out int shown)
+        public static Bitmap Grab(WindowInfo w, out Native.RECT full)
         {
-            Screen[] all = Screens();
-            List<WindowInfo> windows = Windows.OnScreen(false);
-            chosen = Choose(all, wanted, windows);
-            screens = all.Length;
-            screen = all[chosen].Bounds;
-            shown = 0;
-            Bitmap seen = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb);
+            full = w.Rect;
+            if (!Native.GetWindowRect(w.Hwnd, out full)) return null;
+            int width = full.Right - full.Left, height = full.Bottom - full.Top;
+            if (width <= 0 || height <= 0 || width > 16000 || height > 16000) return null;
+            Bitmap picture = new Bitmap(width, height, PixelFormat.Format24bppRgb);
+            bool drawn = false;
             try
             {
-                using (Bitmap shot = new Bitmap(screen.Width, screen.Height, PixelFormat.Format24bppRgb))
+                using (Graphics g = Graphics.FromImage(picture))
                 {
-                    using (Graphics g = Graphics.FromImage(shot))
-                        g.CopyFromScreen(screen.Left, screen.Top, 0, 0, screen.Size);
-                    using (Graphics g = Graphics.FromImage(seen))
+                    IntPtr dc = g.GetHdc();
+                    try { drawn = Native.PrintWindow(w.Hwnd, dc, Native.PW_RENDERFULLCONTENT); }
+                    finally { g.ReleaseHdc(dc); }
+                }
+            }
+            catch { drawn = false; }
+            if (drawn) return picture;
+            picture.Dispose();
+            return null;
+        }
+
+        /**
+         * An area of the desktop as a task may see it. Screenshots, the always-ready frames
+         * (decisions §90.5) and the small pictures of a spot are all made here, so they
+         * follow the same rules: only the task's own windows are ever drawn.
+         *
+         * The whole screen (before §90.14): what the screen shows of the task's windows,
+         * every other window black, also where it covers one of the task's.
+         * The task's own windows (§90.14): each drawn from its own picture, from the back to
+         * the front, so a window of another program that lies over one of them is simply not
+         * there. Nothing of another program is read at all.
+         */
+        public static Bitmap Seen(Rectangle area, List<WindowInfo> windows, out int shown)
+        {
+            shown = 0;
+            Bitmap seen = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb);
+            try
+            {
+                Rectangle all = new Rectangle(0, 0, area.Width, area.Height);
+                using (Graphics g = Graphics.FromImage(seen))
+                {
+                    g.Clear(Color.Black);
+                    if (!Windows.Background)
                     {
-                        g.Clear(Color.Black);
-                        // From the back to the front, so what covers an approved window covers it here too.
-                        for (int i = windows.Count - 1; i >= 0; i--)
+                        using (Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
                         {
-                            WindowInfo w = windows[i];
-                            Rectangle r = Rectangle.FromLTRB(w.Rect.Left - screen.Left, w.Rect.Top - screen.Top,
-                                w.Rect.Right - screen.Left, w.Rect.Bottom - screen.Top);
-                            r.Intersect(new Rectangle(0, 0, screen.Width, screen.Height));
-                            if (r.Width <= 0 || r.Height <= 0) continue;
-                            if (Windows.LevelOf(w.App) != null)
+                            using (Graphics from = Graphics.FromImage(shot))
+                                from.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
+                            // From the back to the front, so what covers an approved window covers it here too.
+                            for (int i = windows.Count - 1; i >= 0; i--)
                             {
-                                g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
-                                shown++;
+                                WindowInfo w = windows[i];
+                                Rectangle r = Rectangle.FromLTRB(w.Rect.Left - area.Left, w.Rect.Top - area.Top,
+                                    w.Rect.Right - area.Left, w.Rect.Bottom - area.Top);
+                                r.Intersect(all);
+                                if (r.Width <= 0 || r.Height <= 0) continue;
+                                if (Windows.LevelOf(w.App) != null)
+                                {
+                                    g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
+                                    shown++;
+                                }
+                                else g.FillRectangle(Brushes.Black, r);
                             }
-                            else g.FillRectangle(Brushes.Black, r);
+                        }
+                        return seen;
+                    }
+                    // In the task's own order: the app it works in on top (Windows.TaskOrder).
+                    List<WindowInfo> order = Windows.TaskOrder(windows);
+                    for (int i = order.Count - 1; i >= 0; i--)
+                    {
+                        WindowInfo w = order[i];
+                        Rectangle r = Rectangle.FromLTRB(w.Rect.Left - area.Left, w.Rect.Top - area.Top,
+                            w.Rect.Right - area.Left, w.Rect.Bottom - area.Top);
+                        r.Intersect(all);
+                        if (r.Width <= 0 || r.Height <= 0) continue;
+                        Native.RECT full;
+                        using (Bitmap own = Grab(w, out full))
+                        {
+                            if (own != null)
+                            {
+                                Rectangle from = new Rectangle(r.Left + area.Left - full.Left, r.Top + area.Top - full.Top, r.Width, r.Height);
+                                g.DrawImage(own, r, from, GraphicsUnit.Pixel);
+                                shown++;
+                                continue;
+                            }
+                        }
+                        // Windows gave no picture of it: what the screen shows of it, and black
+                        // wherever another window lies over it on the screen. One of the task's
+                        // that is over it in the task's order too is drawn after it.
+                        using (Bitmap shot = new Bitmap(r.Width, r.Height, PixelFormat.Format24bppRgb))
+                        {
+                            using (Graphics from = Graphics.FromImage(shot))
+                                from.CopyFromScreen(r.Left + area.Left, r.Top + area.Top, 0, 0, r.Size);
+                            g.DrawImage(shot, r.Left, r.Top);
+                        }
+                        shown++;
+                        foreach (WindowInfo o in windows)
+                        {
+                            if (o.Hwnd == w.Hwnd) break;
+                            Rectangle c = Rectangle.FromLTRB(o.Rect.Left - area.Left, o.Rect.Top - area.Top,
+                                o.Rect.Right - area.Left, o.Rect.Bottom - area.Top);
+                            c.Intersect(r);
+                            if (c.Width > 0 && c.Height > 0) g.FillRectangle(Brushes.Black, c);
                         }
                     }
                 }
@@ -113,6 +187,36 @@ namespace Titan117.Computer
                 seen.Dispose();
                 throw;
             }
+        }
+
+        /**
+         * What a step is shown. Before §90.14: one whole screen. With it: the part of that
+         * screen the task's own windows take up, so the picture is of them and nothing else.
+         * `screen` is the rectangle of the desktop the picture covers: points in the picture
+         * are mapped back through it.
+         */
+        public static Bitmap Compose(int wanted, out Rectangle screen, out int chosen, out int screens, out int shown)
+        {
+            Screen[] all = Screens();
+            List<WindowInfo> windows = Windows.OnScreen(false);
+            chosen = Choose(all, wanted, windows);
+            screens = all.Length;
+            screen = all[chosen].Bounds;
+            if (Windows.Background)
+            {
+                Rectangle box = Rectangle.Empty;
+                foreach (WindowInfo w in windows)
+                {
+                    if (Windows.LevelOf(w.App) == null) continue;
+                    Rectangle r = Rectangle.FromLTRB(w.Rect.Left, w.Rect.Top, w.Rect.Right, w.Rect.Bottom);
+                    r.Intersect(screen);
+                    if (r.Width <= 0 || r.Height <= 0) continue;
+                    box = box.IsEmpty ? r : Rectangle.Union(box, r);
+                }
+                // None of them is on this screen: the screen's own size, all black.
+                if (!box.IsEmpty) screen = box;
+            }
+            return Seen(screen, windows, out shown);
         }
 
         /** The picture a model is given: scaled to `maxSide` on its long side, as a JPEG. */
@@ -139,6 +243,7 @@ namespace Titan117.Computer
                 s.Left = screen.Left;
                 s.Top = screen.Top;
                 s.Windows = shown;
+                s.Only = Windows.Background;
                 return s;
             }
         }
@@ -156,6 +261,7 @@ namespace Titan117.Computer
             result["left"] = s.Left;
             result["top"] = s.Top;
             result["windows"] = s.Windows;
+            if (s.Only) result["only"] = true;
             return result;
         }
 
@@ -199,7 +305,7 @@ namespace Titan117.Computer
          */
         public static Dictionary<string, object> Crop(int x, int y, int size)
         {
-            WindowInfo w = Windows.RootAt(x, y);
+            WindowInfo w = Windows.At(x, y);
             Windows.Require(w, "looking", "full", "click", "view");
             // Every screen: the point may be on a second one.
             Rectangle screen = SystemInformation.VirtualScreen;
@@ -207,30 +313,12 @@ namespace Titan117.Computer
             area.Intersect(Rectangle.FromLTRB(w.Rect.Left, w.Rect.Top, w.Rect.Right, w.Rect.Bottom));
             area.Intersect(screen);
             if (area.Width <= 0 || area.Height <= 0) throw new Refused("That point isn't on the screen.");
-            List<WindowInfo> windows = Windows.OnScreen(false);
-            using (Bitmap shot = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
-            using (Bitmap crop = new Bitmap(area.Width, area.Height, PixelFormat.Format24bppRgb))
+            int shown;
+            using (Bitmap crop = Seen(area, Windows.OnScreen(false), out shown))
             {
-                using (Graphics g = Graphics.FromImage(shot))
-                    g.CopyFromScreen(area.Left, area.Top, 0, 0, area.Size);
                 using (Graphics g = Graphics.FromImage(crop))
-                {
-                    g.Clear(Color.Black);
-                    // From the back to the front, as in a screenshot: an approved window is drawn,
-                    // any other is black, also where it covers an approved one.
-                    for (int i = windows.Count - 1; i >= 0; i--)
-                    {
-                        WindowInfo each = windows[i];
-                        Rectangle r = Rectangle.FromLTRB(each.Rect.Left - area.Left, each.Rect.Top - area.Top,
-                            each.Rect.Right - area.Left, each.Rect.Bottom - area.Top);
-                        r.Intersect(new Rectangle(0, 0, area.Width, area.Height));
-                        if (r.Width <= 0 || r.Height <= 0) continue;
-                        if (Windows.LevelOf(each.App) != null) g.DrawImage(shot, r, r, GraphicsUnit.Pixel);
-                        else g.FillRectangle(Brushes.Black, r);
-                    }
-                    using (Pen pen = new Pen(Color.Red, 2))
-                        g.DrawEllipse(pen, x - area.Left - 9, y - area.Top - 9, 18, 18);
-                }
+                using (Pen pen = new Pen(Color.Red, 2))
+                    g.DrawEllipse(pen, x - area.Left - 9, y - area.Top - 9, 18, 18);
                 Dictionary<string, object> result = new Dictionary<string, object>();
                 result["jpeg"] = Convert.ToBase64String(Jpeg(crop, 80));
                 result["width"] = area.Width;
@@ -355,12 +443,55 @@ namespace Titan117.Computer
 
         static readonly HashSet<string> Pressable = new HashSet<string> { "Button", "MenuItem", "ListItem", "Hyperlink", "TabItem", "CheckBox", "RadioButton", "SplitButton", "TreeItem", "DataItem" };
 
+        static bool Holds(AutomationElement e, int x, int y)
+        {
+            try
+            {
+                AutomationElement.AutomationElementInformation c = e.Current;
+                if (c.IsOffscreen) return false;
+                System.Windows.Rect r = c.BoundingRectangle;
+                return !r.IsEmpty && !double.IsInfinity(r.Width) && r.Contains(new System.Windows.Point(x, y));
+            }
+            catch { return false; }
+        }
+
+        /**
+         * The control of a window at a point. Where the window shows there, Windows says
+         * which. Where another window lies over it (decisions §90.14), the window's own
+         * controls are walked down to the innermost one at that point, so nothing of the
+         * window on top is ever read.
+         */
+        public static AutomationElement ElementAt(WindowInfo w, int x, int y)
+        {
+            WindowInfo shown = Windows.RootAt(x, y);
+            if (shown != null && shown.Hwnd == w.Hwnd)
+                return AutomationElement.FromPoint(new System.Windows.Point(x, y));
+            AutomationElement e = AutomationElement.FromHandle(w.Hwnd);
+            int looked = 0;
+            for (int depth = 0; depth < 40; depth++)
+            {
+                AutomationElement inner = null, child;
+                try { child = TreeWalker.ControlViewWalker.GetFirstChild(e); }
+                catch { break; }
+                // The last of the children there: what is drawn later lies on top.
+                for (int i = 0; child != null && i < 300 && looked < 3000; i++, looked++)
+                {
+                    if (Holds(child, x, y)) inner = child;
+                    try { child = TreeWalker.ControlViewWalker.GetNextSibling(child); }
+                    catch { break; }
+                }
+                if (inner == null) break;
+                e = inner;
+            }
+            return e;
+        }
+
         /** What is at a point: the control's own name, or the button it sits in. */
         public static Dictionary<string, object> At(int x, int y)
         {
-            WindowInfo w = Windows.RootAt(x, y);
+            WindowInfo w = Windows.At(x, y);
             Windows.Require(w, "looking", "full", "click", "view");
-            AutomationElement e = AutomationElement.FromPoint(new System.Windows.Point(x, y));
+            AutomationElement e = ElementAt(w, x, y);
             Dictionary<string, object> d = Element(e);
             string name = (string)d["name"];
             AutomationElement up = e;
@@ -379,10 +510,28 @@ namespace Titan117.Computer
             return d;
         }
 
-        public static Dictionary<string, object> Focused()
+        /**
+         * The control with the focus. `hwnd`: of that window of the task's, also when it
+         * isn't in front (decisions §90.14); then only a field that is a window of its own
+         * can be told, and without one the engine judges a key as if anything could have it.
+         */
+        public static Dictionary<string, object> Focused(IntPtr hwnd)
         {
-            WindowInfo w = Windows.Foreground();
             Dictionary<string, object> d = new Dictionary<string, object>();
+            if (hwnd != IntPtr.Zero && hwnd != Native.GetForegroundWindow())
+            {
+                if (!Native.IsWindow(hwnd)) return d;
+                WindowInfo behind = Windows.Describe(hwnd);
+                d["window"] = Describe(behind);
+                if (Windows.LevelOf(behind.App) == null) return d;
+                d["behind"] = true;
+                IntPtr field = Direct.FocusChild(behind);
+                if (field == IntPtr.Zero || field == hwnd) return d;
+                try { d["control"] = Element(AutomationElement.FromHandle(field)); }
+                catch { }
+                return d;
+            }
+            WindowInfo w = Windows.Foreground();
             if (w == null) return d;
             d["window"] = Describe(w);
             if (Windows.LevelOf(w.App) == null) return d;
@@ -482,12 +631,15 @@ namespace Titan117.Computer
             List<ushort> held = Held(hold, x, y);
             uint down = button == "right" ? Native.MOUSEEVENTF_RIGHTDOWN : button == "middle" ? Native.MOUSEEVENTF_MIDDLEDOWN : Native.MOUSEEVENTF_LEFTDOWN;
             uint up = button == "right" ? Native.MOUSEEVENTF_RIGHTUP : button == "middle" ? Native.MOUSEEVENTF_MIDDLEUP : Native.MOUSEEVENTF_LEFTUP;
-            Send(MoveTo(x, y));
-            Thread.Sleep(60);
-            // The window under the pointer is checked again now that the pointer is there.
-            Windows.Require(Windows.RootAt(x, y), "clicking", "full", "click");
+            Driving = true;
             try
             {
+                Send(MoveTo(x, y));
+                Thread.Sleep(60);
+                // The window under the pointer is checked again now that the pointer is there.
+                Windows.Require(Windows.RootAt(x, y), "clicking", "full", "click");
+                StillThere(x, y, "clicked");
+                Watch.RequireRunning();
                 Hold(held);
                 for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
                 {
@@ -495,7 +647,24 @@ namespace Titan117.Computer
                     Thread.Sleep(70);
                 }
             }
-            finally { Release(held); Frames.Acted(); }
+            finally { Driving = false; Release(held); Frames.Acted(); }
+        }
+
+        /**
+         * The real pointer is being moved by Titan117 right now. While the user keeps working
+         * in other apps (decisions §90.14) their own mouse doesn't pause the task, except in
+         * these moments, when two hands would be on one pointer.
+         */
+        public static volatile bool Driving;
+
+        /** The pointer is still where it was put: the user's own hand didn't move it meanwhile. */
+        static void StillThere(int x, int y, string what)
+        {
+            if (!Windows.Background) return;
+            Native.POINT now;
+            if (!Native.GetCursorPos(out now)) return;
+            if (Math.Abs(now.X - x) > 6 || Math.Abs(now.Y - y) > 6)
+                throw new Refused("The pointer was moved while Titan117 was using it, so nothing was " + what + ". Look again before the next step.");
         }
 
         public static void Drag(int x1, int y1, int x2, int y2, string hold)
@@ -504,11 +673,14 @@ namespace Titan117.Computer
             Windows.Require(Windows.RootAt(x1, y1), "dragging", "full");
             Windows.Require(Windows.RootAt(x2, y2), "dragging", "full");
             List<ushort> held = Held(hold, x1, y1);
-            Send(MoveTo(x1, y1));
-            Thread.Sleep(80);
+            Driving = true;
             bool down = false;
             try
             {
+                Send(MoveTo(x1, y1));
+                Thread.Sleep(80);
+                StillThere(x1, y1, "dragged");
+                Watch.RequireRunning();
                 Hold(held);
                 Send(Mouse(Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0));
                 down = true;
@@ -523,6 +695,7 @@ namespace Titan117.Computer
             {
                 // The button is never left down, whatever stopped the drag.
                 if (down) Native.SendInput(1, new Native.INPUT[] { Mouse(Native.MOUSEEVENTF_LEFTUP, 0, 0, 0) }, 40);
+                Driving = false;
                 Release(held);
                 Frames.Acted();
             }
@@ -533,15 +706,18 @@ namespace Titan117.Computer
             Watch.RequireRunning();
             Windows.Require(Windows.RootAt(x, y), "scrolling", "full", "click");
             List<ushort> held = Held(hold, x, y);
-            Send(MoveTo(x, y));
-            Thread.Sleep(50);
+            Driving = true;
             try
             {
+                Send(MoveTo(x, y));
+                Thread.Sleep(50);
+                StillThere(x, y, "scrolled");
+                Watch.RequireRunning();
                 Hold(held);
                 if (dy != 0) Send(Mouse(Native.MOUSEEVENTF_WHEEL, 0, 0, unchecked((uint)(-dy * 120))));
                 if (dx != 0) Send(Mouse(Native.MOUSEEVENTF_HWHEEL, 0, 0, unchecked((uint)(dx * 120))));
             }
-            finally { Release(held); Frames.Acted(); }
+            finally { Driving = false; Release(held); Frames.Acted(); }
         }
 
         /**
@@ -568,7 +744,7 @@ namespace Titan117.Computer
 
         public static void TypeText(string text)
         {
-            RequireKeys("typing");
+            IntPtr into = RequireKeys("typing").Hwnd;
             try
             {
                 AutomationElement e = AutomationElement.FocusedElement;
@@ -593,9 +769,11 @@ namespace Titan117.Computer
                     up.ki.dwFlags = Native.KEYEVENTF_UNICODE;
                 }
                 up.ki.dwFlags |= Native.KEYEVENTF_KEYUP;
+                // The window in front may change while typing (a dialog, or the user going back
+                // to their own app): looked at before every character, so none lands elsewhere.
+                if (Native.GetForegroundWindow() != into) into = StillKeys("typing").Hwnd;
                 Send(down, up);
                 Thread.Sleep(6);
-                // The window in front may change while typing (a dialog): stop rather than type into it.
                 if (++typed % 20 == 0) StillKeys("typing");
             }
             }
@@ -616,6 +794,19 @@ namespace Titan117.Computer
         public static void Key(string combo)
         {
             RequireKeys("pressing keys");
+            List<ushort> codes = Codes(combo);
+            List<Native.INPUT> inputs = new List<Native.INPUT>();
+            foreach (ushort code in codes) inputs.Add(KeyInput(code, false));
+            for (int i = codes.Count - 1; i >= 0; i--) inputs.Add(KeyInput(codes[i], true));
+            Send(inputs.ToArray());
+            Frames.Acted();
+        }
+
+        public static bool IsExtended(ushort code) { return Extended.Contains(code); }
+
+        /** The keys of a combination, checked: the ones that are never pressed are refused here, however they are sent. */
+        public static List<ushort> Codes(string combo)
+        {
             List<ushort> codes = new List<ushort>();
             foreach (string raw in combo.Split('+'))
             {
@@ -635,11 +826,7 @@ namespace Titan117.Computer
             if (alt && codes.Contains(0x09)) throw new Refused("Alt+Tab isn't pressed: click the window you want instead.");
             if (alt && codes.Contains(0x1B)) throw new Refused("Alt+Esc isn't pressed: click the window you want instead.");
             if (ctrl && alt && codes.Contains(0x2E)) throw new Refused("Ctrl+Alt+Delete is never pressed.");
-            List<Native.INPUT> inputs = new List<Native.INPUT>();
-            foreach (ushort code in codes) inputs.Add(KeyInput(code, false));
-            for (int i = codes.Count - 1; i >= 0; i--) inputs.Add(KeyInput(codes[i], true));
-            Send(inputs.ToArray());
-            Frames.Acted();
+            return codes;
         }
 
         static int fn;
@@ -653,12 +840,22 @@ namespace Titan117.Computer
             return input;
         }
 
-        /** Bring an approved window to the front (it may be minimized). */
-        public static void Activate(IntPtr hwnd)
+        /**
+         * Bring an approved window to the front (it may be minimized). `quiet`: the user keeps
+         * working in other apps (decisions §90.14), so it is only remembered as the window
+         * the task works in, and shown again without taking the front when it was minimized.
+         */
+        public static void Activate(IntPtr hwnd, bool quiet)
         {
             Watch.RequireRunning();
             WindowInfo w = Windows.Describe(hwnd);
             Windows.Require(w, "using it", "full", "click", "view");
+            if (quiet)
+            {
+                if (w.Minimized) Native.ShowWindow(hwnd, Native.SW_SHOWNOACTIVATE);
+                Front.Remember(w);
+                return;
+            }
             if (w.Minimized) Native.ShowWindow(hwnd, Native.SW_RESTORE);
             Native.SetForegroundWindow(hwnd);
             Front.Remember(w);
