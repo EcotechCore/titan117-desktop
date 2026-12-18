@@ -724,7 +724,10 @@ export function createRuntime(deps: {
         )
         .join('\n')
       const answer = await quickCheck(
-        progressQuestion({ plan: planSaid, results: repeated ? `(the same steps as the turn before)\n${results}` : results }),
+        progressQuestion({
+          plan: planSaid,
+          results: repeated ? `(the same steps as the turn before)\n${results}` : results
+        }),
         'done? stale?'
       )
       if (answer === null || signal.aborted) return true
@@ -848,7 +851,10 @@ export function createRuntime(deps: {
         // The small model looks at the turn that just ran (decisions §90.9).
         if (!(await progressCheck())) {
           if (signal.aborted) return finish('stopped', 'You stopped this task.')
-          return finish('stopped', 'You stopped this task after a quick check said it was going in circles.')
+          return finish(
+            'stopped',
+            'You stopped this task after a quick check said it was going in circles.'
+          )
         }
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // Locked mid-task: stop at this checkpoint, between steps, never halfway through one.
