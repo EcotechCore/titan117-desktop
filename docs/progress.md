@@ -32,6 +32,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 18 Dec 2026 · Phase 13: faster computer use, step one (decisions §90, #116; docs copied from web)
+
+- **Built on Fable in #116:**
+  - numbered controls (`helper/computer/Numbered.cs`), found again just before acting;
+  - frames kept on change, in memory only (`Frames.cs`), and `computer_look`;
+  - lines run while the model writes (`src/engine/lib/computer/lines.ts`): a refused line, a card or an unreadable line stops the rest;
+  - `pnpm bench:computer`, a CI step, its numbers in `test/bench/computer-speed.json`;
+  - freefall's MIT notice in `SOURCES.md`.
+- **Checks:** lint and typecheck clean; 1,426 tests passed, 13 failed (the known `test/remote-files.test.ts`); the helper check passed with the real helper; CI green.
+- **Never run for real:** a real model writing lines; a real app driven by `#N` or frames.
+- **The owner's answers (§90.13), not built yet:** "Go on after I say yes" in Settings, and the laptop-only plan-card box "Don't ask for final steps in this task", where paying, ordering and deleting still ask. Also left: freefall's notice in the licences file shipped with the app.
+- Docs copied from web: §90, guardrails, security B7, the owner checklist.
+
 ### 18 Dec 2026 · Phase 13: faster computer use planned (decisions §90, docs copied from web)
 
 - Decision §90, after reading freefall (MIT, in the references at `auto/freefall`). Step one, to build next on Fable: numbered controls checked again before acting, a screen frame that is always ready, lines run while the model writes (a refused line stops the rest), and a speed test with no model. Step two: instant phrases in computer use only, a small model that only adds checks, and input sent straight to the app's window with the real mouse as fallback. Every rule of §89 stays.

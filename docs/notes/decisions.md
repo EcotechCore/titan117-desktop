@@ -89,6 +89,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 17 Dec 2026 | Computer use, the rest as built (desktop #112, web #107; **the owner's answers in chat** on the coding session's readings): Settings → Computer use; the $1 limit with 150 steps and 45 minutes per task; Claude's toolset on Claude 5 models; remote start with the existing second factor; desktop recordings in apps at level Full, a schedule always replaying without AI; Windows Sandbox built but never run (off on the laptop); every reading confirmed, and the Sonnet 5.5 default still to build, with the user's own pick winning; UI-TARS checked and not listed | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 17 Dec 2026 | Computer use's follow-ups as built (desktop #113; **the owner's answers in chat**): the model for desktop apps is picked in Settings → Computer use (default Claude Sonnet 5.5 on the user's Anthropic key, "the model of the task" or any model the laptop offers), and a task already on OpenRouter, OpenAI, Google or a local model is never moved to Sonnet; a 160-pixel picture of each click in the activity log, kept on the laptop; Saved logins → Desktop apps; an empty activity log no longer draws a black bar | [89](#89-phase-13-computer-use-and-recording-other-desktop-apps) |
 | 18 Dec 2026 | Faster computer use, ideas from freefall (MIT; **the owner's answers in chat**): built in two steps, first numbered controls, a screen that is always ready, acting on each line while the model writes and a speed test with no model, then instant phrases (computer use only), a small model that may only add checks, and input sent straight to the app's window whenever the app allows; every rule of §89 stays | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
+| 18 Dec 2026 | Faster computer use, step one as built (desktop #116), and **the owner's answers in chat**: lines for every model except Claude on the user's Anthropic key (Claude's toolset); the Settings choice of how it acts stays; one reply of lines is one step; a card answered yes stops the reply, with a laptop-only switch to go on after a yes; a box on the plan card, "Don't ask for final steps in this task" (laptop only, off by default), after which sending, publishing, posting and submitting no longer ask while paying, ordering and deleting still do; not built yet | [90](#90-phase-13-faster-computer-use-ideas-from-freefall) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1845,10 +1846,74 @@ The owner's answers in chat on 18 Dec 2026, after a read of **freefall** (`githu
     - streaming the whole screen to a model when only approved windows should be seen.
 12. **Phase 13's check grows:** §89.16's Excel task runs measurably faster than before, by the bench and once on a real desktop, and its "Send" still asks.
 
+13. **The owner's answers on step one, in chat, 18 Dec 2026:**
+    - **Who writes lines:** every model except Claude on the user's own Anthropic key, which keeps Claude's `computer_toolset_20260801`. The owner asked what is best. Opus advised keeping this split: the toolset is Anthropic's own format, and Anthropic's classifiers scan its screenshots for planted instructions, which plain lines would lose. To look at again once real timings exist.
+    - **Settings → Computer use → "How it acts in desktop apps"** (Default / Short lines with every model / Tool calls only) stays, as the way out if a model writes lines badly. Laptop only.
+    - **One reply of lines is one step** for the 150-step limit. The 45 minutes and the money limit are unchanged.
+    - **A card answered yes stops the rest of the reply** by default, so the model looks again after every approved final step. **New, laptop-only, off by default:** a switch in Settings → Computer use, "Go on after I say yes". With it on, the reply's remaining lines run after a yes, each still through the permission layer, and each final step among them still asks.
+    - **New: "Don't ask for final steps in this task"**, a box on the plan card. It is ticked only at the laptop: off by default, never from a paired device, never by an agent. Its warning says that sending, publishing, posting and submitting will go through without asking.
+      - Once ticked, for that task only, clicks, keys and shortcuts that **send, publish, post or submit** no longer ask.
+      - **Paying, ordering and deleting still ask**, and so do a control whose name can't be read, a new app, and the limit.
+      - A shortcut counts as the kind of step it acts like; when that isn't clear, it asks.
+      - The activity log marks each step that went through this way.
+      - Not for desktop recordings, whose final steps keep asking (§89.9).
+      - This changes §89.3's "every time" for that one task only, and only when the user chose it at the laptop.
+
+**As built: step one (18 Dec 2026, desktop #116, on Fable)**
+
+Items 4–7. Five commits; freefall's MIT notice and what was translated are in the desktop's `SOURCES.md`: the stream guard (TypeScript, `lines.ts`), the change gate and frame ring (C#, `Frames.cs`). No new table, no new dependency.
+
+1. **Numbered controls** (item 4):
+   - Lists show `#1 Edit "Text" … at (x, y)`, and `computer_click`, `computer_scroll` and `computer_type` take `control: N`.
+   - Just before acting, the helper finds the control again by automation id, name, kind, window and place among its siblings of that kind (an unnamed control by its point). It refuses when the control is gone, changed, off screen, disabled, or became a password field.
+   - A plain left click goes through UI Automation (invoke, toggle, select, expand) where it can, otherwise the mouse clicks the control's current middle. `computer_type` with `control` sets the value through UI Automation, only in full apps, never in a password field.
+   - **§89 holds in two places:** the engine checks the control's app as for a click at a point, and the helper itself refuses to press a final-step name unless the engine says the user was asked. A test keeps the helper's word list equal to `src/engine/lib/final-step.ts`.
+2. **The always-ready screen** (item 5):
+   - After the plan is approved, a helper thread composes the screen about 8 times a second, by the same code as a screenshot, so the same blackouts. It keeps a frame when a 96×60 grey thumbnail differs enough, or every 2 seconds, and holds the latest 3 in memory.
+   - After an action, a step waits for a change and then 150 ms of quiet, or 500 ms.
+   - Frames are never written to the database or disk, and are refused in the VM, where steps use screenshots.
+   - A new read tool, **`computer_look`**, returns the latest frame and the front window's numbered controls in one call.
+3. **Lines while the model writes** (item 6):
+   - Once the plan (or the VM) is approved, the reply is read as it streams. The grammar is strict: `click`, `type`, `key`, `scroll`, `drag`, `wait`, `screenshot`, `done`.
+   - Each complete line runs through `permissions.execute` as the matching `computer_*` call, one after another, at most 6 a turn.
+   - **What stops the turn:** a refused or failed line, any card (also one answered yes), an unreadable line, a seventh line, or `done`. The last line of a reply cut off by the token limit never runs.
+   - A piece the stream repeats runs once, and a retried reply that differs stops the turn.
+   - The model is told which lines ran, through a closing `computer_look`.
+   - No line runs before the plan is approved, and no line can name a tool outside the computer actions.
+   - Settings → Computer use → "How it acts in desktop apps" (`computerSettings.lines`: `auto`, `lines` or `tools`).
+4. **The speed test** (item 7): `pnpm bench:computer`, with a faked streaming model (200 ms to the first token, 40 ms a line) and a faked helper. Its numbers and limits are in `test/bench/computer-speed.json`, and a CI step fails on a clear slowdown. On the laptop (median of 5), our own share:
+
+   | Stage | Time |
+   |---|---|
+   | First line at the helper | 6.2 ms |
+   | Parsing one line | 0.0006 ms |
+   | Permission check | 0.4 ms |
+   | Next frame ready | 52.4 ms |
+   | Three actions in one reply of lines | 879 ms, 4 model requests |
+   | The same with a tool call a turn | 1,238.5 ms, 6 model requests |
+
+   With a real model each saved request is seconds, not the faked 200 ms.
+
+**Checks run:**
+- Lint and typecheck clean.
+- Tests 1,426 passed, 13 failed, the known ones in `test/remote-files.test.ts`. 40 new tests are in `test/computer-speed.test.ts`, and `computer_look` has a denial test.
+- `pnpm build:helper` built.
+- `check-computer-helper.mjs` passed on the laptop with the real helper, including the new refusals: no window in a frame with nothing approved, no frames through a folder, controls refused outside the task's apps.
+- CI on the PR passed (all five checks).
+
+**Never run for real:**
+- No real model wrote lines: the grammar, the prompt and the six-line limit are untested against any model.
+- No real app was driven by `#N`, UI Automation or frames; the real helper was only asked to refuse.
+- The frame thread's cost on a real laptop wasn't measured.
+- The Settings row was typechecked but not seen in the app.
+- freefall's notice still has to go into the third-party licences file shipped with the app.
+
 **For the coding session (Fable)**
 
-- [ ] Read this section, §89 and guardrails §4–§5. Read freefall in `C:\Users\dniss\Officials\titan117-references\auto\freefall` (start with `src/freefall/brain/loop.py` `_turn` and `dispatcher`, `commands.py`, `brain/stream_guard.py`, `brain/prompt.py`, `capture/gate.py`, `capture/ring.py`, `elements.py`, `clients/windows/src/uia.rs`, `BENCHMARKS.md` and `scripts/bench_speed.py`). Anything translated goes in `SOURCES.md` with the MIT notice.
-- [ ] **Step one:** numbered controls (item 4), the always-ready screen (item 5), lines run while the model writes (item 6), the speed test (item 7). Denial tests: a refused line stops the rest; a repeated line runs once; an unreadable line stops the turn; `#N` for a control that changed is refused; a final-step control named by `#N` asks; frames never show a window that isn't approved and never reach the disk.
+- [x] Read this section, §89 and guardrails §4–§5. Read freefall in `C:\Users\dniss\Officials\titan117-references\auto\freefall` (start with `src/freefall/brain/loop.py` `_turn` and `dispatcher`, `commands.py`, `brain/stream_guard.py`, `brain/prompt.py`, `capture/gate.py`, `capture/ring.py`, `elements.py`, `clients/windows/src/uia.rs`, `BENCHMARKS.md` and `scripts/bench_speed.py`). Anything translated goes in `SOURCES.md` with the MIT notice.
+- [x] **Step one:** (built in desktop #116; see "As built: step one") numbered controls (item 4), the always-ready screen (item 5), lines run while the model writes (item 6), the speed test (item 7). Denial tests: a refused line stops the rest; a repeated line runs once; an unreadable line stops the turn; `#N` for a control that changed is refused; a final-step control named by `#N` asks; frames never show a window that isn't approved and never reach the disk.
+- [ ] **The owner's additions (item 13):** the "Go on after I say yes" switch, and the plan card's "Don't ask for final steps in this task" box (laptop only, off by default; paying, ordering and deleting still ask). Denial tests: the box can't be ticked from a paired device or by an agent; with it ticked, a pay, order or delete control and an unreadable control still ask; it lasts for that task only; recordings keep asking.
+- [ ] freefall's notice in the third-party licences file shipped with the app.
 - [ ] **Step two:** instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
 - [ ] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
 
