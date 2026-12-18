@@ -61,6 +61,21 @@ const NAMES: Record<string, RegExp> = {
   submit: /\b(submit(s|ted|ting)?|sign(s|ed|ing)? up|register(s|ed|ing)?)\b/i
 }
 
+/** Words beside a final-step word that make it about money or removing, not sending. */
+const LOSS_WORDS =
+  /\b(payment|payments|paid|money|funds|invoice|bill|price|card|cart|basket|orders|trash|bin|erase|remove|wipe|discard|permanently)\b|[$€£¥₹]/i
+
+/**
+ * Whether a control's name reads as paying, ordering or deleting (decisions §93.3): the
+ * one protection that is on by default. "Send payment" pays; "Send" and "Post" don't.
+ */
+export function paysOrdersOrDeletes(name: string): boolean {
+  const kinds = finalKinds(name)
+  return (
+    kinds.some((kind) => ALWAYS_ASKS.includes(kind)) || (kinds.length > 0 && LOSS_WORDS.test(name))
+  )
+}
+
 /**
  * The covered kinds of final step that these texts name (decisions §91.4). The plan card's
  * yes covers a send only when the plan the user approved, or their own message, says to

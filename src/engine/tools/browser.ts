@@ -13,7 +13,7 @@
 import { PermissionError } from '../lib/folders'
 import type { PageView } from '../lib/browser'
 import { defineTool } from './lib/define-tool'
-import { FINAL_STEP } from '../lib/final-step'
+import { FINAL_STEP, paysOrdersOrDeletes } from '../lib/final-step'
 
 /** Sites known to forbid automation or restrict accounts for it (decisions §29). */
 export const FORBIDS_AUTOMATION = [
@@ -131,7 +131,9 @@ async function finalStepCheck(
   const label = await ctx.browser.label(ref)
   if (FINAL_STEP.test(label)) {
     const yes = await ctx.ask(
-      `${what} "${label.slice(0, 80)}"? This is a final step (it may publish, send or pay).`
+      `${what} "${label.slice(0, 80)}"? This is a final step (it may publish, send or pay).`,
+      // Paying, ordering and deleting ask under their own protection (decisions §93.3).
+      paysOrdersOrDeletes(label) ? 'loss' : undefined
     )
     if (!yes)
       throw new PermissionError(`You didn't approve "${label.slice(0, 80)}". Nothing was clicked.`)

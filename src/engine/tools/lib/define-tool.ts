@@ -480,7 +480,7 @@ export interface ToolContext {
    * Ask the user mid-run (a final step on a page, a site that forbids
    * automation). Resolves true when they approve. Laptop-only.
    */
-  ask(summary: string): Promise<boolean>
+  ask(summary: string, why?: AskWhy): Promise<boolean>
   /** A remembered answer for this tool (e.g. per site), or null. */
   remembered(key: string): boolean | null
   remember(key: string, answer: boolean): void
@@ -514,6 +514,13 @@ export interface ToolResult {
  * input (a shell command). Never lower than `read`, and `alwaysAsks` can't
  * be overridden by an earlier "always".
  */
+/**
+ * Why a tool asks mid-run (decisions §93). `loss`: the step pays, orders or deletes.
+ * `always`: it isn't a protection at all, the user has to do or see something (a recording's
+ * pause). Left out: an ordinary approval.
+ */
+export type AskWhy = 'loss' | 'always'
+
 export interface Assessment {
   risk: Risk
   summary: string
@@ -523,6 +530,8 @@ export interface Assessment {
   alwaysAsks?: boolean
   /** The asking is the user's own choice (their agent's "always ask" list), not a protection. */
   byUser?: boolean
+  /** The call pays, orders or deletes (decisions §93.3): it asks under that protection too. */
+  loss?: boolean
   /** Refused outright, with the reason. */
   refuse?: string
   /**
@@ -565,6 +574,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
   describe(input: Input): string
   /** A tool from a connected service (MCP): the user's rules read its input (decisions §77). */
   connector?: boolean
+  /** Every call of this tool pays, orders or deletes (decisions §93.3). */
+  loss?: boolean
   /** The full JSON schema for the model, when richer than `params` (connector tools). */
   rawSchema?: Record<string, unknown>
   /** Optional: a risk for this call that depends on its input. */

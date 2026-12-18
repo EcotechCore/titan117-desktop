@@ -535,12 +535,13 @@ export function createPermissionLayer(deps: {
       /**
        * The protection this card belongs to. While the user has it switched off (the
        * default) the card is not shown and the answer is yes. Left out for a card that is
-       * no protection: the user's own rule, or Titan asking for the mouse back.
+       * no protection: the user's own rule, or Titan asking for the mouse back. Several: the
+       * card is shown while any of them is on.
        */
-      protects?: ProtectionKey
+      protects?: ProtectionKey | ProtectionKey[]
     }
   ): Promise<ApprovalAnswer | 'cancelled' | 'preview'> {
-    if (input.protects && !protections()[input.protects]) {
+    if (input.protects && ![input.protects].flat().some((key) => protections()[key])) {
       if (ctx.signal.aborted) return 'cancelled'
       activity(ctx, 'approval', input.tool, `Not asked: ${input.summary}`, NOT_ASKED)
       return 'approve'
@@ -627,17 +628,22 @@ export function createPermissionLayer(deps: {
     const risk = assessment.risk
     const allowedBefore =
       !assessment.alwaysAsks &&
+      !assessment.loss &&
       risk === 'write' &&
       (store.isAlwaysAllowed(ctx.taskId, name) ||
         (standing ? store.hasStanding(standing.folder, standing.command) : false))
 
     if (risk === 'external' || (risk === 'write' && !allowedBefore)) {
-      const canAlways = risk === 'write' && !assessment.alwaysAsks
+      const canAlways = risk === 'write' && !assessment.alwaysAsks && !assessment.loss
       // The user's own rule, or their agent's "always ask" list, asks whatever is switched off.
       const own = !!ruled?.ask || !!given.byUser
-      const quiet = !own && !protections().approvals
+      // Paying, ordering and deleting ask under their own protection too (decisions §93.3).
+      const protects: ProtectionKey[] = assessment.loss
+        ? ['payOrderDelete', 'approvals']
+        : ['approvals']
+      const quiet = !own && !protects.some((key) => protections()[key])
       const answer = await waitFor(ctx, {
-        ...(own ? {} : { protects: 'approvals' as const }),
+        ...(own ? {} : { protects }),
         callId,
         tool: name,
         risk,
@@ -702,13 +708,15 @@ export function createPermissionLayer(deps: {
       const words = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
       // Which protection the card is: none for the user's own rule, for Titan asking for
       // the mouse back, and for the card after a preview the user asked for.
-      const protects: ProtectionKey | undefined =
-        ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it'
+      const protects: ProtectionKey | ProtectionKey[] | undefined =
+        ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it' || kind === 'always'
           ? undefined
           : kind === 'plan' || kind === 'app'
             ? 'computerPlan'
-            : kind === 'final'
-              ? 'finalSteps'
+            : // Paying, ordering and deleting (decisions §93.3); any other final step is
+              // sending or posting, which the approvals protection covers.
+              kind === 'loss'
+              ? ['payOrderDelete', 'approvals']
               : 'approvals'
       const summary = spoken ? `${HEARD_LABEL} “${spoken}”\n${words}` : words
       if (kind === 'pause') pausedCalls.add(callId)
@@ -741,7 +749,7 @@ export function createPermissionLayer(deps: {
         // Where a paired device may answer after a second factor (decisions §89.6): the plan
         // card of a task that device started; a final step when the user switched that on
         // for actions outside. Every other card is answered on the laptop.
-        ...(kind === 'final' ? { category: 'external' as const } : {}),
+        ...(kind === 'final' || kind === 'loss' ? { category: 'external' as const } : {}),
         ...(kind === 'plan' && originOf(ctx.taskId) === 'device' ? { remotePlan: true } : {}),
         ...(elsewhere ? { elsewhere } : {})
       })
@@ -1759,7 +1767,7 @@ export function createPermissionLayer(deps: {
       skills,
       records,
       speech,
-      ask: (summary) => ask(summary),
+      ask: (summary, why) => ask(summary, undefined, undefined, why),
       remembered: (key) => services.answers?.get(key) ?? null,
       remember: (key, value) => services.answers?.set(key, value),
       signal: ctx.signal
@@ -1827,6 +1835,7 @@ export function createPermissionLayer(deps: {
               }
             })
           : { risk: tool.risk, summary: tool.describe(call.input) }
+        if (tool.loss) assessment = { ...assessment, loss: true }
       } catch {
         assessment = { risk: tool.risk, summary: `Run ${tool.name}` }
       }
@@ -2057,7 +2066,7 @@ export function createPermissionLayer(deps: {
     async askCheck(ctx, summary) {
       const answer = await waitFor(ctx, {
         callId: `check-${ctx.taskId}-${Date.now()}`,
-        protects: 'finalSteps',
+        protects: 'approvals',
         tool: QUICK_CHECK,
         risk: 'external',
         summary,

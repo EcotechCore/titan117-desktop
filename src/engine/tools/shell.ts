@@ -76,6 +76,8 @@ export const runCommand = defineTool<{
         risk: 'write',
         summary: `${summary} · ${verdict.reason}`,
         alwaysAsks: true,
+        // Deleting asks under its own protection (decisions §93.3).
+        ...(verdict.deletes ? { loss: true } : {}),
         outgoing
       }
     return {

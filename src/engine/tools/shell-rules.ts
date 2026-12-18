@@ -23,6 +23,8 @@ export interface ShellVerdict {
   standing: string | null
   /** Whether it is likely to use the network. */
   network: boolean
+  /** Whether it deletes (decisions §93.3). */
+  deletes?: boolean
 }
 
 const READ_ONLY = new Set([
@@ -316,7 +318,9 @@ export function classifyCommand(command: string): ShellVerdict {
   let risk = 'read-only' as ShellRisk
   let reason = 'only reads'
   let network = false
+  let deletes = false
   const raise = (to: ShellRisk, why: string): void => {
+    if (why === 'deletes files') deletes = true
     const order: ShellRisk[] = ['read-only', 'risky', 'always-asks']
     if (order.indexOf(to) > order.indexOf(risk)) {
       risk = to
@@ -371,7 +375,7 @@ export function classifyCommand(command: string): ShellVerdict {
         ? `${name} ${sub.toLowerCase()}`
         : name
   }
-  return { risk, reason, standing, network }
+  return { risk, reason, standing, network, ...(deletes ? { deletes } : {}) }
 }
 
 /**

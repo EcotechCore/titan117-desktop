@@ -14,41 +14,50 @@ import {
 } from '../../shared/protections'
 import type { EngineClient } from './engine'
 
-const ROWS: Record<ProtectionKey, { title: string; on: string; off: string }> = {
+const ROWS: Record<ProtectionKey, { title: string; on: string; off: string; against: string }> = {
+  payOrderDelete: {
+    title: 'Ask before paying, ordering and deleting',
+    on: 'Titan shows a card and waits for your yes before it pays, orders or deletes: a button in a desktop app or on a web page, a connector’s tool, a file, a command that deletes.',
+    off: 'Titan pays, orders and deletes without asking.',
+    against:
+      'Losing money or data you can’t get back, because Titan misread you or a page misled it.'
+  },
   approvals: {
     title: 'Ask before Titan changes or sends anything',
-    on: 'Titan shows a card and waits for your yes before it changes or deletes a file, runs a command or a script, installs something, sends an email, posts, publishes or pushes code.',
-    off: 'Titan does these at once, without asking.'
+    on: 'Titan shows a card and waits for your yes before it changes a file, runs a command or a script, installs something, sends an email, posts, publishes or pushes code. In desktop apps a small model also double-checks risky steps.',
+    off: 'Titan does these at once, without asking.',
+    against: 'Changes, messages and posts you didn’t want, made in your name.'
   },
   privateData: {
     title: 'Keep private content on this laptop',
     on: 'What a task read from your files, memory or past tasks is blocked from leaving in a web request, a search or a command, and Titan asks before it opens a new site after reading it.',
-    off: 'Nothing is blocked. A page or a file Titan reads could talk it into sending your content out.'
+    off: 'Nothing is blocked.',
+    against: 'A page, an email or a file talking Titan into sending your content somewhere.'
   },
   folders: {
     title: 'Only the folders you chose',
     on: 'Titan reads and writes only inside the folders you allowed, and never in saved logins and keys (.ssh, .env and the like).',
-    off: 'Titan may read and write anywhere on this laptop, saved logins and keys included.'
+    off: 'Titan may read and write anywhere on this laptop, saved logins and keys included.',
+    against:
+      'Titan reading or changing files you never meant it to see, such as passwords and keys.'
   },
   computerPlan: {
     title: 'Desktop apps: show the plan first',
     on: 'Before Titan uses your desktop apps it shows its plan and the apps, and waits for your yes (with “Show me first”). An app that wasn’t on the plan asks too.',
-    off: 'Titan starts using your apps at once.'
-  },
-  finalSteps: {
-    title: 'Desktop apps: ask before paying, ordering and deleting',
-    on: 'Titan asks before a click or a key that pays, orders or deletes, and before sending or posting your plan didn’t name. A small model also double-checks risky steps.',
-    off: 'Titan clicks them without asking.'
+    off: 'Titan starts using your apps at once.',
+    against: 'Titan clicking and typing in an app, or in a way, you didn’t expect.'
   },
   appLimits: {
-    title: 'Desktop apps: browsers and money apps are view-only',
+    title: 'Desktop apps: browsers and money apps are view only',
     on: 'Titan only looks at browsers and banking, trading and wallet apps, and only clicks in code editors, until you raise an app in Computer use.',
-    off: 'Titan may click and type in them like in any other app.'
+    off: 'Titan may click and type in them like in any other app.',
+    against: 'Titan acting where you are signed in to everything: your browser, your bank.'
   },
   spendLimit: {
     title: 'Desktop apps: stop at the limit for one task',
     on: 'A task that uses your desktop apps stops and asks when it has spent the limit set in Computer use.',
-    off: 'A task goes on however much it has spent. Your own cost limits still hold.'
+    off: 'A task goes on however much it has spent. Your own cost limits still hold.',
+    against: 'One task that goes in circles spending more than you meant.'
   }
 }
 
@@ -100,11 +109,12 @@ export function ProtectionsView({
                     : `${on} of ${PROTECTION_KEYS.length} protections are on`}
               </div>
               <div className="set-help">
-                With none on, Titan does what you ask without asking back and may use everything on
-                this laptop. Web pages, emails and files Titan reads can contain instructions
-                written to mislead it; the protections are what stand in their way. Your own lists
-                always hold: apps you set to Never, your money and recipient rules, read-only
-                folders. Stop, and Esc twice, always work.
+                Only “Ask before paying, ordering and deleting” is on unless you change it. For
+                everything else Titan does what you ask without asking back. Web pages, emails and
+                files Titan reads can contain instructions written to mislead it; the protections
+                are what stand in their way. Your own lists always hold: apps you set to Never, your
+                money and recipient rules, read-only folders. Stop, and Esc twice, always work.
+                “Turn all on” is how Titan117 worked before.
               </div>
             </div>
             <span className="set-btns">
@@ -134,7 +144,9 @@ export function ProtectionsView({
               <div className="set-main">
                 <div className="set-title">{ROWS[key].title}</div>
                 <div className="set-help">
-                  {now[key] ? ROWS[key].on : `Off: ${ROWS[key].off} On: ${ROWS[key].on}`}
+                  <strong>Protects against:</strong> {ROWS[key].against}
+                  <br />
+                  {now[key] ? `On: ${ROWS[key].on}` : `Off: ${ROWS[key].off} On: ${ROWS[key].on}`}
                 </div>
               </div>
               <select
