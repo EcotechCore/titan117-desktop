@@ -153,17 +153,36 @@ function cardPicture(input: Record<string, unknown>): PictureRef | null {
     : null
 }
 
+/**
+ * The plan card's box (decisions §90.13): "Don't ask for final steps in this task", with
+ * its warning. The engine says when a card offers it, and takes the tick only from here.
+ */
+function finalBox(input: Record<string, unknown>): { label: string; warning: string } | null {
+  const box = input.finalBox as { label?: unknown; warning?: unknown } | null | undefined
+  return box && typeof box.label === 'string' && typeof box.warning === 'string'
+    ? { label: box.label, warning: box.warning }
+    : null
+}
+
+/** What an answer may carry besides yes or no: the plan card's box. */
+export interface AnswerMore {
+  unaskedFinal?: boolean
+}
+
 export function ApprovalCard({
   approval,
   onAnswer,
   client
 }: {
   approval: Approval
-  onAnswer(id: string, answer: ApprovalAnswer): void
+  onAnswer(id: string, answer: ApprovalAnswer, more?: AnswerMore): void
   /** To show a card's picture; without it the card asks in words only. */
   client?: EngineClient | null
 }): React.JSX.Element {
   const picture = cardPicture(approval.input)
+  const box = finalBox(approval.input)
+  // Off every time a plan card shows: it is never remembered from an earlier task.
+  const [unaskedFinal, setUnaskedFinal] = useState(false)
   const content = typeof approval.input.content === 'string' ? approval.input.content : null
   const code = typeof approval.input.code === 'string' ? approval.input.code : null
   const steps = typeof approval.input.steps === 'string' ? approval.input.steps : null
@@ -219,8 +238,32 @@ export function ApprovalCard({
           <pre className="cmd">{review.length > 4000 ? `${review.slice(0, 4000)}\n…` : review}</pre>
         </details>
       )}
+      {box && (
+        <div className="approval-box">
+          <label className="choice">
+            <input
+              type="checkbox"
+              checked={unaskedFinal}
+              onChange={(e) => setUnaskedFinal(e.target.checked)}
+            />
+            {box.label}
+          </label>
+          <p className={unaskedFinal ? 'approval-box-warning on' : 'approval-box-warning'}>
+            {box.warning}
+          </p>
+        </div>
+      )}
       <div className="approval-actions">
-        <button className="btn btn-primary" onClick={() => onAnswer(approval.id, 'approve')}>
+        <button
+          className="btn btn-primary"
+          onClick={() =>
+            onAnswer(
+              approval.id,
+              'approve',
+              box && unaskedFinal ? { unaskedFinal: true } : undefined
+            )
+          }
+        >
           Approve
         </button>
         {approval.canAlways && (
@@ -294,7 +337,7 @@ function Reply({
   streaming: string
   results: Map<string, { isError: boolean; output: string }>
   pending: Map<string, Approval>
-  onAnswer(id: string, answer: ApprovalAnswer): void
+  onAnswer(id: string, answer: ApprovalAnswer, more?: AnswerMore): void
   onReadAloud?(text: string): void
   onOpenFile?(path: string): void
   client?: EngineClient | null
@@ -450,7 +493,7 @@ export function TaskView({
   streaming: string
   /** The agent's own colour, for its dot (Titan's is tomato). */
   agentColor: string
-  onAnswer(id: string, answer: ApprovalAnswer): void
+  onAnswer(id: string, answer: ApprovalAnswer, more?: AnswerMore): void
   onReadAloud?(text: string): void
   /** Opens a file the task made in the right panel. */
   onOpenFile?(path: string): void

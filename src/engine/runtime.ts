@@ -63,6 +63,18 @@ import type { ToolRegistry } from './tools'
 import { createToolChoice, FIND_TOOL, type ToolChoice } from './tool-choice'
 import { UNTRUSTED_RULE, wrapUntrusted } from './untrusted'
 import { randomUUID } from 'node:crypto'
+import { matchPhrase, type Phrase, type PhraseCall } from '../shared/computer-phrases'
+import {
+  CHECKER_SYSTEM,
+  isAction,
+  plainTextIntoField,
+  progressDue,
+  progressNote,
+  progressQuestion,
+  readProgress,
+  readRisk,
+  riskQuestion
+} from './lib/computer/checker'
 import { isAbsolute, resolve } from 'path'
 import { isInsideFolder } from './lib/folders'
 
@@ -370,12 +382,44 @@ export function createRuntime(deps: {
    * (decisions §90.6): by default wherever our own tools are used, or what the user chose.
    */
   computerLines?: () => LinesChoice
+  /**
+   * "Go on after I say yes" (decisions §90.13): after a card answered yes, the rest of the
+   * reply's lines run. Off unless the user switched it on in Settings, at the laptop.
+   */
+  computerGoOn?: () => boolean
+  /**
+   * The small model for quick checks in a computer-use task (decisions §90.9), or null:
+   * none. It only adds checks; nothing it says removes an ask.
+   */
+  computerChecker?: (taskModel: string) => string | null
   now?: () => number
 }): Runtime {
   const { store, emit, log, router, permissions, tools } = deps
   /** Tasks AI took over from a free action, until that run ends: their own cost limit. */
   const rescued = new Set<string>()
   const running = new Map<string, { abort: AbortController; done: Promise<void> }>()
+  /**
+   * Running computer-use tasks whose plan was approved (decisions §90.8): each takes the
+   * user's instant phrases, and says whether it took this one.
+   */
+  const instants = new Map<string, (text: string, phrase: Phrase) => boolean>()
+  /** How long the small model has for a quick check before the task goes on without it. */
+  const CHECK_TIMEOUT_MS = 8_000
+  /** How a call that came from an instant phrase is told apart (decisions §90.8). */
+  const PHRASE_ID = 'phrase_'
+
+  function cancelTask(taskId: string): void {
+    // Its parts stop with it (4.6).
+    for (const part of store.listParts(taskId))
+      if (running.has(part.id)) {
+        running.get(part.id)!.abort.abort()
+        permissions.cancelTask(part.id)
+      }
+    const entry = running.get(taskId)
+    if (!entry) return
+    entry.abort.abort()
+    permissions.cancelTask(taskId)
+  }
   /**
    * Frames of the always-ready screen (decisions §90.5), by task: in memory only, never in
    * the database. The latest few, which is all a model is sent; an older one becomes a note.
@@ -474,7 +518,60 @@ export function createRuntime(deps: {
     let firstStep = true
     let lastFailed = false
 
+    /**
+     * Instant phrases (decisions §90.8): what the user said while this run used the desktop,
+     * and the call each became. They are written into the conversation between steps, so the
+     * model reads them in order and no call of its own is left without its answer.
+     */
+    const said: { text: string; call?: ToolCall; outcome?: CallOutcome }[] = []
+    let lastPhrase: PhraseCall | null = null
+    let closed = false
+
+    function tellSaid(all = false): void {
+      // In the order they were said; one whose call is still running waits for the next step.
+      while (said.length && (all || !said[0].call || said[0].outcome)) {
+        const each = said.shift()!
+        store.addMessage(taskId, { role: 'user', text: each.text })
+        if (!each.call || !each.outcome) continue
+        store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [each.call] })
+        answerCall(
+          each.call,
+          each.outcome,
+          'The user asked for this directly. It ran without a model call, through the same checks.'
+        )
+      }
+    }
+
+    /** Takes a phrase the user sent while this run works. False: not now, or nothing to repeat. */
+    function instant(text: string, phrase: Phrase): boolean {
+      if (closed || signal.aborted) return false
+      if (phrase.kind === 'stop') {
+        said.push({ text })
+        cancelTask(taskId)
+        return true
+      }
+      const what = phrase.kind === 'again' ? lastPhrase : phrase.call
+      if (!what) return false
+      lastPhrase = what
+      const call: ToolCall = {
+        id: `${PHRASE_ID}${randomUUID().replace(/-/g, '')}`,
+        name: what.name,
+        input: { ...what.input }
+      }
+      const entry: (typeof said)[number] = { text, call }
+      said.push(entry)
+      // Through the permission layer like any call, after the one that is running now.
+      void executeCall(call, store.getTask(taskId)?.model ?? '').then(
+        (outcome) => void (entry.outcome = outcome),
+        () => void (entry.outcome = { status: 'failed', output: 'It failed.' })
+      )
+      return true
+    }
+
     function finish(status: Task['status'], note: string | null): void {
+      closed = true
+      instants.delete(taskId)
+      tellSaid(true)
       store.updateTask(taskId, {
         status,
         note,
@@ -491,12 +588,175 @@ export function createRuntime(deps: {
       void permissions.release(taskId)
     }
 
-    /** One call through the permission layer, for a tool call and for a line alike. */
-    async function executeCall(call: ToolCall, usedModel: string): Promise<CallOutcome> {
+    /**
+     * One call at a time: a phrase the user sends never overlaps a line or a tool call, and
+     * runs when the call before it is done.
+     */
+    let chain: Promise<unknown> = Promise.resolve()
+    function executeCall(call: ToolCall, usedModel: string): Promise<CallOutcome> {
+      const next = chain.then(() =>
+        closed
+          ? ({ status: 'refused', output: 'Not run: the task had ended.' } as CallOutcome)
+          : executeNow(call, usedModel)
+      )
+      chain = next.catch(() => undefined)
+      return next
+    }
+
+    /**
+     * The small model's quick checks (decisions §90.9). What the plan card said, the
+     * computer steps of the turn that just ran, and a note for the model's next step.
+     */
+    let planSaid = ''
+    let turnActs: { call: ToolCall; outcome: CallOutcome }[] = []
+    let lastTurn = ''
+    let turnsSinceCheck = 0
+    let checkNote = ''
+    const checkCtx = (): { taskId: string; agent: string; model: string; signal: AbortSignal } => ({
+      taskId,
+      agent: agentName,
+      model: store.getTask(taskId)?.model ?? '',
+      signal
+    })
+
+    /** One short question to the small model. Null: there is none now, or it didn't answer. */
+    async function quickCheck(question: string, what: string): Promise<string | null> {
+      const model = deps.computerChecker?.(store.getTask(taskId)?.model ?? '') ?? null
+      if (!model) return null
+      // Never a cloud model for a task that read a local-models-only folder, nor offline.
+      if (deps.localOnly?.(taskId) || (deps.online && !deps.online())) return null
+      let route
+      try {
+        route = router.route(model)
+      } catch {
+        return null
+      }
+      if (route.source === 'local') return null
+      if (route.source === 'openrouter' && deps.limits?.over()) return null
+      try {
+        const result = await route.provider.turn({
+          model: route.model,
+          system: CHECKER_SYSTEM,
+          messages: [{ role: 'user', text: question }],
+          tools: [],
+          signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
+          onText: () => undefined
+        })
+        // Counted in the task's cost, and so in its limit (decisions §89.8).
+        meter.addCost(result.usage.costUsd)
+        store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
+        store.log({
+          taskId,
+          kind: 'model',
+          agent: agentName,
+          model,
+          tool: null,
+          summary: `Quick check (${what}): ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out`,
+          costUsd: result.usage.costUsd,
+          approvedBy: null
+        })
+        return result.text
+      } catch {
+        // It failed or took too long: no check is added, and nothing is skipped either.
+        return null
+      }
+    }
+
+    /**
+     * "Does this look risky?", before a step that changes something on the desktop. A step
+     * it flags gets a card on the laptop first. Its "OK" changes nothing: the step goes
+     * through the permission layer next either way, and asks whatever it asks.
+     * Returns the refusal when the user said no to the added card.
+     */
+    async function riskCheck(call: ToolCall): Promise<CallOutcome | null> {
+      if (desktopCapUsd === null || !isAction(call.name)) return null
+      // What the user said themself (an instant phrase, §90.8) isn't put to the small model.
+      if (call.id.startsWith(PHRASE_ID)) return null
+      const n = call.input['control']
+      const control = typeof n === 'number' ? permissions.computerControl(taskId, n) : null
+      // The local check: plain text into an ordinary named field needs no question.
+      if (plainTextIntoField(call.name, call.input, control)) return null
+      let step: string
+      try {
+        step = tools.get(call.name)?.describe(call.input as never) ?? call.name
+      } catch {
+        step = call.name
+      }
+      if (control)
+        step += ` (control #${String(n)} is the ${control.type.toLowerCase()} "${control.name}")`
+      const answer = await quickCheck(riskQuestion({ plan: planSaid, step }), 'risky?')
+      if (answer === null || signal.aborted) return null
+      const risk = readRisk(answer)
+      if (!risk.risky) return null
+      const yes = await permissions.askCheck(
+        checkCtx(),
+        `A quick check thinks this step may be risky${risk.why ? `: ${risk.why}` : ''}. ${step}. Go on?`
+      )
+      if (yes) return null
+      return {
+        status: 'refused',
+        output:
+          "The user didn't approve this step after a quick check flagged it. Nothing was done. Ask the user what they want instead."
+      }
+    }
+
+    /**
+     * "Is the step done, is the plan stale?", between turns, when something looks off or
+     * every few turns. It can tell the model to look again or re-plan, or ask the user
+     * whether to go on. False: the user said stop.
+     */
+    async function progressCheck(): Promise<boolean> {
+      const acts = turnActs.filter((a) => isAction(a.call.name))
+      const all = turnActs
+      turnActs = []
+      if (desktopCapUsd === null || !acts.length) return true
+      const signature = JSON.stringify(acts.map((a) => [a.call.name, a.call.input]))
+      const repeated = signature === lastTurn
+      lastTurn = signature
+      turnsSinceCheck++
+      const failed = acts.some((a) => a.outcome.status !== 'done')
+      if (!progressDue({ failed, repeated, turnsSince: turnsSinceCheck })) return true
+      turnsSinceCheck = 0
+      const results = all
+        .map(
+          (a) =>
+            `${a.call.name} ${JSON.stringify(a.call.input)} → ${a.outcome.status}: ${a.outcome.output.slice(0, 400)}`
+        )
+        .join('\n')
+      const answer = await quickCheck(
+        progressQuestion({
+          plan: planSaid,
+          results: repeated ? `(the same steps as the turn before)\n${results}` : results
+        }),
+        'done? stale?'
+      )
+      if (answer === null || signal.aborted) return true
+      const progress = readProgress(answer)
+      if (progress.state === 'ok') return true
+      if (progress.state === 'stuck') {
+        meter.pause()
+        const yes = await permissions.askCheck(
+          checkCtx(),
+          `A quick check thinks this task is going in circles${progress.why ? `: ${progress.why}` : ''}. Go on?`
+        )
+        meter.resume()
+        return yes
+      }
+      checkNote = progressNote(progress)
+      return true
+    }
+
+    /** One call through the permission layer, for a tool call, a line and a phrase alike. */
+    async function executeNow(call: ToolCall, usedModel: string): Promise<CallOutcome> {
       meter.pause()
       const known = tools.get(call.name)
-      const outcome =
-        known && !agentMayUse(agent!.def, known, { isPart: agent!.isPart })
+      const mayUse = !known || agentMayUse(agent!.def, known, { isPart: agent!.isPart })
+      // The small model may add a card in front of the step. It never takes one away:
+      // a step it has nothing against goes through the permission layer as always.
+      const flagged = mayUse ? await riskCheck(call) : null
+      const outcome = flagged
+        ? flagged
+        : !mayUse
           ? refuseForAgent(taskId, agentName, call.name, agent!.isPart)
           : await permissions.execute(call, {
               taskId,
@@ -507,6 +767,16 @@ export function createRuntime(deps: {
               ownMemory: agent!.def.memory === 'own'
             })
       meter.resume()
+      if (
+        desktopCapUsd !== null &&
+        call.name.startsWith('computer_') &&
+        !call.id.startsWith(PHRASE_ID)
+      )
+        turnActs.push({ call, outcome })
+      if (outcome.status === 'done' && call.name === 'computer_plan') {
+        const apps = call.input['apps']
+        planSaid = `${String(call.input['plan'] ?? '')}\nApps: ${Array.isArray(apps) ? apps.join(', ') : ''}`
+      }
       // The plan was approved: from here it is a computer-use task (decisions §89.8).
       if (
         outcome.status === 'done' &&
@@ -514,6 +784,8 @@ export function createRuntime(deps: {
         desktopCapUsd === null
       ) {
         desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
+        // From here the user's instant phrases are taken (decisions §90.8).
+        instants.set(taskId, instant)
         meter.widen({
           maxSteps: COMPUTER_STEPS,
           maxSeconds: COMPUTER_SECONDS,
@@ -573,6 +845,17 @@ export function createRuntime(deps: {
       const choiceFor = (local: boolean): ToolChoice =>
         (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local }))
       for (;;) {
+        if (signal.aborted) return finish('stopped', 'You stopped this task.')
+        // What the user said meanwhile, and what it did, is part of the conversation now.
+        tellSaid()
+        // The small model looks at the turn that just ran (decisions §90.9).
+        if (!(await progressCheck())) {
+          if (signal.aborted) return finish('stopped', 'You stopped this task.')
+          return finish(
+            'stopped',
+            'You stopped this task after a quick check said it was going in circles.'
+          )
+        }
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // Locked mid-task: stop at this checkpoint, between steps, never halfway through one.
         const lock = deps.locked?.()
@@ -704,17 +987,25 @@ export function createRuntime(deps: {
                 ran.push({ call, outcome })
                 if (outcome.status !== 'done') lineFailed = true
                 // A refusal, a failure or any card ends the turn: the screen isn't what the
-                // lines after it were written for.
-                return outcome.status === 'done' && !outcome.asked && !signal.aborted
+                // lines after it were written for. With "Go on after I say yes" a card
+                // answered yes doesn't (decisions §90.13); the lines after it still go through
+                // the permission layer one by one, and a final step among them asks again.
+                // The pause card always ends it: the user's own hands changed the screen.
+                if (outcome.status !== 'done' || signal.aborted) return false
+                if (!outcome.asked) return true
+                return !outcome.paused && deps.computerGoOn?.() === true
               }
             })
           : null
         let streamed = ''
         let result
+        // A note from the quick check, for this step only (decisions §90.9).
+        const noted = checkNote ? `\n\n${checkNote}` : ''
+        checkNote = ''
         try {
           result = await route.provider.turn({
             model: route.model,
-            system: byLines ? `${system.text}\n\n${LINES_RULES}` : system.text,
+            system: (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
             stableSystem: system.stable,
             messages,
             pictures: picturesFor(taskId, messages),
@@ -1268,8 +1559,14 @@ export function createRuntime(deps: {
       const message = clean(text, pictures)
       const task = store.getTask(taskId)
       if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
-      if (running.has(taskId))
+      if (running.has(taskId)) {
+        // Instant phrases (decisions §90.8): in a task that is using the desktop, after its
+        // plan card, a short list of messages runs at once, with no model call. Each becomes
+        // a computer call through the permission layer. Nowhere else: not in Titan chat.
+        const phrase = pictures.length ? null : matchPhrase(message)
+        if (phrase && instants.get(taskId)?.(message, phrase)) return task
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
+      }
       if (model) router.route(model)
       answerOpenCalls(taskId)
       store.addMessage(taskId, userMessage(taskId, message, pictures))
@@ -1539,18 +1836,7 @@ export function createRuntime(deps: {
 
     mayUse,
 
-    cancel(taskId) {
-      // Its parts stop with it (4.6).
-      for (const part of store.listParts(taskId))
-        if (running.has(part.id)) {
-          running.get(part.id)!.abort.abort()
-          permissions.cancelTask(part.id)
-        }
-      const entry = running.get(taskId)
-      if (!entry) return
-      entry.abort.abort()
-      permissions.cancelTask(taskId)
-    },
+    cancel: cancelTask,
 
     isRunning: (taskId) => running.has(taskId),
 

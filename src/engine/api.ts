@@ -1664,7 +1664,14 @@ export function createApi(deps: {
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve, always or deny.')
         // The local API is the laptop's own window. Remote answers will come
         // through the cloud bridge (phase 15) marked as remote.
-        permissions.answer(id, answer as ApprovalAnswer, 'window')
+        // The plan card's "Don't ask for final steps in this task" (decisions §90.13) counts
+        // only from here, the laptop's own window.
+        permissions.answer(
+          id,
+          answer as ApprovalAnswer,
+          'window',
+          field(body, 'unaskedFinal') === true ? { unaskedFinal: true } : undefined
+        )
         return { ok: true }
       }
 
@@ -1694,6 +1701,10 @@ export function createApi(deps: {
         if (!target) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
         if (target.parentId)
           throw new ApiError(400, 'BAD_REQUEST', 'Reply in the task this part belongs to.')
+        // An instant phrase (decisions §90.8) is for the laptop's own window: a paired
+        // device's message to a working task is refused as it always was.
+        if (runtime.isRunning(id))
+          throw new ApiError(409, 'CONFLICT', 'This task is still working. Stop it or wait.')
         const task = runtime.send(id, field(body, 'text') as string)
         // `send` refuses a running task, and its first step can't reach a tool before this.
         store.clearAllows(id)
@@ -1721,10 +1732,13 @@ export function createApi(deps: {
         // The shell checked Convex's signed proof of a fresh second factor (decisions §65.7);
         // the permission layer still accepts it only for a category switched on here, or for
         // the plan card of a computer-use task a paired device started (decisions §89.6).
+        // A paired device can't tick the plan card's box (decisions §90.13): the layer refuses
+        // an answer that tries, whole, so the card stays unanswered.
         permissions.answer(
           id,
           answer,
-          field(body, 'secondFactor') === true ? 'remote-second-factor' : 'remote'
+          field(body, 'secondFactor') === true ? 'remote-second-factor' : 'remote',
+          field(body, 'unaskedFinal') === true ? { unaskedFinal: true } : undefined
         )
         return { ok: true }
       }

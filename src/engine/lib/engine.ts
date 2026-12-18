@@ -30,6 +30,7 @@ import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
 import { readSettings } from './computer/levels'
 import { computerModel } from './computer/model'
+import { checkerModel } from './computer/checker'
 import { createComputerSettings } from './computer/settings'
 import { createComputerHost, type ComputerHost } from './computer/service'
 import { createComputerVm, withVm, type ComputerVm } from './computer/vm'
@@ -133,6 +134,7 @@ import { createAutomation, RECORDER, type SiteLogin } from './automation/service
 import { AutomationError } from './automation/schedule'
 import {
   checkRecording,
+  AI_REPLAY_START,
   describeStep,
   stepsFromDesktopEvents,
   stepsFromEvents
@@ -1179,6 +1181,21 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     computerLimit: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).taskLimitUsd,
     // Claude Sonnet 5.5 on the user's Anthropic key unless they picked a model (decisions §89.7).
     computerLines: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).lines,
+    computerGoOn: () => readSettings(getMeta<unknown>(db, 'computerSettings', null)).goOn,
+    computerChecker: (taskModel) =>
+      checkerModel({
+        setting: readSettings(getMeta<unknown>(db, 'computerSettings', null)).checks,
+        taskModel,
+        hasAnthropicKey: !!ownKeys.anthropic,
+        reachable(model) {
+          try {
+            const { source } = router.route(model)
+            return source === 'openrouter' || (source !== 'local' && !!ownKeys[source])
+          } catch {
+            return false
+          }
+        }
+      }),
     computerModel: (taskModel, agentModel) =>
       computerModel({
         taskModel,
@@ -1857,7 +1874,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
           })
         return runtime.start(
           [
-            `Replay the recording "${recording.title}" in the desktop app ${recording.app.name}, with computer use. Do these steps in order, and nothing else. If a step can't be done, stop and say which one and why.`,
+            `${AI_REPLAY_START}${recording.title}" in the desktop app ${recording.app.name}, with computer use. Do these steps in order, and nothing else. If a step can't be done, stop and say which one and why.`,
             ...recording.steps.map(
               (s, i) =>
                 `${i + 1}. ${describeStep(s.action === 'fill' ? { ...s, value: filled(s.value) } : s)}${s.action === 'fill_login' ? ' (you can’t type a password: stop here and ask the user to type it)' : ''}`

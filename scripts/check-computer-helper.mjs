@@ -129,6 +129,13 @@ try {
     ['a key outside the task’s apps', 'key', { keys: 'enter' }],
     ['a scroll outside the task’s apps', 'scroll', { x: 200, y: 200, dy: 1 }],
     ['a drag outside the task’s apps', 'drag', { x: 200, y: 200, x2: 300, y2: 300 }],
+    // Input sent straight to a window (decisions §90.10) starts with the same checks.
+    [
+      'a scroll sent to a window outside the task’s apps',
+      'scroll-direct',
+      { x: 200, y: 200, dy: 1 }
+    ],
+    ['typing sent to a window outside the task’s apps', 'type-direct', { text: 'x' }],
     ['the Windows key', 'key', { keys: 'win+r' }],
     ['starting a program that isn’t approved', 'launch', { path: join(system, 'notepad.exe') }]
   ]) {

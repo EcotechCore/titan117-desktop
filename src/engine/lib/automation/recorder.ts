@@ -870,3 +870,14 @@ export function createRecordingStore(deps: {
   }
   return store
 }
+
+/**
+ * How the task of a recording replayed with AI begins (decisions §89.9). Such a task is
+ * known by it: a recording's final steps keep asking, so its plan card offers no
+ * "Don't ask for final steps in this task" (decisions §90.13).
+ */
+export const AI_REPLAY_START = 'Replay the recording "'
+
+export function isAiReplay(title: string | null | undefined): boolean {
+  return !!title && title.startsWith(AI_REPLAY_START)
+}

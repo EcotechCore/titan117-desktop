@@ -43,7 +43,9 @@ export const NO_SETTINGS: ComputerSettings = {
   never: [],
   taskLimitUsd: DEFAULT_TASK_LIMIT_USD,
   model: null,
-  lines: 'auto'
+  lines: 'auto',
+  goOn: false,
+  checks: 'auto'
 }
 
 /** Settings as they were saved, whatever an older build or a damaged value left there. */
@@ -68,7 +70,10 @@ export function readSettings(raw: unknown): ComputerSettings {
     never: list(from['never']),
     taskLimitUsd: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_TASK_LIMIT_USD,
     model: typeof from['model'] === 'string' && from['model'] ? from['model'] : null,
-    lines: from['lines'] === 'lines' || from['lines'] === 'tools' ? from['lines'] : 'auto'
+    lines: from['lines'] === 'lines' || from['lines'] === 'tools' ? from['lines'] : 'auto',
+    // Only an exact `true` switches it on: anything else an older build left is off.
+    goOn: from['goOn'] === true,
+    checks: from['checks'] === 'off' ? 'off' : 'auto'
   }
 }
 

@@ -201,6 +201,49 @@ export function ComputerUse({
               <option value="tools">Tool calls only</option>
             </select>
           </div>
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">Go on after I say yes</div>
+              <div className="set-help">
+                Off: after you approve a step, Titan looks at the screen again before it does
+                anything more. On: the rest of what it had written runs straight after your yes,
+                which is faster. Each step still passes the same checks, and each further button
+                that sends, pays, deletes or publishes still asks.
+              </div>
+            </div>
+            <button
+              className="btn"
+              disabled={busy}
+              aria-pressed={settings.goOn}
+              onClick={() => void change({ action: 'goOn', on: !settings.goOn })}
+            >
+              {settings.goOn ? 'Turn off' : 'Turn on'}
+            </button>
+          </div>
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">Quick checks by a small model</div>
+              <div className="set-help">
+                A small, cheap model looks over Titan’s shoulder: is the step done, does the plan
+                still fit the screen, does this look risky? It can only stop, ask you, or make Titan
+                look again; it never skips a question you would be asked. By default it is Claude
+                Haiku 5.5 on your own Anthropic key, or a cheap model through credits when the task
+                runs on credits (counted in the task’s limit).
+              </div>
+            </div>
+            <select
+              className="cu-model"
+              value={settings.checks}
+              disabled={busy}
+              aria-label="Quick checks by a small model"
+              onChange={(e) =>
+                void change({ action: 'checks', checks: e.target.value as 'auto' | 'off' })
+              }
+            >
+              <option value="auto">Default</option>
+              <option value="off">Off</option>
+            </select>
+          </div>
         </div>
       </section>
 

@@ -1,0 +1,25 @@
+{
+  "what": "Computer use, step two of decision 90: an instant phrase (\"scroll down\") from the user's message to the wheel turned, with a faked model and a faked helper, against the same step asked of the model. Written by `pnpm bench:computer --save`; `pnpm bench:computer` fails when a run is over a limit.",
+  "fakedPaceMs": {
+    "firstToken": 200,
+    "perLine": 40,
+    "action": 20,
+    "frame": 25,
+    "read": 5
+  },
+  "runs": 5,
+  "results": {
+    "matchingMs": 0.0015,
+    "phraseToHelperMs": 6,
+    "phraseMs": 60.9,
+    "phraseSentToTheWindowMs": 35.1,
+    "sameStepByTheModelMs": 278.4,
+    "modelRequestsForAPhrase": 0
+  },
+  "limits": {
+    "matchingMs": 0.05,
+    "phraseToHelperMs": 40,
+    "phraseOverModel": 0.5,
+    "modelRequestsForAPhrase": 0
+  }
+}

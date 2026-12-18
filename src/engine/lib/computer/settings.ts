@@ -7,7 +7,9 @@
  *   - a view-only app may be raised to full, one app at a time, after its warning;
  *   - any app may be added to Never; our own Never list and Titan117 itself stay;
  *   - what one computer-use task may spend before it stops and asks;
- *   - the model a computer-use task runs on (§89.7): the default, or the user's pick.
+ *   - the model a computer-use task runs on (§89.7): the default, or the user's pick;
+ *   - how it acts (§90.6), whether a reply goes on after a yes (§90.13), and the small
+ *     model's quick checks (§90.9).
  */
 import { COMPUTER_MODEL_OF_TASK, type ComputerSettingsState } from '../../../shared/protocol'
 import type { ComputerHost, OpenApp } from './service'
@@ -38,6 +40,10 @@ export type ComputerSettingsChange =
   | { action: 'model'; model: string | null }
   /** How the model acts in desktop apps (decisions §90.6): lines, tool calls, or our default. */
   | { action: 'lines'; lines: 'auto' | 'lines' | 'tools' }
+  /** "Go on after I say yes" (decisions §90.13): the rest of a reply's lines run after a yes. */
+  | { action: 'goOn'; on: boolean }
+  /** The small model's quick checks (decisions §90.9): our default, or none. */
+  | { action: 'checks'; checks: 'auto' | 'off' }
 
 export interface ComputerSettingsService {
   get(): ComputerSettings
@@ -71,6 +77,16 @@ export function checkChange(body: unknown): ComputerSettingsChange {
     if (lines !== 'auto' && lines !== 'lines' && lines !== 'tools')
       throw new ComputerSettingsError('Choose one of the three.')
     return { action, lines }
+  }
+  if (action === 'goOn') {
+    if (typeof from['on'] !== 'boolean') throw new ComputerSettingsError('Say on or off.')
+    return { action, on: from['on'] }
+  }
+  if (action === 'checks') {
+    const checks = from['checks']
+    if (checks !== 'auto' && checks !== 'off')
+      throw new ComputerSettingsError('Choose one of the two.')
+    return { action, checks }
   }
   if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
     throw new ComputerSettingsError('Unknown change.')
@@ -141,6 +157,14 @@ export function createComputerSettings(deps: {
       }
       if (change.action === 'lines') {
         deps.write({ ...settings, lines: change.lines })
+        return get()
+      }
+      if (change.action === 'goOn') {
+        deps.write({ ...settings, goOn: change.on })
+        return get()
+      }
+      if (change.action === 'checks') {
+        deps.write({ ...settings, checks: change.checks })
         return get()
       }
       // Taking a change back needs nothing read: only the list gets shorter.

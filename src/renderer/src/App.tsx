@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 
 import { FREE_MODEL, MAX_PICTURES } from '../../shared/protocol'
+import { matchPhrase } from '../../shared/computer-phrases'
 import type {
   AgentDef,
   ApprovalAnswer,
@@ -382,7 +383,19 @@ function App(): React.JSX.Element {
     const api = client.current
     // Pictures go with what is typed; a click on a suggested prompt sends only its words.
     const shots = message === text ? pictures.map((p) => p.dataUrl) : []
-    if (!api || (!message.trim() && !shots.length) || busy) return
+    if (!api || (!message.trim() && !shots.length)) return
+    if (busy) {
+      // A working task takes only an instant phrase (decisions §90.8): "scroll down", "stop".
+      // The engine runs it only in a task that is using desktop apps, and says so otherwise.
+      if (!task || shots.length || !matchPhrase(message)) return
+      try {
+        await api.send('POST', `/v1/tasks/${task.id}/messages`, { text: message })
+        if (message === text) setText('')
+      } catch (error) {
+        fail(error)
+      }
+      return
+    }
     if (!model && shots.length) return dispatch({ type: 'view', view: { kind: 'models' } })
     if (!model) {
       // Without a model, only a free action can run.
@@ -537,8 +550,14 @@ function App(): React.JSX.Element {
   }
 
   const answer = useCallback(
-    (id: string, reply: ApprovalAnswer) => {
-      client.current?.send('POST', `/v1/approvals/${id}`, { answer: reply }).catch(fail)
+    (id: string, reply: ApprovalAnswer, more?: { unaskedFinal?: boolean }) => {
+      client.current
+        ?.send('POST', `/v1/approvals/${id}`, {
+          answer: reply,
+          // The plan card's "Don't ask for final steps in this task" (decisions §90.13).
+          ...(more?.unaskedFinal ? { unaskedFinal: true } : {})
+        })
+        .catch(fail)
     },
     [fail]
   )
@@ -559,7 +578,7 @@ function App(): React.JSX.Element {
   const working = state.tasks.some((t) => t.status === 'running')
   const titan: EyesState = waiting ? 'needs-you' : working ? 'working' : 'idle'
   const ready: LocalModel[] = engine.localModels.filter((m) => m.state === 'ready')
-  const canSend = !!text.trim() && !busy
+  const canSend = !!text.trim() && (!busy || !!matchPhrase(text))
   const colorOf = (name: string): string =>
     agents.find((a) => a.name === name)?.color ?? (name === 'Titan' ? TITAN_COLOR : '#80868b')
   const openFolder = task ? folderOf(task, engine.folders) : null

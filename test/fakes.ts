@@ -2,7 +2,7 @@
 // and still go through the real network policy.
 import type { ComputerHelper, HelperEvent } from '../src/engine/lib/computer/helper'
 import type { ComputerSettings } from '../src/engine/lib/computer/levels'
-import { FINAL_STEP } from '../src/engine/lib/final-step'
+import { FINAL_STEP, passesUnasked } from '../src/engine/lib/final-step'
 import { createComputerHost, type ComputerHost } from '../src/engine/lib/computer/service'
 import type { BrowserAccess, BrowserHost, PageView } from '../src/engine/lib/browser'
 import type { RunResult } from '../src/engine/lib/automation/recorder'
@@ -177,6 +177,8 @@ export interface FakeControl {
   id?: string
   /** UI Automation can't press or fill it: a replay has to click it. */
   noPattern?: boolean
+  /** UI Automation presses it, and nothing is seen to change on the screen (decisions §90.10). */
+  unseen?: boolean
 }
 
 export interface FakeWindow {
@@ -193,6 +195,8 @@ export interface FakeWindow {
   aumid?: string
   rect: [number, number, number, number]
   controls: FakeControl[]
+  /** The app takes input sent straight to its window (decisions §90.10); without it, it ignores it. */
+  direct?: boolean
 }
 
 export interface FakeComputer {
@@ -220,6 +224,10 @@ export interface FakeComputer {
   framesTaken?: number
   /** An older helper that can't keep frames: the task goes on with screenshots. */
   noFrames?: boolean
+  /** An older helper that doesn't know input sent straight to a window. */
+  noDirect?: boolean
+  /** Called when an app ignored input sent straight to its window, before the fallback. */
+  onIgnored?: () => void
   /** The tasks told to wait for the lock (true) and to go on (false), in order. */
   lockNotes: string[]
   /** Whether a task is using the desktop, each time it changed. */
@@ -251,7 +259,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     stopped: [],
     lockNotes: [],
     using: [],
-    settings: { raised: [], never: [], taskLimitUsd: 1, model: null, lines: 'auto' }
+    settings: {
+      raised: [],
+      never: [],
+      taskLimitUsd: 1,
+      model: null,
+      lines: 'auto',
+      goOn: false,
+      checks: 'auto'
+    }
   }
   const describe = (w: FakeWindow): Record<string, unknown> => ({
     hwnd: w.hwnd,
@@ -261,7 +277,11 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     minimized: false,
     level: null,
     own: w.own ?? false,
-    ...(w.aumid ? { aumid: w.aumid } : {})
+    ...(w.aumid ? { aumid: w.aumid } : {}),
+    left: w.rect[0],
+    top: w.rect[1],
+    width: w.rect[2],
+    height: w.rect[3]
   })
   const control = (c: FakeControl, among: FakeControl[] = []): Record<string, unknown> => ({
     type: c.type,
@@ -395,13 +415,22 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             const found = { ...control(c, w.controls), hwnd: w.hwnd, window: describe(w) }
             if (cmd === 'control-peek') return found
             if (cmd === 'control-press') {
-              // The helper's own word list: a final step nobody was asked about is refused.
-              if (FINAL_STEP.test(c.name) && args['asked'] !== true)
+              // The helper's own word list: a final step nobody was asked about is refused,
+              // unless the plan card's box was ticked and the name is of a kind it covers.
+              const unasked = args['unasked'] === true && passesUnasked(c.name)
+              if (FINAL_STEP.test(c.name) && args['asked'] !== true && !unasked)
                 throw new PermissionError(
                   `"${c.name}" is a final step (it may send, pay, publish or delete) and the user wasn't asked. Nothing was pressed.`
                 )
-              if (!c.noPattern) state.actions.push(`press ${c.name}`)
-              return { ...found, done: !c.noPattern }
+              if (!c.noPattern)
+                state.actions.push(
+                  `press ${c.name}${unasked && args['asked'] !== true ? ' (not asked)' : ''}`
+                )
+              return {
+                ...found,
+                done: !c.noPattern,
+                ...(c.noPattern ? {} : { effect: c.unseen ? 'unseen' : 'frame' })
+              }
             }
             if (c.password)
               throw new PermissionError(
@@ -505,6 +534,28 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           case 'key':
             state.actions.push(`key ${String(args['keys'])}`)
             return {}
+          // Straight to the window (decisions §90.10): the same checks as the real input, then
+          // whether the app took it.
+          case 'scroll-direct':
+          case 'type-direct': {
+            if (state.noDirect) throw new PermissionError(`Unknown command: ${cmd}`)
+            const w =
+              cmd === 'scroll-direct' ? at() : state.windows.find((e) => e.hwnd === state.front)
+            if (cmd === 'type-direct' && state.focused?.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never types into one: the user types it.'
+              )
+            if (!w?.direct) {
+              state.onIgnored?.()
+              return { done: false }
+            }
+            state.actions.push(
+              cmd === 'scroll-direct'
+                ? `scroll-direct ${x},${y}`
+                : `type-direct ${String(args['text'])}`
+            )
+            return { done: true, how: cmd === 'scroll-direct' ? 'pattern' : 'typed' }
+          }
           case 'scroll':
             state.actions.push(
               `scroll ${x},${y}${args['hold'] ? ` holding ${String(args['hold'])}` : ''}`
