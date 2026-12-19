@@ -87,7 +87,7 @@ SOFTWARE.
 
 ## freefall
 
-https://github.com/walidboulanouar/freefall, commit 301ada2.
+https://github.com/walidboulanouar/freefall, commits 301ada2 and 67d3757.
 
 ```
 MIT License

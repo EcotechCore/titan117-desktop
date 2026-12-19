@@ -268,6 +268,7 @@ export function createAnthropic(deps: {
           },
           { signal: request.signal }
         )
+        stream.on('connect', () => request.onHeaders?.())
         stream.on('text', (delta) => request.onText(delta))
         const message = await stream.finalMessage()
 

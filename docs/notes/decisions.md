@@ -1987,7 +1987,7 @@ Four commits (`95ed4bb`, `d4f3877`, `47ee007`, `beb3613`); freefall's entry in `
 - [x] Read this section, §89 and guardrails §4–§5. Read freefall in `C:\Users\dniss\Officials\titan117-references\auto\freefall` (start with `src/freefall/brain/loop.py` `_turn` and `dispatcher`, `commands.py`, `brain/stream_guard.py`, `brain/prompt.py`, `capture/gate.py`, `capture/ring.py`, `elements.py`, `clients/windows/src/uia.rs`, `BENCHMARKS.md` and `scripts/bench_speed.py`). Anything translated goes in `SOURCES.md` with the MIT notice.
 - [x] **Step one:** (built in desktop #116; see "As built: step one") numbered controls (item 4), the always-ready screen (item 5), lines run while the model writes (item 6), the speed test (item 7). Denial tests: a refused line stops the rest; a repeated line runs once; an unreadable line stops the turn; `#N` for a control that changed is refused; a final-step control named by `#N` asks; frames never show a window that isn't approved and never reach the disk.
 - [x] **The owner's additions (item 13):** (built in desktop #118) the "Go on after I say yes" switch, and the plan card's "Don't ask for final steps in this task" box (laptop only, off by default; paying, ordering and deleting still ask). Denial tests: the box can't be ticked from a paired device or by an agent; with it ticked, a pay, order or delete control and an unreadable control still ask; it lasts for that task only; recordings keep asking.
-- [ ] freefall's notice in the third-party licences file shipped with the app.
+- [x] freefall's notice in the third-party licences file shipped with the app (`resources/THIRD-PARTY-NOTICES.md`, packed with the app; checked again in session B of §100).
 - [x] **Step two:** (built in desktop #118; item 10 only in part, see item 14) instant phrases (item 8), the small model (item 9), input to the window (item 10). Tests: a phrase never presses a final step; the small model's "yes, go on" never skips an ask; input sent to a window falls back to the real mouse when the app ignores it, and the pause still works then.
 - [x] Update `docs/progress.md`, the owner checklist and this section with what was built and seen (the docs on Opus).
 - [x] **"Submit" asks** (item 14) (built in desktop #121, merged with CI green; not yet tried on the laptop): add it to the submit kind in `final-step.ts`, the helper's copy and the browser tools' list (§43.4), with tests that a form's Submit asks in both, and that the plan card's box lets it through in computer use only.
@@ -2409,12 +2409,12 @@ Two sessions, each in its own worktree, from desktop `main`. Their files barely 
 - [ ] A real run on the laptop: the Talk button, a spoken request in Romanian, Type instead, and "Remembered: …" with Undo.
 
 **Session B: computer use** (items 9–14)
-- [ ] The timing log and its table (item 9). Tests: no picture, typed text or window title is written; 14 days kept.
-- [ ] The new phrases (item 10). Tests: a press or click on a pay, order or delete control asks; "a little more" only within 15 s; a mail draft is never sent.
-- [ ] The new lines (item 11). Tests: everything held is released on every kind of stop; `inspect` is read-only; `focus #N` refuses a password field.
-- [ ] Pointer tolerance (item 12). Tests: drift under the limit doesn't pause with Assistive; a click or key does.
-- [ ] `find` through UI Automation and the `inspect` fallback (item 13). The pointing model only after its check.
-- [ ] Item 14's three pieces, with tests for the last two.
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) The timing log and its table (item 9): a `computer_timings` table in the laptop's database, the panel's Times button, `pnpm bench:computer --real`. Tests: no picture, typed text or window title is written; 14 days kept.
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) The new phrases (item 10). Tests: a press or click on a pay, order or delete control asks; "a little more" only within 15 s; a mail draft is never sent.
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) The new lines (item 11): `move`, `hold`/`release`, `inspect`, `focus #N`, `open "…"`, `find "…"`. Tests: everything held is released on every kind of stop; `inspect` is read-only; `focus #N` refuses a password field.
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) Pointer tolerance (item 12), in Settings → Computer use. Tests: drift under the limit doesn't pause with Assistive; a click or key does.
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) `find` through UI Automation and the `inspect` fallback (item 13). **The pointing model: checked 19 Dec 2026, not built.** Its card (SteelmanLabs/Dexter-1-0.8B) says Apache 2.0, but it is served from a GPU server, and on its own words local inference on a Mac takes 700 ms or more a step; it says nothing of Windows or a processor alone. It doesn't meet "under about 300 ms on a Windows laptop's processor" (see `external-services.md`).
+- [x] (built in desktop branch `claude/d100-computer-use-274ebd`) Item 14's three pieces, with tests for the last two: the notice; a run whose every step is refused stops after three turns; keys pressed before a card opened never answer it.
 - [ ] A real run on the laptop with the built app, with the timing table's numbers in the progress log.
 
 ## 11. Deleting data

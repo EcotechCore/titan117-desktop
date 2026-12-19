@@ -9,6 +9,12 @@
  *     drag 100 200 300 400
  *     wait 1               screenshot                 done "Saved the sheet"
  *
+ * and, since decisions §100.11 and §100.13:
+ *
+ *     move #12             move 640 400
+ *     hold shift           release shift              hold mouse [left|right]   release mouse
+ *     inspect X Y W H      focus #4                   open "Outlook"            find "Save"
+ *
  * Nothing runs here. Each line becomes the matching `computer_*` call, and the
  * runtime sends that call through the permission layer like any other. The
  * lines are the model's text, so they are data: the reader is strict, and a
@@ -183,6 +189,56 @@ export function parseLine(raw: string): ParsedLine {
     }
     case 'screenshot':
       return rest.length ? no('screenshot takes nothing') : command('computer_look', {})
+    case 'move': {
+      const where = target(rest)
+      if (!where || where.rest.length) return no('move needs #N or X Y')
+      return command('computer_move', where.at)
+    }
+    case 'hold':
+    case 'release': {
+      const release = first.toLowerCase() === 'release'
+      const what = rest[0]
+      if (typeof what !== 'string') return no(`${first.toLowerCase()} needs a key, or mouse`)
+      if (what.toLowerCase() === 'mouse') {
+        const button = rest[1]
+        if (rest.length > 2 || (button !== undefined && typeof button !== 'string'))
+          return no(`${first.toLowerCase()} mouse takes left or right`)
+        const b = typeof button === 'string' ? button.toLowerCase() : 'left'
+        if (b !== 'left' && b !== 'right')
+          return no(`${first.toLowerCase()} mouse takes left or right`)
+        return command('computer_hold', {
+          mouse: b,
+          ...(release ? { release: true } : {})
+        })
+      }
+      if (rest.length !== 1 || !/^(?:ctrl|alt|shift)$/i.test(what))
+        return no(`${first.toLowerCase()} takes ctrl, alt or shift, or mouse`)
+      return command('computer_hold', {
+        key: what.toLowerCase(),
+        ...(release ? { release: true } : {})
+      })
+    }
+    case 'inspect': {
+      const n = rest.map((word) => whole(word, 100_000))
+      if (rest.length !== 4 || n.some((each) => each === null))
+        return no('inspect needs X Y W H from the latest picture')
+      if (n[2]! < 1 || n[3]! < 1) return no('inspect needs a width and a height')
+      return command('computer_inspect', { x: n[0], y: n[1], w: n[2], h: n[3] })
+    }
+    case 'focus': {
+      const where = target(rest)
+      if (!where || !('control' in where.at) || where.rest.length) return no('focus needs #N')
+      return command('computer_focus', where.at)
+    }
+    case 'open':
+    case 'find': {
+      const said = rest[0]
+      if (rest.length !== 1 || typeof said === 'string' || !said.text.trim())
+        return no(`${first.toLowerCase()} needs one "quoted" name`)
+      return first.toLowerCase() === 'open'
+        ? command('computer_open_app', { app: said.text })
+        : command('computer_find', { what: said.text })
+    }
     case 'done': {
       if (rest.length === 0) return { kind: 'done', raw: line, summary: '' }
       const said = rest[0]
@@ -502,9 +558,15 @@ export const LINES_RULES = [
   '  scroll #N down 3             (or: scroll X Y up|down|left|right [steps])',
   '  drag X1 Y1 X2 Y2',
   '  wait 1                       (seconds)',
+  '  move #N                      (or: move X Y; moves the pointer, nothing is clicked)',
+  '  hold shift                   (or ctrl, alt; hold mouse [left|right]; then release shift, release mouse. Everything held is let go when your reply ends)',
+  '  inspect X Y W H              (a close-up of that part of the latest picture, at full size)',
+  '  focus #N                     (puts the keyboard in control N; never a password field)',
+  '  open "name"                  (one of the task\'s apps, a folder, a web address, or a mailto: draft)',
+  '  find "words"                 (finds controls by their name in the task\'s windows and numbers them)',
   '  screenshot                   (look again now)',
   '  done "what you did"          (the task is finished)',
-  'Prefer #N over points: it is exact. A control that changed since the list was read is refused; read the new list and try again.',
+  'Prefer #N over points: it is exact. A control that changed since the list was read is refused; read the new list and try again. When the control you want has no number, find "its name" first; when find finds nothing, inspect the area, then use a point.',
   'If a line is refused or fails, or the user is asked something, the lines after it are not run and you are told which ran. A line that is not exactly one of the commands stops the turn.',
   'To say something to the user, or when you are finished, write a plain answer with no command lines (or done "…").'
 ].join('\n')

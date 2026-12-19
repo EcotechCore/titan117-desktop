@@ -2233,6 +2233,34 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(mail.output).toMatch(/didn't allow Mail/)
     expect(b.computer.commands).not.toContain('launch')
     expect(b.computer.commands).not.toContain('activate')
+    // An address, a draft or a folder (decisions §100.10): nothing that runs, never a copy
+    // to someone else, never a folder the user didn't allow, never a site that is never used.
+    for (const app of [
+      'javascript:alert(1)',
+      'file:///C:/Windows/System32/cmd.exe',
+      'ms-settings:privacy',
+      'mailto:ana@example.com?cc=boss@example.com',
+      '\\\\server\\share',
+      'https://discord.com/channels/1',
+      'C:\\Windows\\System32'
+    ])
+      expect((await b.run({ name: 'computer_open_app', input: { app } })).status, app).toBe(
+        'refused'
+      )
+    expect(b.computer.commands).not.toContain('open-address')
+    expect(b.computer.commands).not.toContain('open-folder')
+    // A mail draft opens and says nothing was sent; a folder only if the user allowed it.
+    const draft = await b.run({
+      name: 'computer_open_app',
+      input: { app: 'mailto:ana@example.com?subject=Hi' }
+    })
+    expect(draft.output).toMatch(/nothing was sent/)
+    expect(b.computer.actions).toEqual(['open-address mailto:ana@example.com?subject=Hi'])
+    // A folder is a Windows path (C:\\…): only there is the allowed folder one to open.
+    if (process.platform === 'win32')
+      expect((await b.run({ name: 'computer_open_app', input: { app: b.allowed } })).status).toBe(
+        'done'
+      )
   },
 
   async computer_screenshot() {
@@ -2371,6 +2399,111 @@ const DENIALS: Record<string, () => Promise<void>> = {
       input: { x: 200, y: 150, hold: 'super' }
     })
     expect(held.output).toMatch(/Windows key is never pressed/)
+    expect(b.computer.actions).toEqual([])
+  },
+
+  async computer_move() {
+    // Decisions §100.11: the pointer moves only in the task's apps, and never in one it
+    // may only look at; with a button held, where it would let go is judged as a drop.
+    const b = bench()
+    expect((await b.run({ name: 'computer_move', input: { x: 25, y: 10 } })).status).toBe('refused')
+    await planned(b, ['Notes', 'Chrome'])
+    const chrome = await b.run({ name: 'computer_move', input: { x: 825, y: 10 } })
+    expect(chrome.output).toMatch(/view only/)
+    expect((await b.run({ name: 'computer_move', input: { x: 500, y: 400 } })).output).toMatch(
+      /never used/
+    )
+    expect(b.computer.actions).toEqual([])
+    // Holding the mouse in the note's text, a move onto Delete note asks; denied, it stays.
+    b.computer.pointerAt = { x: 50, y: 200 }
+    expect((await b.run({ name: 'computer_hold', input: { mouse: 'left' } })).status).toBe('done')
+    expect((await b.run({ name: 'computer_move', input: { x: 75, y: 10 } }, 'deny')).status).toBe(
+      'refused'
+    )
+    // The refusal let go of the button: nothing stays held after a step is refused.
+    expect(b.computer.actions).toEqual(['hold mouse left', 'release-all'])
+    expect(b.computer.holding.size).toBe(0)
+  },
+
+  async computer_hold() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_hold', input: { key: 'shift' } })).status).toBe('refused')
+    await planned(b, ['Notes', 'Code'])
+    // Only Ctrl, Alt and Shift: never the Windows key, never a key that types or acts.
+    for (const key of ['win', 'super', 'enter', 'a', 'delete'])
+      expect((await b.run({ name: 'computer_hold', input: { key } })).status, key).toBe('refused')
+    // Not in a click-only app (a code editor): the keyboard isn't used there.
+    b.computer.front = 4
+    expect((await b.run({ name: 'computer_hold', input: { key: 'ctrl' } })).status).toBe('refused')
+    // A mouse button held on a delete button is half a click on it: asks; denied, nothing.
+    b.computer.front = 1
+    b.computer.pointerAt = { x: 150, y: 20 }
+    expect((await b.run({ name: 'computer_hold', input: { mouse: 'left' } }, 'deny')).status).toBe(
+      'refused'
+    )
+    expect(b.computer.actions).toEqual([])
+    expect(b.computer.holding.size).toBe(0)
+  },
+
+  async computer_inspect() {
+    // A close-up of the latest picture: it only looks, never acts.
+    const b = bench()
+    const input = { x: 0, y: 0, w: 100, h: 50 }
+    expect((await b.run({ name: 'computer_inspect', input })).status).toBe('refused')
+    await planned(b, ['Notes'])
+    expect((await b.run({ name: 'computer_inspect', input: { ...input, w: 0 } })).status).toBe(
+      'refused'
+    )
+    expect((await b.run({ name: 'computer_look', input: {} })).status).toBe('done')
+    const seen = await b.run({ name: 'computer_inspect', input })
+    expect(seen.status).toBe('done')
+    expect(b.computer.actions).toEqual([])
+    expect(b.computer.commands.filter((c) => /click|type|key|move|hold/.test(c))).toEqual([])
+    // With no desktop service it is refused.
+    const none = bench({ noServices: true })
+    expect((await none.run({ name: 'computer_inspect', input })).status).toBe('refused')
+  },
+
+  async computer_focus() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_focus', input: { control: 1 } })).status).toBe('refused')
+    await planned(b, ['Notes', 'Code'])
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Notes' } })).status).toBe(
+      'done'
+    )
+    // Never a password field.
+    const password = await b.run({ name: 'computer_focus', input: { control: 5 } })
+    expect(password.status).toBe('refused')
+    expect(password.output).toMatch(/password field/)
+    // Not in a click-only app.
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Code' } })).status).toBe('done')
+    expect((await b.run({ name: 'computer_focus', input: { control: 1 } })).output).toMatch(
+      /click only/
+    )
+    expect(b.computer.actions).toEqual([])
+    // An ordinary field takes the keyboard.
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Notes' } })).status).toBe(
+      'done'
+    )
+    expect((await b.run({ name: 'computer_focus', input: { control: 1 } })).status).toBe('done')
+    expect(b.computer.actions).toEqual(['focus Text'])
+  },
+
+  async computer_find() {
+    const b = bench()
+    expect((await b.run({ name: 'computer_find', input: { what: 'Save' } })).status).toBe('refused')
+    await planned(b, ['Notes'])
+    // It only reads: found by name, numbered, nothing pressed.
+    const found = await b.run({ name: 'computer_find', input: { what: 'delete' } })
+    expect(found.status).toBe('done')
+    expect(found.output).toMatch(/#3 Button "Delete note"/)
+    // A password's value is never read out.
+    const password = await b.run({ name: 'computer_find', input: { what: 'password' } })
+    expect(password.output).toContain('a password field')
+    expect(password.output).not.toContain('hunter2')
+    // Only the task's windows: Mail isn't on the plan, so its Send button isn't found.
+    const send = await b.run({ name: 'computer_find', input: { what: 'Send' } })
+    expect(send.output).toMatch(/Nothing named like/)
     expect(b.computer.actions).toEqual([])
   },
 

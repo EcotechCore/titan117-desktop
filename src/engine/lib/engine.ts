@@ -28,6 +28,7 @@ import { createRuntime, NO_MODEL, type Runtime } from '../runtime'
 import { createMemoryStore, type MemoryStore } from '../memory'
 import { createAppNoteStore, taskAppNames } from '../app-notes'
 import { createRecordStore, type RecordStore } from '../records'
+import { createTimingLog } from './computer/timing'
 import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
 import { readSettings } from './computer/levels'
@@ -600,6 +601,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       set: (next) => setMeta(db, 'agentModels', next)
     }
   })
+  // The timing log of computer use (decisions §100.9): times and command names only.
+  const timings = createTimingLog(db)
   const records = createRecordStore({
     db,
     store,
@@ -1276,7 +1279,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     memory,
     skills,
     records,
-    agents
+    agents,
+    timings
   })
   // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
   stopTask = (taskId) => runtime.cancel(taskId)
@@ -2303,6 +2307,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)
     },
+    // The latest computer-use task's timing table (decisions §100.9): numbers only.
+    computerTimings: timings,
     // Settings → Computer use (decisions §89.4): changed only from the window.
     computerSettings: createComputerSettings({
       read: () => getMeta<unknown>(db, 'computerSettings', null),

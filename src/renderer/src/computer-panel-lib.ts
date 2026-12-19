@@ -7,7 +7,14 @@
  * activity in the current turn). Nothing here decides anything for the engine.
  */
 import type { CompanionState } from '../../shared/screen-overlay'
-import type { Activity, Approval, StoredMessage, Task } from '../../shared/protocol'
+import type {
+  Activity,
+  Approval,
+  ComputerClock,
+  ComputerTiming,
+  StoredMessage,
+  Task
+} from '../../shared/protocol'
 
 /** Every state has words as well as a look (design.md §1.6). */
 export const STATE_WORDS: Record<CompanionState, string> = {
@@ -57,7 +64,12 @@ const TOOL_WORDS: Record<string, string> = {
   computer_plan: 'Making the plan',
   computer_apps: 'Checking which apps it may use',
   computer_vm_start: 'Starting Windows Sandbox',
-  computer_vm_stop: 'Closing Windows Sandbox'
+  computer_vm_stop: 'Closing Windows Sandbox',
+  computer_move: 'Moving the pointer',
+  computer_hold: 'Holding a key down',
+  computer_inspect: 'Looking closer',
+  computer_focus: 'Moving to a field',
+  computer_find: 'Finding a control'
 }
 
 export function toolWords(name: string): string {
@@ -203,4 +215,47 @@ function panelOf(detail: ComputerPanelInput, now: number): ComputerPanelView | n
     return view('working', said ? lastDone.summary : toolWords(call.name))
   }
   return view('thinking', lastDone ? `Last: ${lastDone.summary}` : 'Planning the next step')
+}
+
+/** The timing table's columns (decisions §100.9), in the order the clocks run. */
+export const TIMING_COLUMNS: { clock: ComputerClock; words: string }[] = [
+  { clock: 'picture', words: 'Picture age' },
+  { clock: 'sending', words: 'Sending' },
+  { clock: 'firstWord', words: 'First word' },
+  { clock: 'running', words: 'Running' },
+  { clock: 'app', words: 'App' },
+  { clock: 'nextPicture', words: 'Next picture' }
+]
+
+/** A time for the table: `—` when it couldn't be read, seconds past ten of them. */
+export function timingWords(ms: number | null): string {
+  if (ms === null || !Number.isFinite(ms)) return '—'
+  if (ms >= 10_000) return `${(ms / 1000).toFixed(1)} s`
+  return `${Math.round(ms)} ms`
+}
+
+export interface TimingTable {
+  rows: { key: string; command: string; cells: string[] }[]
+  /** The middle value of each clock. */
+  middle: string[]
+}
+
+/** The latest task's timing log as the panel shows it; null when it has none. */
+export function timingTable(rows: ComputerTiming[]): TimingTable | null {
+  if (!rows.length) return null
+  const middle = TIMING_COLUMNS.map(({ clock }) => {
+    const v = rows
+      .map((r) => r.ms[clock])
+      .filter((x): x is number => typeof x === 'number')
+      .sort((a, b) => a - b)
+    return timingWords(v.length ? v[Math.floor(v.length / 2)] : null)
+  })
+  return {
+    rows: rows.map((r) => ({
+      key: `${r.turn}.${r.n}.${r.at}`,
+      command: `${r.turn}.${r.n} ${r.command}`,
+      cells: TIMING_COLUMNS.map(({ clock }) => timingWords(r.ms[clock]))
+    })),
+    middle
+  }
 }

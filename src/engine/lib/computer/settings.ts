@@ -50,6 +50,8 @@ export type ComputerSettingsChange =
   | { action: 'checks'; checks: 'auto' | 'off' }
   /** Titan on the screen (decisions §92.3): while a task runs, always, or never. */
   | { action: 'overlay'; overlay: ComputerOverlayMode }
+  /** Pointer tolerance (decisions §100.12): any move pauses, or only a deliberate one. */
+  | { action: 'pointer'; pointer: 'standard' | 'assistive' }
 
 export interface ComputerSettingsService {
   get(): ComputerSettings
@@ -99,6 +101,12 @@ export function checkChange(body: unknown): ComputerSettingsChange {
     if (overlay !== 'tasks' && overlay !== 'always' && overlay !== 'off')
       throw new ComputerSettingsError('Choose one of the three.')
     return { action, overlay }
+  }
+  if (action === 'pointer') {
+    const pointer = from['pointer']
+    if (pointer !== 'standard' && pointer !== 'assistive')
+      throw new ComputerSettingsError('Choose one of the two.')
+    return { action, pointer }
   }
   if (action !== 'raise' && action !== 'lower' && action !== 'never' && action !== 'allow')
     throw new ComputerSettingsError('Unknown change.')
@@ -183,6 +191,11 @@ export function createComputerSettings(deps: {
         deps.write({ ...settings, overlay: change.overlay })
         // Shown or taken away at once, not at the next task.
         deps.host.overlay?.refresh()
+        return get()
+      }
+      if (change.action === 'pointer') {
+        // Read at the next pause, also in a task that runs now.
+        deps.write({ ...settings, pointer: change.pointer })
         return get()
       }
       // Taking a change back needs nothing read: only the list gets shorter.

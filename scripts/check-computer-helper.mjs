@@ -159,11 +159,28 @@ try {
       }
     ],
     ['the Windows key', 'key', { keys: 'win+r' }],
-    ['starting a program that isn’t approved', 'launch', { path: join(system, 'notepad.exe') }]
+    ['starting a program that isn’t approved', 'launch', { path: join(system, 'notepad.exe') }],
+    // Reach (decisions §100.11): only Ctrl, Alt and Shift are held; only web and mail
+    // addresses are opened; only a folder on this laptop that is there.
+    ['holding the Windows key', 'hold', { key: 'win' }],
+    ['holding a key that types', 'hold', { key: 'a' }],
+    ['opening a script address', 'open-address', { url: 'javascript:alert(1)' }],
+    ['opening a file address', 'open-address', { url: 'file:///C:/Windows/System32/cmd.exe' }],
+    ['opening a share on another machine', 'open-folder', { path: '\\\\server\\share' }],
+    ['opening a folder that isn’t there', 'open-folder', { path: 'C:\\no-such-titan-folder' }]
   ]) {
     const answer = await call(cmd, args)
     check(`${what} is refused`, refused(answer), answer.error)
   }
+  check('it says it has the reach commands', hello.reach === 1)
+  const letGo = await call('release-all', {})
+  check('letting go when nothing is held is fine', letGo.ok === true, letGo.error)
+  const closeUp = await call('inspect', { x: 0, y: 0, w: 200, h: 100 })
+  check(
+    'with nothing approved, a close-up shows nothing',
+    closeUp.ok === true && !closeUp.jpeg,
+    closeUp.error
+  )
   await call('watch', { on: false })
   // The always-ready screen (decisions §90.5): the same blackouts as a screenshot.
   check('it says it keeps frames', hello.speed === 1)
@@ -186,7 +203,8 @@ try {
     for (const [what, cmd, args] of [
       ['finding a numbered control outside the task’s apps', 'control-peek', {}],
       ['pressing a numbered control outside the task’s apps', 'control-press', { asked: true }],
-      ['filling a numbered field outside the task’s apps', 'control-fill', { text: 'x' }]
+      ['filling a numbered field outside the task’s apps', 'control-fill', { text: 'x' }],
+      ['putting the keyboard in a control outside the task’s apps', 'control-focus', {}]
     ]) {
       const answer = await call(cmd, { hwnd: some.hwnd, target, ...args })
       check(`${what} is refused`, refused(answer), answer.error)
