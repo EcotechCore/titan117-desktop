@@ -12,7 +12,7 @@ import {
   symlinkSync,
   writeFileSync
 } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 
 import { verifyFilesProof, verifySecondFactorProof } from '../src/main/lease'
@@ -152,7 +152,12 @@ describe('finding files', () => {
   it('finds by words without accents, and gives names and places but no path', async () => {
     const got = await find('factura MARTIE')
     expect(got).toMatchObject([{ name: 'Factură martie.pdf', folder: 'Documents', size: 3 }])
-    expect(JSON.stringify(got)).not.toContain('h-')
+    // No path: neither the home folder nor any of its parts. (The id is random and may hold
+    // "h-" by chance, so look for the folder itself, not its prefix.)
+    const shown = JSON.stringify(got)
+    expect(shown).not.toContain(home)
+    expect(shown).not.toContain(JSON.stringify(home).slice(1, -1))
+    expect(shown).not.toContain(basename(home))
     expect(await find('plan')).toEqual([])
     expect(told).toEqual(['laptop: Your files: Phone is looking through your files.'])
   })

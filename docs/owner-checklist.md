@@ -339,6 +339,18 @@ Nothing here blocks other phases. Phase 13's first part is merged into `main` (2
 - [x] ~~**Decide how computer use is built (8.7–8.9)**~~ Decided 17 Dec 2026 in chat (decisions §89): your own desktop first, then the virtual machine. See "Computer use and desktop recordings" above.
 - [x] ~~**Recording other desktop apps (8.6)**~~ Stays in V1, decided 17 Dec 2026 (decisions §89.9).
 
+## Learning first, the talk bar and the rest of freefall (19 Dec 2026)
+
+Decision §100. Built on Fable in two sessions; these are the readings to confirm before or while they build.
+
+- [ ] **"Learning on top" (§100.1):** read as a Learning screen pinned in the icon column, with what Titan knows, app notes, learned tasks, skills and past tasks, and Memory and Skills moved out of Settings. Say if you meant something else, such as learning shown inside every chat.
+- [ ] **Preferences remembered without asking (§100.3):** Titan saves a preference you state ("I use Edge") with Undo under your message, and never from a page, file, email or the screen. Confirm it shouldn't ask first.
+- [ ] **App notes (§100.2):** only you write them; Titan may offer one after a task and saves it only with a yes. Confirm.
+- [ ] **The talk bar (§100.5):** a small bar at the bottom of the screen, with Send now, Stop and Type instead, that may take the keyboard only before a task starts. Look at the screenshots when they come.
+- [ ] **Read answers aloud (§100.8):** off by default, with Windows' own voices. Say if it should be on.
+- [ ] **The pointing model (§100.13):** a small local model (Dexter-1) only if it runs fast enough on a Windows laptop's processor; otherwise not built. Confirm.
+- [ ] **Best model by default from a benchmark:** not taken until the timing log has real numbers. Confirm.
+
 ## Phase 14 · Marketing and video (started 24 Nov 2026)
 
 Nothing here blocks other phases. Merged into `main` (24 Nov 2026); run the desktop app from `main` with `pnpm dev` and open **Marketing** in the sidebar.
