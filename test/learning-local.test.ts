@@ -75,7 +75,29 @@ describe('learning, on by default and local', () => {
     for (const file of files) {
       const source = readFileSync(join(__dirname, '..', file), 'utf8')
       expect(source, file).not.toMatch(/\/v1\/(memory|skills|recipes|records|past)/)
+      // Nor for the step records, the old ones' answer or what was saved (decisions §101.2, §101.8).
+      expect(source, file).not.toMatch(/step-records|step_records|stepRecords|step_notes|savings/i)
     }
+  })
+
+  it('keeps the step records and the saving out of every sync and remote answer', async () => {
+    const { db } = engine.parts
+    // Every finished task with a step has its record (decisions §101.2).
+    const records = db.prepare('select request, steps_json from step_records').all() as {
+      request: string
+      steps_json: string
+    }[]
+    expect(records.map((r) => r.request)).toContain('Total the November invoices in a CSV')
+    // What syncs is the conversation and the apps, as before: no record, no saving, no count.
+    const sent = JSON.stringify([
+      (await call(engine, 'GET', '/v1/sync/tasks?since=0&limit=50')).body,
+      (await call(engine, 'GET', '/v1/sync/apps')).body
+    ])
+    expect(sent).not.toMatch(/steps_json|stepRecords|savedUsd|savings|notLearned/)
+    // Only the window's own routes read them.
+    const shown = await call(engine, 'GET', '/v1/recipes')
+    expect(shown.body.records).toMatchObject({ count: records.length, older: 0 })
+    expect(shown.body.savings).toMatchObject({ line: null })
   })
 })
 

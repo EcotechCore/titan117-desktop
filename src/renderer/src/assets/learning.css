@@ -226,3 +226,33 @@
 .tf .row-actions {
   justify-content: flex-end;
 }
+
+/* What learned tasks saved this month (decisions §101.8): one line, measured on this laptop. */
+.learn-saved {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.learn-saved svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  color: var(--accent-deep);
+}
+
+.learn-saved .muted {
+  font-size: 13px;
+  font-weight: 400;
+}
+
+/* The last line under a task (decisions §101.3): "Learned. Next time this is free." */
+.learn-line {
+  margin: 0 0 6px;
+  font-weight: 600;
+}

@@ -4,7 +4,7 @@
  * exactly that and nothing else. A tool never imports `fs`, `child_process`
  * or the network itself: ESLint blocks those outside the building blocks.
  */
-import type { Risk } from '../../../shared/protocol'
+import type { Risk, StepControl } from '../../../shared/protocol'
 import type { FileAccess } from '../../lib/folders'
 import type { ShellAccess } from '../../lib/shell'
 import type { TaskNet } from '../../lib/web'
@@ -182,6 +182,11 @@ export interface AutomationAccess {
   login(site: string): { username: string; password: string } | null
   /** A replay starts in this task: what it writes as it goes, for the Recordings screen. */
   replayStarted?(name: string, total: number): import('../../lib/automation/replays').ReplayNote
+  /**
+   * Why this task may not replay a recording learned from a task, or null (decisions §101.5):
+   * a draft runs by its button only, never from a schedule or a model's request.
+   */
+  draftOf?(name: string): string | null
 }
 
 /** Site checks (5.2, 5.8): every request goes through the task's network policy. */
@@ -507,6 +512,11 @@ export interface ToolResult {
    * log marks it.
    */
   coveredFinal?: string
+  /**
+   * The control a desktop step used: its app, id, name and kind (decisions §101.2). For the
+   * task's step record on this laptop only: never given to a model, never its value.
+   */
+  control?: StepControl
 }
 
 /**

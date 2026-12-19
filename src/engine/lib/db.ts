@@ -594,6 +594,39 @@ const MIGRATIONS: string[] = [
   -- A newer stated preference about the same thing replaces the older one (decisions §100.3):
   -- the older one stays, marked, until the user clears it.
   alter table memories add column replaced_by text;
+  `,
+  `
+  -- Step records (decisions §101.2): every finished task keeps its steps on this laptop: the
+  -- request, each step's tool and input, a desktop step's app and control (id, name, kind),
+  -- how long it took and what it cost. Never a picture, a password field's content or anything
+  -- that looks like a key. Nothing here is deleted by itself: after 30 days the user is asked.
+  -- Local only, never synced; it goes with its task.
+  create table step_records (
+    task_id text primary key references tasks(id) on delete cascade,
+    request text not null,
+    steps_json text not null,
+    end_json text,
+    ms integer not null,
+    cost_usd real not null,
+    created_at integer not null,
+    kept_at integer,
+    reason text
+  );
+  create index step_records_at on step_records(created_at);
+  -- The control a desktop step used, noted as the step ran, until the task ends.
+  create table step_notes (
+    task_id text not null references tasks(id) on delete cascade,
+    call_id text not null,
+    control_json text not null,
+    primary key (task_id, call_id)
+  );
+  -- A task learned by itself (decisions §101.3): its request (to tell an alike one), how long
+  -- the run with AI took, and the recording it replays; and how long each run took (§101.8).
+  alter table recipes add column request text;
+  alter table recipes add column ai_ms integer;
+  alter table recipes add column recording text;
+  alter table recipes add column auto integer not null default 0;
+  alter table recipe_runs add column ms integer;
   `
 ]
 

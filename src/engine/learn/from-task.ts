@@ -29,7 +29,7 @@ export function doneCalls(messages: ChatMessage[]): DoneCall[] {
   )
 }
 
-const leaves = (v: unknown): string[] =>
+export const leaves = (v: unknown): string[] =>
   typeof v === 'string'
     ? [v]
     : Array.isArray(v)
@@ -38,7 +38,7 @@ const leaves = (v: unknown): string[] =>
         ? Object.values(v).flatMap(leaves)
         : []
 
-function swap<T>(value: T, from: string, to: string): T {
+export function swap<T>(value: T, from: string, to: string): T {
   if (typeof value === 'string')
     // Not inside a slot that is already there.
     return value

@@ -27,6 +27,13 @@ export const MAX_RECORDINGS = 100
 const NAME = /^[a-z0-9][a-z0-9-]{0,59}$/
 const VARIABLE = /^[a-z][a-z0-9_]{0,39}$/
 const KEYS = /^(Enter|Tab|Escape|ArrowDown|ArrowUp|ArrowLeft|ArrowRight|Space|Backspace)$/
+/**
+ * In a desktop app a step may also press a shortcut or another plain key (ctrl+s, f2, home):
+ * replay judges it as computer use judges any key, so one that may send, print or delete
+ * asks (decisions §89.9, §101.5). Never the Windows key.
+ */
+export const DESKTOP_KEY =
+  /^(?:(?:ctrl|alt|shift)\+){0,3}(?:[a-z0-9]|f(?:[1-9]|1[0-2])|enter|tab|esc|space|backspace|delete|home|end|pageup|pagedown|up|down|left|right|insert)$/
 const ROLES = [
   'button',
   'link',
@@ -120,6 +127,17 @@ export interface Recording {
   app?: RecordedApp
   /** The user chose to replay it with AI (computer use follows the steps), at credit prices. */
   ai?: boolean
+  /**
+   * Made from a finished computer-use task (decisions §101.4), not by the user's own steps.
+   * It is a draft with its learned task: a schedule or a model's request runs it only once
+   * the user called a run right (§101.5).
+   */
+  learned?: boolean
+  /**
+   * What a replay's result is checked against (decisions §101.6): the title of the app's
+   * window at the end, which may hold variables. A replay that ends elsewhere didn't pass.
+   */
+  expect?: { window: string }
 }
 
 /** What the page script reports while the user records. */
@@ -148,6 +166,8 @@ export interface RunResult {
   url: string
   title: string
   ms: number
+  /** Every step ran, and the result didn't pass its check (decisions §101.6). */
+  checkFailed?: boolean
 }
 
 export interface ReplayHooks {
@@ -276,7 +296,7 @@ export function checkRecording(input: unknown, source: string): Recording {
           value: String(s.value ?? '').slice(0, 500)
         }
       case 'press':
-        if (!KEYS.test(String(s.key)))
+        if (!KEYS.test(String(s.key)) && !(app && DESKTOP_KEY.test(String(s.key))))
           throw new AutomationError(`Step ${n}: an ordinary key, like Enter or Tab.`)
         return { action: 'press', key: String(s.key) }
       case 'wait_text':
@@ -308,6 +328,9 @@ export function checkRecording(input: unknown, source: string): Recording {
       }
     })
   const known = new Set(variables.map((v) => v.name))
+  for (const [, used] of (expectOf(value.expect)?.window ?? '').matchAll(/\{\{([a-z0-9_]+)\}\}/g))
+    if (!known.has(used))
+      throw new AutomationError(`The check uses {{${used}}}, which isn't in the variables.`)
   for (const step of steps) {
     const text =
       step.action === 'fill' || step.action === 'select'
@@ -330,12 +353,20 @@ export function checkRecording(input: unknown, source: string): Recording {
     title: str(value.title, 120) || name,
     url: app ? '' : url.toString(),
     ...(app ? { app, ...(value.ai === true ? { ai: true } : {}) } : {}),
+    ...(app && value.learned === true ? { learned: true } : {}),
+    ...(app && expectOf(value.expect) ? { expect: expectOf(value.expect)! } : {}),
     variables,
     steps,
     source: str(source, 200) || 'you',
     updatedAt: Date.now(),
     ...(profile ? { profile } : {})
   }
+}
+
+/** The end check as it is kept: a window's title, with variables checked like a fill's. */
+function expectOf(raw: unknown): { window: string } | null {
+  const window = str((raw as { window?: unknown } | null | undefined)?.window, 200)
+  return raw && typeof raw === 'object' && window ? { window } : null
 }
 
 function hostOf(url: string): string {

@@ -295,10 +295,13 @@ export const computerClick = defineTool<{
       input.hold
     )
     const covered = ctx.computer.takeCovered()
+    const control = ctx.computer.takeNamed()
     return {
       output: `${done.text}. Look again to see what changed.`,
       summary: done.text,
       ...(covered ? { coveredFinal: covered } : {}),
+      // For the task's step record only (decisions §101.2): the model never gets it.
+      ...(control ? { control } : {}),
       // For the activity log only: the model never gets it.
       ...(done.crop ? { logPicture: done.crop } : {})
     }
@@ -330,7 +333,8 @@ export const computerType = defineTool<{ text: string; control?: number }>({
       input.text,
       input.control === undefined ? undefined : { control: input.control }
     )
-    return { output: `${done}.`, summary: done }
+    const control = ctx.computer.takeNamed()
+    return { output: `${done}.`, summary: done, ...(control ? { control } : {}) }
   }
 })
 
@@ -553,7 +557,8 @@ export const computerFocus = defineTool<{ control: number }>({
   describe: (input) => `Put the keyboard in control #${input.control}`,
   async run(input, ctx) {
     const done = await ctx.computer.focus(Number(input.control))
-    return { output: `${done}.`, summary: done }
+    const control = ctx.computer.takeNamed()
+    return { output: `${done}.`, summary: done, ...(control ? { control } : {}) }
   }
 })
 

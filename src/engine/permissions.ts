@@ -258,6 +258,14 @@ export interface Services {
   /** Remembered answers (sites that forbid automation). */
   /** Cost limits the user set (decisions §72): images and videos stop at the daily one. */
   limits?: import('./lib/limits').LimitService
+  /** Why a task may not replay a recording learned from a task, or null (decisions §101.5). */
+  learnedDraft?: (recording: string, taskId: string) => string | null
+  /** The step record's note of the control a desktop step used (decisions §101.2). Local only. */
+  stepNote?: (
+    taskId: string,
+    callId: string,
+    control: import('../shared/protocol').StepControl
+  ) => void
   answers?: { get(key: string): boolean | null; set(key: string, value: boolean): void }
   /** The network for tools (tests pass a fake). */
   fetch?: typeof fetch
@@ -991,7 +999,8 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool may not use saved logins.')
             return auto().logins.get(site)
           },
-          replayStarted: (name, total) => auto().replays.start(name, ctx.taskId, total)
+          replayStarted: (name, total) => auto().replays.start(name, ctx.taskId, total),
+          draftOf: (name) => services.learnedDraft?.(name, ctx.taskId) ?? null
         }
       : denied<AutomationAccess>('schedules, watches and recordings')
 
@@ -1890,6 +1899,8 @@ export function createPermissionLayer(deps: {
           costUsd,
           result.logPicture
         )
+        // Which control a desktop step used, for the task's step record (decisions §101.2).
+        if (result.control) services.stepNote?.(ctx.taskId, call.id, result.control)
         // Model steps are counted where they are made; these are paid for by the tool itself.
         const p = tool.permissions
         if (p.media || p.search || p.sites) services.limits?.spent(costUsd)

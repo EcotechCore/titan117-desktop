@@ -447,6 +447,9 @@ export const recordingSave = defineTool<{
 
 function resultText(result: RunResult, recording: Recording): string {
   if (recording.app) {
+    // Every step ran and the result is wrong (decisions §101.6): it is never counted as right.
+    if (result.checkFailed)
+      return `The recording "${recording.name}" did its ${result.done} step(s) in ${recording.app.name}, and the result is not what was expected. ${result.error}`
     if (result.passed)
       return `The recording "${recording.name}" ran to the end in ${recording.app.name}: ${result.done} step(s) in ${(result.ms / 1000).toFixed(1)} s.`
     const broken = recording.steps[(result.failedStep ?? 1) - 1]
@@ -545,7 +548,9 @@ async function replayInApp(
     output: resultText(result, recording),
     summary: result.passed
       ? `Replayed ${recording.name} in ${recording.app?.name}: ${result.done} steps`
-      : `Replay of ${recording.name} stopped at step ${result.failedStep}`
+      : result.checkFailed
+        ? `Replay of ${recording.name} didn't pass its check`
+        : `Replay of ${recording.name} stopped at step ${result.failedStep}`
   }
 }
 
@@ -570,6 +575,9 @@ export const recordingRun = defineTool<{ name: string; values?: Record<string, u
   async run(input, ctx) {
     const recording = ctx.automation.recording(input.name)
     if (!recording) throw new PermissionError(`There is no recording called "${input.name}".`)
+    // One learned from a task is a draft until a run was called right (decisions §101.5).
+    const draft = ctx.automation.draftOf?.(recording.name)
+    if (draft) throw new PermissionError(draft)
     if (recording.app) return replayInApp(recording, input.values ?? {}, ctx)
     // Every site the recording opens by itself follows the same rules as browser_open.
     const hosts = new Set<string>()

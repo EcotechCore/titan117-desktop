@@ -14,7 +14,9 @@ import type {
   Recipe,
   RecipeRun,
   RecipeWay,
+  RecipeSaving,
   Repeat,
+  Savings,
   TakeoverMode,
   TaskLearning,
   TrialRow
@@ -23,8 +25,12 @@ import { plain, request as requestOf } from '../actions/text'
 import { getMeta, setMeta, type Db } from '../lib/db'
 import type { RecordStore } from '../records'
 import type { Store } from '../store'
+import { AutomationError } from '../lib/automation/error'
+import { checkRecording, describeStep, type RecordingStore } from '../lib/automation/recorder'
+import { fromComputer, recordingName, usedComputer } from './from-computer'
 import { copySteps, doneCalls, forSmallModel, forWriter, readWriter, WRITER } from './from-task'
-import { describeSteps, RecipeError, type RecipeBody } from './recipe'
+import { checkRecipe, describeSteps, RecipeError, type RecipeBody } from './recipe'
+import type { StepRecords } from './step-record'
 
 const MAX_RECIPES = 200
 const FAILS_TO_PAUSE = 3
@@ -32,7 +38,22 @@ const REPEAT_DAYS = 60
 /** How often the same request must be made before learning it is offered. */
 export const REPEATS = 3
 const ALIKE = 0.6
+/** The ways the user may choose. A recording is made by itself from a computer-use task. */
 const WAYS: RecipeWay[] = ['steps', 'ai', 'small']
+/** What a replayed recording says when every step ran and its check passed. */
+export const REPLAY_PASSED = 'ran to the end'
+/** The task's last line once it was learned by itself (decisions §101.3). */
+export const LEARNED_LINE = 'Learned. Next time this is free.'
+
+const money = (usd: number): string =>
+  usd > 0 && usd < 0.01 ? 'less than $0.01' : `$${usd.toFixed(2)}`
+/** "6 hours", "12 minutes", "40 seconds": a measured time in words. */
+export function timeWords(ms: number): string {
+  const one = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`
+  if (ms >= 3_600_000) return one(Math.round(ms / 360_000) / 10, 'hour')
+  if (ms >= 60_000) return one(Math.round(ms / 60_000), 'minute')
+  return one(Math.max(1, Math.round(ms / 1000)), 'second')
+}
 /** A schedule's own words before the request. */
 const SCHEDULED = /^Scheduled run of "[^"]*" \([^)]*\)\.\s*/
 
@@ -57,6 +78,19 @@ export interface LearnService {
   trial(): TrialRow[]
   /** The recipe and values a sentence asks for, or null. */
   match(text: string): { recipe: Recipe; values: Record<string, string> } | null
+  /**
+   * A task finished: learn it by itself when that is free (decisions §101.3). Never asks,
+   * never calls a model. The result is a draft, or the one-line reason on its step record.
+   */
+  auto(taskId: string): { recipe: Recipe | null; reason: string | null }
+  /** What each learned task saved, from right runs only, counted here (decisions §101.8). */
+  savings(): Savings
+  /**
+   * Why a recording may not replay in this task, or null (decisions §101.5): one made from
+   * a task is a draft until a run of its learned task was called right. Until then it runs
+   * by its button only, never from a schedule, an event or a model's request.
+   */
+  draftOf(recording: string, taskId: string): string | null
 }
 
 const STOP = new Set(
@@ -84,6 +118,9 @@ export function createLearn(deps: {
   db: Db
   store: Store
   records: RecordStore
+  /** Every finished task's steps (decisions §101.2), and the recordings a replay runs. */
+  steps?: StepRecords
+  recordings?: () => RecordingStore
   isRunning(taskId: string): boolean
   /** Ask a model once about a task, with no tools; the task pays. */
   ask(input: { taskId: string; model: string; system: string; text: string }): Promise<string>
@@ -95,6 +132,18 @@ export function createLearn(deps: {
   // A run the app stopped in the middle of is over.
   db.prepare("update recipe_runs set result = 'failed' where result = 'running'").run()
 
+  /** A learned recording shows its own steps and its check, not the one call that replays it. */
+  function shownSteps(body: RecipeBody, recording: string | null): string[] {
+    const made = recording ? deps.recordings?.().get(recording) : null
+    if (!made) return describeSteps(body)
+    return [
+      ...made.steps.map(describeStep),
+      made.expect
+        ? `Check: ${made.app?.name ?? 'the app'} ends in the window “${made.expect.window}”`
+        : `Check: ${made.app?.name ?? 'the app'} still has a window open`
+    ]
+  }
+
   function toRecipe(r: Row): Recipe {
     const body = JSON.parse(r.body_json as string) as RecipeBody
     return {
@@ -105,11 +154,13 @@ export function createLearn(deps: {
       state: r.state as Recipe['state'],
       takeover: r.takeover as TakeoverMode,
       ...body,
-      stepsText: describeSteps(body),
+      stepsText: shownSteps(body, (r.recording as string | null) ?? null),
       fromTask: (r.from_task as string | null) ?? null,
       aiCostUsd: r.ai_cost as number,
       learnCostUsd: r.learn_cost as number,
-      createdAt: r.created_at as number
+      createdAt: r.created_at as number,
+      ...(r.auto ? { auto: true } : {}),
+      ...(r.recording ? { recording: r.recording as string } : {})
     }
   }
   const list = (): Recipe[] =>
@@ -141,7 +192,8 @@ export function createLearn(deps: {
     taskId: r.task_id as string,
     result: r.result as RecipeRun['result'],
     verdict: (r.verdict as RecipeRun['verdict']) ?? null,
-    at: r.at as number
+    at: r.at as number,
+    ms: (r.ms as number | null) ?? null
   })
   function runOf(taskId: string): RecipeRun | null {
     const row = db.prepare('select * from recipe_runs where task_id = ?').get(taskId) as
@@ -286,8 +338,8 @@ export function createLearn(deps: {
       }
       const id = randomUUID()
       db.prepare(
-        `insert into recipes (id, name, phrase, way, state, takeover, body_json, from_task, ai_cost, learn_cost, created_at)
-         values (?, ?, '', ?, 'draft', 'auto', ?, ?, ?, ?, ?)`
+        `insert into recipes (id, name, phrase, way, state, takeover, body_json, from_task, ai_cost, learn_cost, created_at, request, ai_ms)
+         values (?, ?, '', ?, 'draft', 'auto', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         uniqueName(request.split('\n')[0]),
@@ -296,7 +348,9 @@ export function createLearn(deps: {
         taskId,
         before,
         learnCost,
-        now()
+        now(),
+        request.slice(0, 4000),
+        deps.steps?.get(taskId)?.ms ?? null
       )
       deps.onChange()
       return need(id)
@@ -335,6 +389,10 @@ export function createLearn(deps: {
       const recipe = need(id)
       db.prepare('delete from recipe_runs where recipe_id = ?').run(recipe.id)
       db.prepare('delete from recipes where id = ?').run(recipe.id)
+      // The recording made for it goes with it; one the user made themself is never touched.
+      const store = recipe.recording ? deps.recordings?.() : undefined
+      if (store && recipe.recording && store.get(recipe.recording)?.learned)
+        store.remove(recipe.recording)
       deps.onChange()
     },
 
@@ -348,7 +406,11 @@ export function createLearn(deps: {
     ended(taskId, result) {
       const run = runOf(taskId)
       if (!run) return
-      db.prepare('update recipe_runs set result = ? where task_id = ?').run(result, taskId)
+      db.prepare('update recipe_runs set result = ?, ms = ? where task_id = ?').run(
+        result,
+        Math.max(0, now() - run.at),
+        taskId
+      )
       if (get(run.recipeId)) pauseIfFailing(run.recipeId)
       deps.onChange()
     },
@@ -380,11 +442,28 @@ export function createLearn(deps: {
         !deps.isRunning(taskId) &&
         (!run || run.result === 'rescued') &&
         doneCalls(messages(taskId)).length > 0
+      const learned = list().find((r) => r.fromTask === taskId) ?? null
+      const reason = deps.steps?.get(taskId)?.reason ?? null
+      const cost = task?.costUsd ?? 0
+      // The task's last line (decisions §101.3, §101.8): only what happened and was measured.
+      const line =
+        run && recipe
+          ? run.result === 'ok' && run.verdict !== 'wrong'
+            ? `${cost > 0 ? `${money(cost)} this time` : 'Free this time'}.${recipe.aiCostUsd > 0 ? ` ${money(recipe.aiCostUsd)} the first time.` : ''}`
+            : null
+          : learned?.auto
+            ? learned.finish
+              ? 'Learned. Next time this is cheaper.'
+              : LEARNED_LINE
+            : reason
+              ? `Not learned: ${reason}`
+              : null
       return {
         canLearn,
-        learned: list().find((r) => r.fromTask === taskId) ?? null,
+        learned,
         run: run && recipe ? { ...run, recipe } : null,
-        repeat: canLearn ? repeatOf(taskId) : null
+        repeat: canLearn ? repeatOf(taskId) : null,
+        line
       }
     },
 
@@ -411,7 +490,7 @@ export function createLearn(deps: {
 
     trial() {
       const all = list()
-      return WAYS.map((way) => {
+      return [...WAYS, 'recording' as const].map((way) => {
         const recipes = all.filter((r) => r.way === way)
         const row: TrialRow = {
           way,
@@ -487,6 +566,178 @@ export function createLearn(deps: {
       if (found.length !== 1) return null
       const only = found[0]
       return only.recipe.inputs.every((i) => only.values[i.name] || i.default) ? only : null
+    },
+
+    auto(taskId) {
+      const none = { recipe: null, reason: null }
+      const record = deps.steps?.get(taskId)
+      const recordings = deps.recordings?.()
+      const task = store.getTask(taskId)
+      if (!record || !recordings || !task) return none
+      // Only a task AI did for the user: not a part of another task, not a run of a learned one.
+      if (task.status !== 'done' || task.parentId || task.model === FREE_MODEL || runOf(taskId))
+        return none
+      // Built so far: desktop apps (decisions §101.4). Other kinds keep their record.
+      if (!usedComputer(record.steps)) return none
+      if (list().some((r) => r.fromTask === taskId)) return none
+      try {
+        const made = fromComputer(record.request, record.steps, record.end)
+        // An alike request is the same learned task (numbers and dates ignored, as §74.1).
+        const mine = gist(record.request)
+        const rows = db
+          .prepare('select id, request from recipes where auto = 1 order by created_at desc')
+          .all() as { id: string; request: string | null }[]
+        const same = rows.find((r) => r.request && alike(mine, gist(r.request)) >= ALIKE)
+        const old = same ? get(same.id) : null
+        // One the user already called right is left as it is: nothing replaces trusted steps.
+        if (old && old.state !== 'draft') {
+          deps.steps?.setReason(taskId, null)
+          return { recipe: old, reason: null }
+        }
+        if (!old && list().length >= MAX_RECIPES)
+          throw new RecipeError(`There are already ${MAX_RECIPES} learned tasks.`)
+        const title = record.request.split('\n')[0].slice(0, 120)
+        const name =
+          old?.recording ??
+          recordingName(record.request, new Set(recordings.list().map((r) => r.name)))
+        recordings.save(
+          checkRecording(
+            {
+              name,
+              title,
+              app: made.app,
+              steps: made.steps,
+              variables: made.variables,
+              learned: true,
+              ...(made.expect ? { expect: made.expect } : {})
+            },
+            'learned from a task'
+          )
+        )
+        const body = checkRecipe({
+          inputs: made.variables,
+          steps: [
+            {
+              tool: 'recording_run',
+              input: {
+                name,
+                values: Object.fromEntries(made.variables.map((v) => [v.name, `{{${v.name}}}`]))
+              },
+              label: `Replay in ${made.app.name}, without AI`,
+              save: { as: 'result', kind: 'text' }
+            }
+          ],
+          // The replay itself checks the window it ends in; this fails with it (§101.6).
+          checks: [{ value: '{{result}}', is: 'contains', text: REPLAY_PASSED }]
+        })
+        const json = JSON.stringify(body)
+        deps.steps?.setReason(taskId, null)
+        if (old) {
+          const keeps = [...old.phrase.matchAll(/\{([^}]*)\}/g)].every((m) =>
+            body.inputs.some((i) => i.name === m[1])
+          )
+          db.prepare(
+            'update recipes set body_json = ?, from_task = ?, request = ?, ai_cost = ?, ai_ms = ?, phrase = ? where id = ?'
+          ).run(
+            json,
+            taskId,
+            record.request,
+            task.costUsd,
+            record.ms,
+            keeps ? old.phrase : '',
+            old.id
+          )
+          deps.onChange()
+          return { recipe: need(old.id), reason: null }
+        }
+        const id = randomUUID()
+        // When it doesn't work AI asks first: a replay may have clicked already (§74.5).
+        db.prepare(
+          `insert into recipes (id, name, phrase, way, state, takeover, body_json, from_task, ai_cost, learn_cost, created_at, request, ai_ms, recording, auto)
+           values (?, ?, '', 'recording', 'draft', 'ask', ?, ?, ?, 0, ?, ?, ?, ?, 1)`
+        ).run(
+          id,
+          uniqueName(title),
+          json,
+          taskId,
+          task.costUsd,
+          now(),
+          record.request,
+          record.ms,
+          name
+        )
+        deps.onChange()
+        return { recipe: need(id), reason: null }
+      } catch (error) {
+        if (!(error instanceof RecipeError) && !(error instanceof AutomationError)) throw error
+        const reason = error.message.replace(/\s+/g, ' ').trim().slice(0, 200)
+        deps.steps?.setReason(taskId, reason)
+        deps.onChange()
+        return { recipe: null, reason }
+      }
+    },
+
+    savings() {
+      const start = new Date(now())
+      const month = new Date(start.getFullYear(), start.getMonth(), 1).getTime()
+      const total = { savedUsd: 0, savedMs: 0, right: 0 }
+      const recipes: RecipeSaving[] = []
+      for (const recipe of list()) {
+        const firstMs =
+          (
+            db.prepare('select ai_ms from recipes where id = ?').get(recipe.id) as
+              { ai_ms: number | null } | undefined
+          )?.ai_ms ?? null
+        const row: RecipeSaving = {
+          recipeId: recipe.id,
+          firstCostUsd: recipe.aiCostUsd,
+          firstMs,
+          runs: 0,
+          right: 0,
+          sinceCostUsd: recipe.learnCostUsd,
+          savedUsd: 0,
+          savedMs: 0
+        }
+        for (const run of runsOf(recipe.id)) {
+          if (run.result === 'running') continue
+          const cost = store.getTask(run.taskId)?.costUsd ?? 0
+          row.runs++
+          row.sinceCostUsd += cost
+          // A run that failed, failed its check, needed AI or was called wrong counts nothing.
+          if (run.result !== 'ok' || run.verdict === 'wrong') continue
+          const usd = recipe.aiCostUsd - cost
+          const ms = firstMs !== null && run.ms != null ? firstMs - run.ms : 0
+          row.right++
+          row.savedUsd += usd
+          row.savedMs += ms
+          if (run.at >= month) {
+            total.right++
+            total.savedUsd += usd
+            total.savedMs += ms
+          }
+        }
+        recipes.push(row)
+      }
+      const parts = [
+        total.savedUsd >= 0.005 ? money(total.savedUsd) : '',
+        total.savedMs >= 1000 ? timeWords(total.savedMs) : ''
+      ].filter(Boolean)
+      return {
+        recipes,
+        month: total,
+        line: parts.length ? `Saved ${parts.join(' and ')} this month` : null
+      }
+    },
+
+    draftOf(recording, taskId) {
+      const recipe = list().find((r) => r.recording === recording)
+      if (!recipe || recipe.state === 'ready') return null
+      const run = runOf(taskId)
+      const task = store.getTask(taskId)
+      // Its own button: a run of its learned task, or Run on the Recordings screen.
+      if (run?.recipeId === recipe.id) return null
+      if (task && task.model === FREE_MODEL && !task.startedFrom) return null
+      return `“${recipe.name}” was learned from a task and is ${recipe.state === 'paused' ? 'paused' : 'still a draft'}: run it with its button and say the run was right first. Nothing was done.`
     }
   }
 }

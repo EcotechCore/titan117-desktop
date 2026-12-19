@@ -452,6 +452,12 @@ export function createRuntime(deps: {
   skills?: SkillStore
   records?: RecordStore
   /**
+   * A task the model worked on ended (decisions §101.2, §101.3): its steps are kept, and a
+   * finished one is learned by itself when that is free. Called before the task lets go of
+   * the desktop, so the windows it ended in can still be read.
+   */
+  ended?: (taskId: string, status: Task['status']) => void | Promise<void>
+  /**
    * The user's notes for the apps and sites a task is in (decisions §100.2): the request,
    * and the addresses Titan's browser opened in it. Asked again before each step, since a
    * plan approved mid-task brings its apps.
@@ -769,6 +775,13 @@ export function createRuntime(deps: {
         deps.records?.capture(taskId)
       } catch (error) {
         log.capture('runtime', error, { taskId, part: 'task record' })
+      }
+      try {
+        void Promise.resolve(deps.ended?.(taskId, status)).catch((error: unknown) => {
+          log.capture('runtime', error, { taskId, part: 'step record' })
+        })
+      } catch (error) {
+        log.capture('runtime', error, { taskId, part: 'step record' })
       }
       // The screen's frames go with the run: nothing of them is kept (decisions §90.5).
       frames.delete(taskId)
