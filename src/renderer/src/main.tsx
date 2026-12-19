@@ -12,6 +12,7 @@ import './assets/avatars.css'
 // Layout v3's dropdowns, checkboxes, radios and scrollbars, over every screen's own (§98).
 import './assets/controls.css'
 import './assets/learning.css'
+import './assets/picks.css'
 
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

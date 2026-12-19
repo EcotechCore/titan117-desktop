@@ -488,6 +488,7 @@ export function AvatarPicker({
   agent,
   agentColor,
   current,
+  forAgent = false,
   onChange,
   onClose
 }: {
@@ -495,13 +496,19 @@ export function AvatarPicker({
   taskId: string
   agent: string
   agentColor: string
+  /**
+   * Choose the agent's own icon instead of this chat's face (decisions §102.6): it shows
+   * wherever that agent appears, except in a chat that has a face of its own.
+   */
+  forAgent?: boolean
   /** The chat's avatar id; when left out, the one the engine has for this chat. */
   current?: string | null
   onChange?(avatarId: string | null): void
   onClose(): void
 }): React.JSX.Element {
-  const { avatars, chats, setChat } = useAvatars(api)
-  const chosen = current === undefined ? (chats[taskId] ?? null) : current
+  const { avatars, chats, agents, setChat, setAgent } = useAvatars(api)
+  const chosen =
+    current !== undefined ? current : forAgent ? (agents[agent] ?? null) : (chats[taskId] ?? null)
   const [building, setBuilding] = useState(false)
   const [error, setError] = useState('')
   const box = useRef<HTMLDivElement>(null)
@@ -537,7 +544,8 @@ export function AvatarPicker({
   const pick = async (id: string | null): Promise<void> => {
     setError('')
     try {
-      await setChat(taskId, id)
+      if (forAgent) await setAgent(agent, id)
+      else await setChat(taskId, id)
       onChange?.(id)
       onClose()
     } catch (e) {
@@ -546,7 +554,7 @@ export function AvatarPicker({
   }
 
   const options: { id: string | null; label: string; avatar: UserAvatar | null }[] = [
-    { id: null, label: `${agent} (agent’s face)`, avatar: null },
+    { id: null, label: forAgent ? `${agent}’s own face` : `${agent} (agent’s face)`, avatar: null },
     ...avatars.map((a) => ({ id: a.id, label: a.name, avatar: a }))
   ]
 
@@ -571,7 +579,7 @@ export function AvatarPicker({
   return (
     <div ref={box} className="av-pop" role="dialog" aria-labelledby={headId}>
       <div className="av-pop-head" id={headId}>
-        Chat avatar
+        {forAgent ? `${agent}’s icon` : 'Chat avatar'}
       </div>
       <div className="av-pop-list" role="radiogroup" aria-labelledby={headId}>
         {options.map((o, i) => {
@@ -630,18 +638,21 @@ export function AvatarPickerButton({
   taskId,
   agent,
   agentColor,
-  state = 'idle'
+  state = 'idle',
+  forAgent = false
 }: {
   api: EngineClient | null
   taskId: string
   agent: string
   agentColor: string
   state?: AvatarState
+  /** The button changes the agent's own icon, not this chat's face (decisions §102.6). */
+  forAgent?: boolean
 }): React.JSX.Element {
-  const { avatarOf } = useAvatars(api)
+  const { avatarOf, agentAvatar } = useAvatars(api)
   const [open, setOpen] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const avatar = avatarOf(taskId)
+  const avatar = forAgent ? agentAvatar(agent) : avatarOf(taskId, agent)
   return (
     <span className="av-anchor">
       <button
@@ -650,7 +661,11 @@ export function AvatarPickerButton({
         className="av-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`Chat avatar: ${avatar ? avatar.name : agent}. Change`}
+        aria-label={
+          forAgent
+            ? `${agent}’s icon: ${avatar ? avatar.name : 'its own face'}. Change`
+            : `Chat avatar: ${avatar ? avatar.name : agent}. Change`
+        }
         // The picker closes on a press outside it; this press toggles it instead.
         onPointerDown={(e) => open && e.stopPropagation()}
         onClick={() => setOpen((o) => !o)}
@@ -670,6 +685,7 @@ export function AvatarPickerButton({
           taskId={taskId}
           agent={agent}
           agentColor={agentColor}
+          forAgent={forAgent}
           onClose={() => {
             setOpen(false)
             trigger.current?.focus()

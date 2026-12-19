@@ -50,3 +50,7 @@ Downloaded on first use, pinned and checked against hashes in `src/engine/lib/co
 | Playwright's Firefox build ([microsoft/playwright](https://github.com/microsoft/playwright)) | MPL 2.0 (Firefox) | Tests apps in Firefox | revision 1572 (Firefox 159.0), from `playwright-core` 1.65.1 |
 | Playwright's WebKit build | LGPL 2 and BSD (WebKit, JavaScriptCore) | Tests apps in WebKit, close to Safari | revision 2388 (WebKit 27.2) |
 | Playwright's ffmpeg build | LGPL 2.1 (`COPYING.LGPLv2.1` in the download) | Comes with the browsers; Playwright uses it for videos, we don't | revision 1013 |
+
+## Model company marks (not copied from anywhere)
+
+The model menu in the chat shows a small mark beside each model: a rounded tile in one colour with one or two letters (`src/shared/model-vendors.ts`, drawn by `VendorMark` in `src/renderer/src/ChatControls.tsx`). They are our own and are not the companies' logos: no logo file, icon set or trademarked shape is used, so there is nothing to licence. The company's name is written beside each mark. Using the companies' real logos would need each company's brand rules checked first; that is a decision for the owner (19 Dec 2026).

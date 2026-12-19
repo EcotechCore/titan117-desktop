@@ -283,31 +283,56 @@ namespace Titan117.Computer
         /** What the bar asks while nothing happens, when it isn't "you took over". */
         string asking;
 
+        // The bar follows the app's design rules (decisions §102.5): a white sheet with a hairline,
+        // never black. Stop is quiet red words on white; Continue is the one filled button.
+        static readonly Color Sheet = Color.FromArgb(255, 255, 255);
+        static readonly Color Hairline = Color.FromArgb(218, 220, 224);
+        static readonly Color Ink = Color.FromArgb(31, 31, 31);
+        static readonly Color Soft = Color.FromArgb(95, 99, 104);
+        static readonly Color Action = Color.FromArgb(31, 106, 224);
+        static readonly Color ActionOver = Color.FromArgb(26, 95, 208);
+        static readonly Color Bad = Color.FromArgb(180, 35, 24);
+        static readonly Color BadBg = Color.FromArgb(253, 238, 238);
+        static readonly Color BadLine = Color.FromArgb(243, 196, 191);
+        const int BarHeight = 44;
+        const int ButtonHeight = 28;
+
         public Bar()
         {
             FormBorderStyle = FormBorderStyle.None;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.Manual;
-            BackColor = Color.FromArgb(32, 33, 36);
-            Font = new Font("Segoe UI", 10f);
-            Height = 40;
-            label.ForeColor = Color.White;
+            BackColor = Sheet;
+            DoubleBuffered = true;
+            Font = new Font("Segoe UI", 9.75f);
+            Height = BarHeight;
+            label.ForeColor = Ink;
+            label.BackColor = Sheet;
             label.AutoSize = true;
-            label.Location = new Point(16, 10);
+            label.Location = new Point(34, 12);
             stop.Text = "Stop";
             stop.FlatStyle = FlatStyle.Flat;
-            stop.ForeColor = Color.White;
-            stop.BackColor = Color.FromArgb(217, 48, 37);
-            stop.FlatAppearance.BorderSize = 0;
-            stop.Size = new Size(64, 26);
+            stop.ForeColor = Bad;
+            stop.BackColor = Sheet;
+            stop.Font = new Font("Segoe UI Semibold", 9.5f);
+            stop.FlatAppearance.BorderSize = 1;
+            stop.FlatAppearance.BorderColor = BadLine;
+            stop.FlatAppearance.MouseOverBackColor = BadBg;
+            stop.FlatAppearance.MouseDownBackColor = BadBg;
+            stop.Size = new Size(64, ButtonHeight);
+            stop.Cursor = Cursors.Hand;
             stop.TabStop = false;
             stop.Click += delegate { Program.BarButton(stopEvent); };
             go.Text = "Continue";
             go.FlatStyle = FlatStyle.Flat;
             go.ForeColor = Color.White;
-            go.BackColor = Color.FromArgb(60, 64, 67);
+            go.BackColor = Action;
+            go.Font = new Font("Segoe UI Semibold", 9.5f);
             go.FlatAppearance.BorderSize = 0;
-            go.Size = new Size(88, 26);
+            go.FlatAppearance.MouseOverBackColor = ActionOver;
+            go.FlatAppearance.MouseDownBackColor = ActionOver;
+            go.Size = new Size(92, ButtonHeight);
+            go.Cursor = Cursors.Hand;
             go.TabStop = false;
             go.Visible = false;
             go.Click += delegate
@@ -319,6 +344,18 @@ namespace Titan117.Computer
             Controls.Add(label);
             Controls.Add(go);
             Controls.Add(stop);
+        }
+
+        /** The hairline around the sheet, and Titan's dot in front of the words. */
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            Graphics g = e.Graphics;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (Pen line = new Pen(Hairline))
+                g.DrawRectangle(line, 0, 0, Width - 1, Height - 1);
+            using (SolidBrush dot = new SolidBrush(go.Visible ? Soft : Action))
+                g.FillEllipse(dot, 16, (Height - 9) / 2, 9, 9);
         }
 
         protected override bool ShowWithoutActivation { get { return true; } }
@@ -337,6 +374,16 @@ namespace Titan117.Computer
         {
             base.OnHandleCreated(e);
             Native.SetWindowDisplayAffinity(Handle, Native.WDA_EXCLUDEFROMCAPTURE);
+            // Rounded corners and a soft edge where Windows draws them (Windows 11); older
+            // Windows keeps the square sheet with its hairline.
+            try
+            {
+                int round = Native.DWMWCP_ROUND;
+                Native.DwmSetWindowAttribute(Handle, Native.DWMWA_WINDOW_CORNER_PREFERENCE, ref round, 4);
+                int edge = Hairline.R | (Hairline.G << 8) | (Hairline.B << 16);
+                Native.DwmSetWindowAttribute(Handle, Native.DWMWA_BORDER_COLOR, ref edge, 4);
+            }
+            catch (Exception) { }
         }
 
         public string Using { get { return using_; } }
@@ -381,11 +428,14 @@ namespace Titan117.Computer
             if (string.IsNullOrEmpty(text)) { Hide(); return; }
             label.Text = paused ? (asking ?? "Paused: you took over") : stopEvent == "stop" ? text + "  ·  Esc twice stops it" : text;
             go.Visible = paused;
-            Width = label.PreferredWidth + 16 + 24 + stop.Width + 12 + (paused ? go.Width + 8 : 0);
-            stop.Location = new Point(Width - stop.Width - 8, 7);
-            go.Location = new Point(stop.Left - go.Width - 8, 7);
+            Width = 34 + label.PreferredWidth + 20 + stop.Width + 8 + (paused ? go.Width + 8 : 0);
+            int top = (BarHeight - ButtonHeight) / 2;
+            // Stop keeps its place at the end; Continue, the thing to press, sits before it.
+            stop.Location = new Point(Width - stop.Width - 8, top);
+            go.Location = new Point(stop.Left - go.Width - 8, top);
+            Invalidate();
             Rectangle screen = Screen.PrimaryScreen.WorkingArea;
-            Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + 6);
+            Location = new Point(screen.Left + (screen.Width - Width) / 2, screen.Top + 8);
             if (!Visible) Show();
             TopMost = true;
         }

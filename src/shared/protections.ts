@@ -121,3 +121,47 @@ export function checkProtections(raw: unknown): Partial<Protections> | null {
 
 /** How the activity log names an approval that was not asked for. */
 export const NOT_ASKED = 'not asked (this protection is off in Settings)'
+
+/**
+ * The ask level, as the chat shows and changes it (decisions §102.3): three plain choices
+ * over two of the switches. Everything else stays in Settings → Protections.
+ *
+ * - `changes`: asks before it changes, runs or sends anything, and before paying, ordering
+ *   and deleting.
+ * - `loss`: asks only before paying, ordering and deleting (the default).
+ * - `none`: asks about neither. It can't be chosen in the chat: lowering the last ask is
+ *   done in Settings, where what it means is written out.
+ */
+export type AskLevel = 'changes' | 'loss' | 'none'
+
+export const ASK_LEVELS: { id: AskLevel; label: string; detail: string }[] = [
+  {
+    id: 'changes',
+    label: 'Asks before changes',
+    detail:
+      'A card before Titan changes files, runs commands, sends or posts, and before paying, ordering and deleting.'
+  },
+  {
+    id: 'loss',
+    label: 'Asks before paying and deleting',
+    detail: 'Titan works without stopping. It still asks before paying, ordering and deleting.'
+  }
+]
+
+export function askLevelOf(p: Protections): AskLevel {
+  if (p.approvals) return 'changes'
+  return p.payOrderDelete ? 'loss' : 'none'
+}
+
+/** What the chat's label says for a level. */
+export function askLevelLabel(level: AskLevel): string {
+  return level === 'none' ? 'Doesn’t ask' : ASK_LEVELS.find((l) => l.id === level)!.label
+}
+
+/**
+ * The switches a level chosen in the chat sets. Choosing one there never switches the ask
+ * before paying, ordering and deleting off: both choices leave it on.
+ */
+export function askLevelChange(level: Exclude<AskLevel, 'none'>): Partial<Protections> {
+  return { approvals: level === 'changes', payOrderDelete: true }
+}

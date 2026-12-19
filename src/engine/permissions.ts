@@ -211,6 +211,12 @@ export interface PermissionLayer {
   userWrote(taskId: string, text: string): void
   /** Keep passages of private content the task was given (memory in the prompt) from leaving. */
   sawPrivate(taskId: string, text: string, source: string, quiet?: boolean): void
+  /**
+   * The user asked for Titan's browser again from the chat (decisions §102.7), while the
+   * task waits for them: the task's page comes to the front, reopened at its last address
+   * when they had closed it. Only while the task is using the browser.
+   */
+  showBrowser(taskId: string): Promise<{ url: string }>
   /** The task ended: let go of its browser page. */
   /** `how`: for Titan's mark on the screen when the task used desktop apps (decisions §92.4). */
   release(taskId: string, how?: 'done' | 'error'): Promise<void>
@@ -323,6 +329,8 @@ export interface TeamService {
     ctx: CallContext,
     input: import('./tools/lib/define-tool').NewAgent
   ): import('../shared/protocol').AgentDef
+  /** Hand the whole chat to another agent (decisions §102.5); returns that agent's name. */
+  handOver(ctx: CallContext, agent: string, why: string): string
 }
 
 /**
@@ -386,6 +394,17 @@ function needService<T>(value: T | undefined, what: string): T {
   return value
 }
 
+/**
+ * The allowed folders a task in an environment may use (decisions §102.2): only folders
+ * that are both allowed and in the environment, in the environment's order. Never one that
+ * isn't allowed, so an environment can't widen anything.
+ */
+export function narrowAllowed(allowed: string[], chosen: string[]): string[] {
+  const same = (a: string, b: string): boolean =>
+    process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b
+  return chosen.flatMap((c) => allowed.filter((a) => same(a, c)).slice(0, 1))
+}
+
 export function createPermissionLayer(deps: {
   tools: ToolRegistry
   store: Store
@@ -399,8 +418,26 @@ export function createPermissionLayer(deps: {
    * default is none; a layer not told assumes them all.
    */
   protections?: () => Protections
+  /**
+   * The folders of a task's environment (decisions §102.2), or null when it has none. A
+   * task in an environment may use only those of the allowed folders: it only ever narrows.
+   */
+  taskFolders?: (taskId: string) => string[] | null
 }): PermissionLayer {
   const { tools, store, log } = deps
+  /**
+   * The folder policy for one task: the allowed folders, narrowed to its environment's when
+   * it has one (decisions §102.2). A part works where its task does. With the "folders"
+   * protection off a path may be anywhere, as the user chose; "." still means the
+   * environment's first folder.
+   */
+  const foldersFor = (taskId: string): FolderPolicy => {
+    const policy = deps.folders()
+    const own = store.getTask(taskId)?.parentId ?? taskId
+    const chosen = deps.taskFolders?.(own)
+    if (!chosen) return policy
+    return { ...policy, allowed: narrowAllowed(policy.allowed, chosen) }
+  }
   const protections = (): Protections => deps.protections?.() ?? ALL_PROTECTIONS
   const services = deps.services ?? {}
   const waiting = new Map<string, Waiting>()
@@ -702,7 +739,7 @@ export function createPermissionLayer(deps: {
     const state = stateOf(ctx.taskId)
     // Reading inside a local-models-only folder keeps this task on local models (7.7).
     const markLocalOnly = (): void => services.localOnlyTasks?.add(ctx.taskId)
-    const policy = { ...deps.folders(), onLocalOnly: markLocalOnly }
+    const policy = { ...foldersFor(ctx.taskId), onLocalOnly: markLocalOnly }
     const files = createFileAccess(policy, p.folders)
 
     const ask = async (
@@ -724,7 +761,12 @@ export function createPermissionLayer(deps: {
       // are raised by the desktop service only while that protection is on, or in a task a
       // paired device started (decisions §99), so they are always shown here.
       const protects: ProtectionKey | ProtectionKey[] | undefined =
-        ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it' || kind === 'always'
+        ruled?.ask ||
+        kind === 'pause' ||
+        kind === 'wait' ||
+        kind === 'do-it' ||
+        kind === 'always' ||
+        kind === 'user'
           ? undefined
           : kind === 'plan' || kind === 'app'
             ? 'computerPlan'
@@ -756,6 +798,11 @@ export function createPermissionLayer(deps: {
           ...(kind === 'wait' ? { buttons: { yes: 'Go on', no: 'Stop' } } : {}),
           // After a preview the card comes back with Do it and Cancel (decisions §92.5).
           ...(kind === 'do-it' ? { buttons: { yes: 'Do it', no: 'Cancel' } } : {}),
+          // The user's own turn in Titan's browser (decisions §102.7): the card says when
+          // they are done, and the window can bring the browser back if they closed it.
+          ...(kind === 'user'
+            ? { buttons: { yes: 'Done, go on', no: 'Stop' }, browser: true }
+            : {}),
           ...(preview ? { buttons: { preview: 'Show me first' } } : {})
         },
         ...(preview ? { preview: true } : {}),
@@ -826,7 +873,7 @@ export function createPermissionLayer(deps: {
 
     const shell: ShellAccess = p.shell
       ? createShell({
-          policy: () => ({ ...deps.folders(), onLocalOnly: markLocalOnly }),
+          policy: () => ({ ...foldersFor(ctx.taskId), onLocalOnly: markLocalOnly }),
           scratchRoot: needService(services.scratchRoot, 'The shell'),
           taskId: ctx.taskId,
           signal: ctx.signal,
@@ -918,6 +965,9 @@ export function createPermissionLayer(deps: {
           create(input) {
             if (p.team !== 'build') throw new PermissionError('This tool may not make agents.')
             return needService(services.team, 'Making agents').create(ctx, input)
+          },
+          handOver(agent, why) {
+            return needService(services.team, 'Agents working together').handOver(ctx, agent, why)
           }
         }
       : denied<TeamAccess>('other agents')
@@ -2052,6 +2102,12 @@ export function createPermissionLayer(deps: {
 
     sawPrivate(taskId, text, source, quiet) {
       stateOf(taskId).privacy.saw(text, source, quiet)
+    },
+
+    async showBrowser(taskId) {
+      const browser = needService(services.browser, 'The browser')
+      if (!browser.show) throw new PermissionError('The browser can’t be brought back here.')
+      return browser.show(taskId)
     },
 
     async release(taskId, how) {

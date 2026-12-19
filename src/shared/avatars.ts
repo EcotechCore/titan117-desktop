@@ -171,6 +171,35 @@ export function readChatAvatars(input: unknown): Record<string, string> {
   return out
 }
 
+/** At most this many agents wear one of your avatars. */
+export const MAX_AGENT_AVATARS = 200
+
+/** An agent's name as a key: what the Agents screen allows, never a path or a control character. */
+export function isAgentName(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length >= 1 &&
+    value.length <= 80 &&
+    value === value.trim() &&
+    // eslint-disable-next-line no-control-regex
+    !/[\u0000-\u001f]/.test(value) &&
+    value !== '__proto__'
+  )
+}
+
+/** Which agent wears which avatar (decisions §102.6): agent name → avatar id. */
+export function readAgentAvatars(input: unknown): Record<string, string> {
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return {}
+  const out: Record<string, string> = {}
+  let n = 0
+  for (const [agent, avatar] of Object.entries(input as Record<string, unknown>)) {
+    if (!isAgentName(agent) || typeof avatar !== 'string' || !AVATAR_ID.test(avatar)) continue
+    out[agent] = avatar
+    if (++n >= MAX_AGENT_AVATARS) break
+  }
+  return out
+}
+
 export function isTaskId(value: unknown): value is string {
   return typeof value === 'string' && TASK_ID.test(value)
 }

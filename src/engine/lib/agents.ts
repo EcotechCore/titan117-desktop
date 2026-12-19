@@ -629,6 +629,8 @@ export function agentMayUse(
   if (group === 'team') {
     if (options.isPart || !def.manager) return false
     if (tool.name === 'agent_create') return def.builtIn && def.name === TITAN
+    // Only Titan hands a whole chat to another agent (decisions §102.5).
+    if (tool.name === 'agent_hand_over') return def.builtIn && def.name === TITAN
     // Only Titan inspects, installs and rolls back add-ons (decisions §66.5).
     if (tool.permissions.addons === 'manage') return def.builtIn && def.name === TITAN
     return true

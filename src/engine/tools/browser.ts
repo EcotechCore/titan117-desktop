@@ -59,7 +59,7 @@ function show(view: PageView): string {
     `Page: ${view.title || '(no title)'}`,
     `Address: ${view.url}`,
     view.captcha
-      ? 'This page shows a CAPTCHA. Do not try to solve it: stop and ask the user to complete it in the browser window, then continue.'
+      ? 'This page shows a CAPTCHA. Do not try to solve it: call browser_wait_for_user so the user completes it in the browser window, then continue.'
       : '',
     '',
     view.text,
@@ -301,7 +301,55 @@ export const browserBack = defineTool<Record<string, never>>({
   }
 })
 
+export const browserWaitForUser = defineTool<{ what: string }>({
+  name: 'browser_wait_for_user',
+  description:
+    'Hand the current page to the user and wait: for signing in, typing a name, a password or a code, or completing a CAPTCHA, which only they do. The browser window stays open and the chat shows a card; when they press Done you get the page as it is then. If they closed the window by mistake they can open it again from the card. Never ask them to type a password or a code into the chat.',
+  params: {
+    type: 'object',
+    properties: {
+      what: {
+        type: 'string',
+        description: 'What the user should do on the page, in one short sentence.'
+      }
+    },
+    required: ['what']
+  },
+  risk: 'read',
+  permissions: { browser: true },
+  laptopOnly: true,
+  untrustedOutput: true,
+  describe: (input) => `Wait for you in the browser: ${String(input.what ?? '').slice(0, 120)}`,
+  async run(input, ctx) {
+    const what = String(input.what ?? '')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .slice(0, 200)
+    if (what.length < 3) throw new PermissionError('Say what the user should do on the page.')
+    // The page is there before the card is: the user has something to look at.
+    const before = await ctx.browser.view()
+    const host = (() => {
+      try {
+        return new URL(before.url).hostname
+      } catch {
+        return 'the page'
+      }
+    })()
+    const done = await ctx.ask(
+      `Your turn in Titan’s browser (${host}): ${what} Titan types nothing while it waits. Press Done when you have finished.`,
+      'user'
+    )
+    if (!done) throw new PermissionError('You stopped here, so the task did not go on.')
+    const view = await ctx.browser.view()
+    return {
+      output: `The user says they are done. The page now:\n\n${show(view)}`,
+      summary: `You finished your part on ${view.url}`
+    }
+  }
+})
+
 export const browserTools = [
+  browserWaitForUser,
   browserOpen,
   browserView,
   browserClick,

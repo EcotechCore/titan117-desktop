@@ -191,3 +191,19 @@ export function contextUse(
 export function tokensLabel(n: number): string {
   return n >= 1000 ? `${Math.round(n / 1000)}k` : String(n)
 }
+
+/**
+ * The hand-over a chat is in now (decisions §102.3): the note of Titan handing it to the
+ * agent that has it, unless the user switched the agent themself since. Null for a chat
+ * Titan has, and for a part of a task.
+ */
+export function handOverOf(task: Task, activity: Activity[]): Activity | null {
+  if (task.agent === 'Titan' || task.parentId) return null
+  for (let i = activity.length - 1; i >= 0; i--) {
+    const a = activity[i]!
+    if (a.kind !== 'task') continue
+    if (a.tool === 'agent_hand_over') return a.agent === task.agent ? a : null
+    if (a.summary.startsWith('You switched this chat')) return null
+  }
+  return null
+}

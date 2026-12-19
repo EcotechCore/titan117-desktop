@@ -24,6 +24,8 @@ import {
   CREDITS_PER_USD,
   FREE_MODEL,
   MAX_PICTURES,
+  isEffort,
+  type Effort,
   type AgentDef,
   type ChatMessage,
   type Task
@@ -112,6 +114,9 @@ export function folderOfCall(input: Record<string, unknown>, folders: string[]):
 
 export const AGENT = TITAN
 
+/** The tool Titan hands a chat over with (decisions §102.5); the log marks the switch with it. */
+export const HAND_OVER_TOOL = 'agent_hand_over'
+
 /** What an agent knows at the start of a run: memory, skills, similar past tasks. */
 export interface PromptContext {
   /** The "folders" protection is off: files anywhere on the laptop may be used. */
@@ -128,6 +133,8 @@ export interface PromptContext {
   agent?: AgentDef
   /** The other agents a manager may hand parts to (4.6). */
   team?: { name: string; role: string }[]
+  /** The agents Titan may hand the whole chat to (decisions §102.5): none for any other agent. */
+  handOver?: { name: string; role: string }[]
   /** Not every tool is shown at once (decisions §72). */
   moreTools?: boolean
   /** This run is a part of another agent's task (4.6). */
@@ -204,12 +211,17 @@ export function systemParts(
     "A browser the user names (Edge, Chrome, Firefox, Brave, Opera), or “my browser”, is their own installed app with their own sign-ins: use it through computer use (computer_apps, then computer_plan), never browser_open. browser_open is Titan's own separate browser, with none of their sign-ins: it is for research, for a page that needs clicking when they named no browser, and for when they ask for Titan's browser.",
     'When the user asks to search “in the browser” or on a search engine such as Google or Bing without naming an installed browser, do that search with browser_open instead of web_search, then read the results there.',
     `If computer use is refused with “${NO_DESKTOP}…”, tell the user that one sentence and stop: do not do the task another way.`,
-    'In the browser, never solve CAPTCHAs or hide that you are automated; stop before the final publish, send or pay step and let the user approve it.',
+    'In the browser, never solve CAPTCHAs or hide that you are automated; stop before the final publish, send or pay step and let the user approve it. When a page needs the user themself (to sign in, type a name, a password or a code, or complete a CAPTCHA), call browser_wait_for_user and carry on when they are done; never ask for a password or a code in the chat.',
     'Save to memory what the user tells you about themselves, their company and their preferences (memory_save). Never save keys or passwords.',
     'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check).',
     'Before a kind of task you may have done before, check past_tasks. After finishing a task the user is likely to repeat, offer to save it as a skill (skill_save).',
     UNTRUSTED_RULE
   ]
+  if (context.handOver?.length)
+    lines.push(
+      `When the whole request is plainly one specialist's job, hand the chat to that agent with ${HAND_OVER_TOOL} before you start on it, and say in one sentence why; the user sees the switch and can switch back. Do everyday and mixed requests yourself. The agents you can hand a chat to:`,
+      ...context.handOver.map((a) => `- ${a.name}: ${a.role}`)
+    )
   if (context.moreTools)
     lines.push(
       `You have more tools than the ones shown: get them with ${FIND_TOOL} when a task needs them (its description lists them).`
@@ -321,7 +333,13 @@ export interface Runtime {
      * `desktop`: spoken with the talk key at the laptop (decisions §99). `language`: the
      * language the user chose to speak, as an English name (decisions §100.8).
      */
-    options?: { desktop?: boolean; language?: string }
+    options?: {
+      desktop?: boolean
+      language?: string
+      /** Chosen in the chat (decisions §102): how hard the model thinks, and the environment. */
+      effort?: Effort | null
+      environment?: string | null
+    }
   ): Task
   /**
    * One tool call run as its own task, without a model (a scheduled replay or
@@ -376,7 +394,24 @@ export interface Runtime {
   agentOf(taskId: string): TaskAgent | null
   /** Whether a task's agent may use a tool (scripts' calls check this too). */
   mayUse(taskId: string, toolName: string): boolean
-  send(taskId: string, text: string, model?: string, pictures?: Picture[]): Task
+  /** `effort`: changed in the chat for this and later messages; `null` goes back to the model's own. */
+  send(
+    taskId: string,
+    text: string,
+    model?: string,
+    pictures?: Picture[],
+    options?: { effort?: Effort | null }
+  ): Task
+  /**
+   * Change the agent of a chat (decisions §102.5). `by: 'user'`: chosen in the chat, between
+   * turns. `by: 'agent'`: Titan handed the chat over mid-run; only to an agent that may use
+   * no more than the one handing over. Either way the task's "always" answers are dropped,
+   * the log says who switched and why, and the next step runs with the new agent's own
+   * tools, rules and "always ask" list.
+   */
+  setAgent(taskId: string, agent: string, how: { by: 'user' } | { by: 'agent'; why: string }): Task
+  /** Change a chat's effort or environment between turns (decisions §102.1, §102.2). */
+  setChoices(taskId: string, choices: { effort?: Effort | null; environment?: string | null }): Task
   cancel(taskId: string): void
   isRunning(taskId: string): boolean
   /** The sizes of what the task's last model call carried besides messages (the context meter). */
@@ -446,6 +481,13 @@ export function createRuntime(deps: {
   permissions: PermissionLayer
   tools: ToolRegistry
   folders(): string[]
+  /**
+   * The folders a task may work in (decisions §102.2): its environment's, or every allowed
+   * folder without one. The permission layer enforces the same list; this is for the prompt.
+   */
+  taskFolders?: (taskId: string) => string[]
+  /** Whether an environment with this id exists (decisions §102.2). */
+  environmentExists?: (id: string) => boolean
   /** The protections the user switched on; all of them are assumed when this isn't given. */
   protections?: () => Protections
   memory?: MemoryStore
@@ -559,6 +601,13 @@ export function createRuntime(deps: {
     return { id, mime: picture.mime, width: picture.width, height: picture.height }
   }
 
+  /** Where a task may work: its environment's folders, or every allowed folder (§102.2). */
+  const foldersOf = (taskId: string): string[] => {
+    const task = store.getTask(taskId)
+    // A part works where the task it belongs to does.
+    return deps.taskFolders?.(task?.parentId ?? taskId) ?? deps.folders()
+  }
+
   function agentOf(taskId: string): TaskAgent | null {
     const task = store.getTask(taskId)
     if (!task) return null
@@ -572,6 +621,15 @@ export function createRuntime(deps: {
     return !!agent && !!tool && agentMayUse(agent.def, tool, { isPart: agent.isPart })
   }
 
+  /** The effort chosen for a task (decisions §102.1): a part uses its task's. */
+  function effortOf(taskId: string): Effort | null {
+    const task = store.getTask(taskId)
+    const own = task?.effort
+    if (isEffort(own)) return own
+    const parent = task?.parentId ? store.getTask(task.parentId)?.effort : null
+    return isEffort(parent) ? parent : null
+  }
+
   /** Memory, skills and similar past tasks for this run's instructions. */
   function promptContext(taskId: string, agent: TaskAgent): PromptContext {
     const messages = store.listMessages(taskId).map((m) => m.message)
@@ -583,6 +641,19 @@ export function createRuntime(deps: {
     const language = languages.get(task?.parentId ?? taskId)
     if (language) context.language = language
     if (task?.parentId) context.partOf = store.getTask(task.parentId)?.agent ?? TITAN
+    // Titan may hand the whole chat over (decisions §102.5), only to agents that may do no
+    // more than it does, and never in Show me how.
+    if (def.builtIn && def.name === TITAN && !agent.isPart && deps.agents && task?.mode !== 'guide')
+      context.handOver = deps.agents
+        .list()
+        .filter(
+          (a) =>
+            a.name !== TITAN &&
+            a.tools.every((group) => def.tools.includes(group)) &&
+            (!a.manager || def.manager)
+        )
+        .slice(0, 30)
+        .map((a) => ({ name: a.name, role: a.role }))
     if (def.manager && !agent.isPart && deps.agents)
       context.team = deps.agents
         .list()
@@ -1046,7 +1117,7 @@ export function createRuntime(deps: {
       })
       // The first folder it works in places the task under that folder in the sidebar.
       if (outcome.status === 'done' && !store.getTask(taskId)?.folder) {
-        const folder = folderOfCall(call.input, deps.folders())
+        const folder = folderOfCall(call.input, foldersOf(taskId))
         if (folder) store.updateTask(taskId, { folder })
       }
     }
@@ -1226,7 +1297,7 @@ export function createRuntime(deps: {
 
         const choice = choiceFor(route.source === 'local')
         const off = deps.protections?.()
-        const system = systemParts(deps.folders(), {
+        const system = systemParts(foldersOf(taskId), {
           ...context,
           ...(context ? notesNow(taskId) : {}),
           moreTools: !choice.all,
@@ -1297,6 +1368,8 @@ export function createRuntime(deps: {
             messages,
             pictures: picturesFor(taskId, messages),
             tools: specs,
+            // The effort chosen in the chat (decisions §102.1); a part thinks as its task does.
+            ...(effortOf(taskId) ? { effort: effortOf(taskId)! } : {}),
             signal,
             onHeaders: () => clock?.headers(Date.now()),
             onText: (text, at) => {
@@ -1573,6 +1646,17 @@ export function createRuntime(deps: {
           return finish('done', null)
         }
         lastFailed = stepFailed
+        // Titan handed the chat to another agent (decisions §102.5): this run ends here and
+        // the next step is the new agent's, with its own tools, rules and "always ask" list.
+        if (!loop && !signal.aborted && store.getTask(taskId)?.agent !== agentName) {
+          closed = true
+          writeTimes(lastClock, null)
+          lastClock = turnClock = null
+          instants.delete(taskId)
+          tellSaid(true)
+          frames.delete(taskId)
+          return run(taskId, signal)
+        }
         if (loop) {
           store.log({
             taskId,
@@ -1920,12 +2004,17 @@ export function createRuntime(deps: {
       // An agent with its own model uses it (2.3); otherwise the one chosen in the window.
       const model = def.model ?? chosen
       router.route(model) // refuses an unknown source before anything is stored
+      const environment = options.environment ?? null
+      if (environment && deps.environmentExists && !deps.environmentExists(environment))
+        throw new RuntimeError('BAD_REQUEST', 'That environment is gone. Choose another.')
       const task = store.createTask({
         title: message.split('\n')[0].slice(0, 80),
         agent: def.name,
         model,
         mode: mode === 'research' ? 'research' : mode === 'guide' ? 'guide' : 'normal',
-        ...(options.desktop && mode === 'normal' ? { desktop: true } : {})
+        ...(options.desktop && mode === 'normal' ? { desktop: true } : {}),
+        ...(isEffort(options.effort) ? { effort: options.effort } : {}),
+        ...(environment ? { environment } : {})
       })
       store.log({
         taskId: task.id,
@@ -1947,7 +2036,7 @@ export function createRuntime(deps: {
       return task
     },
 
-    send(taskId, text, model, pictures = []) {
+    send(taskId, text, model, pictures = [], options = {}) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
       const message = clean(text, pictures)
@@ -1969,10 +2058,79 @@ export function createRuntime(deps: {
       const updated = store.updateTask(taskId, {
         status: 'running',
         note: null,
-        ...(model ? { model } : {})
+        ...(model ? { model } : {}),
+        ...(options.effort !== undefined ? { effort: options.effort } : {})
       })
       launch(taskId)
       return updated
+    },
+
+    setAgent(taskId, name, how) {
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      if (task.parentId)
+        throw new RuntimeError('BAD_REQUEST', 'A part of a task keeps the agent it was handed to.')
+      if (task.mode === 'guide')
+        throw new RuntimeError('BAD_REQUEST', 'Show me how stays with Titan.')
+      const next = findAgent(name)
+      if (next.name === task.agent) return task
+      if (how.by === 'user') {
+        if (running.has(taskId))
+          throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
+      } else {
+        // Handing over never widens what the task may do: the new agent may use only tool
+        // groups the one handing over has, and hands on only if that one could.
+        const from = agentOf(taskId)?.def
+        const wider =
+          !from ||
+          next.tools.some((group) => !from.tools.includes(group)) ||
+          (next.manager && !from.manager)
+        if (wider)
+          throw new RuntimeError(
+            'BAD_REQUEST',
+            `${next.name} may use tools ${task.agent} isn't given, so only the user can switch this chat to it, in the chat.`
+          )
+      }
+      // "Always in this task" was said to the agent before: the new one asks again.
+      store.clearAllows(taskId)
+      const updated = store.updateTask(taskId, {
+        agent: next.name,
+        // The new agent's own model, if it has one (2.3); otherwise the chat keeps its model.
+        ...(next.model && task.model !== NO_MODEL ? { model: next.model } : {})
+      })
+      store.log({
+        taskId,
+        kind: 'task',
+        agent: next.name,
+        model: null,
+        tool: how.by === 'agent' ? HAND_OVER_TOOL : null,
+        summary:
+          how.by === 'agent'
+            ? `${task.agent} handed this chat to ${next.name}: ${how.why.slice(0, 200)}`
+            : `You switched this chat from ${task.agent} to ${next.name}`,
+        costUsd: 0,
+        approvedBy: how.by === 'user' ? 'you' : null
+      })
+      return updated
+    },
+
+    setChoices(taskId, choices) {
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      if (running.has(taskId))
+        throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
+      const patch: { effort?: Effort | null; environment?: string | null } = {}
+      if (choices.effort !== undefined) patch.effort = choices.effort
+      if (choices.environment !== undefined) {
+        if (
+          choices.environment &&
+          deps.environmentExists &&
+          !deps.environmentExists(choices.environment)
+        )
+          throw new RuntimeError('BAD_REQUEST', 'That environment is gone. Choose another.')
+        patch.environment = choices.environment
+      }
+      return Object.keys(patch).length ? store.updateTask(taskId, patch) : task
     },
 
     runDirect({ title, agent: agentName, text, call, allow = [], followUp, anyAgent }) {

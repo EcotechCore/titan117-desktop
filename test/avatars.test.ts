@@ -201,7 +201,11 @@ describe('the avatar routes', () => {
   const draft = { name: 'Ledger', shape: 'nuage', color: 'violet', face: 'fier', finish: 'glow' }
 
   it('list, save, change, put on a chat and delete', async () => {
-    expect((await call(engine, 'GET', '/v1/avatars')).body).toEqual({ avatars: [], chats: {} })
+    expect((await call(engine, 'GET', '/v1/avatars')).body).toEqual({
+      avatars: [],
+      chats: {},
+      agents: {}
+    })
     const made = await call(engine, 'POST', '/v1/avatars', draft)
     expect(made.status).toBe(200)
     const id = made.body.avatar.id as string
@@ -218,7 +222,7 @@ describe('the avatar routes', () => {
     expect((await call(engine, 'GET', '/v1/avatars')).body.chats).toEqual({ [taskId]: id })
 
     const gone = await call(engine, 'DELETE', `/v1/avatars/${id}`)
-    expect(gone.body).toEqual({ ok: true, chats: {} })
+    expect(gone.body).toEqual({ ok: true, chats: {}, agents: {} })
     expect((await call(engine, 'GET', '/v1/avatars')).body.avatars).toEqual([])
   })
 

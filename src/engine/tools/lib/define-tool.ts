@@ -306,6 +306,8 @@ export interface TeamAccess {
   /** Each part runs as its own task with that agent; resolves when all are over. */
   delegate(parts: { agent: string; brief: string }[]): Promise<PartResult[]>
   create(input: NewAgent): import('../../../shared/protocol').AgentDef
+  /** Hand the whole chat to another agent (decisions §102.5); returns that agent's name. */
+  handOver(agent: string, why: string): string
 }
 
 /** The user's own servers (3.15): only the ones they added in the app. */
@@ -529,7 +531,8 @@ export interface ToolResult {
  * `always`: it isn't a protection at all, the user has to do or see something (a recording's
  * pause). Left out: an ordinary approval.
  */
-export type AskWhy = 'loss' | 'always'
+/** `user`: the user does something themself in Titan's browser, then says Done (§102.7). */
+export type AskWhy = 'loss' | 'always' | 'user'
 
 export interface Assessment {
   risk: Risk

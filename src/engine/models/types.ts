@@ -3,7 +3,7 @@
  * in, text and tool calls out. Local models, OpenRouter, and the user's own
  * Anthropic, OpenAI and Google keys all implement it.
  */
-import type { ChatMessage, ToolCall } from '../../shared/protocol'
+import type { ChatMessage, Effort, ToolCall } from '../../shared/protocol'
 import type { ParamSchema } from '../tools/lib/define-tool'
 
 export interface ToolSpec {
@@ -25,6 +25,12 @@ export interface TurnRequest {
    */
   pictures?: Record<string, string>
   tools: ToolSpec[]
+  /**
+   * How hard to think (decisions §102.1), when the user chose it in the chat. Left out, the
+   * model's own default applies. A provider sends it in its own words; if the model answers
+   * that it can't take it, the provider asks again without it. Local models ignore it.
+   */
+  effort?: Effort
   signal: AbortSignal
   /**
    * `at`: where the piece sits in the reply and which attempt it belongs to, when the

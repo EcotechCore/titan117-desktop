@@ -259,4 +259,30 @@ describe.skipIf(!channel)('browser profiles on the real browser', () => {
     expect(kept.text).toContain('marked')
     expect(kept.text).toContain('logged out')
   }, 120_000)
+
+  it('opens the page again where it was when the browser was closed by mistake (decisions §102.7)', async () => {
+    const port = await new Promise<number>((resolve) => {
+      server = createServer((req, res) => res.end(`the page at ${req.url ?? '/'}`))
+      server.listen(0, '127.0.0.1', () => resolve((server!.address() as AddressInfo).port))
+    })
+    const data = tempFolder('titan117-reopen-')
+    host = createBrowserHost({
+      profileDir: join(data, 'browser-profile'),
+      headless: true,
+      channel,
+      agentForTask: () => 'Marketing agent'
+    })
+    // A task that never used the browser has nothing to bring back.
+    await expect(host.show!('idle')).rejects.toThrow(/isn’t using the browser/)
+    const task = host.forTask('waiting', net)
+    expect((await task.open(`http://127.0.0.1:${port}/sign-in`)).text).toContain('/sign-in')
+    // As if the user closed the whole browser window while the task waits for them.
+    await host.closeProfile('own-marketing-agent')
+    const shown = await host.show!('waiting')
+    expect(shown.url).toBe(`http://127.0.0.1:${port}/sign-in`)
+    expect((await task.view()).text).toContain('the page at /sign-in')
+    // When the task ends, nothing is kept: no page comes back for it.
+    await host.release('waiting')
+    await expect(host.show!('waiting')).rejects.toThrow(/isn’t using the browser/)
+  }, 120_000)
 })

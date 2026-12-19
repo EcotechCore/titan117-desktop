@@ -97,6 +97,27 @@ export function createTeamService(deps: {
       })
     },
 
+    handOver(ctx: CallContext, agent: string, why: string): string {
+      const task = store.getTask(ctx.taskId)
+      if (!task) throw new AgentError('No such task.')
+      if (task.parentId) throw new AgentError("A part of a task can't hand the chat over.")
+      if (task.agent !== TITAN) throw new AgentError('Only Titan hands a chat over.')
+      const def = agents.get(agent)
+      if (!def || def.name === TITAN)
+        throw new AgentError(
+          `There is no agent called "${agent}" to hand this chat to. Your team: ${agents
+            .list()
+            .filter((a) => a.name !== TITAN)
+            .map((a) => a.name)
+            .join(', ')}.`
+        )
+      try {
+        return deps.runtime().setAgent(task.id, def.name, { by: 'agent', why }).agent
+      } catch (error) {
+        throw new AgentError((error as Error).message)
+      }
+    },
+
     create(ctx: CallContext, input: NewAgent): AgentDef {
       const task = store.getTask(ctx.taskId)
       if (task?.agent !== TITAN) throw new AgentError('Only Titan makes new agents.')

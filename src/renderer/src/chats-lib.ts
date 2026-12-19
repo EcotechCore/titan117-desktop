@@ -1,9 +1,11 @@
 // Layout v3's Chats list panel (decisions §86.5): which tasks show, in which
 // card, with what last line, and what needs you. Pure, so it's tested
 // (test/chats.test.ts). The panel itself is ChatsPanel in Shell.tsx.
-import type { Approval, Task } from '../../shared/protocol'
-import { folderName } from './format'
-import { groupTasks } from './layout-lib'
+import type { Approval, CloudModel, EngineState, Task, TaskUsage } from '../../shared/protocol'
+import { CLOUD_MODEL_PREFIX, FREE_MODEL } from '../../shared/protocol'
+import { shortModelName } from '../../shared/model-vendors'
+import { folderName, modelName } from './format'
+import { groupTasks, smallUsd } from './layout-lib'
 
 export type ChatsTab = 'all' | 'needs'
 
@@ -137,4 +139,51 @@ export function needsReview(approval: Approval): boolean {
     const v = approval.input[k]
     return typeof v === 'string' && v.trim() !== ''
   })
+}
+
+/** What a chat used, for its row in the list (decisions §102.9). */
+export interface ChatUse {
+  /** How full the model's context is, 0-100; null when the model's size isn't known. */
+  percent: number | null
+  level: 'ok' | 'warn' | 'full'
+  /** "about 12k tokens": said when there is no percentage. */
+  tokens: number
+  /** "$0.042", "free". */
+  cost: string
+  model: string
+  /** Every agent that worked in the chat, the chat's own first. */
+  agents: string[]
+}
+
+/**
+ * A chat's usage line. The context is an estimate (four characters a token, as the meter
+ * beside Send starts from): the list never asks the engine to count each chat.
+ */
+export function chatUse(
+  task: Task,
+  usage: TaskUsage | undefined,
+  cloud: CloudModel[],
+  engine: EngineState | null
+): ChatUse {
+  const tokens = Math.ceil((usage?.chars ?? 0) / 4)
+  const id = task.model.startsWith(CLOUD_MODEL_PREFIX)
+    ? task.model.slice(CLOUD_MODEL_PREFIX.length)
+    : null
+  const known = id ? cloud.find((m) => m.id === id) : undefined
+  const limit = known?.contextLength || null
+  const percent = limit ? Math.min(100, Math.round((tokens / limit) * 100)) : null
+  const others = (usage?.agents ?? []).filter((a) => a !== task.agent)
+  return {
+    percent,
+    level: percent === null || percent < 70 ? 'ok' : percent < 90 ? 'warn' : 'full',
+    tokens,
+    cost: smallUsd(task.costUsd),
+    model:
+      task.model === FREE_MODEL
+        ? 'No AI'
+        : known
+          ? shortModelName(known.name)
+          : modelName(task.model, engine).replace(/^[^/]+\//, ''),
+    agents: [task.agent, ...others]
+  }
 }

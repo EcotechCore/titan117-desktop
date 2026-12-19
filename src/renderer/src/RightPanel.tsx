@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react'
 import type {
   Activity,
   ActivityKind,
+  AgentDef,
   Artifact,
   CloudModel,
   EngineState,
@@ -30,6 +31,7 @@ import {
 import type { RightTab } from './state'
 import type { IconName } from './icons'
 import { Icon } from './ui'
+import { AvatarPickerButton } from './AvatarBuilder'
 
 const STATUS: Record<Task['status'], string> = {
   running: 'Running',
@@ -45,6 +47,9 @@ export function RightPanel({
   cloud,
   detail,
   parts,
+  agents = [],
+  agentsUsed = [],
+  colorOf = () => '#80868b',
   artifactId,
   artifactsChanged,
   tab,
@@ -62,6 +67,10 @@ export function RightPanel({
   detail: TaskDetail | null
   /** Parts of the task handed to other agents (4.6). */
   parts: Task[]
+  /** The team, for each agent's colour and role; and who worked in this chat (§102.6). */
+  agents?: AgentDef[]
+  agentsUsed?: string[]
+  colorOf?(agent: string): string
   /** The artifact open beside the chat (17.1), if any. */
   artifactId: string | null
   artifactsChanged: number
@@ -186,6 +195,9 @@ export function RightPanel({
             engine={engine}
             cloud={cloud}
             parts={parts}
+            agents={agents}
+            agentsUsed={agentsUsed}
+            colorOf={colorOf}
             artifacts={made}
             onArtifact={onArtifact}
             onFile={(path) => onTab(`file:${path}`)}
@@ -306,6 +318,9 @@ function TaskInfo({
   engine,
   cloud,
   parts,
+  agents,
+  agentsUsed,
+  colorOf,
   artifacts,
   onArtifact,
   onFile,
@@ -317,6 +332,9 @@ function TaskInfo({
   engine: EngineState
   cloud: CloudModel[]
   parts: Task[]
+  agents: AgentDef[]
+  agentsUsed: string[]
+  colorOf(agent: string): string
   artifacts: Artifact[]
   onArtifact(id: string): void
   onFile(path: string): void
@@ -332,6 +350,8 @@ function TaskInfo({
   const share = view.percent
   const files = filesMade(detail.messages)
   const sites = sitesReached(detail.messages)
+  // Who worked here: the agent that has the chat, then the others in the order they joined.
+  const team = [task.agent, ...agentsUsed.filter((a) => a !== task.agent)]
   const errorRef = task.status === 'error' ? /ref ([0-9a-f]{8})/.exec(task.note ?? '')?.[1] : null
 
   return (
@@ -345,10 +365,9 @@ function TaskInfo({
         {folder && <span className="faint">allowed folder</span>}
       </div>
       <div className="kv">
-        <Icon name="users" />
-        <span className="grow">
-          {task.agent} · {modelName(task.model, engine)}
-        </span>
+        <Icon name="model" />
+        <span className="grow">{modelName(task.model, engine)}</span>
+        {task.effort && <span className="faint">{task.effort} effort</span>}
       </div>
       <div className="kv">
         <span className="kv-key">Context</span>
@@ -389,6 +408,34 @@ function TaskInfo({
           Send a report about this
         </button>
       )}
+
+      <p className="info-label">{team.length > 1 ? 'Agents in this chat' : 'Agent'}</p>
+      <ul className="info-agents">
+        {team.map((name) => {
+          const def = agents.find((a) => a.name === name)
+          return (
+            <li key={name} className="info-agent">
+              <AvatarPickerButton
+                api={client}
+                taskId={task.id}
+                agent={name}
+                agentColor={colorOf(name)}
+                forAgent
+              />
+              <span className="info-agent-text">
+                <span className="info-agent-name">
+                  {name}
+                  {name === task.agent && team.length > 1 && (
+                    <span className="faint"> · has the chat now</span>
+                  )}
+                </span>
+                {def?.role && <span className="info-agent-role">{def.role}</span>}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      <p className="hint info-agents-hint">Click a face to change that agent’s icon.</p>
 
       <p className="info-label">Made</p>
       {files.length === 0 && artifacts.length === 0 && <p className="hint">Nothing yet.</p>}

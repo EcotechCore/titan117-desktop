@@ -7,6 +7,7 @@ import { useState } from 'react'
 import {
   playSound,
   readSoundSettings,
+  SOUND_AREAS,
   saveSoundSettings,
   type SoundName,
   type SoundSettings
@@ -40,7 +41,8 @@ export function SoundRow(): React.JSX.Element {
       <div className="row-main">
         <p className="row-title">Sound</p>
         <p className="muted">
-          Quiet sounds made on this laptop. Never on hover or on each key you type.
+          Quiet sounds made on this laptop: a tap on every button, a toggle on a switch. Never on
+          hover or on each key you type.
         </p>
         <label className="choice sound-choice" data-sound="none">
           <input
@@ -52,6 +54,31 @@ export function SoundRow(): React.JSX.Element {
           />{' '}
           Sound on actions (buttons, switches, sending)
         </label>
+        {sound.actions && (
+          <fieldset className="sound-areas">
+            <legend className="muted">Where buttons make a sound</legend>
+            {SOUND_AREAS.map((area) => (
+              <label
+                key={area.id}
+                className="choice sound-area"
+                data-sound="none"
+                title={area.detail}
+              >
+                <input
+                  type="checkbox"
+                  checked={sound.areas[area.id]}
+                  onChange={(e) =>
+                    change(
+                      { areas: { ...sound.areas, [area.id]: e.target.checked } },
+                      e.target.checked ? 'tap' : undefined
+                    )
+                  }
+                />{' '}
+                {area.label}
+              </label>
+            ))}
+          </fieldset>
+        )}
         <label className="choice sound-choice" data-sound="none">
           <input
             type="checkbox"

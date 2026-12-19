@@ -253,24 +253,39 @@ export function createAnthropic(deps: {
           request.system,
           tools.map((t) => ('name' in t ? t : { ...t, name: t.type }))
         )
-        const stream = anthropic.messages.stream(
-          {
-            model: request.model,
-            max_tokens: MAX_TOKENS,
-            // A one-off question without tools isn't worth the price of writing a cache.
-            system: tools.length
-              ? cachedSystem(request.system, request.stableSystem)
-              : request.system,
-            messages: tools.length
-              ? cachedMessages(toAnthropic(request.messages, prefix, request.pictures, toolset))
-              : toAnthropic(request.messages, prefix, request.pictures),
-            ...(tools.length ? { tools } : {})
-          },
-          { signal: request.signal }
-        )
-        stream.on('connect', () => request.onHeaders?.())
-        stream.on('text', (delta) => request.onText(delta))
-        const message = await stream.finalMessage()
+        const ask = (effort: TurnRequest['effort']): Promise<Anthropic.Message> => {
+          const stream = anthropic.messages.stream(
+            {
+              model: request.model,
+              max_tokens: MAX_TOKENS,
+              // A one-off question without tools isn't worth the price of writing a cache.
+              system: tools.length
+                ? cachedSystem(request.system, request.stableSystem)
+                : request.system,
+              messages: tools.length
+                ? cachedMessages(toAnthropic(request.messages, prefix, request.pictures, toolset))
+                : toAnthropic(request.messages, prefix, request.pictures),
+              ...(tools.length ? { tools } : {}),
+              // The effort chosen in the chat (decisions §102.1), in Claude's own words.
+              ...(effort ? { output_config: { effort } } : {})
+            },
+            { signal: request.signal }
+          )
+          stream.on('connect', () => request.onHeaders?.())
+          stream.on('text', (delta) => request.onText(delta))
+          return stream.finalMessage()
+        }
+        // A model that can't take an effort refuses the request before it writes anything:
+        // the step is asked again without it, so choosing an effort never breaks a task.
+        const message = await ask(request.effort).catch((error: unknown) => {
+          if (
+            request.effort &&
+            error instanceof Anthropic.BadRequestError &&
+            !request.signal.aborted
+          )
+            return ask(undefined)
+          throw error
+        })
 
         const toolCalls: ToolCall[] = message.content.flatMap((b): ToolCall[] => {
           if (b.type !== 'tool_use') return []

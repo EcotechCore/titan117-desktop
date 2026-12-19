@@ -83,6 +83,13 @@ export interface BrowserHost {
   /** Close one profile's window so its folder can be wiped. Other profiles stay. */
   closeProfile?(profileId: string): Promise<void>
   /**
+   * Bring a task's page to the front for the user (decisions §102.7): when they closed it
+   * by mistake while the task waits for them, it opens again at the address it was on. Only
+   * for a task that is using the browser now; the page stays behind the task's own network
+   * policy, and nothing is typed or clicked here.
+   */
+  show?(taskId: string): Promise<{ url: string }>
+  /**
    * The user records their own steps (8.2): a page they drive themselves.
    * The recording stays on that profile. One recording at a time.
    * `profileId` is omitted for Titan's default profile.
@@ -216,6 +223,8 @@ export function createBrowserHost(options: {
   const taskProfile = new Map<string, string>()
   const namedNames = new Map<string, string>()
   const pages = new Map<string, Page>()
+  /** The address each task's page was last on, to open it again if the user closed it. */
+  const lastUrls = new Map<string, string>()
   const nets = new Map<string, TaskNet>()
   /**
    * Saved logins a task's replay filled in (8.5). A password may leave only in a
@@ -365,6 +374,17 @@ export function createBrowserHost(options: {
       ctx.pages().find((p) => ![...pages.values()].includes(p) && p.url() === 'about:blank') ??
       (await ctx.newPage())
     pages.set(taskId, page)
+    page.on('framenavigated', (frame) => {
+      if (frame === page.mainFrame() && /^https?:/i.test(frame.url()))
+        lastUrls.set(taskId, frame.url())
+    })
+    // The page the task was on was closed (by the user, by mistake): the new one opens
+    // where it was (decisions §102.7). The request passes the task's network policy again.
+    const last = lastUrls.get(taskId)
+    if (last && nets.has(taskId))
+      await page.goto(last, { waitUntil: 'domcontentloaded', timeout: 30_000 }).catch(() => {
+        // It can't be reached now: the task reads the page as it is and says so.
+      })
     return page
   }
 
@@ -555,8 +575,15 @@ export function createBrowserHost(options: {
       noteStoppedRecording(profileId, url)
       return { url, events: [...events], profile: profileId }
     },
+    async show(taskId) {
+      if (!nets.has(taskId)) throw new PermissionError('This task isn’t using the browser now.')
+      const page = await pageFor(taskId)
+      await page.bringToFront().catch(() => undefined)
+      return { url: page.url() }
+    },
     async release(taskId) {
       nets.delete(taskId)
+      lastUrls.delete(taskId)
       usedLogins.delete(taskId)
       const page = pages.get(taskId)
       pages.delete(taskId)

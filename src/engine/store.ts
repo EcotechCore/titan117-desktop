@@ -18,8 +18,10 @@ import type {
   StoredMessage,
   Task,
   TaskOrigin,
-  TaskStatus
+  TaskStatus,
+  TaskUsage
 } from '../shared/protocol'
+import { isEffort, type Effort } from '../shared/protocol'
 import type { Db } from './lib/db'
 import type { Picture } from './lib/pictures'
 import { redact, redactDeep } from './redact'
@@ -47,6 +49,8 @@ function toTask(r: Row): Task {
         ? r.started_from
         : null,
     ...(r.desktop === 1 ? { desktop: true } : {}),
+    ...(isEffort(r.effort) ? { effort: r.effort } : {}),
+    ...(typeof r.environment === 'string' && r.environment ? { environment: r.environment } : {}),
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number
   }
@@ -108,6 +112,9 @@ export interface Store {
     parentId?: string | null
     /** A desktop task (decisions §99). */
     desktop?: boolean
+    /** Chosen in the chat (decisions §102): the effort and the environment. */
+    effort?: Effort | null
+    environment?: string | null
   }): Task
   /** Where a task was started, when not at the laptop (decisions §89.6). Set once, as it starts. */
   markStartedFrom(id: string, from: TaskOrigin): void
@@ -119,6 +126,11 @@ export interface Store {
    * text yet are left out. Already redacted, as every stored message is.
    */
   lastTexts(taskIds: string[]): Record<string, string>
+  /**
+   * What each listed task used, for the Chats list (decisions §102.9): the size of its
+   * messages and every agent that worked in it or in a part of it. Sizes and names only.
+   */
+  usage(taskIds: string[]): Record<string, TaskUsage>
   /** The parts of a task handed to other agents (4.6). */
   listParts(taskId: string): Task[]
   /** The message bus between agents (4.7). */
@@ -126,7 +138,20 @@ export interface Store {
   listAgentMessages(rootTaskId: string): AgentMessage[]
   updateTask(
     id: string,
-    patch: Partial<Pick<Task, 'status' | 'note' | 'model' | 'steps' | 'costUsd' | 'folder'>>
+    patch: Partial<
+      Pick<
+        Task,
+        | 'status'
+        | 'note'
+        | 'model'
+        | 'steps'
+        | 'costUsd'
+        | 'folder'
+        | 'agent'
+        | 'effort'
+        | 'environment'
+      >
+    >
   ): Task
   addMessage(taskId: string, message: ChatMessage): StoredMessage
   listMessages(taskId: string): StoredMessage[]
@@ -227,12 +252,12 @@ export const INTERRUPTED_NOTE = 'The app closed while this task was running.'
 
 export function createStore(db: Db, emit: Emit): Store {
   const store: Store = {
-    createTask({ title, agent, model, mode, parentId, desktop }) {
+    createTask({ title, agent, model, mode, parentId, desktop, effort, environment }) {
       const now = Date.now()
       const id = randomUUID()
       db.prepare(
-        `insert into tasks (id, title, agent, model, status, mode, parent_id, desktop, created_at, updated_at)
-         values (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`
+        `insert into tasks (id, title, agent, model, status, mode, parent_id, desktop, effort, environment, created_at, updated_at)
+         values (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?, ?, ?)`
       ).run(
         id,
         redact(title).slice(0, 120),
@@ -241,6 +266,8 @@ export function createStore(db: Db, emit: Emit): Store {
         mode ?? 'normal',
         parentId ?? null,
         desktop ? 1 : 0,
+        effort ?? null,
+        environment ?? null,
         now,
         now
       )
@@ -336,12 +363,34 @@ export function createStore(db: Db, emit: Emit): Store {
       }))
     },
 
+    usage(taskIds) {
+      const size = db.prepare(
+        'select coalesce(sum(length(message)), 0) as chars from messages where task_id = ?'
+      )
+      // Who worked: the agents its log names, oldest first, then those of its parts.
+      const worked = db.prepare(
+        `select agent from activity
+         where task_id = ? or task_id in (select id from tasks where parent_id = ?)
+         group by agent order by min(at)`
+      )
+      const out: Record<string, TaskUsage> = {}
+      for (const id of taskIds) {
+        const { chars } = size.get(id) as { chars: number }
+        const agents = (worked.all(id, id) as Row[])
+          .map((r) => r.agent)
+          .filter((a): a is string => typeof a === 'string' && !!a)
+        out[id] = { chars: Number(chars) || 0, agents }
+      }
+      return out
+    },
+
     updateTask(id, patch) {
       const current = store.getTask(id)
       if (!current) throw new Error('No such task.')
       const next = { ...current, ...patch }
       db.prepare(
-        `update tasks set status = ?, note = ?, model = ?, steps = ?, cost_usd = ?, folder = ?, updated_at = ?
+        `update tasks set status = ?, note = ?, model = ?, steps = ?, cost_usd = ?, folder = ?,
+           agent = ?, effort = ?, environment = ?, updated_at = ?
          where id = ?`
       ).run(
         next.status,
@@ -350,6 +399,9 @@ export function createStore(db: Db, emit: Emit): Store {
         next.steps,
         next.costUsd,
         next.folder ?? null,
+        next.agent,
+        next.effort ?? null,
+        next.environment ?? null,
         Date.now(),
         id
       )
