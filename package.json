@@ -63,7 +63,7 @@
     "node-ical": "0.27.7",
     "node-llama-cpp": "3.22.4",
     "pdfjs-dist": "^6.5.438",
-    "playwright-core": "1.65.1",
+    "playwright-core": "1.66.0",
     "postal-mime": "^4.2.1",
     "pptxgenjs": "^4.0.1",
     "quickjs-emscripten-core": "0.32.0",
