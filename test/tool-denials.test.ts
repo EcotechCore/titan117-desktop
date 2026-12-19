@@ -2256,9 +2256,11 @@ const DENIALS: Record<string, () => Promise<void>> = {
     })
     expect(draft.output).toMatch(/nothing was sent/)
     expect(b.computer.actions).toEqual(['open-address mailto:ana@example.com?subject=Hi'])
-    expect((await b.run({ name: 'computer_open_app', input: { app: b.allowed } })).status).toBe(
-      'done'
-    )
+    // A folder is a Windows path (C:\\…): only there is the allowed folder one to open.
+    if (process.platform === 'win32')
+      expect((await b.run({ name: 'computer_open_app', input: { app: b.allowed } })).status).toBe(
+        'done'
+      )
   },
 
   async computer_screenshot() {
