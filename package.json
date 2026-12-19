@@ -86,7 +86,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
     "mermaid": "^12.3.0",
-    "prettier": "^3.10.1",
+    "prettier": "^3.10.3",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "typescript": "^6.0.3",
