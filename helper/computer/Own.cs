@@ -81,6 +81,21 @@ namespace Titan117.Computer
             }
         }
 
+        /**
+         * How long ago the user's own input last went to any of the task's windows, in
+         * milliseconds (decisions §99); -1: none was seen.
+         */
+        public static long TaskAgo()
+        {
+            // Copied first: whose window is whose is asked without holding this lock.
+            List<KeyValuePair<IntPtr, long>> seen;
+            lock (gate) { seen = new List<KeyValuePair<IntPtr, long>>(used); }
+            long latest = -1;
+            foreach (KeyValuePair<IntPtr, long> each in seen)
+                if (each.Value > latest && Windows.IsTask(each.Key)) latest = each.Value;
+            return latest < 0 ? -1 : Math.Max(0, clock.ElapsedMilliseconds - latest);
+        }
+
         /** The window the user's own last input went to, and when (on `Now`'s clock); zero and -1: none seen. */
         public static IntPtr Last(out long at)
         {

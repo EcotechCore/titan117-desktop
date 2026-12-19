@@ -220,6 +220,7 @@ body {
 .companion[hidden],
 .spot[hidden],
 .companion-say[hidden],
+.companion-heard[hidden],
 .companion-foot[hidden] {
   display: none;
 }
@@ -285,6 +286,17 @@ body {
   margin-top: 2px;
   font-size: 12px;
   line-height: 1.4;
+  color: var(--card-muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* What the talk key heard (decisions §99): quieter than the line above it. */
+.companion-heard {
+  margin-top: 4px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-style: italic;
   color: var(--card-muted);
   white-space: normal;
   overflow-wrap: anywhere;

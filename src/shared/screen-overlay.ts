@@ -41,6 +41,8 @@ export interface Companion {
   at?: ScreenPoint
   /** One plain sentence, for an error or a pause. */
   text?: string
+  /** What the talk key heard for this task (decisions §99): shown for as long as it runs. */
+  heard?: string
 }
 
 /** One drawing. `id` is how a later scene keeps, moves or erases it. */
@@ -160,10 +162,12 @@ export function readScene(raw: unknown): OverlayScene {
   if (told && COMPANION_STATES.includes(told['state'] as CompanionState)) {
     const at = point(told['at'])
     const words = text(told['text'], MAX_MARK_TEXT)
+    const heard = text(told['heard'], MAX_MARK_TEXT)
     companion = {
       state: told['state'] as CompanionState,
       ...(at ? { at } : {}),
-      ...(words ? { text: words } : {})
+      ...(words ? { text: words } : {}),
+      ...(heard ? { heard } : {})
     }
   }
   return { companion, marks }

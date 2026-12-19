@@ -4,6 +4,19 @@
 // goes through that API.
 import { contextBridge, ipcRenderer } from 'electron'
 
+/**
+ * Listen to a message from the main process. The answer stops listening: a page that
+ * listens twice (React runs a mount effect twice in development) would otherwise hear
+ * every message twice.
+ */
+function on(channel: string, handler: (value: unknown) => void): () => void {
+  const heard = (_event: unknown, value: unknown): void => handler(value)
+  ipcRenderer.on(channel, heard)
+  return () => {
+    ipcRenderer.removeListener(channel, heard)
+  }
+}
+
 contextBridge.exposeInMainWorld('titan117', {
   versions: {
     electron: process.versions.electron,
@@ -19,9 +32,7 @@ contextBridge.exposeInMainWorld('titan117', {
     cancel: () => ipcRenderer.invoke('github:cancel'),
     signOut: () => ipcRenderer.invoke('github:signOut'),
     install: () => ipcRenderer.invoke('github:install'),
-    onChange: (listener: () => void) => {
-      ipcRenderer.on('github:changed', () => listener())
-    }
+    onChange: (listener: () => void) => on('github:changed', () => listener())
   },
   code: {
     editors: () => ipcRenderer.invoke('code:editors'),
@@ -35,38 +46,26 @@ contextBridge.exposeInMainWorld('titan117', {
   data: {
     revealDamaged: () => ipcRenderer.invoke('data:revealDamaged')
   },
-  onEngineRestart: (listener: () => void) => {
-    ipcRenderer.on('engine:restarted', () => listener())
-  },
+  onEngineRestart: (listener: () => void) => on('engine:restarted', () => listener()),
   updates: {
     state: () => ipcRenderer.invoke('update:state'),
     install: () => ipcRenderer.invoke('update:install'),
-    onChange: (listener: (state: unknown) => void) => {
-      ipcRenderer.on('update:state', (_event, state) => listener(state))
-    }
+    onChange: (listener: (state: unknown) => void) => on('update:state', listener)
   },
   /** Ask about the screen (decisions §80): the shortcut's settings, and the crops it sends. */
   screenAsk: {
     status: () => ipcRenderer.invoke('screenAsk:status'),
     set: (next: { on?: boolean; shortcut?: string }) => ipcRenderer.invoke('screenAsk:set', next),
     start: () => ipcRenderer.invoke('screenAsk:start'),
-    onPicture: (listener: (picture: unknown) => void) => {
-      ipcRenderer.on('screenAsk:picture', (_event, picture) => listener(picture))
-    },
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('screenAsk:changed', (_event, view) => listener(view))
-    }
+    onPicture: (listener: (picture: unknown) => void) => on('screenAsk:picture', listener),
+    onChange: (listener: (view: unknown) => void) => on('screenAsk:changed', listener)
   },
   /** The talk key (decisions §92.7): its settings, and the key being pressed. */
   talkKey: {
     status: () => ipcRenderer.invoke('talkKey:status'),
     set: (next: { on?: boolean; shortcut?: string }) => ipcRenderer.invoke('talkKey:set', next),
-    onPressed: (listener: () => void) => {
-      ipcRenderer.on('talkKey:pressed', () => listener())
-    },
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('talkKey:changed', (_event, view) => listener(view))
-    }
+    onPressed: (listener: () => void) => on('talkKey:pressed', () => listener()),
+    onChange: (listener: (view: unknown) => void) => on('talkKey:changed', listener)
   },
   /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
   appearance: {
@@ -75,9 +74,8 @@ contextBridge.exposeInMainWorld('titan117', {
   },
   platform: process.platform,
   /** A notification was clicked (1.9): open that task. */
-  onOpenTask: (listener: (taskId: string) => void) => {
-    ipcRenderer.on('task:open', (_event, taskId: string) => listener(String(taskId)))
-  },
+  onOpenTask: (listener: (taskId: string) => void) =>
+    on('task:open', (taskId) => listener(String(taskId))),
   keys: {
     saved: () => ipcRenderer.invoke('keys:saved'),
     save: (provider: string, key: string) => ipcRenderer.invoke('keys:save', provider, key),
@@ -123,9 +121,7 @@ contextBridge.exposeInMainWorld('titan117', {
     screen: (on: boolean) => ipcRenderer.invoke('remote:screen', on),
     screenFolder: () => ipcRenderer.invoke('remote:screenFolder'),
     secondFactor: (next?: string[]) => ipcRenderer.invoke('remote:secondFactor', next),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('remote:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('remote:changed', listener)
   },
   sync: {
     status: () => ipcRenderer.invoke('sync:status'),
@@ -135,9 +131,7 @@ contextBridge.exposeInMainWorld('titan117', {
     refuse: (id: string) => ipcRenderer.invoke('sync:refuse', id),
     remove: (id: string) => ipcRenderer.invoke('sync:remove', id),
     confirm: (accept: boolean) => ipcRenderer.invoke('sync:confirm', accept),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('sync:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('sync:changed', listener)
   },
   teams: {
     status: () => ipcRenderer.invoke('teams:status'),
@@ -156,9 +150,7 @@ contextBridge.exposeInMainWorld('titan117', {
     shareAppCode: (id: string, app: string) => ipcRenderer.invoke('teams:shareAppCode', id, app),
     addApp: (id: string, entry: string, parent: string) =>
       ipcRenderer.invoke('teams:addApp', id, entry, parent),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('teams:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('teams:changed', listener)
   },
   slack: {
     status: () => ipcRenderer.invoke('slack:status'),
@@ -166,9 +158,7 @@ contextBridge.exposeInMainWorld('titan117', {
     disconnect: () => ipcRenderer.invoke('slack:disconnect'),
     link: () => ipcRenderer.invoke('slack:link'),
     unlink: () => ipcRenderer.invoke('slack:unlink'),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('slack:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('slack:changed', listener)
   },
   telegram: {
     status: () => ipcRenderer.invoke('telegram:status'),
@@ -176,9 +166,7 @@ contextBridge.exposeInMainWorld('titan117', {
     disconnect: () => ipcRenderer.invoke('telegram:disconnect'),
     link: () => ipcRenderer.invoke('telegram:link'),
     unlink: () => ipcRenderer.invoke('telegram:unlink'),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('telegram:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('telegram:changed', listener)
   },
   account: {
     status: () => ipcRenderer.invoke('account:status'),
@@ -190,8 +178,6 @@ contextBridge.exposeInMainWorld('titan117', {
     refresh: () => ipcRenderer.invoke('account:refresh'),
     signOut: () => ipcRenderer.invoke('account:signOut'),
     openPage: () => ipcRenderer.invoke('account:openPage'),
-    onChange: (listener: (view: unknown) => void) => {
-      ipcRenderer.on('account:changed', (_event, view) => listener(view))
-    }
+    onChange: (listener: (view: unknown) => void) => on('account:changed', listener)
   }
 })

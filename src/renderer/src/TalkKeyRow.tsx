@@ -19,7 +19,7 @@ export function TalkKeyRow(): React.JSX.Element | null {
       .status()
       .then(setView)
       .catch(() => setView(null))
-    window.titan117.talkKey.onChange(setView)
+    return window.titan117.talkKey.onChange(setView)
   }, [])
 
   async function change(next: { on?: boolean; shortcut?: string }): Promise<void> {
@@ -53,7 +53,7 @@ export function TalkKeyRow(): React.JSX.Element | null {
         <div className="set-help">
           {recording
             ? 'Press the new keys (Ctrl, Alt or ⌘ and one more key). Esc keeps the old ones.'
-            : `Press ${keys} in any app and say what you want done. A sound plays and Titan’s mark shows it is listening. Press again, or stay quiet for 2 seconds, to stop. Your words become text on this laptop, and the plan card shows what Titan heard before anything is done. Say “show me how…” and Titan only points. The microphone is used only after the key, and the sound is never kept.`}
+            : `Press ${keys} in any app and say what you want done. A sound plays and Titan’s mark shows it is listening. Press again, or stay quiet for 4 seconds, to stop. Your words become text on this laptop, and the task shows what Titan heard for as long as it runs. Titan does it in your own desktop apps. Say “show me how…” and Titan only points. The microphone is used only after the key, and the sound is never kept.`}
         </div>
         {view.on && !view.registered && !recording && (
           <p className="note note-error" role="alert">

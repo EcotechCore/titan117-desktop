@@ -47,7 +47,7 @@ import {
 import type { ComputerAppView } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import { appsInUse, newWindowArgs, type UsedWindow } from './own-window'
-import { createCompanion, type CompanionShow } from './companion'
+import { createCompanion, PAUSED_CONTINUING, type CompanionShow } from './companion'
 import {
   MAX_MARKS,
   type OverlayMark,
@@ -112,7 +112,31 @@ export interface TaskSays {
   recording?(): boolean
   /** A line for the activity log that no tool call carries: a browser used at Full, an app added by name. */
   log?(summary: string): void
+  /**
+   * The task takes the mouse and keyboard without asking (decisions §99): the user has
+   * "ask before taking the mouse and keyboard" switched off, and started it at this
+   * laptop. Read each time, so the switch works in a running task.
+   */
+  handsFree?(): boolean
+  /**
+   * The user took over and the task went on by itself: the step is marked as one that
+   * paused, so the model looks at the screen again before it does anything more.
+   */
+  paused?(): void
+  /** What the talk key heard for this task (decisions §92.7), for Titan's mark on the screen. */
+  heard?(): string | undefined
 }
+
+/** A task goes on by itself this long after the user's own mouse and keyboard went quiet (decisions §99). */
+export const RESUME_AFTER_MS = 3000
+/** How often the helper is asked whether they are quiet yet. */
+const IDLE_POLL_MS = 250
+/** In the activity log, each time. */
+export const TOOK_OVER_LOG =
+  'You used the mouse or keyboard in a window Titan was using, so it paused. It went on by itself after 3 seconds without them'
+/** On the bar while the task waits for a one-window app the user is using. */
+export const waitingFor = (app: string): string =>
+  `Waiting for ${app}: Titan takes it when you haven’t used it for 3 s`
 
 /** What the plan card says after the steps and the apps (decisions §91.3). */
 export const PLAN_COVERS =
@@ -122,6 +146,12 @@ export const PLAN_STOPS =
 /** Said instead when the user keeps working in other apps while it runs (decisions §90.14). */
 export const PLAN_WORKS_BESIDE =
   'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
+/** Said instead when the mouse and keyboard are taken without asking (decisions §99). */
+export const PLAN_WORKS_BESIDE_FREE =
+  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and goes on by itself 3 seconds after you stop. It takes your mouse and keyboard when a step needs them. Press Esc twice to stop it.'
+/** Said instead of WAITS_FOR_YOU_LINE then. */
+export const WAITS_FOR_QUIET_LINE =
+  'You are using it and it has one window only, so Titan waits until you have left it alone for 3 seconds.'
 /** On the plan card, of an app the user is using that can open a second window (decisions §92.2). */
 export const OWN_WINDOW_LINE =
   'You are using it, so Titan opens a window of its own and leaves yours alone.'
@@ -446,6 +476,11 @@ interface Session {
   /** While paused: settles when the user presses Continue (true) or Stop (false) on the bar. */
   bar: { answer: Promise<boolean>; settle(yes: boolean): void } | null
   /**
+   * While paused with no card (decisions §99): settles true when the task went on by itself
+   * or the user pressed Continue, false when they stopped it. Null: the pause has its card.
+   */
+  resuming?: Promise<boolean> | null
+  /**
    * Every final step, a control whose name can't be read and a new app ask (§89.3): a
    * recording, with or without AI. False: the plan's one yes covers sending, publishing,
    * posting and submitting (decisions §91), and so it is inside the virtual machine.
@@ -676,6 +711,9 @@ export function createComputerHost(deps: {
   onOverlay?(scene: OverlayScene): void
   /** How often a waiting task asks the helper whether the laptop is still locked. */
   lockPollMs?: number
+  /** Tests: how long the user's hands are off before a paused task goes on, and how often that is asked. */
+  resumeAfterMs?: number
+  idlePollMs?: number
   /** Tests: the notice before a scheduled replay, the pause after a step, the wait for an app to open. */
   noticeSeconds?: number
   stepSettleMs?: number
@@ -717,16 +755,62 @@ export function createComputerHost(deps: {
   let besideKnown: boolean | null = null
   /** Whether the helper can keep the user's windows of an app apart from the task's (decisions §92.2). */
   let ownKnown = false
+  /** Whether the helper can say how long the user's hands have been off (decisions §99). */
+  let idleKnown = false
+  /** What the permission layer says of each task that used the desktop, for what happens between its calls. */
+  const saysOf = new Map<string, TaskSays>()
   async function canWorkBeside(): Promise<boolean> {
     if (deps.vm) return false
     if (besideKnown === null) {
       const hello = await theHelper()
-        .call<{ background?: number; own?: number }>('hello')
+        .call<{ background?: number; own?: number; seamless?: number }>('hello')
         .catch(() => null)
       besideKnown = Number(hello?.background ?? 0) >= 1
       ownKnown = besideKnown && Number(hello?.own ?? 0) >= 1
+      idleKnown = Number(hello?.seamless ?? 0) >= 1
     }
     return besideKnown
+  }
+
+  const sleep = (ms: number): Promise<void> =>
+    new Promise((wake) => {
+      const timer = setTimeout(wake, ms)
+      timer.unref?.()
+    })
+
+  /**
+   * The user took over and no card asks (decisions §99): the task stays paused for as long
+   * as they use the mouse or keyboard, and goes on by itself once those were quiet for 3
+   * seconds. While they work in other apps, only their input into the task's own windows
+   * counts. The bar's Continue and Stop, and Esc twice, work all along.
+   */
+  async function resumeWhenIdle(session: Session): Promise<boolean> {
+    const h = helper!
+    const quietFor = deps.resumeAfterMs ?? RESUME_AFTER_MS
+    let answered: boolean | null = null
+    void session.bar?.answer.then((yes) => (answered = yes))
+    await h.call('need', { text: PAUSED_CONTINUING }).catch(() => undefined)
+    const waiting = (): boolean =>
+      answered === null && active === session && session.paused && !session.stopped
+    while (waiting()) {
+      await sleep(deps.idlePollMs ?? IDLE_POLL_MS)
+      if (!waiting()) break
+      const idle = await h.call<{ ms?: number; task?: number }>('idle').catch(() => null)
+      if (!idle || !waiting()) continue
+      const ms = Number(session.background ? (idle.task ?? -1) : (idle.ms ?? 0))
+      // Nothing of the user's was seen in the task's windows at all: quiet.
+      if (ms >= 0 && ms < quietFor) continue
+      await h.call('watch', { on: true }).catch(() => undefined)
+      if (!waiting()) break
+      const bar = session.bar
+      session.paused = false
+      session.bar = null
+      companion.tookOver(false)
+      bar?.settle(true)
+      saysOf.get(session.taskId)?.log?.(TOOK_OVER_LOG)
+      return true
+    }
+    return !session.stopped && active === session
   }
 
   /**
@@ -799,10 +883,13 @@ export function createComputerHost(deps: {
       if (event.event === 'took-over') {
         if (active.paused) return
         active.paused = true
-        companion.tookOver(true)
+        // No card (decisions §99): it goes on by itself once the user's hands are off.
+        const auto = idleKnown && !deps.vm && saysOf.get(active.taskId)?.handsFree?.() === true
+        companion.tookOver(true, auto ? PAUSED_CONTINUING : undefined)
         let settle: (yes: boolean) => void = () => undefined
         const answer = new Promise<boolean>((resolve) => (settle = resolve))
         active.bar = { answer, settle }
+        active.resuming = auto ? resumeWhenIdle(active) : null
       } else if (event.event === 'continue') {
         active.paused = false
         companion.tookOver(false)
@@ -1181,6 +1268,7 @@ export function createComputerHost(deps: {
   async function end(session: Session): Promise<void> {
     if (active === session) active = null
     cardsUp = []
+    saysOf.delete(session.taskId)
     stepAside(false)
     deps.onUsing?.(false)
     companion.task(false)
@@ -1211,6 +1299,9 @@ export function createComputerHost(deps: {
     onStarted: (listener) => void startedListeners.push(listener),
 
     forTask(taskId, ask, says) {
+      if (says) saysOf.set(taskId, says)
+      /** The mouse and keyboard are taken without a card (decisions §99). */
+      const handsFree = (): boolean => !deps.vm && says?.handsFree?.() === true
       /**
        * A card was shown during the action now running. The user answered it in Titan117's
        * window, so what is in front is looked at again before anything is pressed (§91.6).
@@ -1253,7 +1344,15 @@ export function createComputerHost(deps: {
         if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
         await whileLocked(taskId, () => session.stopped)
         if (session.stopped) throw new PermissionError('The user stopped this. Do not go on.')
-        if (session.paused) {
+        if (session.paused && session.resuming) {
+          // No card (decisions §99): it waits until the user's hands are off, or they stop it.
+          const went = await session.resuming
+          session.resuming = null
+          if (!went || session.stopped)
+            throw new PermissionError('The user stopped this. Do not go on.')
+          // Their hands changed the screen: the model looks again after this step.
+          says?.paused?.()
+        } else if (session.paused) {
           // The paused bar asks the same thing; whichever is answered first counts.
           const yes = await card(
             'Paused: you took over the mouse or keyboard. Let Titan continue?',
@@ -1533,24 +1632,31 @@ export function createComputerHost(deps: {
             const theirs = answer.busy.path
               ? appName(await factsOf(answer.busy.path))
               : 'another app'
-            await theHelper().call('need', { text: 'Titan needs your mouse and keyboard' })
-            session.paused = true
-            companion.tookOver(true)
-            let settle: (yes: boolean) => void = () => undefined
-            const onBar = new Promise<boolean>((resolve) => (settle = resolve))
-            session.bar = { answer: onBar, settle }
-            const yes = await card(
-              `Titan needs the mouse and keyboard for its next step, and you are using ${theirs}. Let Titan take them now? Its window comes to the front; you can go back to ${theirs} afterwards.`,
-              onBar,
-              undefined,
-              'pause'
-            )
-            if (!yes) {
-              session.stopped = true
-              deps.onStop?.(taskId)
-              throw new PermissionError(
-                'The user chose not to hand over the mouse and keyboard. Stop here.'
+            if (handsFree()) {
+              // Taken at once, and written down (decisions §99). The bar's Stop and Esc twice stay.
+              says?.log?.(
+                `Titan took the mouse and keyboard for its next step while you were using ${theirs}. To be asked first, switch on “Desktop apps: ask before taking the mouse and keyboard” in Settings → Protections`
               )
+            } else {
+              await theHelper().call('need', { text: 'Titan needs your mouse and keyboard' })
+              session.paused = true
+              companion.tookOver(true)
+              let settle: (yes: boolean) => void = () => undefined
+              const onBar = new Promise<boolean>((resolve) => (settle = resolve))
+              session.bar = { answer: onBar, settle }
+              const yes = await card(
+                `Titan needs the mouse and keyboard for its next step, and you are using ${theirs}. Let Titan take them now? Its window comes to the front; you can go back to ${theirs} afterwards.`,
+                onBar,
+                undefined,
+                'pause'
+              )
+              if (!yes) {
+                session.stopped = true
+                deps.onStop?.(taskId)
+                throw new PermissionError(
+                  'The user chose not to hand over the mouse and keyboard. Stop here.'
+                )
+              }
             }
             back = (
               await theHelper().call<{ window?: Window }>('bring-back', {
@@ -1616,6 +1722,42 @@ export function createComputerHost(deps: {
           return
         }
         app.shared = 'wait'
+        if (handsFree() && idleKnown) {
+          // No card (decisions §99): Titan waits until the user has left the app alone for
+          // 3 seconds, saying so on the bar and on the screen, then uses it.
+          const quietFor = deps.resumeAfterMs ?? RESUME_AFTER_MS
+          const words = waitingFor(app.name)
+          says?.log?.(
+            `You are using ${app.name}, which has one window only: Titan waits until you haven’t used it for 3 seconds`
+          )
+          await h.call('bar', { text: words }).catch(() => undefined)
+          companion.paused(true, words)
+          try {
+            for (;;) {
+              if (session.stopped || active !== session)
+                throw new PermissionError('The user stopped this. Do not go on.')
+              const seen = await h
+                .call<{ windows?: UsedWindow[] }>('in-use', { own: deps.own() })
+                .catch(() => null)
+              const busy = (seen?.windows ?? []).some(
+                (w) =>
+                  key(w.path ?? '') === key(path) &&
+                  typeof w.ago === 'number' &&
+                  w.ago >= 0 &&
+                  w.ago < quietFor
+              )
+              if (seen && !busy) break
+              await sleep(deps.idlePollMs ?? IDLE_POLL_MS)
+            }
+          } finally {
+            companion.paused(false)
+            if (!session.stopped && active === session)
+              await h.call('bar', { text: barText(session) }).catch(() => undefined)
+          }
+          await h.call('own-window', { path, on: false })
+          says?.log?.(`You left ${app.name} alone for 3 seconds, so Titan took it for this task`)
+          return
+        }
         const yes = await card(
           `I need ${app.name}, which you're using. Go on when you're done.`,
           undefined,
@@ -1973,6 +2115,7 @@ export function createComputerHost(deps: {
         }
         // Titan's mark is on the screen from here, also while the user works in other apps.
         companion.task(true)
+        companion.heard(says?.heard?.() ?? null)
         for (const a of chosen.values())
           if (a.named)
             says?.log?.(
@@ -2126,7 +2269,7 @@ export function createComputerHost(deps: {
             'Apps:',
             ...p.apps,
             PLAN_COVERS,
-            p.beside ? PLAN_WORKS_BESIDE : PLAN_STOPS
+            p.beside ? (handsFree() ? PLAN_WORKS_BESIDE_FREE : PLAN_WORKS_BESIDE) : PLAN_STOPS
           ].join('\n'),
           undefined,
           undefined,
@@ -2265,7 +2408,7 @@ export function createComputerHost(deps: {
             // An app the user is using is never taken from them (decisions §92.2).
             const theirs =
               a.level !== 'view' && using.has(key(a.facts.path))
-                ? ` ${newWindowArgs(a.facts) ? OWN_WINDOW_LINE : WAITS_FOR_YOU_LINE}`
+                ? ` ${newWindowArgs(a.facts) ? OWN_WINDOW_LINE : handsFree() && idleKnown ? WAITS_FOR_QUIET_LINE : WAITS_FOR_YOU_LINE}`
                 : ''
             return a.named
               ? `• ${a.name}: ${levelWords(a.level)}, for this task only, because your message names it. ${BROWSER_FULL_WARNING}${theirs}`
@@ -2280,7 +2423,10 @@ export function createComputerHost(deps: {
               ...lines,
               ...(recording
                 ? [PLAN_ASKS_EACH]
-                : [PLAN_COVERS, beside ? PLAN_WORKS_BESIDE : PLAN_STOPS])
+                : [
+                    PLAN_COVERS,
+                    beside ? (handsFree() ? PLAN_WORKS_BESIDE_FREE : PLAN_WORKS_BESIDE) : PLAN_STOPS
+                  ])
             ].join('\n'),
             undefined,
             undefined,
@@ -2333,6 +2479,7 @@ export function createComputerHost(deps: {
             // Titan117's own window gets out of the way, so the marks are seen on the apps.
             stepAside(true)
             companion.task(true)
+            companion.heard(says?.heard?.() ?? null)
             return [...chosen.values()].map((a) => `${a.name} (${levelWords(a.level)})`)
           }
           return begin(session, beside, using)
@@ -2845,6 +2992,7 @@ export function createComputerHost(deps: {
           active = session
           deps.onUsing?.(true)
           companion.task(true)
+          companion.heard(says?.heard?.() ?? null)
           const started = Date.now()
           const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms))
           const settle = deps.stepSettleMs ?? 400

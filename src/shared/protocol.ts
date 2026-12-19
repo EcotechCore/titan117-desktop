@@ -51,6 +51,11 @@ export interface Task {
   folder?: string | null
   /** Null or absent: started on the laptop. */
   startedFrom?: TaskOrigin | null
+  /**
+   * A desktop task (decisions §99): spoken with the talk key at the laptop, so it is done
+   * in the user's own apps. The computer tools are always shown; Titan's own browser isn't.
+   */
+  desktop?: boolean
   createdAt: number
   updatedAt: number
 }

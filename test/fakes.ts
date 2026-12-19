@@ -280,6 +280,13 @@ export interface FakeComputer {
   noNewWindow?: boolean
   /** What the bar asked while a step needed the user's mouse and keyboard, in order. */
   needs: string[]
+  /** An older helper: it can't say how long the user's hands have been off (decisions §99). */
+  noIdle?: boolean
+  /** What `idle` answers: the user's hands off anywhere, and off the task's windows (-1: never there). */
+  idleMs?: number
+  taskIdleMs?: number
+  /** What the bar was told to say, in order. */
+  bars: string[]
   /**
    * Every piece of input and the window it went to, in order: Titan's own (`by: 'titan'`)
    * and the user's (`by: 'user'`). For "nothing reaches a window it shouldn't".
@@ -326,6 +333,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     policy: new Map(),
     never: [],
     needs: [],
+    bars: [],
     landed: [],
     usage: [],
     theirs: new Set(),
@@ -525,8 +533,15 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               hooks: true,
               vm: true,
               ...(state.background ? { background: 1 } : {}),
-              ...(state.ownWindows ? { own: 1 } : {})
+              ...(state.ownWindows ? { own: 1 } : {}),
+              ...(state.noIdle ? {} : { seamless: 1 })
             }
+          case 'idle':
+            if (state.noIdle) throw new Error('Unknown command: idle')
+            return { ms: state.idleMs ?? 60_000, task: state.taskIdleMs ?? -1 }
+          case 'bar':
+            state.bars.push(String(args['text'] ?? ''))
+            return {}
           case 'in-use':
             if (!state.ownWindows) throw new Error('Unknown command: in-use')
             return {
@@ -1004,7 +1019,9 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     onOverlay: (scene) => void state.scenes.push(scene),
     lockPollMs: 20,
     stepSettleMs: 1,
-    launchWaitMs: 50
+    launchWaitMs: 50,
+    resumeAfterMs: 40,
+    idlePollMs: 5
   })
   return state
 }

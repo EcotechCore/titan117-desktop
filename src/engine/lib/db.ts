@@ -552,6 +552,11 @@ const MIGRATIONS: string[] = [
   -- A click in a desktop app keeps a small picture of the spot (decisions §89.10): the id of
   -- a row in chat_pictures, which is on this laptop only and goes with its task.
   alter table activity add column picture text;
+  `,
+  `
+  -- A desktop task (decisions §99): spoken with the talk key at the laptop, so it is done in
+  -- the user's own apps through computer use.
+  alter table tasks add column desktop integer not null default 0;
   `
 ]
 

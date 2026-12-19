@@ -81,6 +81,11 @@ export interface ComputerPanelView {
   stoppable: boolean
   /** When it should next be worked out again (Done and errors go after a while); null: not on a clock. */
   until: number | null
+  /**
+   * What the talk key heard for this task (decisions §99), for as long as it runs; null
+   * when it was typed, and once it ended.
+   */
+  heard: string | null
 }
 
 export interface ComputerPanelInput {
@@ -101,7 +106,24 @@ function view(
   doing: string | null,
   until: number | null = null
 ): ComputerPanelView {
-  return { state, words: STATE_WORDS[state], doing: line(doing), stoppable: canStop(state), until }
+  return {
+    state,
+    words: STATE_WORDS[state],
+    doing: line(doing),
+    stoppable: canStop(state),
+    until,
+    heard: null
+  }
+}
+
+/** The activity log's line for a task the talk key started (the engine's `permissions.heard`). */
+export const TALK_KEY_TOOL = 'talk_key'
+
+/** The words Titan heard, out of that line: what is between its quotation marks. */
+export function heardIn(activity: Pick<Activity, 'tool' | 'summary'>[]): string | null {
+  const said = activity.find((a) => a.tool === TALK_KEY_TOOL)
+  const words = said ? /“(.*)”/.exec(said.summary)?.[1] : undefined
+  return line(words)
 }
 
 /**
@@ -112,6 +134,12 @@ export function computerPanel(
   detail: ComputerPanelInput,
   now: number = Date.now()
 ): ComputerPanelView | null {
+  const panel = panelOf(detail, now)
+  // What Titan heard stays for as long as the task runs, whatever it is doing.
+  return panel && panel.stoppable ? { ...panel, heard: heardIn(detail.activity) } : panel
+}
+
+function panelOf(detail: ComputerPanelInput, now: number): ComputerPanelView | null {
   const { task, messages, approvals, activity } = detail
   if (task.status === 'stopped') return null
 

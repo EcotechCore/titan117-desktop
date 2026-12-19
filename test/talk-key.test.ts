@@ -1,5 +1,5 @@
 // The talk key (decisions §92.7). Off until the user turns it on; the microphone
-// opens only after the key; it stops on a second press or after 2 s of quiet; the
+// opens only after the key; it stops on a second press or after 4 s of quiet; the
 // heard text is on the plan card; a spoken "show me how…" starts Guide; the sound
 // is never kept, only the text.
 import { mkdtempSync, readdirSync, writeFileSync } from 'node:fs'
@@ -184,7 +184,7 @@ describe('listening (the window)', () => {
     expect(t.sounds).toEqual(['listen'])
   })
 
-  it('stops after 2 seconds of quiet and starts a task with the words', async () => {
+  it('stops after 4 seconds of quiet and starts a task with the words', async () => {
     const t = talk()
     await t.press()
     await t.pass(1500, 0.5)

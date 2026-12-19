@@ -9,8 +9,9 @@
  * and secrets, the user's own lists (Never apps, their money and recipient rules,
  * read-only folders, an agent's "always ask" tools), terminals, admin tools and password
  * managers in desktop apps, password fields, the user's cost limits, marking outside
- * content as data, the log, Stop and Esc twice, and the cards that are Titan asking for
- * the mouse back.
+ * content as data, the log, Stop and Esc twice, and the pause itself: the user's own mouse
+ * or keyboard in a window Titan is using always stops it at once. Whether Titan then asks
+ * before it goes on is the `mouseKeyboard` switch (decisions §99).
  */
 export interface Protections {
   /**
@@ -33,6 +34,14 @@ export interface Protections {
   appLimits: boolean
   /** Computer use: stop and ask when one task has spent its limit. */
   spendLimit: boolean
+  /**
+   * Computer use: ask before taking the mouse and keyboard (decisions §99). On: a card
+   * before Titan takes them from an app the user is in, a card to go on after the user
+   * took over, and a card before a one-window app the user is using. Off: Titan takes them
+   * at once, goes on by itself 3 seconds after the user stops, and waits for that app
+   * without a card. A task started from a paired device always asks.
+   */
+  mouseKeyboard: boolean
 }
 
 export type ProtectionKey = keyof Protections
@@ -44,7 +53,8 @@ export const PROTECTION_KEYS: ProtectionKey[] = [
   'folders',
   'computerPlan',
   'appLimits',
-  'spendLimit'
+  'spendLimit',
+  'mouseKeyboard'
 ]
 
 /** Every switch off: nothing asks and nothing is held back. */
@@ -55,7 +65,8 @@ export const NO_PROTECTIONS: Protections = {
   folders: false,
   computerPlan: false,
   appLimits: false,
-  spendLimit: false
+  spendLimit: false,
+  mouseKeyboard: false
 }
 
 /** Every protection on: how Titan117 behaved before, and what the parts assume when not told. */
@@ -66,7 +77,8 @@ export const ALL_PROTECTIONS: Protections = {
   folders: true,
   computerPlan: true,
   appLimits: true,
-  spendLimit: true
+  spendLimit: true,
+  mouseKeyboard: true
 }
 
 /** The default (decisions §93.2): only paying, ordering and deleting ask. */

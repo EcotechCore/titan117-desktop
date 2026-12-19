@@ -21,6 +21,8 @@ export const ERROR_SHOWS_MS = 6000
 
 export const PAUSED_FOR_CARD = 'Waiting for your answer in Titan117'
 export const PAUSED_TOOK_OVER = 'Paused: you took over. Answer on the bar or in Titan117'
+/** Said instead while the task goes on by itself once the user's hands are off (decisions §99). */
+export const PAUSED_CONTINUING = 'Paused, continuing in 3 s… (Esc twice to stop)'
 export const ENDED_IN_ERROR = 'Something went wrong, so Titan stopped. The task says what.'
 
 export interface CompanionShow {
@@ -32,8 +34,10 @@ export interface CompanionShow {
   working(at?: ScreenPoint): void
   /** Waiting for the user: a card, or they took over. Counted, so two cards at once need two answers. */
   paused(on: boolean, text?: string): void
-  /** The user took over the mouse or keyboard (true) or let Titan go on (false). */
-  tookOver(on: boolean): void
+  /** The user took over the mouse or keyboard (true) or let Titan go on (false). `text`: what it says meanwhile. */
+  tookOver(on: boolean, text?: string): void
+  /** What the talk key heard for the task that is running (decisions §99), shown until it ends. */
+  heard(words: string | null): void
   /** The talk key is recording (decisions §92.7). */
   listening(on: boolean): void
   /** The task ended: a tick where it ended, one plain sentence for an error, nothing when the user stopped it. */
@@ -68,6 +72,8 @@ export function createCompanion(deps: {
   let text: string | null = null
   let waits = 0
   let took = false
+  let tookText: string | null = null
+  let heardWords: string | null = null
   let listens = false
   let cardText: string | null = null
   let marks: OverlayMark[] = []
@@ -84,11 +90,14 @@ export function createCompanion(deps: {
       companion = {
         state: 'paused',
         ...(at ? { at } : {}),
-        text: waits > 0 ? (cardText ?? PAUSED_FOR_CARD) : PAUSED_TOOK_OVER
+        text: waits > 0 ? (cardText ?? PAUSED_FOR_CARD) : (tookText ?? PAUSED_TOOK_OVER)
       }
     else if (state) companion = { state, ...(at ? { at } : {}), ...(text ? { text } : {}) }
     // No task: out of the way, and only when the user asked to always see it.
     else if (mode === 'always') companion = { state: 'idle' }
+    // What Titan heard stays for as long as the task runs.
+    if (companion && inTask && heardWords && companion.state !== 'listening')
+      companion.heard = heardWords
     return { companion, marks }
   }
 
@@ -114,6 +123,8 @@ export function createCompanion(deps: {
       inTask = on
       waits = 0
       took = false
+      tookText = null
+      if (!on) heardWords = null
       if (on) {
         at = null
         settle('thinking')
@@ -135,9 +146,14 @@ export function createCompanion(deps: {
       } else if (waits > 0) waits--
       show()
     },
-    tookOver(on) {
+    tookOver(on, words) {
       if (!inTask) return
       took = on
+      tookText = on ? (words ?? null) : null
+      show()
+    },
+    heard(words) {
+      heardWords = words?.trim() ? words.trim() : null
       show()
     },
     listening(on) {
@@ -148,6 +164,8 @@ export function createCompanion(deps: {
       inTask = false
       waits = 0
       took = false
+      tookText = null
+      heardWords = null
       if (how === 'stopped') {
         settle(null)
         at = null

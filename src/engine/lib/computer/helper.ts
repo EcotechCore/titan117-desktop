@@ -26,12 +26,29 @@ export interface ComputerHelper {
   close(): void
 }
 
+/**
+ * How every "the desktop helper can't be used" sentence starts (decisions §99). The task
+ * ends on that one sentence: it never goes on in another tool as if nothing was wrong.
+ */
+export const NO_DESKTOP = "Titan can't use your desktop apps from this copy"
+
+/** The one sentence for the user out of a refusal, or null when it is about something else. */
+export function cantUseDesktop(output: string): string | null {
+  const at = output.indexOf(NO_DESKTOP)
+  if (at < 0) return null
+  const sentence = output.slice(at).split('\n')[0]!.trim()
+  return sentence.endsWith('.') ? sentence : `${sentence}.`
+}
+
 /** Why the helper can't be used on this laptop, or null when it can. */
-export function helperProblem(path: string | null | undefined): string | null {
-  if (process.platform !== 'win32')
-    return 'Using desktop apps works on Windows only for now. Tell the user; do not try again.'
+export function helperProblem(
+  path: string | null | undefined,
+  platform: NodeJS.Platform = process.platform
+): string | null {
+  if (platform !== 'win32')
+    return `${NO_DESKTOP}: using desktop apps works on Windows only for now.`
   if (!path || !existsSync(path))
-    return "This copy of Titan117 doesn't have the part that uses desktop apps. Tell the user; do not try again."
+    return `${NO_DESKTOP}: the part that uses desktop apps is missing from it (installing Titan117 again puts it back).`
   return null
 }
 
@@ -39,8 +56,8 @@ export function helperProblem(path: string | null | undefined): string | null {
 export function startProblem(error: NodeJS.ErrnoException): Error {
   return new PermissionError(
     /UNKNOWN|EPERM|EACCES/.test(String(error.code))
-      ? "Windows didn't let the part that uses desktop apps start (an unsigned program may be blocked on this laptop). Tell the user; do not try again."
-      : `The part that uses desktop apps didn't start: ${error.message}`
+      ? `${NO_DESKTOP}: Windows didn't let the part that uses desktop apps start (an unsigned program may be blocked on this laptop).`
+      : `${NO_DESKTOP}: the part that uses desktop apps didn't start (${String(error.message).replace(/\s+/g, ' ').slice(0, 160)}).`
   )
 }
 
