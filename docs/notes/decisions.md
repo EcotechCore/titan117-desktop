@@ -101,6 +101,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 19 Dec 2026 | Layout v3 polish (**the owner's requests in chat**): a dark theme (System by default), sheets rounded on all corners, a 360px right panel, Markdown in answers, a context meter like Claude's with no model calls, the chat's settings in a row under the message box, avatars for chats, and an activity timeline | [98](#98-layout-v3-polish-dark-theme-composer-context-meter-avatars) |
 | 19 Dec 2026 | Computer use without extra questions (**the owner's answers in chat**, after testing the talk key): a talk-key task is a desktop task and a browser the user names is their installed app; Titan takes the mouse and keyboard without asking, resumes by itself 3 s after the user stops, and waits 3 s for a single-window app instead of a card, all under a new switch off by default; the talk key listens longer; one key press, one task | [99](#99-computer-use-without-extra-questions) |
 | 19 Dec 2026 | Learning first, a talk bar, and the rest of freefall (**the owner's request in chat**; details to be confirmed): a Learning screen in the icon column, app notes, preferences the user states remembered with Undo; a talk bar with Type instead and a Talk button; early transcription, spoken replies off by default and the language you speak; a timing log per action, more instant phrases and line commands, pointer tolerance, `find` through UI Automation; a local pointing model only after a check | [100](#100-learning-first-a-better-talk-bar-and-the-rest-of-freefall) |
+| 19 Dec 2026 | Every task is recorded and gets cheaper (**the owner's request in chat**; details to be confirmed): every finished task keeps its steps on the laptop for 30 days and nothing is deleted without telling the user; learning is on by default with no switch, and every finished task is learned by itself as a draft when that is free, and asks only when learning costs credits; finished browser and computer-use tasks become recordings that replay without AI, connected services' reading tools become recipe steps, judgement keeps one AI step; paying, ordering, sending, publishing and deleting still ask every time; every replay checks its result; a broken step is repaired by a local model first; the saving is shown only as measured; no models with refusals removed; a game coach that never presses a key comes later, playing games for the user is not taken | [101](#101-every-task-is-recorded-and-gets-cheaper) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2416,6 +2417,125 @@ Two sessions, each in its own worktree, from desktop `main`. Their files barely 
 - [x] (built in desktop branch `claude/d100-computer-use-274ebd`) `find` through UI Automation and the `inspect` fallback (item 13). **The pointing model: checked 19 Dec 2026, not built.** Its card (SteelmanLabs/Dexter-1-0.8B) says Apache 2.0, but it is served from a GPU server, and on its own words local inference on a Mac takes 700 ms or more a step; it says nothing of Windows or a processor alone. It doesn't meet "under about 300 ms on a Windows laptop's processor" (see `external-services.md`).
 - [x] (built in desktop branch `claude/d100-computer-use-274ebd`) Item 14's three pieces, with tests for the last two: the notice; a run whose every step is refused stops after three turns; keys pressed before a card opened never answer it.
 - [ ] A real run on the laptop with the built app, with the timing table's numbers in the progress log.
+
+## 101. Every task is recorded and gets cheaper
+
+The owner's request in chat on 19 Dec 2026, after research into self-learning agents: "if we are able to build the best self learning app based on what users do and make each repetitive task cheaper this is the newest big thing"; "we should always learn everything but it is important to sometimes ask"; "I would not like to delete it before letting the user know"; "we should focus on every task". Planned on Fable 5.2. Where an item says **(recommended)**, it is our reading, which the owner confirms in the owner checklist.
+
+It builds on §74 (learned tasks), §61 and §89.9 (recordings that replay without AI), §95 (all local) and §100 (the Learning screen). Every rule of §74 and §89–§100 stays. In particular: paying, ordering, sending, publishing and deleting ask every time (§93); no approval is stored (§74.3); Never apps; password fields; text on the screen, in a page or in a file never adds a step.
+
+**What was read** (19 Dec 2026; ideas only, no code taken):
+- OpenAI's Codex Record & Replay, on its own docs page: the user records a demonstration and gets a skill. macOS only, not in the EEA, the UK or Switzerland, and the skill is replayed by the model, so every run costs.
+- Agent Workflow Memory (ICML 2025): saved workflows raised success by 24.6% and 51.1% (relative) on two web benchmarks.
+- "Terminal Agents Suffice for Enterprise Automation" (2026): saved procedures made tasks 43.7% and 23.9% cheaper on two platforms, and slightly dearer on a third. So a saving has to be measured, not assumed.
+
+### The promise
+
+1. **"Do it once with AI. After that it's free, or cheaper."**
+   - A replay that uses no AI costs nothing. A task with a part that needs judgement costs less, never nothing, and the app says "cheaper" for it, not "free".
+   - The app never claims a saving it didn't measure (item 8).
+
+### Recording
+
+2. **Every finished task keeps its steps.**
+   - **What is kept:** the request, each step's tool and input, for a desktop or browser step the app or site and the control's id, name and kind, the order, how long it took and what it cost.
+   - **What is never kept:** screenshots, what a password field held, and anything that looks like a key, password or card number (as in the logs, guardrails §8).
+   - **Where:** on the laptop only, like everything learned (§95). No sync, no team package, no remote command. No new Convex table.
+   - **How long: 30 days (recommended), and never deleted without telling the user.** After 30 days the Learning screen says "9 records are older than 30 days", with **Keep**, **Learn** and **Delete**. Until the user answers, they stay.
+   - A task the user deletes takes its record with it, as today.
+   - This replaces §89.10's "deleted with the task" only in that the step list now has its own 30 days. The small pictures around each click still go with the task.
+3. **Learning is on by default, for every task** (the owner, 19 Dec 2026: "this learning feature needs to be on by default, and every task, every one").
+   - **No switch**, as §95 says for the rest of learning. Recording (item 2) and learning both run for every finished task, of every kind in item 4, wherever it started.
+   - **Every finished task is learned by itself when learning it is free:** its same steps (§74), or its conversion to a recording (item 4). No question is asked. The result is a **draft** on the Learning screen, and the task's last line says so: "Learned. Next time this is free."
+   - **A task that can't be learned** says why in one line on the Learning screen ("a click had no control to name"), and keeps its record.
+   - **Learning that needs a model call** ("AI writes it", §74) costs credits, so it isn't done silently (recommended): Titan asks once, with the price, "Learning this costs about $0.03 once. Learn it?". The owner may switch this to "always, within the task's limit" in the owner checklist.
+   - **Titan sometimes tells the user, not every time:** the line under the task, and the Learning screen's "Learned 3 things this week" (§100.1). No card and nothing to answer.
+   - **Learned is not the same as trusted.** A draft runs by its button. It runs from a matching request or a schedule only after the user called a run right (item 5, §74.5). This is what keeps "every task" safe.
+   - **Alike tasks are one learned task:** a request alike an earlier one updates that draft instead of making another (numbers and dates ignored, as §74.1), so the list doesn't fill with copies.
+
+### Every kind of task
+
+4. **Each kind gets the cheapest replay that is still safe.**
+
+   | Kind of task | How it is learned | Cost of a run |
+   |---|---|---|
+   | Files, documents, sheets, commands, reading pages | Same steps, or AI writes the recipe (§74), as today | Free |
+   | Titan's own browser | The finished task becomes a browser recording (§61) | Free |
+   | Desktop apps (computer use) | The finished task becomes a desktop recording (§89.9) | Free |
+   | Connected services | Their reading tools become recipe steps | Free |
+   | A part needs judgement (a summary, a choice, a reply) | Fixed steps, then one AI step (§74.2) | Cheaper |
+   | Mixed (a file, then a site, then Excel) | One recipe whose steps run the recordings above | Free or cheaper |
+
+   - **Browser and desktop:** only a step that named its element or control can be converted (role and name, or the control's id, name and kind), with the several ways to find it again that recordings already keep (§61.10, §89.9). A click at a bare point on the screen is not converted. A task with such a step is refused with the reason, and may be learned "with AI" instead (§89.9), at credit prices.
+   - **Connected services:** only tools their server marks as read-only, as §76.4 does for events. A tool that writes, sends or changes something is never a learned step.
+   - **Judgement:** the AI step runs on a smaller or a local model once a trial run with it was called right; otherwise on the task's model.
+   - **Mixed:** `recording_run` is already a recipe tool (§74.2), so a recipe chains recordings with file steps. What one part found reaches the next only as data (§74.3).
+5. **What does not change.**
+   - A step that pays, orders, sends, publishes or deletes is never replayed by itself: the replay stops at it and asks, every time, as a recording does (§89.9).
+   - A learned task or converted recording starts as a **draft**, with its steps shown on the Learning screen: its sentence and schedules work only after the user calls a run right, and stop after a wrong one or three failures in a row (§74.5).
+   - Every call still goes through the permission layer when it runs.
+
+### Trust
+
+6. **Each replay checks its result.** Every learned task has at least one check that fails when the result is wrong: the file exists and isn't empty, the window or control expected at the end is there, the page shows the expected text. A run that fails its check is never counted as right or as a saving, and hands over as the task says (§74.5).
+7. **A broken step is repaired, in the cheapest way first.**
+   - First a local model, from the control list as text (name, kind, id), with no pictures and no credits.
+   - Then the task's model with pictures, at credit prices, inside the task's cost limit (§72, §89.8).
+   - The fix is a draft again, with the changed step shown.
+   - **Local repair is promised to users only after a trial shows it works** (item 10).
+
+### Showing it
+
+8. **The saving is shown, and only what was measured.**
+   - For each learned task: what the first AI run cost, the runs, how many were right, and what repairs and AI steps cost since.
+   - **Saved** = the first run's cost × the right runs, minus what those runs cost. A run that failed, failed its check or was called wrong counts nothing.
+   - **Time saved** only from measured times: the AI run's time minus the replay's.
+   - The Learning screen (§100.1) shows the month's total, for example "Saved $41 and 6 hours this month", and the task's own line after a run: "Free this time. $0.06 the first time."
+   - All of it is counted on the laptop (§74.7). Nothing is sent to us.
+
+### Models
+
+9. **Small local models, as they are.**
+   - Used for repair (item 7) and for the one AI step (item 4), when the user has one.
+   - **No models with their refusals removed.** The owner asked about Heretic. It removes a model's refusals and does not make it cheaper or better. A model that controls a laptop keeps its own caution as a second safeguard behind the permission layer. Heretic's code is AGPL-3.0, so ideas only (§4), and none are taken.
+   - Seeing the screen with a local model still waits for §89.7's check.
+
+### Proof
+
+10. **The claim is made only from our own numbers.** `pnpm eval:learning` (§74.9) grows to cover every kind in item 4: real tasks, each done once with AI, then replayed 5 times on changed data. It reports, per kind, how many could be learned, how many replays were right, how many repairs worked (local and paid), and the cost before and after. It stops at $5. The website and the app quote only that report.
+
+### Later, not built now
+
+11. **A game coach** (the owner: "a coach that watches and talks but never presses a key").
+    - It looks at the screen and talks; it never clicks, types or moves a controller.
+    - A review after a round or a level by default, since watching live costs a picture every few seconds. Live comments only in single-player games (recommended).
+    - Before a game is named as supported, its own rules on outside help are read (guardrails §11b).
+    - Its own decision and phase, after items 1–10 work.
+
+### Not taken
+
+- **Playing a game for the user.** A model step takes seconds and a platform game needs a decision every few tens of milliseconds. In online games it would get users banned: Valve now kicks for input automation in Counter-Strike 2 and VAC bans are permanent (Valve's own support page, read 19 Dec 2026).
+- A learned task that pays, orders, sends, publishes or deletes without asking.
+- Syncing or sharing records, recordings or savings (§95).
+- Heretic, or any model with its refusals removed (item 9).
+
+### For the coding session (Fable)
+
+Desktop, from `main`, after §100's session A (the Learning screen). In this order:
+
+- [ ] **First, see a desktop recording replay in the built app** (§89.9; still on the owner checklist). The converters depend on it.
+- [ ] The step record with its 30 days and the "older than 30 days" line (item 2). Tests: no picture, password or secret is written; nothing is deleted before the user answers; no sync, team or remote route reads it (§95's test extended).
+- [ ] A finished computer-use task to a desktop recording (item 4). Tests: named controls convert and replay to the same result in a test app; a bare-point click is refused with the reason; a pay, order or delete step stops and asks.
+- [ ] A finished browser task to a browser recording (item 4), with the same tests.
+- [ ] Read-only connector tools as recipe steps (item 4). Tests: a tool not marked read-only is refused.
+- [ ] Mixed tasks through `recording_run` (item 4). Tests: what a part found reaches the next only as data.
+- [ ] Learning on by default for every task (item 3). Tests: there is no setting that turns it off; every kind of finished task ends as a draft or with its one-line reason; a draft never runs from a request or a schedule before a run was called right; a model call to learn asks first with its price; an alike request updates the draft instead of adding one.
+- [ ] A check on every learned task (item 6). Tests: a failed check counts no saving and hands over.
+- [ ] Repair, local first (item 7). Tests: the fix is a draft; the paid step stays inside the cost limit.
+- [ ] The savings numbers and their place on the Learning screen (item 8). Tests: failed and wrong runs count nothing; nothing is sent.
+- [ ] `pnpm eval:learning` for every kind (item 10), with its report in `test/live/results/learning.md`.
+- [ ] A guardrails line for items 2, 4 and 5 with the tests that enforce it, and `recipe.ts`'s tool list changed only as item 4 says.
+- [ ] A real run in the built app: an Excel task done once with AI, learned, then run again on another month with no AI, and the saving shown.
 
 ## 11. Deleting data
 
