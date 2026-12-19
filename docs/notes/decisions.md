@@ -99,6 +99,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 19 Dec 2026 | The talk key's default becomes **Ctrl+Alt+T** (**the owner's request in chat**), replacing §92.7's Ctrl+Alt+Space; a key the user already chose is kept | [96](#96-the-talk-key-is-ctrlaltt) |
 | 19 Dec 2026 | One icon set: **Lucide** (ISC; its Feather-derived icons MIT), replacing the app's hand-drawn paths; the licence ships with the app | [97](#97-lucide-icons) |
 | 19 Dec 2026 | Layout v3 polish (**the owner's requests in chat**): a dark theme (System by default), sheets rounded on all corners, a 360px right panel, Markdown in answers, a context meter like Claude's with no model calls, the chat's settings in a row under the message box, avatars for chats, and an activity timeline | [98](#98-layout-v3-polish-dark-theme-composer-context-meter-avatars) |
+| 19 Dec 2026 | Computer use without extra questions (**the owner's answers in chat**, after testing the talk key): a talk-key task is a desktop task and a browser the user names is their installed app; Titan takes the mouse and keyboard without asking, resumes by itself 3 s after the user stops, and waits 3 s for a single-window app instead of a card, all under a new switch off by default; the talk key listens longer; one key press, one task | [99](#99-computer-use-without-extra-questions) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2263,6 +2264,44 @@ The owner's requests in chat on 19 Dec 2026 ("improve the UI in general everywhe
 7. **The activity log** is a themed timeline: an icon for each kind, times only where they change, and a long log folded to its latest 30 lines.
 8. **Computer use's panel and companion** show the states listening, thinking, working, paused, done and error, with Stop, and "Esc twice to stop". This is UI only: no computer-use logic, permission or approval changed.
 9. **The web pages the app opens have the app's look:** sign-in and sign-up, the desktop sign-in, remote control's enable and pair pages, joining a team, and the account page. Grey frame, white cards, Figtree, Lucide icons (`lucide-react`) and the AA gradient for the one action; Clerk's own button takes the gradient too. They follow the system's dark setting, as before. This replaces §86.11's "the website's look" for these pages. The marketing site, FAQ and Learn keep the website's look (homepage-grid/design.md). Remote control and Team keep their layout and now use the AA gradient.
+
+## 99. Computer use without extra questions
+
+The owner's answers in chat on 19 Dec 2026, after testing the talk key in the built app and in `pnpm dev`:
+- pressing Ctrl+Alt+T and saying "open the Edge browser" used Titan's own browser (Playwright), or that and the desktop together;
+- questions still came up;
+- the owner wants it seamless: "full control over the laptop by default, it does not ask anything unless it is about paying or deleting; anything else just settings."
+
+Investigated on desktop main after #134, then built on Fable.
+
+1. **One key press, one task.** In `pnpm dev`, React ran the window's start-up twice and the talk key's listener was never removed, so one press started two tasks. Listeners are now removed, and a press while Titan is listening or transcribing is ignored, except the one that stops it.
+
+2. **A talk-key task is a desktop task.**
+   - It always gets the computer-use tools and not Titan's own browser, unless the user asks for Titan's browser.
+   - In any task, naming an installed browser (Edge, Chrome, Firefox, Brave, Opera), "the … app" or "on my laptop" means the user's installed app, with their sign-ins, through computer use (§91.5: used at Full for that task). Titan's own browser stays for research and when the user asks for it.
+   - When this copy of Titan117 can't use desktop apps (the helper is missing or refused), Titan says so in one sentence instead of quietly using its own browser.
+
+3. **Only paying, ordering and deleting ask by default.** §92.2's and §93.4's coordination cards become a switch, **"Desktop apps: ask before taking the mouse and keyboard"**, off by default (§93.2's table gains a row). With it off, for a task the user started at the laptop:
+   - **Titan takes the mouse and keyboard** without asking, and says so in the bar and the activity log.
+   - **The user's own input still pauses the task at once.** It then **continues by itself after 3 seconds** with no input, and the bar says so. Esc twice or Stop ends it.
+   - **A single-window app the user is using:** Titan waits until the user hasn't used it for 3 seconds, then takes it, instead of the "I need X" card. Apps that can open their own window still get one (§92.2).
+
+   **What stays:**
+   - with the switch on, today's cards;
+   - a task started from a paired device keeps them;
+   - paying, ordering and deleting, "Your rules" (§77), Never apps, password fields, Stop and Esc twice are unchanged (§93.4 otherwise holds).
+
+4. **The talk key listens longer** (§92.7):
+   - it stops after 4 s of quiet once something was said (was 2 s), 12 s when nothing was said (was 6 s), and 120 s at most (was 60 s);
+   - what Titan heard stays in the computer-use panel while the task runs.
+
+**For the coding session (Fable)**, desktop, one branch:
+
+- [ ] Item 1, with a test that two mounts and one press start one task.
+- [ ] Item 2, with tests: a heard task sees the computer tools, not the browser tools; named browsers show the computer group; "search the web" still searches; a missing helper says so.
+- [ ] Item 3, with tests: with the defaults, only a paying, ordering or deleting card appears; each card appears with the switch on; input pauses and the task resumes after 3 s; Esc twice stops; a device-started task still asks.
+- [ ] Item 4, with the talk-key tests updated.
+- [ ] A real run with the built app: Ctrl+Alt+T, "open the Edge browser and go to example.com", desktop Edge, no card; and one task, not two, in `pnpm dev`.
 
 ## 11. Deleting data
 

@@ -32,6 +32,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 19 Dec 2026 · Phase 13: computer use without the questions (decisions §99, #135; docs copied from web)
+
+- **One key press, one task:** the preload's listeners return an unsubscribe and the window's mount effect cleans up, so a press of the talk key reaches one controller (in `pnpm dev` it reached two).
+- **The user's own browser:** a task spoken with the talk key is a desktop task (`tasks.desktop`): it is shown the computer tools and not Titan's own browser, unless the user asks for it. In any task a named installed browser, “the X app” or “on my laptop” shows the computer tools. A missing or blocked helper ends the task on one sentence.
+- **A new protection, off by default:** “Desktop apps: ask before taking the mouse and keyboard”. Off: Titan takes them at once, goes on by itself 3 s after the user stops, and waits for a one-window app without a card. A task from a paired device, a chat or an automation still asks. The helper gained `idle`.
+- **The talk key listens longer** (4 s of quiet, 12 s for nothing, 120 s at most), and “Titan heard” stays in the chat panel and on the screen while the task runs.
+- **Checks:** lint and typecheck clean; 1783 tests pass (the 13 known in `test/remote-files.test.ts` fail); `bench:computer` and the helper check pass. `pnpm eval:computer-seamless` (a real model, the real helper): “Open the Edge browser and go to example.com” used the desktop Edge with no card and no browser tool.
+- **Not yet:** a spoken task end to end in the app's window, and the pause and the wait with real hands on the desktop (owner checklist).
+
 ### 19 Dec 2026 · UI overhaul v3: dark theme, AA gradient, Lucide, composer, context meter, avatars (decisions §94–§98)
 
 - **Everywhere:** a dark theme (Light, Dark, System; System by default) with every colour a token; the app's own dropdowns, checkboxes, radios, switches and thin scrollbars; tooltips and badges that read in both themes. Sheets rounded on all corners with an 8px margin; the right panel 360px (320 under 1180).

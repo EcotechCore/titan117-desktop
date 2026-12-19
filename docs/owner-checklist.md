@@ -217,6 +217,9 @@ Planned on Opus; built on Fable in two slices (desktop #111, then desktop #112 a
   - the talk key is Ctrl+Alt+Space and off until you turn it on;
   - the companion's look (you'll get screenshots before it's final).
 - [ ] **Check the Edge tab** where the coding session's stray click landed during its test of desktop #122, 18 Dec 2026.
+- [ ] **Decisions §99, computer use without extra questions** (your answers in chat, 19 Dec 2026). Try it once built:
+  - Ctrl+Alt+T and "open the Edge browser" uses your own Edge, with no card;
+  - moving the mouse pauses the task, and it continues 3 s after you stop.
 - [ ] **Decisions §93, protections off by default except paying, ordering and deleting** (your answer in chat, 18 Dec 2026). Confirm:
   - people who already have the app get the new defaults on update, with a one-time notice (our reading);
   - "Show me first" appears only when "show the plan first" is on, since it lives on the plan card;
