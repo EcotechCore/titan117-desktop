@@ -162,8 +162,16 @@ export const computerOpenApp = defineTool<{ app: string }>({
       }
     }
     if (read.kind === 'folder') {
-      // Only a folder the user allowed, and it must be a folder.
-      await ctx.files.list(read.path)
+      // Only a folder the user allowed, and it must be a folder: anything else is refused,
+      // whatever the reason (not allowed, not there, not a folder).
+      try {
+        await ctx.files.list(read.path)
+      } catch (error) {
+        if (error instanceof PermissionError) throw error
+        throw new PermissionError(
+          "That isn't a folder you allowed Titan to use, or it isn't there. Nothing was opened."
+        )
+      }
       const done = await ctx.computer.openFolder(await ctx.files.resolve(read.path))
       return { output: `${done}. Look again to see it.`, summary: done }
     }
