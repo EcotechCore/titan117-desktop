@@ -19,7 +19,7 @@ import {
   type Value,
   type Values
 } from './learn/recipe'
-import type { PictureRef, Recipe, ToolCall } from '../shared/protocol'
+import type { ContextParts, PictureRef, Recipe, ToolCall } from '../shared/protocol'
 import {
   CREDITS_PER_USD,
   FREE_MODEL,
@@ -237,6 +237,34 @@ export function systemParts(
   return { text: lines.join('\n'), stable }
 }
 
+/**
+ * The context meter (decisions §98): the sizes, in characters, of what a model call carries
+ * besides its messages. The memory, skills and team lines are counted as systemParts writes
+ * them; the rest of the system text is the agent's instructions and rules.
+ */
+export function measureContext(
+  system: string,
+  tools: unknown,
+  context: PromptContext
+): ContextParts {
+  const lines = (list: string[] | undefined): number =>
+    list?.length ? list.reduce((n, line) => n + line.length + 3, 0) : 0
+  const memory = Math.min(system.length, lines(context.memories))
+  const skills = Math.min(
+    system.length - memory,
+    lines(context.skills?.map((s) => `${s.name}: ${s.description}`)) +
+      lines(context.pastTasks) +
+      lines(context.team?.map((a) => `${a.name}: ${a.role}`))
+  )
+  return {
+    system: system.length - memory - skills,
+    memory,
+    skills,
+    tools: JSON.stringify(tools ?? []).length,
+    at: Date.now()
+  }
+}
+
 /** Who runs a task, and what that means for its tool calls (4.1, 4.6). */
 export interface TaskAgent {
   def: AgentDef
@@ -310,6 +338,8 @@ export interface Runtime {
   send(taskId: string, text: string, model?: string, pictures?: Picture[]): Task
   cancel(taskId: string): void
   isRunning(taskId: string): boolean
+  /** The sizes of what the task's last model call carried besides messages (the context meter). */
+  contextParts(taskId: string): ContextParts | null
   /** The running task's stop signal (scripts' tool calls stop with it). */
   signal(taskId: string): AbortSignal | null
   /** Resolves when a task's current run is over. For tests. */
@@ -421,6 +451,8 @@ export function createRuntime(deps: {
   /** Tasks AI took over from a free action, until that run ends: their own cost limit. */
   const rescued = new Set<string>()
   const running = new Map<string, { abort: AbortController; done: Promise<void> }>()
+  /** Each task's last model call, measured for the context meter; kept while the app runs. */
+  const contextSizes = new Map<string, ContextParts>()
   /**
    * Running computer-use tasks whose plan was approved (decisions §90.8): each takes the
    * user's instant phrases, and says whether it took this one.
@@ -1080,16 +1112,20 @@ export function createRuntime(deps: {
         // A note from the quick check, for this step only (decisions §90.9).
         const noted = checkNote ? `\n\n${checkNote}` : ''
         checkNote = ''
+        const sentSystem = guide
+          ? guideSystem(agentName, UNTRUSTED_RULE)
+          : (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted
+        const specs = choice.specs(messages)
+        // The context meter (decisions §98): how big each part of this call is. Only measured.
+        contextSizes.set(taskId, measureContext(sentSystem, specs, guide ? {} : (context ?? {})))
         try {
           result = await route.provider.turn({
             model: route.model,
-            system: guide
-              ? guideSystem(agentName, UNTRUSTED_RULE)
-              : (byLines ? `${system.text}\n\n${LINES_RULES}` : system.text) + noted,
+            system: sentSystem,
             ...(guide ? {} : { stableSystem: system.stable }),
             messages,
             pictures: picturesFor(taskId, messages),
-            tools: choice.specs(messages),
+            tools: specs,
             signal,
             onText: (text, at) => {
               emit({ type: 'delta', taskId, text })
@@ -1985,6 +2021,8 @@ export function createRuntime(deps: {
     cancel: cancelTask,
 
     isRunning: (taskId) => running.has(taskId),
+
+    contextParts: (taskId) => contextSizes.get(taskId) ?? null,
 
     signal: (taskId) => running.get(taskId)?.abort.signal ?? null,
 

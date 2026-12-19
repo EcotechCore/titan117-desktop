@@ -52,7 +52,7 @@
   transition: background-color 0.16s var(--press);
 }
 .lb-prow:hover {
-  background: rgba(20, 20, 24, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
 }
 .lb-prow.sel {
   background: var(--sel);
@@ -84,7 +84,7 @@
   height: 16px;
 }
 .lb-ptile.dim {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--faint);
 }
 .lb-ptile-face {
@@ -155,7 +155,7 @@
   gap: 8px;
   padding: 0 14px;
   border-radius: 999px;
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--faint);
 }
 .lb-search:focus-within {
@@ -184,7 +184,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: #f4f4f6;
+  background: var(--fill);
 }
 .lb-tab {
   height: 32px;
@@ -198,7 +198,7 @@
   transition: background-color 0.12s var(--press);
 }
 .lb-tab:hover {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 .lb-tab.on {
   background: var(--white);
@@ -210,7 +210,7 @@
 }
 .lb-tab-count {
   font-size: 12px;
-  color: #8a8f94;
+  color: var(--faint);
 }
 
 .lb-panel-in {
@@ -265,13 +265,13 @@
     background-color 0.12s;
 }
 .lb-btn:hover:not(:disabled) {
-  background: #f7f7f9;
+  background: var(--surface-2);
 }
 .lb-btn:active:not(:disabled) {
   transform: scale(0.97);
 }
 .lb-btn:disabled {
-  color: #a0a4a8;
+  color: var(--faint);
   cursor: default;
 }
 .lb-btn .icon {
@@ -285,12 +285,12 @@
   align-items: center;
   gap: 4px;
   border-radius: 999px;
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   font-size: 12px;
   color: var(--soft);
 }
 .lb-chip:hover {
-  background: rgba(20, 20, 24, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
 }
 .lb-chip .icon {
   width: 12px;
@@ -337,7 +337,7 @@
   height: 18px;
 }
 .lb-folder.off .lb-folder-tile {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--faint);
 }
 .lb-folder-text {
@@ -402,28 +402,28 @@
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.02em;
-  background: #f1f2f4;
+  background: var(--fill);
   color: var(--soft);
 }
 .lb-ext.pdf {
-  background: #fdeeee;
-  color: #b3261e;
+  background: var(--bad-bg);
+  color: var(--bad-ink);
 }
 .lb-ext.word {
-  background: #e8f0fe;
+  background: var(--tint-2);
   color: #1a5fd0;
 }
 .lb-ext.sheet {
-  background: #e7f6ec;
-  color: #1e7a3a;
+  background: var(--ok-bg);
+  color: var(--ok-ink);
 }
 .lb-ext.slides {
-  background: #fff1e6;
-  color: #a4400f;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 .lb-ext.mail {
-  background: #f3eefe;
-  color: #6b3fd4;
+  background: var(--violet-bg);
+  color: var(--violet-ink);
 }
 .lb-doc-text {
   flex: 1;
@@ -520,7 +520,7 @@
   background: linear-gradient(
     135deg,
     var(--c, #80868b) 0%,
-    color-mix(in srgb, var(--c, #80868b) 45%, #fff) 100%
+    color-mix(in srgb, var(--c, #80868b) 45%, var(--white)) 100%
   );
 }
 .lb-pv-line {
@@ -609,7 +609,7 @@
 }
 .lb-face-none {
   border-radius: 7px;
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--faint);
 }
 .lb-face-none .icon {
@@ -658,7 +658,7 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--muted);
 }
 .lb-skill-tile .icon {
@@ -693,13 +693,13 @@
   padding: 1px 6px;
   border-radius: 5px;
   font-size: 12px;
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--muted);
   white-space: nowrap;
 }
 .lb-tag.mine {
-  background: #fff4e5;
-  color: #8a5300;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 .lb-skill-desc {
   font-size: 13px;

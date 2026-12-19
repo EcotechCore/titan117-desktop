@@ -1,14 +1,53 @@
 /*
  * The overlay Titan draws on (decisions §92.3). Everything here is a drawing over the
- * user's own screen: see-through, never clickable. Titan's colour is tomato
- * (docs/notes/design.md §2.3); text is ink on white; nothing is black.
+ * user's own screen: see-through, never clickable. Where Titan acts it wears the Azure
+ * accent (docs/notes/design.md §2.2), which replaced tomato here: the gradient on fills,
+ * its solid on lines and rings, the deep blue under white numbers. Text is ink on white;
+ * nothing is black. The companion's panel follows the system's dark mode; the drawings
+ * stay light, so they read the same on any screen.
  */
 :root {
-  --tomato: #ff6347;
-  --tomato-deep: #c2371f;
+  /* The app's gradient, deep enough for white text (AA, decisions §94). */
+  --grad: linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%);
+  /* The gradient's solid, for thin lines, rings and borders (3.9:1 on white). */
+  --azure: #2f7cf6;
+  /* Under white text and numbers: 5.9:1. */
+  --azure-deep: #1a5fd0;
   --ink: #1f1f1f;
   --white: #ffffff;
   --line: #e3e3e3;
+  /* The companion's panel. */
+  --card: #ffffff;
+  --card-ink: #1f1f1f;
+  --card-muted: #5f6368;
+  --card-ring: rgba(20, 20, 24, 0.08);
+  --card-line: rgba(20, 20, 24, 0.08);
+  --card-shadow: 0 14px 34px -14px rgba(20, 20, 24, 0.38), 0 2px 6px rgba(20, 20, 24, 0.08);
+  --cue-active: #2f7cf6;
+  --cue-wait: #8a5300;
+  --cue-wait-bg: #fdf0d9;
+  --cue-done: #1c6b21;
+  --cue-error: #b42318;
+  --key-bg: #f7f7f7;
+  --key-line: #d9d9de;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: #232428;
+    --card-ink: #ececef;
+    --card-muted: #a9adb4;
+    --card-ring: rgba(255, 255, 255, 0.1);
+    --card-line: rgba(255, 255, 255, 0.08);
+    --card-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+    --cue-active: #5b9dff;
+    --cue-wait: #f3c46b;
+    --cue-wait-bg: rgba(243, 196, 107, 0.14);
+    --cue-done: #7fd38a;
+    --cue-error: #ff8a80;
+    --key-bg: #2e3035;
+    --key-line: #464950;
+  }
 }
 
 html,
@@ -38,7 +77,7 @@ body {
 }
 
 .mark-box {
-  border: 2px solid var(--tomato);
+  border: 2px solid var(--azure);
   border-radius: 8px;
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.9),
@@ -68,7 +107,7 @@ body {
   width: max-content;
 }
 
-/* An arrow: a tomato line with a white edge, so it reads on any screen. */
+/* An arrow: an azure line with a white edge, so it reads on any screen. */
 .mark-arrow svg {
   display: block;
   overflow: visible;
@@ -87,7 +126,7 @@ body {
 }
 
 .mark-arrow-line {
-  stroke: var(--tomato);
+  stroke: var(--azure);
   stroke-width: 3px;
 }
 
@@ -109,8 +148,8 @@ body {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  /* The deeper tomato: white numbers read on it (5.4:1). */
-  background: var(--tomato-deep);
+  /* The deep blue: white numbers read on it (5.9:1); the light gradient would not. */
+  background: var(--azure-deep);
   color: var(--white);
   font-weight: 700;
   font-size: 14px;
@@ -135,7 +174,7 @@ body {
 }
 
 .mark-label {
-  border-left: 3px solid var(--tomato);
+  border-left: 3px solid var(--azure);
 }
 
 /* A short note: the written answer's place on the screen. */
@@ -145,11 +184,15 @@ body {
   border-radius: 14px;
   background: var(--white);
   border: 1px solid var(--line);
-  border-top: 3px solid var(--tomato);
   box-shadow: 0 10px 30px -14px rgba(31, 31, 31, 0.35);
+  /* The gradient as a strip along the top: a border can't hold one with round corners. */
+  background:
+    var(--grad) top / 100% 3px no-repeat,
+    var(--white);
   line-height: 1.45;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+  overflow: hidden;
 }
 
 .mark-card-corner {
@@ -162,15 +205,12 @@ body {
   font-weight: 700;
 }
 
-/* ---- Titan on the screen (decisions §92.4) ---- */
+/* ---- Titan on the screen (decisions §92.4): a small panel ---- */
 
 .companion {
   position: absolute;
   left: 0;
   top: 0;
-  display: flex;
-  align-items: center;
-  gap: 6px;
   will-change: transform;
   transition:
     transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -179,7 +219,8 @@ body {
 
 .companion[hidden],
 .spot[hidden],
-.companion-say[hidden] {
+.companion-say[hidden],
+.companion-foot[hidden] {
   display: none;
 }
 
@@ -187,73 +228,263 @@ body {
   transition: none;
 }
 
+/* A white card, 14px round, a faint ring and a soft float shadow (layout v3). */
+.companion-card {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: center;
+  width: max-content;
+  min-width: 190px;
+  max-width: 290px;
+  padding: 10px 14px 10px 10px;
+  border-radius: 14px;
+  background: var(--card);
+  color: var(--card-ink);
+  box-shadow:
+    0 0 0 1px var(--card-ring),
+    var(--card-shadow);
+}
+
 .companion-face {
   position: relative;
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   flex: none;
-  border-radius: 50%;
-  /* A soft white ground, so the mark reads on any screen behind it. */
-  background: rgba(255, 255, 255, 0.92);
-  box-shadow:
-    0 0 0 1px rgba(31, 31, 31, 0.08),
-    0 3px 10px rgba(31, 31, 31, 0.18);
 }
 
 .companion-mark {
-  /* The engine draws the body at about two thirds of its box: the box is larger than the ground. */
+  /* The engine draws the body at about two thirds of its box: the box is larger than the face. */
   position: absolute;
-  left: -10px;
-  top: -10px;
-  width: 64px;
-  height: 64px;
+  left: -9px;
+  top: -9px;
+  width: 58px;
+  height: 58px;
   overflow: visible;
 }
 
-.companion-say {
-  max-width: 300px;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: var(--white);
-  border: 1px solid var(--line);
-  box-shadow: 0 3px 10px rgba(31, 31, 31, 0.14);
-  font-size: 12px;
+/* The mark's own badge (waiting): amber like Waiting in the app, not tomato. */
+.companion-mark > circle {
+  fill: #f6a825;
+}
+
+.companion-body {
+  min-width: 0;
+}
+
+.companion-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
   font-weight: 600;
-  line-height: 1.35;
-  color: var(--ink);
+  line-height: 1.3;
+}
+
+.companion-say {
+  margin-top: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--card-muted);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 
-/* Out of the way: small and quiet, with no words. */
-.companion.is-idle {
-  opacity: 0.72;
+/* "Esc twice to stop": the overlay takes no click, so this says how to stop instead. */
+.companion-foot {
+  grid-column: 1 / -1;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--card-line);
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: var(--card-muted);
 }
 
-.companion.is-paused .companion-say {
-  border-color: #ffd3c9;
-  background: #fff4f1;
+.companion-foot kbd {
+  display: inline-block;
+  min-width: 26px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--key-line);
+  border-bottom-width: 2px;
+  background: var(--key-bg);
+  color: var(--card-ink);
+  font:
+    600 10.5px/1.4 ui-monospace,
+    SFMono-Regular,
+    Menlo,
+    Consolas,
+    monospace;
+  text-align: center;
 }
 
-.companion.is-error .companion-say {
-  border-radius: 12px;
-  border-color: #f5c2c0;
-  background: #fff5f5;
-  color: #b42318;
+/* Idle: out of the way, only the mark on a small round ground, no words. */
+.companion.is-idle .companion-card {
+  display: block;
+  min-width: 0;
+  padding: 0;
+  border-radius: 50%;
+  opacity: 0.8;
 }
 
-/* The tick where it ended. */
+.companion.is-idle .companion-body,
+.companion.is-idle .companion-foot {
+  display: none;
+}
+
+/* ---- The state's cue: its own shape for each state, 14px ---- */
+
+.companion-cue {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--cue-active);
+}
+
+.companion-cue i {
+  display: none;
+  background: currentColor;
+}
+
+/* Listening: three bars, like a voice. */
+.is-listening .companion-cue i {
+  display: block;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  transform-origin: center;
+  animation: cue-voice 0.9s ease-in-out infinite;
+}
+
+.is-listening .companion-cue i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.is-listening .companion-cue i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes cue-voice {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Thinking: three dots in turn. */
+.is-thinking .companion-cue i {
+  display: block;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  animation: cue-dot 1.2s ease-in-out infinite;
+}
+
+.is-thinking .companion-cue i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.is-thinking .companion-cue i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes cue-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* Working: a ring that turns. */
+.is-working .companion-cue::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: cue-turn 0.9s linear infinite;
+}
+
+@keyframes cue-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Waiting for you: a pause, still, on amber. */
+.is-paused .companion-cue {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--cue-wait-bg);
+  color: var(--cue-wait);
+}
+
+.is-paused .companion-cue i:nth-child(-n + 2) {
+  display: block;
+  width: 2.5px;
+  height: 8px;
+  border-radius: 1px;
+}
+
+/* Done: a tick in green. */
+.is-done .companion-cue {
+  color: var(--cue-done);
+}
+
+.is-done .companion-cue::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* Error: a "!" in a red ring. */
+.is-error .companion-cue {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  color: var(--cue-error);
+}
+
+.is-error .companion-cue::before {
+  content: '!';
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.is-error .companion-say {
+  color: var(--cue-error);
+}
+
+/* The tick where it ended, on the mark. */
 .companion-tick {
   position: absolute;
   right: -4px;
   bottom: -4px;
   display: none;
   border-radius: 50%;
-  box-shadow: 0 0 0 2px var(--white);
+  box-shadow: 0 0 0 2px var(--card);
 }
 
 .companion-tick circle {
-  fill: var(--tomato);
+  fill: #1c6b21;
 }
 
 .companion-tick path {
@@ -266,6 +497,27 @@ body {
 
 .companion.is-done .companion-tick {
   display: block;
+}
+
+/* Error: one shake when it appears. */
+.companion.is-error .companion-card {
+  animation: card-shake 420ms ease-in-out 1;
+}
+
+@keyframes card-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  25% {
+    transform: translateX(-3px);
+  }
+  50% {
+    transform: translateX(3px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
 }
 
 /* Listening: rings that open out from the mark while the talk key records. */
@@ -284,9 +536,9 @@ body {
 .companion-rings::after {
   content: '';
   position: absolute;
-  inset: -2px;
+  inset: 2px;
   border-radius: 50%;
-  border: 2px solid var(--tomato);
+  border: 2px solid var(--azure);
   opacity: 0;
   animation: companion-ring 1.6s ease-out infinite;
 }
@@ -301,7 +553,7 @@ body {
     opacity: 0.7;
   }
   100% {
-    transform: scale(1.7);
+    transform: scale(1.6);
     opacity: 0;
   }
 }
@@ -313,7 +565,7 @@ body {
   height: 22px;
   margin: -11px 0 0 -11px;
   border-radius: 50%;
-  border: 2px solid var(--tomato);
+  border: 2px solid var(--azure);
   box-shadow:
     0 0 0 1px rgba(255, 255, 255, 0.95),
     inset 0 0 0 1px rgba(255, 255, 255, 0.95);
@@ -335,17 +587,24 @@ body {
   .companion {
     transition: none;
   }
-  .spot {
+  .spot,
+  .companion.is-error .companion-card,
+  .companion-cue i,
+  .companion-cue::before {
     animation: none;
+  }
+  /* Still, each cue keeps its shape: bars at full height, dots lit, a ring with a gap. */
+  .is-thinking .companion-cue i {
+    opacity: 1;
   }
   .companion-rings::before,
   .companion-rings::after {
     animation: none;
     opacity: 0.5;
-    transform: scale(1.3);
+    transform: scale(1.25);
   }
   .companion-rings::after {
-    transform: scale(1.6);
+    transform: scale(1.5);
     opacity: 0.25;
   }
 }

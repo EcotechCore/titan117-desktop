@@ -1,8 +1,17 @@
 # design.md · Titan117 design system (desktop app)
 
-Version 0.3 · 27 Nov 2026 (replaces 0.2 of 7 Nov 2026; decisions §67, to be confirmed)
+Version 0.4 · 19 Dec 2026 (replaces 0.3 of 27 Nov 2026; decisions §67, §94–§98)
 
 The desktop app's design rules. Layout v2 was worked out in the clickable mockup `titan117-desktop/mockup/layout-v2/index.html` with the **Azure** accent, the owner's choice of several. Its layout and neutral palette take their direction from the layout of Google's Antigravity app, as **our own version**: no Antigravity logo, icons or exact visual details. The mockup is a direction, not a pixel spec. The website keeps its own system in [`homepage-grid/design.md`](../../homepage-grid/design.md); the website and the logo keep tomato.
+
+**What changed from 0.3 (19 Dec 2026, decisions §94–§98):**
+- **A dark theme**, with Light, Dark and System (the default) in Settings → Appearance. Every colour is a token with a light and a dark value (§2.5); the window's own buttons follow it.
+- **The gradient passes WCAG AA:** `#2a6fe8 → #1f6ae0 → #0b78bf`, white text at least 4.6:1 on every stop, with `#1f6ae0` as the solid fallback (§2.2). It replaces tomato wherever tomato still marked an action or a state: the calendar's tasks and today, the computer-use companion and the screen overlay. Titan's own face and dot stay tomato.
+- **Lucide icons** (ISC) everywhere in the app (§6).
+- **The window:** the chat and the right panel are rounded on all four corners (14px) with an 8px margin; the right panel is 360px (320px under 1180px).
+- **The composer:** the box keeps what you do with a message (+, the context meter, the microphone, Send); the chat's settings (agent or the chat's avatar, model, free or with AI, the estimate, the ask level) move to a quiet row under it.
+- **Answers render Markdown** (headings, lists, tables, code, quotes, https links), and the activity log is a themed timeline instead of the black box.
+- **Avatars:** the user can build faces for chats (§7).
 
 **What changed from 0.2:** the window is grey with the chat and the right panel as two white rounded sheets; the sidebar is short (folders with their tasks nested, everything settings-like under Customize); the steps fold into one line; the message box floats. **Tomato is no longer the action colour in the app:** actions use the Azure gradient with white text, and Send is that gradient (0.2's rule "tomato for actions" and the tomato send button are replaced; "no black buttons" still holds). Titan's own colour stays tomato.
 
@@ -13,10 +22,10 @@ The desktop app's design rules. Layout v2 was worked out in the clickable mockup
 ## 1. Principles
 
 1. **Quiet confidence.** Greys do the work. The interface doesn't shout.
-2. **Black is for reading.** Text, done marks, progress bars and the activity log. Never a button, never a selection.
+2. **Ink is for reading.** Text and done marks. Never a button, never a selection. (The activity log is no longer black: §6.)
 3. **The gradient is for acting.** Approve, Send, the update pill, counts that need you, the running step. Everything else stays neutral.
 4. **Agents have faces.** Each agent keeps its own colour for its eyes and dot (Titan tomato); at rest the eyes are grey.
-5. **Sheets on grey.** The window is `--side` grey; the chat and the right panel are white sheets with a hairline and 12px top corners, 8px apart. Shadows only on floating things: the message box, menus, Ctrl K.
+5. **Sheets on grey.** The window is grey; the chat and the right panel are white sheets rounded 14px on all four corners, 8px apart and 8px from the window's edge. Shadows only on floating things: the message box, menus, Ctrl K.
 6. **Readable first.** Text on white is at least 4.5:1; state always has a label or icon as well as a colour.
 
 ---
@@ -37,19 +46,21 @@ The desktop app's design rules. Layout v2 was worked out in the clickable mockup
 | `--sel` | `#e9e9e9` | The selected row and tab |
 | `--panel` | `#fafafa` | The right panel's Task tab |
 | `--white` | `#ffffff` | The chat and right sheets, cards, the message box |
-| Activity log | `#0f0f10` on, text `#d4d4d8` | The one black surface: a terminal-like log |
+| Activity log | the sheet's colours | ~~The one black surface~~ A themed timeline since 0.4 (§6) |
 
 ### 2.2 Accent: Azure
 
 | Token | Value | Use |
 |---|---|---|
-| `--grad` | `linear-gradient(135deg, #5b9dff 0%, #3a86ff 50%, #2fb4f0 100%)` | Fills with white text: Approve, Send, Share, the update pill, counts, Needs you, the running status; the running step's dot and the "is working" text |
+| `--grad` | `linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%)` | Fills with white text: Approve, Send, Share, the update pill, counts, Needs you, the running status; the running step's dot |
+| `--grad-solid` | `#1f6ae0` | The solid fallback: thin lines, rings, small dots, the context meter, the calendar's tasks and today, and any surface that can't paint a gradient (5.0:1 under white) |
+| `--grad-text` | the gradient on light; `#8cb8ff → #5b9dff → #5fc8f5` on dark | Gradient-coloured words ("Titan is working · step 2"): at least 4.6:1 on white, 6:1 on the dark sheet |
 | `--accent` | `#2f7cf6` | Focus ring, checkboxes and switches (never text: 3.9:1) |
 | `--accent-deep` | `#1a5fd0` | Links and blue text on white (5.9:1) |
 | `--tint` | `#f1f7ff` | Approval cards, chosen chips |
 | `--tint-line` | `#d2e4ff` | Outline of tinted cards |
 
-**White text on the gradient** is the owner's choice and reads 2.4–3.5:1 (below 4.5:1), so it's used only at 11px and up, weight 600, on short labels. A deeper version that passes (`#1f6fe8 → #1a6ae0 → #0b78b5`, 4.7–5.0:1) stays on record as a one-line change; the owner kept the Azure gradient as it is (27 Nov 2026).
+**White text on the gradient passes WCAG AA** (decisions §94, the owner's request of 19 Dec 2026): every stop is at least 4.6:1. This replaces the lighter Azure (`#5b9dff → #3a86ff → #2fb4f0`, 2.4–3.5:1) kept on 27 Nov 2026. Where tomato marked an action or a state (the calendar, the companion and the overlay), the gradient or its solid does now; Titan's own face and dot keep tomato as its identity.
 
 Red stays red: errors `#e24b4a` (text `#b42318`), the recording dot, removed lines in a diff, setup problems.
 
@@ -75,6 +86,21 @@ Only for an agent's own eyes, its dot and its icon, never for text, actions or l
 | Done | Black check marks; a green pill `#e3f3e4` / `#1c6b21` in the Task tab |
 | Error | `#e24b4a` dot (text `#b42318`) |
 | Waiting | Amber pill `#fdf0d9` / `#8a5300` |
+
+### 2.5 Dark theme
+
+Settings → Appearance: **Light, Dark or System** (the default, which follows the computer). It is applied before the first paint, stored on this computer only, and the window's own buttons follow it. Every colour above is a token; the dark values:
+
+| Token | Dark | Token | Dark |
+|---|---|---|---|
+| `--frame` (window) | `#0f0f12` | `--ink` | `#ececef` |
+| `--white` (sheets, cards) | `#1b1b1f` | `--soft` | `#cfcfd4` |
+| `--side` | `#232328` | `--muted` | `#a8a8b0` |
+| `--hover` / `--sel` | `#2b2b31` / `#303037` | `--faint` | `#8d8d96` |
+| `--line` | white at 10% | `--accent` / `--accent-deep` | `#5b9dff` / `#8cb8ff` |
+| `--tint` / `--tint-line` | `#16233a` / `#284673` | errors (`--bad-ink`) | `#ff9d92` |
+
+See-through lines and fills use `rgb(var(--ink-rgb) / a)`, so they flip with the theme. Tooltips and small solid badges use `--tip-bg` / `--tip-ink`, dark in both themes. Titan's mark at rest is the page's ink (dark on light, light on dark).
 
 ---
 
@@ -105,7 +131,7 @@ Only for an agent's own eyes, its dot and its icon, never for text, actions or l
 
 ## 5. Layout
 
-The window is `--side` grey: a **toolbar** 44px across the top, then a grid of **sidebar** 252px, the **chat sheet**, and the **right sheet** 440px (380px below 1180px wide) with an 8px gap. The minimum window is 900 × 600; the usual sizes are 1280 × 800 (the default), 1440 × 900 and 1000 × 700.
+The window is `--side` grey: a **toolbar** 44px across the top, then a grid of **sidebar** 252px, the **chat sheet**, and the **right sheet** 360px (320px below 1180px wide) with an 8px gap and an 8px margin at the window's right and bottom edges. The minimum window is 900 × 600; the usual sizes are 1280 × 800 (the default), 1440 × 900 and 1000 × 700.
 
 ### Toolbar
 Titan's eyes (ink at rest; tomato while something works or waits), the sidebar toggle (Ctrl B), Back and Forward (Alt ← / →), search (Ctrl K); then the breadcrumb "folder / **task title**" (or the screen's name); on the right the update pill ("Restart to update →", gradient), approvals with a gradient count, and the right-panel toggle (Ctrl .).
@@ -131,6 +157,10 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 
 ## 6. Components
 
+**Icons:** [Lucide](https://lucide.dev) (ISC; the icons that came from Feather are MIT), drawn by our `Icon` component at 1.75px stroke, `currentColor`. One set everywhere in the app; the licence ships in `resources/THIRD-PARTY-NOTICES.md` and is listed in `SOURCES.md`.
+
+**Controls:** dropdowns are the app's own (`appearance: base-select`): 32px, radius 9, a hairline, a popup with the float shadow; checkboxes, radios and switches are drawn with `--grad-solid`; scrollbars are thin and follow the theme.
+
 **Buttons** (28–34px in the app)
 - Primary: the gradient, white text, weight 600 (Approve, Share, Resume). Hover brightens 6%.
 - Secondary: white, 1px `--line`, `--soft` text; hover `--hover`.
@@ -149,7 +179,13 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 
 **Start screen** (an agent with no task): Titan's eyes at 64px in tomato, "What should the … do?", one line on approvals, suggested prompts as cards.
 
-**Message box:** floating, white, hairline, 16px radius, the soft shadow; a textarea ("Ask Titan anything…"), then: + (allow a folder, deep research), the agent picker with its dot, the model picker, the estimate in mono, the ask level ("🔒 Asks before changes": it says how approvals work; there is no setting to lower it), the microphone, and a round gradient Send (grey when empty; Stop while it works). As the box narrows the estimate goes first, then the ask level's words. Enter sends, Shift+Enter adds a line.
+**Message box:** floating, white, hairline, 16px radius, the soft shadow; a textarea ("Ask Titan anything…"), then: + (allow a folder, ask about the screen, deep research, Show me how), the chips of what's on for the next task, the **context meter**, the microphone, and a round gradient Send (grey when empty; Stop while it works). Enter sends, Shift+Enter adds a line.
+
+**The row under the box** (0.4): the chat's settings, quiet, 26px: the agent picker (on a chat, its face, which opens the avatar picker), the model picker, "Free, no AI" when a learned task can run free, the estimate in mono and the ask level ("🔒 Asks before changes": it says how approvals work; there is no setting to lower it). As the row narrows the estimate goes first, then the ask level's words.
+
+**Context meter** (decisions §98): a small ring beside Send, the gradient's solid (amber from 60%, red from 85%). It opens a card: "Context N% full", "N of M tokens", a bar in parts, and the parts: system prompt, memory, tools, skills and agents, tool calls and results, messages, free space; then **Compact now** (a new chat started from the request and the latest answer, put in the box for the user to send; no model is asked) and **New chat**. Sizes come from what the runtime measured on the task's last model call; four characters make a token.
+
+**Activity log** (0.4): a timeline on the sheet, not a black box. One line a step: a 22px round mark with the kind's icon (blue for model and task, green for an approval, amber for a limit, red for refused and errors), the summary, cost and who approved in `--faint`, and the time on the right only where it changes. Longer than 30 lines, the earlier ones open on a click.
 
 **Lists** (Approvals, Automations, Memory): white rows with a hairline and 12px radius: an icon tile, a title and one muted line, tags, actions.
 
@@ -164,6 +200,7 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 - **Logo:** Titan's angry eyes (the bloub engine, MIT, `expression: "colere"`) beside **TITAN117** in Unbounded 600. Ink at rest, looking around on their own; tomato on hover (website). The website keeps this eyes-only mark (`homepage-grid/assets/bot.js`).
 - **In the app (15 Dec 2026):** the toolbar, the welcome screens and each agent's chip show the full bloub body. Titan's toolbar mark is ink at rest and tomato on hover, while working and while waiting, and stays flat. Other agents use their own colour, one of the eight reference shapes, and one finish (a shade, a highlight, a soft shadow or a glow). The eyes are the reference capsules, cut out of the body. Working, waiting, done, error and offline use the engine's thinking, notify, wink, alert and sleep states. A specialist's shape, expression and finish come from its name and stay put.
 - The shapes must still be restyled as our own and trademark-checked before beta (decisions §9).
+- **Avatars (0.4, decisions §98):** Settings → Avatars builds faces from the same engine: 8 shapes, 16 faces, 5 finishes and 12 colours, up to 50. A chat's face is chosen from its agent chip under the message box; the chats list and the answer show it. Stored on this laptop only, never synced.
 
 ---
 
@@ -196,7 +233,7 @@ Under reduced motion: no icon movement, no press shrink and no lift; the depth s
 
 ## 9. Accessibility
 
-- Text on white at least 4.5:1: `--ink` 16.5, `--soft` 10.5, `--muted` 6.1, `--faint` 4.9, `--accent-deep` 5.9. `--accent` is never text. White on the gradient is the exception in §2.2, on the owner's word.
+- Text on white at least 4.5:1: `--ink` 16.5, `--soft` 10.5, `--muted` 6.1, `--faint` 4.9, `--accent-deep` 5.9; white on the gradient at least 4.6 (§2.2). `--accent` is never text. The dark theme's text tokens pass on `#1b1b1f` too.
 - State is always colour **and** a label or icon.
 - Focus ring: 2px `--accent`, 2px offset.
 - Keyboard: `Ctrl N` new task, `Ctrl K` search, `Ctrl B` sidebar, `Ctrl .` right panel, `Alt ←/→` back and forward, Enter to send; every control is a button with a name; the right panel's tabs are a tablist.

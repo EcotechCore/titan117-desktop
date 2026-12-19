@@ -27,8 +27,8 @@
   height: 16px;
 }
 .btn.rd-recording {
-  background: #fdeeee;
-  color: #8a1f1e;
+  background: var(--bad-bg);
+  color: var(--bad-deep);
   box-shadow: 0 0 0 1px rgba(226, 75, 74, 0.25);
   font-weight: 600;
 }
@@ -58,7 +58,7 @@
   transition: background-color 0.16s var(--press);
 }
 .rd-row:hover {
-  background: rgba(20, 20, 24, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
 }
 .rd-row.sel {
   background: var(--sel);
@@ -76,20 +76,20 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #fdeeee;
-  color: #e24b4a;
+  background: var(--bad-bg);
+  color: var(--bad);
 }
 .rd-tile .icon {
   width: 16px;
   height: 16px;
 }
 .rd-tile.grey {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   color: var(--muted);
 }
 .rd-tile.live {
   background: var(--grad);
-  color: #fff;
+  color: var(--on-grad);
 }
 .rd-row-text {
   min-width: 0;
@@ -113,7 +113,7 @@
   text-overflow: ellipsis;
 }
 .rd-row-sub.bad {
-  color: #b42318;
+  color: var(--bad-ink);
 }
 
 /* The red dot of a recording going on; it breathes unless motion is reduced. */
@@ -122,12 +122,12 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #e24b4a;
+  background: var(--bad);
   animation: rd-breathe 1.4s ease-in-out infinite;
 }
 .rd-rec-dot.still {
   animation: none;
-  background: #fff;
+  background: var(--white);
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.4);
 }
 @keyframes rd-breathe {
@@ -217,12 +217,12 @@
   margin: 0;
   padding: 10px 12px;
   border-radius: 12px;
-  background: #fdf0d9;
-  color: #8a5300;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   font-size: 13px;
 }
 .rd-warn .link {
-  color: #8a5300;
+  color: var(--warn-ink);
   text-decoration: underline;
 }
 
@@ -285,7 +285,7 @@
 
 /* Recording now. */
 .rd-live {
-  background: #fffafa;
+  background: var(--bad-bg);
   box-shadow: 0 0 0 1px rgba(226, 75, 74, 0.22);
 }
 .rd-live-head {
@@ -324,7 +324,7 @@
   align-items: center;
   gap: 10px;
   padding: 9px 14px;
-  background: #fafafb;
+  background: var(--surface-2);
   box-shadow: inset 0 -1px 0 var(--line-faint);
 }
 .rd-bar-dots {
@@ -335,7 +335,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: rgba(20, 20, 24, 0.12);
+  background: rgb(var(--ink-rgb) / 0.12);
 }
 .rd-bar-url {
   flex: 1;
@@ -362,7 +362,7 @@
   top: 31px;
   height: 2px;
   border-radius: 2px;
-  background: rgba(20, 20, 24, 0.08);
+  background: rgb(var(--ink-rgb) / 0.08);
 }
 .rd-mark {
   position: absolute;
@@ -396,12 +396,12 @@
   animation: rd-breathe 1.4s ease-in-out infinite;
 }
 .rd-mark.s-waiting {
-  background: #f6a825;
+  background: var(--warn);
   box-shadow: 0 0 0 2px var(--white);
 }
 .rd-mark.s-failed,
 .rd-mark.s-stopped {
-  background: #e24b4a;
+  background: var(--bad);
   box-shadow: 0 0 0 2px var(--white);
 }
 .rd-replay-foot {
@@ -423,7 +423,7 @@
   color: var(--soft);
 }
 .rd-replay-words.bad {
-  color: #b42318;
+  color: var(--bad-ink);
 }
 
 /* ---------- the steps ---------- */
@@ -464,13 +464,13 @@
   transition: background-color 0.12s var(--press);
 }
 .rd-line:hover {
-  background: #fafafb;
+  background: var(--surface-2);
 }
 .rd-line.picked {
   background: var(--tint);
 }
 .rd-line.now {
-  background: #f5f9ff;
+  background: var(--tint);
 }
 .rd-n {
   flex: none;
@@ -481,26 +481,26 @@
   border-radius: 50%;
   font-size: 12px;
   font-weight: 600;
-  background: #f1f2f4;
+  background: var(--fill);
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
 .rd-n.s-done {
-  background: var(--ink);
-  color: #fff;
+  background: var(--tip-bg);
+  color: var(--tip-ink);
 }
 .rd-n.s-current {
   background: var(--grad);
-  color: #fff;
+  color: var(--on-grad);
 }
 .rd-n.s-waiting {
-  background: #f6a825;
-  color: #fff;
+  background: var(--warn);
+  color: var(--on-grad);
 }
 .rd-n.s-failed,
 .rd-n.s-stopped {
-  background: #e24b4a;
-  color: #fff;
+  background: var(--bad);
+  color: var(--on-grad);
 }
 .rd-words {
   flex: 1;
@@ -533,12 +533,12 @@
   font-weight: 500;
 }
 .rd-tag.ask {
-  background: #fff1ee;
-  color: #8f2a17;
+  background: var(--bad-bg);
+  color: var(--bad-deep);
 }
 .rd-tag.wait {
-  background: #fdf0d9;
-  color: #8a5300;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
 }
 .rd-time {
   flex: none;
@@ -658,7 +658,7 @@
 }
 .rd-remove-link {
   align-self: flex-start;
-  color: #b42318;
+  color: var(--bad-ink);
   font-size: 13px;
 }
 .rd-remove {
@@ -668,7 +668,7 @@
   gap: 8px;
 }
 .btn.rd-danger {
-  color: #b42318;
+  color: var(--bad-ink);
 }
 
 /* ---------- saved logins ---------- */

@@ -174,6 +174,13 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
         words: 'theme light dark colours colors motion reduce animation font figtree'
       },
       {
+        id: 'avatars',
+        label: 'Avatars',
+        icon: 'shapes',
+        view: page('avatars'),
+        words: 'avatar face faces chat picture shape colour color builder bloub'
+      },
+      {
         id: 'sound',
         label: 'Notifications and sound',
         icon: 'bell',

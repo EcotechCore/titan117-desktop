@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 import type { EngineClient } from './engine'
+import { hasIcon } from './icons'
 import { Icon } from './ui'
 
 export interface SidebarAppInfo {
@@ -108,7 +109,7 @@ export function SidebarAppView({
     <section className="sidebar-app" aria-label={app.title}>
       <header className="sidebar-app-bar">
         <h1>
-          <Icon name={app.icon} /> {app.title}
+          <Icon name={hasIcon(app.icon) ? app.icon : 'app'} /> {app.title}
         </h1>
         <span className="muted">
           On this laptop · version {app.build.slice(0, 7)}
@@ -216,7 +217,7 @@ export function SidebarControls({
   return (
     <div className="sidebar-review">
       <p className="row-title">
-        <Icon name={added?.icon ?? 'app'} /> In the Titan117 sidebar
+        <Icon name={added && hasIcon(added.icon) ? added.icon : 'app'} /> In the Titan117 sidebar
       </p>
       {added ? (
         <p className="muted">

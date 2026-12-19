@@ -1,16 +1,22 @@
 /**
- * Titan on the screen (decisions §92.4): Titan's own mark, the one the app's toolbar wears
- * (the bloub engine, MIT, see SOURCES.md), with a short label saying what it is doing.
- * It is a drawing: nothing here listens to the mouse or the keyboard.
+ * Titan on the screen (decisions §92.4): a small panel with Titan's own mark, the one the
+ * app's toolbar wears (the bloub engine, MIT, see SOURCES.md), the state in words with a
+ * cue of its own shape, one line on what it is doing, and while a task runs "Esc twice to
+ * stop". It is a drawing: nothing here listens to the mouse or the keyboard, so it holds no
+ * button. Stop is the bar's, and Esc twice.
  */
 import { BotEngine } from '../avatar/bloub/engine'
 import type { StateId } from '../avatar/bloub/states'
 import { faceOf } from '../avatar/look'
 import { mountFrame } from '../avatar/paint'
+import { canStop, SCREEN_DOING, STATE_WORDS } from '../computer-panel-lib'
 import type { Companion, CompanionState, ScreenPoint } from '../../../shared/screen-overlay'
 
-/** Titan's colour (docs/notes/design.md §2.3). */
-const TOMATO = '#ff6347'
+/**
+ * Titan's mark on the screen: the Azure accent's solid (docs/notes/design.md §2.2), as the
+ * gradient replaced tomato where Titan acts. The painter fills a flat colour, not a gradient.
+ */
+const AZURE = '#2f7cf6'
 const SVG = 'http://www.w3.org/2000/svg'
 
 /** What the mark does in each state: the engine's own states. */
@@ -25,19 +31,11 @@ const MARK: Record<CompanionState, StateId> = {
 }
 
 /** A state always has words as well as a look (design.md §1.6). */
-export const SAYS: Record<CompanionState, string> = {
-  idle: '',
-  listening: 'Listening',
-  thinking: 'Thinking',
-  working: 'Working',
-  paused: 'Waiting for you',
-  error: 'Something went wrong',
-  done: 'Done'
-}
+export const SAYS = STATE_WORDS
 
 /** How far from the spot the mark sits, so it never covers what it points at. */
 const OFFSET = 16
-const MARK_SIZE = 44
+const MARK_SIZE = 40
 /** Out of the way: the corner over the taskbar's clock. */
 const DOCK = { right: 28, bottom: 96 }
 
@@ -56,6 +54,8 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
   const box = document.createElement('div')
   box.className = 'companion'
   box.hidden = true
+  const card = document.createElement('div')
+  card.className = 'companion-card'
   const mark = document.createElementNS(SVG, 'svg')
   mark.setAttribute('class', 'companion-mark')
   const rings = document.createElement('div')
@@ -72,12 +72,31 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
   const stroke = document.createElementNS(SVG, 'path')
   stroke.setAttribute('d', 'M4.4 8.3l2.3 2.3 4.9-5')
   tick.append(disc, stroke)
-  const say = document.createElement('div')
-  say.className = 'companion-say'
   const face = document.createElement('div')
   face.className = 'companion-face'
   face.append(rings, mark, tick)
-  box.append(face, say)
+  // The state: a cue of its own shape for each (bars, dots, a turning ring, a pause, a
+  // tick, a "!"), then its words, so it never rests on colour alone.
+  const cue = document.createElement('span')
+  cue.className = 'companion-cue'
+  cue.append(document.createElement('i'), document.createElement('i'), document.createElement('i'))
+  const word = document.createElement('span')
+  word.className = 'companion-state'
+  const head = document.createElement('div')
+  head.className = 'companion-head'
+  head.append(cue, word)
+  const say = document.createElement('div')
+  say.className = 'companion-say'
+  const body = document.createElement('div')
+  body.className = 'companion-body'
+  body.append(head, say)
+  const foot = document.createElement('div')
+  foot.className = 'companion-foot'
+  const esc = document.createElement('kbd')
+  esc.textContent = 'Esc'
+  foot.append(esc, document.createTextNode(' twice to stop'))
+  card.append(face, body, foot)
+  box.append(card)
   root.append(spot, box)
 
   const titan = faceOf('Titan')
@@ -90,7 +109,7 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
   let near: ScreenPoint = { x: 0, y: 0 }
   let state: CompanionState | null = null
 
-  const paint = (): void => painter.paint(engine.sample(clock), TOMATO, 'flat')
+  const paint = (): void => painter.paint(engine.sample(clock), AZURE, 'flat')
   const tickOn = (now: number): void => {
     const dt = last ? Math.min((now - last) / 1000, 0.05) : 0
     last = now
@@ -146,9 +165,11 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
         engine.setState(MARK[state], clock)
         box.className = `companion is-${state}`
       }
-      const words = companion.text ?? SAYS[companion.state]
-      say.textContent = words
-      say.hidden = !words
+      word.textContent = STATE_WORDS[companion.state]
+      const doing = companion.text ?? SCREEN_DOING[companion.state]
+      say.textContent = doing
+      say.hidden = !doing
+      foot.hidden = !canStop(companion.state)
       // The exact spot, while it is about to act there.
       const here = companion.state === 'working' && companion.at ? companion.at : null
       spot.hidden = !here

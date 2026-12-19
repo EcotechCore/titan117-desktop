@@ -94,6 +94,11 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 18 Dec 2026 | Computer use with one approval (**the owner's answers in chat**, after a first real run on Facebook in Edge broke): the user's own task shows its steps once, one yes, then nothing else asks except paying, ordering and deleting; final steps the user's message named go through; a view-only browser the user names is used fully for that task; the task's app is brought back to the front instead of refusing when Titan117's window comes forward. Replaces §89.3's per-step asks and §90.13's box for the user's own tasks | [91](#91-phase-13-computer-use-with-one-approval) |
 | 18 Dec 2026 | Computer use you can watch and talk to (**the owner's answers in chat**, after comparing with freefall again): an app the user is using gets the task's **own window**, never the user's; **Show me first** (plans on the real screen and acts on nothing), **Show me how** (points and draws, never acts), **an on-screen companion** with its states, and **a talk key** that starts a task by voice. Replaces §90.11's "not taken: the voice and talk key" | [92](#92-phase-13-computer-use-you-can-watch-and-talk-to) |
 | 18 Dec 2026 | Protections are switches, off by default except one (**the owner's answer in chat**): seven switches in Settings → Protections; only **"Ask before paying, ordering and deleting"** is on by default, everywhere in the app; everything else (approvals, keeping private content on the laptop, allowed folders, the plan card, view-only browsers and money apps, the task limit, the small checking model) is off until the user turns it on. A short list stays on always. Changes guardrails §4–§5, security A3 and B7, and §89–§91's defaults | [93](#93-protections-are-switches-off-by-default-except-one) |
+| 19 Dec 2026 | The gradient instead of tomato, made WCAG AA (**the owner's request in chat**): `#2a6fe8 → #1f6ae0 → #0b78bf` with white text (at least 4.6:1) and `#1f6ae0` as the solid fallback, wherever tomato still marked an action or a state (the calendar, the computer-use companion and the screen overlay); Titan's own face and dot stay tomato | [94](#94-the-gradient-instead-of-tomato-made-wcag-aa) |
+| 19 Dec 2026 | Learning is on by default and stays on the laptop (**the owner's request in chat**): learned tasks, past tasks, memory and skills need no switch; nothing learned is synced, shared with a team or read by remote control, and a synced conversation travels without what the memory, skill and past-task tools read or saved | [95](#95-learning-on-by-default-all-local) |
+| 19 Dec 2026 | The talk key's default becomes **Ctrl+Alt+T** (**the owner's request in chat**), replacing §92.7's Ctrl+Alt+Space; a key the user already chose is kept | [96](#96-the-talk-key-is-ctrlaltt) |
+| 19 Dec 2026 | One icon set: **Lucide** (ISC; its Feather-derived icons MIT), replacing the app's hand-drawn paths; the licence ships with the app | [97](#97-lucide-icons) |
+| 19 Dec 2026 | Layout v3 polish (**the owner's requests in chat**): a dark theme (System by default), sheets rounded on all corners, a 360px right panel, Markdown in answers, a context meter like Claude's with no model calls, the chat's settings in a row under the message box, avatars for chats, and an activity timeline | [98](#98-layout-v3-polish-dark-theme-composer-context-meter-avatars) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -1461,7 +1466,7 @@ Asked for by the owner on 16 Dec 2026, after looking at OpenBot's app preview: "
 11. **Sign-in and first launch**, in the same look and the app's own words:
     - The lock screen: Titan's face on a raised tile over a faint dot grid, one Sign in button, and the line that files stay on this computer. Offline-for-14-days and no-plan use the same screen.
     - **New: a waiting state** after Sign in: "Finish in your browser", a spinner card, **Browser didn't open? Copy the link**, and Cancel.
-    - The browser page on titan117.com keeps the website's look (homepage-grid/design.md).
+    - ~~The browser page on titan117.com keeps the website's look (homepage-grid/design.md).~~ It has the app's look since §98.9.
     - **First launch** is a card over the blurred app with a three-part progress bar: Welcome (the team's faces, "You're signed in"), This laptop (memory, graphics and disk as three tiles, and a note on local models), What do you want to do first (five options) → **Meet Titan**. Skip setup on every step.
 12. **Build order, when confirmed:** the frame, the icon column and Settings first; then the Chats list; then Automations, Recordings, Library and the Marketplace screen; then sign-in and first launch. Each piece follows §84's motion and keeps every guardrail (approvals, laptop-only cards) as it is.
 13. **No new Convex tables, no new third-party services.** The marketplace uses §66's tables.
@@ -2059,7 +2064,7 @@ The owner's answers in chat on 18 Dec 2026, after desktop #121 and #122 merged a
    - The companion, the drawings and the dry run's marks are drawn on one transparent window over the screen.
    - It is **never focusable, never takes the keyboard, and lets every click through.** It must never become the window in front: this is the lesson of §91.6.
    - It is **left out of the pictures** sent to the model (Windows' `SetWindowDisplayAffinity` with `WDA_EXCLUDEFROMCAPTURE`), so the model never sees or clicks its own drawings. The helper never counts it as the user's window, the task's window or the window in front.
-   - It follows the desktop design (`docs/notes/design.md`): tomato for actions, no black.
+   - It follows the desktop design (`docs/notes/design.md`): ~~tomato for actions~~ the gradient for actions since §94, no black.
    - It can be turned off in Settings → Computer use. The bar with Stop, and Esc twice, stay.
 
 4. **The companion** (our own, not freefall's Drop: its name, look and drawings are theirs).
@@ -2094,7 +2099,7 @@ The owner's answers in chat on 18 Dec 2026, after desktop #121 and #122 merged a
    - A shortcut that works in any app starts listening. The companion shows listening, and a sound plays.
    - Press it again, or stay quiet for 2 seconds, to stop. Speech becomes text with the **Whisper base model already on the laptop** (§43.10). Nothing goes to the cloud.
    - The text starts a computer-use task as if typed at the laptop. **What Titan heard is shown on the plan card**, so the one yes is given on the exact words. A spoken "show me how…" starts Guide.
-   - **Default key: Ctrl+Alt+Space** (recommended), changeable in Settings → Computer use. It is **off until the user turns it on** there, together with Windows' microphone permission.
+   - **Default key: ~~Ctrl+Alt+Space~~ Ctrl+Alt+T** (§96, 19 Dec 2026), changeable in Settings → Computer use. It is **off until the user turns it on** there, together with Windows' microphone permission.
    - Nothing is recorded unless the key was pressed. The sound is never stored, only the text, in the activity log.
    - Voice at the laptop counts as the user's own message (§91.4). Voice heard from a video or a call can't start anything without the key and the plan card's yes.
 
@@ -2185,6 +2190,79 @@ The owner's answers in chat on 18 Dec 2026. The owner first asked the coding ses
   - each item of item 4 still holds with every switch off;
   - the existing denial tests keep running with every switch on.
 - [ ] The Protections page says in plain words what each switch protects against.
+
+## 94. The gradient instead of tomato, made WCAG AA
+
+The owner's request in chat on 19 Dec 2026: "our gradient instead of tomato where tomato marks actions, including the companion and overlay", meeting WCAG AA with a solid fallback. Rules: [design.md](design.md) 0.4 §2.2.
+
+1. **The gradient** is `linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%)`. White text is at least 4.6:1 on every stop, so it passes AA for any size. It replaces the lighter Azure of §67 (`#5b9dff → #3a86ff → #2fb4f0`, 2.4–3.5:1), which the owner had kept on 27 Nov.
+2. **The solid fallback** is `#1f6ae0` (5.0:1 under white). It is used for thin lines, rings, small dots, the context meter, and any surface that can't paint a gradient. Gradient-coloured words use the same blues on light and `#8cb8ff → #5b9dff → #5fc8f5` on dark (at least 6:1).
+3. **Where tomato went:**
+   - the calendar's tasks, today's marks and the now line;
+   - the computer-use companion's mark and the screen overlay's drawings, step badges and ring (§92.3);
+   - the market and recording screens' warning tints, which now use the red state tokens.
+4. **Tomato stays** as Titan's identity: its face and dot (§67 item 2), and on the website's logo (§9). Errors stay red.
+5. **Open:** the eyes' tomato in `EYES_TITAN` and the notify badge in the overlay's painter still use tomato as Titan's colour; the owner checklist asks whether the rail's Titan face should keep it.
+
+## 95. Learning on by default, all local
+
+The owner's request in chat on 19 Dec 2026: "Learn a task" and every learning feature on by default, all local; nothing learned is synced or sent.
+
+1. **On by default, with no switch.** Checked in the code: no learning feature has an off switch.
+   - learned tasks (§74): the offer after a finished task, and after three alike requests in 60 days;
+   - past tasks (§3.13): every finished task with a step is recorded, and the three closest go into the next task's prompt;
+   - memory and skills: `memory_save` and `skill_save`, and both lists in the prompt.
+
+   None of them is turned off by a setting today, and none is added.
+2. **What stays on the laptop.**
+   - Recipes, task records, memories and skills are in no sync route, no team package and no remote-control command.
+   - A conversation that syncs to the user's own laptops (§65, when the user switches sync on) now travels **without what the learning tools read or saved**. `memory_search`, `memory_save`, `memory_forget`, `skill_read`, `skill_save` and `past_tasks` keep their call, with no input and with the result "Kept on the laptop it was learned on." The provider's raw blocks for that turn stay behind too.
+3. **What still reaches a model**, as before: memories, skill names and the closest past tasks are part of the prompt sent to the model the task uses. That is using what was learned, not syncing it. A local model keeps it on the laptop. Learning a task "with AI" (§74) sends the request, its steps and the last answer to the model once, when the user asks.
+4. **Tests:** `test/learning-local.test.ts` checks four things:
+   - memory and past tasks are used with no setting;
+   - the learn offer answers for a finished task;
+   - the sync routes carry nothing learned;
+   - remote control, laptop sync and team sync never call the memory, skills, recipes or records routes.
+
+## 96. The talk key is Ctrl+Alt+T
+
+The owner's request in chat on 19 Dec 2026. It replaces §92.7's "Ctrl+Alt+Space".
+
+1. The default talk key is **Ctrl+Alt+T**. Settings → Computer use shows it, and it is still **off until the user turns it on** (§92.7).
+2. A key the user already saved is kept. Only the default changes.
+3. **The risk:** on keyboard layouts where Ctrl+Alt is AltGr, Ctrl+Alt+T may type a character in the app in front. If another app holds the key, the row says so and lets the user pick another key, as before. This is on the owner checklist.
+
+## 97. Lucide icons
+
+The owner's request in chat on 19 Dec 2026: one free open-source icon set.
+
+1. The desktop app draws every icon from **Lucide** (`lucide` 1.94.0). Its licence is ISC, and the icons that came from Feather are MIT (Copyright (c) 2013-present Cole Bemis). The licence was checked on the vendor's own page, lucide.dev/license.
+2. The icons are drawn by the app's `Icon` component (1.75px stroke, `currentColor`, the motion of §84). They replace the hand-drawn paths in `icons.ts`. The app's own names stay, so screens didn't change.
+3. The licence text ships in `resources/THIRD-PARTY-NOTICES.md` and is listed in `SOURCES.md`. The website uses `lucide-react` (same licence) on the pages the app opens.
+
+## 98. Layout v3 polish: dark theme, composer, context meter, avatars
+
+The owner's requests in chat on 19 Dec 2026 ("improve the UI in general everywhere"). Rules: [design.md](design.md) 0.4.
+
+1. **A dark theme.** Settings → Appearance offers Light, Dark or System, and **System is the default**. Every colour is a token with a dark value. The choice is applied before the first paint and kept on this computer. The window's own buttons follow it.
+2. **The window.**
+   - The chat and the right panel are rounded on all four corners, with an 8px margin.
+   - The right panel is **360px** (320px under 1180px), was 440 and 380.
+   - Dropdowns, checkboxes, radios, switches and scrollbars are the app's own and follow the theme.
+3. **Answers render Markdown:** headings, lists, quotes, code, tables and https links. Never HTML. Other links stay text.
+4. **The context meter**, like Claude's:
+   - a ring beside Send. Its card shows "Context N% full", "N of M tokens", a bar and the parts: system prompt, memory, tools, skills and agents, tool calls and results, messages, free space.
+   - **No new model call.** The runtime measures the sizes of what it already sends, on each step, and keeps them in memory while the app runs (`GET /v1/tasks/:id/context`, local only, not a remote route). Four characters count as a token, as the Task tab always counted.
+   - **Compact now** has no model to summarise, so it starts a new chat with the request and the latest answer, put in the message box for the user to read and send. **New chat** starts an empty one.
+   - The Task tab's context row uses the same count.
+5. **The composer.** The box keeps what you do with a message: +, the chips of what's on for the next task, the meter, the microphone and Send. The chat's settings move to a row under it: agent (or the chat's avatar), model, free or with AI, the estimate and the ask level.
+6. **Avatars.**
+   - Settings → Avatars builds faces from the bloub engine: 8 shapes, 16 faces, 5 finishes and 12 colours, at most 50.
+   - A chat's face is chosen from its agent chip, and the chats list and the answer show it.
+   - They are stored in the engine's meta table on this laptop. They are not in synced conversations (a test checks this), and none of their routes is a remote-control route.
+7. **The activity log** is a themed timeline: an icon for each kind, times only where they change, and a long log folded to its latest 30 lines.
+8. **Computer use's panel and companion** show the states listening, thinking, working, paused, done and error, with Stop, and "Esc twice to stop". This is UI only: no computer-use logic, permission or approval changed.
+9. **The web pages the app opens have the app's look:** sign-in and sign-up, the desktop sign-in, remote control's enable and pair pages, joining a team, and the account page. Grey frame, white cards, Figtree, Lucide icons (`lucide-react`) and the AA gradient for the one action; Clerk's own button takes the gradient too. They follow the system's dark setting, as before. This replaces §86.11's "the website's look" for these pages. The marketing site, FAQ and Learn keep the website's look (homepage-grid/design.md). Remote control and Team keep their layout and now use the AA gradient.
 
 ## 11. Deleting data
 

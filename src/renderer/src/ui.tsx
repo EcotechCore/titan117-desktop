@@ -1,9 +1,10 @@
 // Small shared pieces: icons and Titan's eyes.
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react'
 
 import { attachAvatar, type AvatarHandle } from './avatar/live'
 import type { AvatarState } from './avatar/look'
-import { PATHS } from './icons'
+import { ICONS, type IconName } from './icons'
+import { currentTheme, onThemeChange } from './theme-lib'
 
 /**
  * How an icon answers the pointer when its button is hovered (decisions §84, feel.css).
@@ -31,7 +32,7 @@ const MOTION: Partial<Record<string, string>> = {
   gear: 'turn'
 }
 
-export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element {
+export function Icon({ name }: { name: IconName }): React.JSX.Element {
   const motion = MOTION[name] ?? 'pop'
   return (
     <svg
@@ -41,7 +42,16 @@ export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element 
       data-icon={name}
       data-motion={motion}
     >
-      <path d={PATHS[name]} pathLength={motion === 'redraw' ? 1 : undefined} />
+      {ICONS[name].map(([tag, attrs], i) => {
+        const Tag = tag as 'path'
+        return (
+          <Tag
+            key={i}
+            {...(attrs as React.SVGProps<SVGPathElement>)}
+            pathLength={motion === 'redraw' ? 1 : undefined}
+          />
+        )
+      })}
     </svg>
   )
 }
@@ -49,7 +59,8 @@ export function Icon({ name }: { name: keyof typeof PATHS }): React.JSX.Element 
 /** `awake`: tomato and looking around (welcome screens); `working`: the thinking dots. */
 export type EyesState = AvatarState
 
-const EYES_INK = '#1f1f1f'
+/** Titan's mark at rest: the page's ink, so it shows on light and dark alike (§98). */
+const EYES_INK = { light: '#1f1f1f', dark: '#ececef' } as const
 const EYES_TITAN = '#ff6347'
 
 /**
@@ -79,8 +90,9 @@ export function Eyes({
   const face = useRef<SVGSVGElement | null>(null)
   const bot = useRef<AvatarHandle | null>(null)
   const [hover, setHover] = useState(false)
+  const theme = useSyncExternalStore(onThemeChange, currentTheme)
   const titanMark = color === undefined
-  const shown = titanMark ? (state === 'idle' && !hover ? EYES_INK : EYES_TITAN) : color
+  const shown = titanMark ? (state === 'idle' && !hover ? EYES_INK[theme] : EYES_TITAN) : color
 
   // The drawing lives outside React. A render would otherwise wipe the shapes
   // the painter added, so this puts the same svg back before the browser paints.

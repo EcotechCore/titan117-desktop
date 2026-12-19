@@ -12,11 +12,13 @@ import {
 } from '../../shared/protocol'
 import { diffCounts } from './code-lib'
 import { Diff } from './Diff'
-import { Linked } from './Linked'
+import { Markdown } from './Markdown'
 import { pullRequestUrl } from './links-lib'
 import { stateOf } from './avatar/look'
-import { Eyes, Icon } from './ui'
+import { Icon } from './ui'
 import type { EngineClient } from './engine'
+import { ChatAvatar } from './AvatarBuilder'
+import { useAvatars } from './avatar/avatars-client'
 import {
   age,
   callsOf,
@@ -349,6 +351,7 @@ function Reply({
   const between = assistant.filter((m) => m !== final || !answer)
   const foldable =
     calls.length > 0 || between.some((m) => m.message.role === 'assistant' && m.message.text)
+  const { avatarOf } = useAvatars(client ?? null)
   const summary = turnSummary(turn, detail.activity, null)
   const files = filesMade(turn.replies)
   const head = active
@@ -366,7 +369,12 @@ function Reply({
         disabled={!foldable}
         onClick={() => setOpen(!unfolded)}
       >
-        <Eyes name={task.agent} color={agentColor} state={stateOf(task.status)} size="chip" still />
+        <ChatAvatar
+          avatar={avatarOf(task.id)}
+          agent={task.agent}
+          agentColor={agentColor}
+          state={stateOf(task.status)}
+        />
         <span className={active ? 'worked-text grad-text' : 'worked-text'}>{head}</span>
         {foldable && (
           <span className={unfolded ? 'worked-chev open' : 'worked-chev'} aria-hidden="true">
@@ -429,12 +437,12 @@ function Reply({
       })}
       {answer && (
         <div className="reply-text">
-          <Linked text={answer} />
+          <Markdown text={answer} />
         </div>
       )}
       {active && streaming && (
         <div className="reply-text">
-          <Linked text={streaming} />
+          <Markdown text={streaming} />
         </div>
       )}
       {files.length > 0 && (

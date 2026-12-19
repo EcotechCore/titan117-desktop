@@ -50,7 +50,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(rgba(20, 20, 24, 0.09) 1px, transparent 1px);
+  background-image: radial-gradient(rgb(var(--ink-rgb) / 0.09) 1px, transparent 1px);
   background-size: 18px 18px;
   -webkit-mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000, transparent 75%);
   mask-image: radial-gradient(ellipse 60% 55% at 50% 45%, #000, transparent 75%);
@@ -72,11 +72,11 @@
   display: grid;
   place-items: center;
   border-radius: 32px;
-  background: linear-gradient(#fff, #f6f6f8);
+  background: linear-gradient(var(--white), var(--surface-3));
   box-shadow:
     0 0 0 1px var(--line-faint),
     0 18px 40px -14px rgba(20, 20, 24, 0.25),
-    inset 0 1px 0 #fff;
+    inset 0 1px 0 var(--hi);
   animation: lk-bob 3.2s ease-in-out infinite;
 }
 .lk-tile .eyes {
@@ -106,8 +106,8 @@
   margin: 14px 0 0;
   padding: 8px 12px;
   border-radius: 10px;
-  background: #fdeeee;
-  color: #8a1f1e;
+  background: var(--bad-bg);
+  color: var(--bad-deep);
   font-size: 13px;
 }
 /* The one action: the Azure gradient, raised (§84). */
@@ -162,7 +162,7 @@
     background-color 0.12s;
 }
 .lk-plain:hover {
-  background: #fafafb;
+  background: var(--surface-2);
 }
 .lk-plain:active {
   transform: scale(0.97);
@@ -225,7 +225,7 @@
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  border: 2.2px solid #e3e5e8;
+  border: 2.2px solid var(--fill-strong);
   border-top-color: var(--accent);
   animation: lk-spin 0.9s linear infinite;
 }
@@ -260,8 +260,8 @@
   align-items: center;
   gap: 8px;
   border-radius: 999px;
-  background: #fff4e5;
-  color: #8a5300;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
   font-size: 13px;
   font-weight: 500;
 }
@@ -269,7 +269,7 @@
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #f6a825;
+  background: var(--warn);
   animation: lk-pulse 1.4s ease-in-out infinite;
 }
 @keyframes lk-pulse {
@@ -305,7 +305,7 @@
   display: grid;
   place-items: center;
   padding: 16px;
-  background: rgba(239, 239, 242, 0.45);
+  background: var(--frost);
   -webkit-backdrop-filter: blur(6px);
   backdrop-filter: blur(6px);
 }
@@ -319,7 +319,7 @@
   box-shadow:
     0 0 0 1px var(--line-faint),
     0 30px 80px -24px rgba(20, 20, 24, 0.35),
-    inset 0 1px 0 #fff;
+    inset 0 1px 0 var(--hi);
 }
 .ob-bars {
   display: flex;
@@ -330,7 +330,7 @@
   flex: 1;
   height: 4px;
   border-radius: 4px;
-  background: #e6e7ea;
+  background: var(--fill-strong);
   transition: background-color 0.3s;
 }
 .ob-bar.on {
@@ -385,7 +385,7 @@
   display: grid;
   place-items: center;
   border-radius: 12px;
-  background: #f6f6f8;
+  background: var(--surface-3);
   box-shadow: 0 0 0 1px var(--line-faint);
 }
 .ob-face .eyes {
@@ -396,7 +396,7 @@
   width: 64px;
   height: 64px;
   border-radius: 20px;
-  background: linear-gradient(#fff, #f6f6f8);
+  background: linear-gradient(var(--white), var(--surface-3));
   box-shadow:
     0 0 0 1px var(--line-faint),
     0 10px 24px -12px rgba(20, 20, 24, 0.3);
@@ -420,7 +420,7 @@
 .ob-account > .icon {
   width: 18px;
   height: 18px;
-  color: #1e7a3a;
+  color: var(--ok-ink);
 }
 .ob-avatar {
   flex: none;
@@ -429,7 +429,7 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: #e3ebf8;
+  background: var(--tint-2);
   color: var(--accent-deep);
 }
 .ob-avatar .icon {
@@ -486,7 +486,7 @@
   gap: 8px;
   align-items: flex-start;
   border-radius: 12px;
-  background: #f4f4f6;
+  background: var(--fill);
   font-size: 13px;
   line-height: 1.5;
   color: var(--soft);
@@ -535,11 +535,11 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--muted);
 }
 .ob-pick.on .ob-pick-icon {
-  background: #dbe9ff;
+  background: var(--tint-2);
   color: var(--accent-deep);
 }
 .ob-pick-icon .icon {
@@ -565,8 +565,8 @@
   display: grid;
   place-items: center;
   border-radius: 6px;
-  box-shadow: inset 0 0 0 1.5px #c4c7cb;
-  color: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--line-strong);
+  color: var(--on-grad);
 }
 .ob-pick.on .ob-box {
   background: var(--accent);
@@ -589,7 +589,7 @@
     0 1px 2px rgba(20, 20, 24, 0.05);
 }
 .ob-plain:hover {
-  background: #fafafb;
+  background: var(--surface-2);
 }
 .ob-foot {
   display: flex;

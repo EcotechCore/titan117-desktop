@@ -134,6 +134,10 @@ declare global {
         onPressed(listener: () => void): void
         onChange(listener: (view: TalkKeyView) => void): void
       }
+      /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
+      appearance: {
+        setTheme(choice: 'light' | 'dark' | 'system'): Promise<boolean>
+      }
       /** `process.platform`, for labels such as ⌘ or Ctrl. */
       platform: string
       /** A notification was clicked: open that task (1.9). */

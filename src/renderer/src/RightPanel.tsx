@@ -5,6 +5,8 @@
 import { useEffect, useState } from 'react'
 
 import type {
+  Activity,
+  ActivityKind,
   Artifact,
   CloudModel,
   EngineState,
@@ -13,6 +15,8 @@ import type {
   TaskDetail
 } from '../../shared/protocol'
 import type { EngineClient } from './engine'
+import { useContextParts } from './useContextParts'
+import { contextView } from './context-lib'
 import { clock, folderName, modelName, usd } from './format'
 import {
   contextUse,
@@ -24,6 +28,7 @@ import {
   tokensLabel
 } from './layout-lib'
 import type { RightTab } from './state'
+import type { IconName } from './icons'
 import { Icon } from './ui'
 
 const STATUS: Record<Task['status'], string> = {
@@ -228,6 +233,73 @@ function ClickPicture({
   ) : null
 }
 
+/** Each kind of line's mark in the timeline (design.md, layout v3). */
+const LOG_ICON: Record<ActivityKind, IconName> = {
+  task: 'flag',
+  model: 'sparkles',
+  tool: 'bolt',
+  approval: 'ok',
+  refused: 'failed',
+  budget: 'gauge',
+  error: 'alert'
+}
+/** A long log shows its latest lines; the rest open on a click. */
+const LOG_SHOWN = 30
+
+function ActivityLog({
+  activity,
+  client
+}: {
+  activity: Activity[]
+  client: EngineClient | null
+}): React.JSX.Element {
+  const [all, setAll] = useState(false)
+  const hidden = all ? 0 : Math.max(0, activity.length - LOG_SHOWN)
+  const shown = activity.slice(hidden)
+  return (
+    <>
+      {hidden > 0 && (
+        <button className="log-more" onClick={() => setAll(true)}>
+          Show {hidden} earlier {hidden === 1 ? 'line' : 'lines'}
+        </button>
+      )}
+      <ol className="log" aria-label="What happened, oldest first">
+        {shown.map((a, i) => {
+          const time = clock(a.at)
+          // A time only where it changes: a run of steps in one minute reads as one block.
+          const same = i > 0 && clock(shown[i - 1].at) === time
+          return (
+            <li key={a.id} className={`log-line log-${a.kind}`}>
+              <span className="log-mark" aria-hidden="true">
+                <Icon name={LOG_ICON[a.kind]} />
+              </span>
+              <span className="log-body">
+                <span className="log-text">{a.summary}</span>
+                {(a.costUsd > 0 || a.approvedBy) && (
+                  <span className="log-meta">
+                    {a.costUsd > 0 && usd(a.costUsd)}
+                    {a.costUsd > 0 && a.approvedBy && ' · '}
+                    {a.approvedBy && `approved by ${a.approvedBy}`}
+                  </span>
+                )}
+                {a.picture && client && (
+                  <ClickPicture client={client} taskId={a.taskId} picture={a.picture} />
+                )}
+              </span>
+              <time
+                className={same ? 'log-time log-time-same' : 'log-time'}
+                dateTime={new Date(a.at).toISOString()}
+              >
+                {time}
+              </time>
+            </li>
+          )
+        })}
+      </ol>
+    </>
+  )
+}
+
 function TaskInfo({
   client,
   detail,
@@ -253,10 +325,11 @@ function TaskInfo({
 }): React.JSX.Element {
   const { task } = detail
   const folder = folderOf(task, engine.folders)
-  const context = contextUse(detail.messages, task.model, cloud)
-  const share = context.limit
-    ? Math.min(100, Math.round((context.tokens / context.limit) * 100))
-    : null
+  // The same count as the meter beside Send (decisions §98).
+  const measured = useContextParts(client, task.id, task.updatedAt)
+  const view = contextView(detail.messages, measured, contextUse([], task.model, cloud).limit)
+  const context = { tokens: view.used, limit: view.limit }
+  const share = view.percent
   const files = filesMade(detail.messages)
   const sites = sitesReached(detail.messages)
   const errorRef = task.status === 'error' ? /ref ([0-9a-f]{8})/.exec(task.note ?? '')?.[1] : null
@@ -387,21 +460,7 @@ function TaskInfo({
       {detail.activity.length === 0 ? (
         <p className="hint">Nothing yet.</p>
       ) : (
-        <ol className="log">
-          {detail.activity.map((a) => (
-            <li key={a.id} className={`log-${a.kind}`}>
-              <span className="log-time">{clock(a.at)}</span>
-              <span>
-                {a.summary}
-                {a.costUsd > 0 && ` · ${usd(a.costUsd)}`}
-                {a.approvedBy && ` · approved by ${a.approvedBy}`}
-                {a.picture && client && (
-                  <ClickPicture client={client} taskId={a.taskId} picture={a.picture} />
-                )}
-              </span>
-            </li>
-          ))}
-        </ol>
+        <ActivityLog activity={detail.activity} client={client} />
       )}
     </div>
   )

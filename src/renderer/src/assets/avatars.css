@@ -1,0 +1,419 @@
+/* Avatars you build for your chats (AvatarBuilder.tsx; layout v3, decisions §86).
+   Tokens only: the dark theme overrides them. The one set of fixed colours is the
+   avatar palette itself, passed in as --av-swatch. */
+
+/* ---------- a face ---------- */
+.av-face {
+  display: block;
+  flex: none;
+  width: 22px;
+  height: 22px;
+  overflow: visible;
+}
+.av-face svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+.av-face-small {
+  width: 18px;
+  height: 18px;
+}
+.av-face-large {
+  width: 44px;
+  height: 44px;
+}
+.av-face-xl {
+  width: 132px;
+  height: 132px;
+}
+
+/* ---------- the builder ---------- */
+.av-builder {
+  display: grid;
+  grid-template-columns: 220px minmax(0, 1fr);
+  gap: 24px;
+  padding: 16px;
+}
+@media (max-width: 760px) {
+  .av-builder {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.av-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 20px 12px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--panel);
+  align-self: start;
+}
+.av-stage-face {
+  display: grid;
+  place-items: center;
+  width: 168px;
+  height: 168px;
+}
+.av-stage-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.av-stage .av-field {
+  align-items: center;
+}
+.av-stage .av-chips {
+  justify-content: center;
+}
+
+.av-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+.av-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.av-label {
+  font-size: 12px;
+  color: var(--faint);
+}
+.av-input {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--ink);
+  font: 14px var(--font);
+  max-width: 320px;
+}
+.av-input::placeholder {
+  color: var(--faint);
+}
+.av-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* Chips: a segmented row; the chosen one is grey, never black. */
+.av-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.av-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--white);
+  color: var(--soft);
+  font: 13px var(--font);
+  cursor: pointer;
+  transition:
+    background-color 160ms var(--ease),
+    border-color 160ms var(--ease);
+}
+.av-chip:hover {
+  background: var(--hover);
+}
+.av-chip.on {
+  background: var(--sel);
+  border-color: transparent;
+  color: var(--ink);
+  font-weight: 500;
+}
+.av-chip .av-face {
+  width: 18px;
+  height: 18px;
+}
+
+/* Swatches: round, the chosen one ringed. */
+.av-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.av-swatch {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--av-swatch);
+  color: var(--on-grad);
+  cursor: pointer;
+  box-shadow:
+    0 0 0 2px var(--white),
+    0 0 0 3px var(--line);
+  transition: box-shadow 160ms var(--ease);
+}
+.av-swatch.on {
+  box-shadow:
+    0 0 0 2px var(--white),
+    0 0 0 4px var(--ink);
+}
+.av-swatch .icon {
+  width: 14px;
+  height: 14px;
+}
+
+.av-chip:focus-visible,
+.av-swatch:focus-visible,
+.av-tile:focus-visible,
+.av-pop-item:focus-visible,
+.av-pop-build:focus-visible,
+.av-trigger:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.av-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 4px;
+}
+.av-actions .btn {
+  height: 32px;
+}
+.av-spacer {
+  flex: 1;
+}
+.av-danger {
+  color: var(--bad-ink);
+}
+.av-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--soft);
+}
+.av-note,
+.av-help {
+  margin: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+.av-error {
+  margin: 0;
+  font-size: 13px;
+  color: var(--bad-ink);
+}
+
+/* ---------- the Settings page ---------- */
+.av-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+.av-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.av-h {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.av-count {
+  margin-left: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--faint);
+}
+.av-card {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+}
+.av-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 8px;
+}
+.av-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 112px;
+  padding: 14px 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  font: 13px var(--font);
+  cursor: pointer;
+  transition: background-color 160ms var(--ease);
+}
+.av-tile:hover:not(:disabled) {
+  background: var(--hover);
+}
+.av-tile.on {
+  background: var(--sel);
+}
+.av-tile:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.av-tile-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.av-tile-new {
+  color: var(--muted);
+  border-style: dashed;
+}
+.av-plus {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--side);
+}
+
+/* ---------- the picker ---------- */
+.av-anchor {
+  position: relative;
+  display: inline-flex;
+}
+.av-trigger {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  cursor: pointer;
+}
+.av-trigger:hover,
+.av-trigger[aria-expanded='true'] {
+  background: var(--hover);
+}
+.av-pop {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 40;
+  width: 264px;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow: var(--shadow-float);
+}
+.av-pop-head {
+  padding: 6px 8px 4px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.av-pop-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 300px;
+  overflow-y: auto;
+}
+.av-pop-item,
+.av-pop-build {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 36px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--soft);
+  font: 13px var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.av-pop-item:hover,
+.av-pop-build:hover:not(:disabled) {
+  background: var(--hover);
+}
+.av-pop-item.on {
+  background: var(--sel);
+  color: var(--ink);
+  font-weight: 500;
+}
+.av-pop-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.av-pop-build {
+  margin-top: 4px;
+  border-top: 1px solid var(--line-faint);
+  border-radius: 0 0 8px 8px;
+  color: var(--accent-deep);
+}
+.av-pop-build:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+.av-pop .av-error {
+  padding: 4px 8px;
+}
+
+.av-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: var(--scrim);
+}
+.av-dialog {
+  width: min(720px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+  background: var(--white);
+  box-shadow: var(--shadow-float);
+}
+.av-dialog .av-builder {
+  padding: 20px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .av-chip,
+  .av-swatch,
+  .av-tile {
+    transition: none;
+  }
+}

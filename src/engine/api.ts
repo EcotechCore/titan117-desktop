@@ -35,6 +35,7 @@ import { AddonError } from './lib/addons/store'
 import { SourceError } from './lib/addons/source'
 import { SandboxError } from './lib/addons/sandbox'
 import { SkillError, skillLibraryRoute } from './lib/skills'
+import { AvatarError, avatarRoute, type AvatarStore } from './lib/avatars'
 import { parsePictures, PictureError, type Picture } from './lib/pictures'
 import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './lib/agents'
 import { CompareError, type CompareResult } from './compare'
@@ -126,6 +127,8 @@ export function createApi(deps: {
   log: Logger
   memory?: MemoryStore
   skills?: SkillStore
+  /** Avatars you build for your chats (decisions §86), kept on this laptop only. */
+  avatars?: AvatarStore
   /** Agent definitions (4.1-4.4): the Agents screen. */
   agents?: AgentStore
   /** Compare models side by side (2.8). */
@@ -1554,6 +1557,21 @@ export function createApi(deps: {
       const library = skillLibraryRoute(deps.skills, method, parts.slice(1), body)
       if (library !== null) return library
     }
+    // Avatars for your chats: settings from the window, like the icon column's pins.
+    if (area === 'avatars' && deps.avatars) {
+      try {
+        const answer = avatarRoute(deps.avatars, method, parts.slice(1), body)
+        if (answer !== null) return answer
+      } catch (error) {
+        if (error instanceof AvatarError)
+          throw new ApiError(
+            error.status,
+            error.status === 404 ? 'NOT_FOUND' : 'BAD_REQUEST',
+            error.message
+          )
+        throw error
+      }
+    }
     const extra = await phase3(key, id, body, query)
     if (extra !== null) return extra
     const more = await phase4(key, id, body, query)
@@ -1679,6 +1697,11 @@ export function createApi(deps: {
           )
         }
       }
+
+      // The context meter (decisions §98): what the task's last model call carried, measured.
+      case 'GET tasks/:id/context':
+        if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
+        return { parts: runtime.contextParts(id) }
 
       case 'POST tasks/:id/cancel':
         if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
