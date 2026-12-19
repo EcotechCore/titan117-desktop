@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 19 Dec 2026 · Docs: decision 101 copied from web
+
+- Decision §101 (every task is recorded and gets cheaper) and its ten owner items, copied from `titan117-web`. Nothing built yet. Learning is on by default with no switch, for every finished task (§101.3).
+- **What it will change here:** `src/engine/learn/recipe.ts` lets a learned task use only its 20 listed tools, so finished browser, computer-use and connector tasks can't be learned today. §101 adds converters from a finished task to a browser or desktop recording, a step record kept 30 days, a check on every replay, repair by a local model first, and the saving shown on the Learning screen. Its coding list starts with seeing a desktop recording replay in the built app.
+
 ### 19 Dec 2026 · Phase 13: learning first and the talk bar (decisions §100, items 1–8)
 
 - **Learning screen:** a brain icon in the icon column, pinned by default, with What Titan knows, App notes, Learned tasks, Skills and Past tasks, and a "Learned N things this week" line. Memory and Skills left Settings → Customize.

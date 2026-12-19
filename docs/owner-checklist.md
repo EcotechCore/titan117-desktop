@@ -357,6 +357,21 @@ Decision §100. Built on Fable in two sessions; these are the readings to confir
 - [ ] **Instant phrases that press (§100.10):** "press enter", "click", "type \"…\"" now run with no model call, through the same checks (a pay, order or delete control still asks). Try one on a harmless app and confirm.
 - [ ] **Pointer tolerance (§100.12):** Settings → Computer use → Pointer tolerance → Assistive. If you can, try it with a head pointer, an eye tracker or a gamepad: drift shouldn't pause a task, a deliberate move should.
 
+## Every task is recorded and gets cheaper (19 Dec 2026)
+
+Decision §101. Nothing is built yet; these are the readings to confirm before the coding session starts.
+
+- [ ] **See a desktop recording replay in the built app first** (§89.9): record a few steps in Excel, then replay them with no AI. §101's converters depend on it.
+- [ ] **30 days, then you are told (§101.2):** every finished task keeps its steps on the laptop for 30 days. After that the Learning screen offers Keep, Learn or Delete, and nothing goes until you answer. Confirm 30 days.
+- [ ] **Learning on by default, every task (§101.3):** no switch. Every finished task is learned by itself as a draft when that is free, and you see one line under the task. A draft runs by itself only after you called one run right. Confirm.
+- [ ] **Learning that costs credits (§101.3):** when learning needs a model call (about $0.01 to $0.05 once), Titan asks first with the price. Say if it should instead always learn, within the task's cost limit.
+- [ ] **Connected services (§101.4):** only their reading tools can be learned steps; a tool that writes or sends never is. Confirm.
+- [ ] **A click at a bare point isn't learned (§101.4):** such a task is refused with the reason, and can be learned "with AI" at credit prices. Confirm.
+- [ ] **How the saving is counted (§101.8):** the first run's cost × the right runs, minus what those runs cost; failed and wrong runs count nothing. Confirm this is the number you want on the Learning screen and the website.
+- [ ] **Local repair (§101.7):** promised to users only after the trial shows it works. Confirm.
+- [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
+- [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
+
 ## Phase 14 · Marketing and video (started 24 Nov 2026)
 
 Nothing here blocks other phases. Merged into `main` (24 Nov 2026); run the desktop app from `main` with `pnpm dev` and open **Marketing** in the sidebar.
