@@ -36,6 +36,7 @@ Each entry: date, phase, what was done, and anything left open. One entry per pi
 ### 19 Dec 2026 · Docs: decision 100 copied from web
 
 - Decision §100 (learning first, a talk bar, and the rest of freefall) and its seven owner items, copied from `titan117-web`. Nothing built yet; two Fable sessions build it next.
+- **A flaky test fixed:** `test/remote-files.test.ts` checked that a found file's result held no `h-` (the start of the test's temporary folder name), and failed whenever the random file id happened to contain `h-`, as it did on this PR's first CI run. It now checks for the folder itself.
 
 ### 19 Dec 2026 · Phase 13: computer use without the questions (decisions §99, #135; docs copied from web)
 
