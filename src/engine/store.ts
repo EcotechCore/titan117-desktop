@@ -190,6 +190,36 @@ export interface SyncedTask {
 const SYNC_ID = /^[A-Za-z0-9_-]{1,80}$/
 const FINISHED: TaskStatus[] = ['done', 'stopped', 'error']
 
+/**
+ * The tools that read or write what was learned: memory, skills and past tasks (decisions
+ * §95). A conversation that syncs to the user's other laptops travels without what they
+ * read or saved: learning stays on the laptop it happened on.
+ */
+const LEARNED_TOOLS = new Set([
+  'memory_search',
+  'memory_save',
+  'memory_forget',
+  'skill_read',
+  'skill_save',
+  'past_tasks'
+])
+const KEPT_HERE = 'Kept on the laptop it was learned on.'
+
+/** A message as it syncs: the learned tools' inputs and results left out. */
+export function withoutLearned(message: ChatMessage): ChatMessage {
+  if (message.role === 'tool')
+    return LEARNED_TOOLS.has(message.name) ? { ...message, output: KEPT_HERE } : message
+  if (message.role !== 'assistant' || !message.toolCalls?.some((c) => LEARNED_TOOLS.has(c.name)))
+    return message
+  // The provider's own blocks repeat the inputs: they stay behind too.
+  const rest = { ...message }
+  delete rest.raw
+  return {
+    ...rest,
+    toolCalls: message.toolCalls.map((c) => (LEARNED_TOOLS.has(c.name) ? { ...c, input: {} } : c))
+  }
+}
+
 export const INTERRUPTED_NOTE = 'The app closed while this task was running.'
 
 export function createStore(db: Db, emit: Emit): Store {
@@ -396,7 +426,7 @@ export function createStore(db: Db, emit: Emit): Store {
           updatedAt: t.updatedAt,
           messages: store
             .listMessages(t.id)
-            .map((m) => ({ createdAt: m.createdAt, message: m.message }))
+            .map((m) => ({ createdAt: m.createdAt, message: withoutLearned(m.message) }))
         }
       })
     },

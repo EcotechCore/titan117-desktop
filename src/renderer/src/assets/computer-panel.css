@@ -1,0 +1,287 @@
+/* The computer-use panel in the chat (decisions §92.4): the companion's state, what Titan
+   is doing, Stop and the Esc-twice hint. Tokens only, so the dark theme comes with them.
+   Each state has a cue of its own shape as well as its words (design.md §1.6). */
+
+.cu-panel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 10px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 10px 30px -18px rgba(0, 0, 0, 0.28);
+  font: 13px/1.45 var(--font);
+  animation: cu-in 0.3s var(--ease, ease) both;
+}
+
+@keyframes cu-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.cu-face {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--fill, var(--side));
+}
+
+.cu-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.cu-head {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.cu-state {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.cu-tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--faint);
+}
+
+.cu-tag::before {
+  content: '·';
+  margin-right: 7px;
+}
+
+.cu-doing {
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.cu-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+}
+
+.cu-hint {
+  font-size: 12px;
+  color: var(--faint);
+  white-space: nowrap;
+}
+
+.cu-hint kbd {
+  display: inline-block;
+  min-width: 24px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong, var(--line));
+  border-bottom-width: 2px;
+  background: var(--side);
+  color: var(--soft);
+  font: 600 10.5px/1.5 var(--mono);
+  text-align: center;
+}
+
+/* Secondary: white, hairline, soft text (design.md §6). Never a black fill. */
+.cu-stop {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid var(--line-strong, var(--line));
+  background: var(--white);
+  color: var(--soft);
+  font: 600 12.5px var(--font);
+  cursor: pointer;
+  transition: background 160ms ease;
+}
+
+.cu-stop:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.cu-stop:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.cu-stop:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.cu-stop svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* ---- The cue ---- */
+
+.cu-cue {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--grad-solid, var(--accent));
+}
+
+.cu-cue i {
+  display: none;
+  background: currentColor;
+}
+
+/* Listening: three bars. */
+.is-listening .cu-cue i {
+  display: block;
+  width: 3px;
+  height: 12px;
+  border-radius: 2px;
+  animation: cu-voice 0.9s ease-in-out infinite;
+}
+
+.is-listening .cu-cue i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.is-listening .cu-cue i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@keyframes cu-voice {
+  0%,
+  100% {
+    transform: scaleY(0.4);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Thinking: three dots in turn. */
+.is-thinking .cu-cue i {
+  display: block;
+  width: 3.5px;
+  height: 3.5px;
+  border-radius: 50%;
+  animation: cu-dot 1.2s ease-in-out infinite;
+}
+
+.is-thinking .cu-cue i:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.is-thinking .cu-cue i:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes cu-dot {
+  0%,
+  100% {
+    opacity: 0.3;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+/* Working: a ring that turns. */
+.is-working .cu-cue::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  animation: cu-turn 0.9s linear infinite;
+}
+
+@keyframes cu-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* Waiting for you: a still pause on amber. */
+.is-paused .cu-cue {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.is-paused .cu-cue i:nth-child(-n + 2) {
+  display: block;
+  width: 2.5px;
+  height: 8px;
+  border-radius: 1px;
+}
+
+/* Done: a tick. */
+.is-done .cu-cue {
+  color: var(--ok-ink);
+}
+
+.is-done .cu-cue::before {
+  content: '';
+  width: 4px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+/* Error: a "!" in a ring. */
+.is-error .cu-cue {
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1.5px currentColor;
+  color: var(--bad-ink);
+}
+
+.is-error .cu-cue::before {
+  content: '!';
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.cu-panel.is-error .cu-doing {
+  color: var(--bad-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cu-panel,
+  .cu-cue i,
+  .cu-cue::before {
+    animation: none;
+  }
+  .is-thinking .cu-cue i {
+    opacity: 1;
+  }
+}

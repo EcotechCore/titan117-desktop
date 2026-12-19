@@ -2,8 +2,9 @@
  * Draws a scene on the overlay's page (decisions §92.3, §92.6). Only elements and text: a
  * scene's words are set as text, never as markup, and nothing here listens to anything.
  *
- * Titan's drawings have one look (docs/notes/design.md): tomato lines with a white edge,
- * so they read on any screen behind them, and ink text on white. Nothing is black.
+ * Titan's drawings have one look (docs/notes/design.md §2.2): the Azure accent's solid for
+ * lines, with a white edge so they read on any screen behind them, the gradient on the
+ * card's top strip, white numbers on the deep blue, and ink text on white. Nothing is black.
  */
 import type { OverlayMark, OverlayScene, ScreenPoint } from '../../../shared/screen-overlay'
 
@@ -60,7 +61,7 @@ function arrow(document: Document, mark: Extract<OverlayMark, { kind: 'arrow' }>
   const head = 12
   const wing = (turn: number): string =>
     `${x2 - head * Math.cos(angle + turn)},${y2 - head * Math.sin(angle + turn)}`
-  // The white one underneath is the edge; the tomato one on top is the arrow.
+  // The white one underneath is the edge; the azure one on top is the arrow.
   for (const layer of ['mark-arrow-edge', 'mark-arrow-line']) {
     const line = document.createElementNS(SVG, 'path')
     line.setAttribute('class', layer)

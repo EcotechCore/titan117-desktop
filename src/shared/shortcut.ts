@@ -7,7 +7,7 @@
 export const DEFAULT_SCREEN_SHORTCUT = 'CommandOrControl+Shift+Space'
 
 /** The talk key (decisions §92.7): works in any app, off until turned on. */
-export const DEFAULT_TALK_SHORTCUT = 'Control+Alt+Space'
+export const DEFAULT_TALK_SHORTCUT = 'Control+Alt+T'
 
 const MODIFIERS = ['CommandOrControl', 'Command', 'Control', 'Alt', 'Shift', 'Super'] as const
 /** A shortcut needs one of these: Shift alone would take a letter from every app. */

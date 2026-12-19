@@ -11,7 +11,7 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 ## Desktop look · layout v2 with Azure (27 Nov 2026)
 
 - [ ] **Decisions §67** (to be confirmed): the new desktop layout as our own version of Antigravity's (no logo, icons or exact details of theirs), the Azure gradient replacing tomato for actions in the app (Send included), Titan staying tomato, the website and logo keeping tomato, tasks nested under the folder they first worked in, and Customize gathering the settings-like screens.
-- [x] ~~**White text on the Azure gradient reads 2.4–3.5:1**~~ Kept as it is, 27 Nov 2026 (the owner's choice; decisions §67.9). The deeper Azure that passes (`#1f6fe8 → #1a6ae0 → #0b78b5`) stays on record as a one-line change.
+- [x] ~~**White text on the Azure gradient reads 2.4–3.5:1**~~ Kept as it is, 27 Nov 2026 (the owner's choice; decisions §67.9). **Replaced 19 Dec 2026** by the AA gradient of decisions §94, at the owner's request.
 - [ ] **The faint grey:** the agreed `#80868b` reads 3.7:1 on white, so the app uses `#6c7277` (4.9:1). Say if that's fine.
 - [ ] **Try it on a real task:** an approval card and a running step in the new look weren't seen (they need a real model run). Run a task that writes a file and check the card, the folded steps, the file tab and the drawer.
 - [ ] **Review and merge** the three pull requests (web docs, desktop, pop docs copy).
@@ -127,6 +127,26 @@ Everything waiting on the owner, in the order to do it. Gathered from every repo
 - [ ] **Marketplace details that differ from the mockup:** no featured row until we have items to feature; **Already on your team** on the Agents shelf lists the built-in agents; Connectors groups are our own (Email and calendar, Work and projects, Payments, Customers and marketing, Websites and code). Each agent's own What it reads, What you get, Never without your yes and Comes with are built now (§86.15). Say which of these to change.
 - [ ] **More connectors later (your note, 17 Dec 2026):** you'd like the Connectors shelf to grow to many services by category, as seen in OpenBot's preview (ideas only, §4): chat (Slack, Discord, Telegram, WhatsApp), password managers (1Password, Bitwarden), documents (Google Drive, Docs, Sheets and Slides, Coda, Craft), design and media (Canva, Figma, ElevenLabs and others), research (Context7, Hugging Face, Firecrawl, Brave Search, Ahrefs), data and analytics (PostHog, Airtable and others), email and social posting (Resend, Omnisend and others), coding (GitHub, Linear, Sentry, GitLab, Vercel) and payments and finance (Stripe, RevenueCat, Airwallex, Brex and others). Each one needs its row in `docs/notes/external-services.md` checked against the vendor's own docs before it's added (guardrails §11b), and finance and trading services need a separate decision. Say which come first.
 - [ ] **Sign-in and first launch details:** the waiting card names the site the browser was sent to; **See the browser page** opens the same sign-in page again; Cancel no longer shows "cancelled or took too long" (a timeout still says it took too long); "No account? Create one" opens our `/sign-up` page. First launch's welcome step shows the plan when signed in, and in a build without sign-in says so. The local-model note under This laptop is the engine's own advice. Say what to change.
+
+## UI overhaul v3 (19 Dec 2026)
+
+Built on the branches `claude/ui-overhaul-v3` in the desktop and web repos (pop: the docs copy). Screenshots before and after, light and dark, at 1280×800 and 1000×700, are listed in the hand-over note.
+
+- [ ] **Decisions §94–§98** (to be confirmed): the AA gradient instead of tomato; learning on and local; Ctrl+Alt+T; Lucide; the dark theme, window shape, composer row, context meter, avatars and activity timeline.
+- [ ] **The dark theme's default:** System (follows the computer) was chosen. Say if Light should be the default instead.
+- [ ] **Titan's tomato:** its face, dot and the overlay's notify badge stay tomato as its identity (§94.4–5). Say if the rail's Titan face should take the gradient instead.
+- [ ] **Ctrl+Alt+T (§96):** on layouts where Ctrl+Alt is AltGr, the key may type a character in the app in front. Try it on your Romanian keyboard. Anyone who already saved a key keeps it (Ctrl+Alt+Space).
+- [ ] **Compact now (§98.4):** with no model call allowed it starts a new chat from the request and the latest answer, for you to send. Say if a real summary (one model call, costs credits) should be offered too.
+- [ ] **The context meter's numbers** are estimates (four characters a token). The system prompt, memory, tools and skills are measured on a task's next step after the app starts. Say if that's enough.
+- [ ] **Learning (§95):** memories, skill names and the closest past tasks still go into the prompt of the model the task uses, as before; sync now leaves out what the learning tools read or saved. Confirm both.
+- [ ] **Avatars:** confirm the palette, the face names (for example "Fierce") and the limits (50 avatars, 40-character names). Accessories and gradient bodies were left out (the engine paints one colour): say if you want them later. The shapes still need the trademark check of §9.
+- [ ] **Computer use's panel and companion:** check the words ("Using your computer", "Error", the default lines) and try them on a real task on this laptop. The window panel can't show "listening" or "you took over" (the engine doesn't tell the window); the companion on the screen does.
+- [ ] **The error face:** when a task fails, bloub's "alert" state turns the agent's body into a moving "!". At the size of the agent chip it reads as a lone mark. Say if errors should keep the face and add a red dot instead.
+- [ ] **The web pages the app opens (§98.9):** sign-in, sign-up, desktop sign-in, remote enable and pair, join and account now have the app's look. They replace §86.11 ("the website's look"). Signed-in states were checked against local mocks only, not real Clerk and Convex: sign in once on the preview and go through desktop sign-in, remote enable (with your second factor) and the account page.
+- [ ] **Clerk in dark mode:** Clerk's card stays light when the computer is dark, as before. Say if it should get Clerk's dark theme.
+- [ ] **FAQ and Learn** keep the website's black selected chip (the website's design.md). Say if they should follow the app's "no black selections" rule.
+- [ ] **`next dev` writes to `apps/web/AGENTS.md`** because `experimental.agentFeedback` is on in `next.config.ts`; the block asks agents to send feedback to Next.js. It was left out of the branch. Say whether to keep that setting.
+- [ ] **Try it:** from the desktop branch run `pnpm dev`, switch Settings → Appearance between Light and Dark, open a chat, open the context meter, build an avatar and put it on a chat, and look at a task's Activity.
 
 ## Computer use and desktop recordings (17 Dec 2026)
 

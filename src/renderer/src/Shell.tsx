@@ -10,7 +10,10 @@ import { folderName } from './format'
 import { MORE_ITEMS, SETTINGS_GROUPS, type IconName } from './frame-lib'
 import { age } from './layout-lib'
 import type { View } from './state'
-import { Eyes, Icon } from './ui'
+import type { EngineClient } from './engine'
+import { ChatAvatar } from './AvatarBuilder'
+import { useAvatars } from './avatar/avatars-client'
+import { Icon } from './ui'
 
 /** The screens Ctrl K finds by name, beyond More and Settings' pages. */
 const SCREENS: { view: View; title: string; icon: IconName }[] = [
@@ -49,8 +52,11 @@ export function ChatsPanel({
   colorOf,
   onView,
   onNew,
-  onAnswer
+  onAnswer,
+  client = null
 }: {
+  /** For the faces the user chose for chats (kept on this laptop). */
+  client?: EngineClient | null
   view: View
   tasks: Task[]
   approvals: Approval[]
@@ -62,6 +68,7 @@ export function ChatsPanel({
   onAnswer(id: string, answer: ApprovalAnswer): void
 }): React.JSX.Element {
   const taskId = view.kind === 'task' ? view.id : null
+  const { avatarOf } = useAvatars(client)
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<ChatsTab>('all')
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
@@ -92,7 +99,7 @@ export function ChatsPanel({
         title={t.title}
       >
         <span className="chat-face">
-          <Eyes name={t.agent} color={colorOf(t.agent)} state="idle" size="chip" still />
+          <ChatAvatar avatar={avatarOf(t.id)} agent={t.agent} agentColor={colorOf(t.agent)} />
           {waiting.length > 0 && (
             <span className="chat-count" aria-label={`${waiting.length} waiting for you`}>
               {waiting.length}

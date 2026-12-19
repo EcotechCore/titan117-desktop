@@ -71,7 +71,8 @@ canvas {
 }
 .tools button.primary {
   border: 0;
-  background: linear-gradient(135deg, #5b9dff 0%, #3a86ff 50%, #2fb4f0 100%);
+  /* The app's AA gradient (decisions §94). */
+  background: linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%);
   color: #fff;
   font-weight: 600;
 }

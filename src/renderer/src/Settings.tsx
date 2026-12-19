@@ -8,6 +8,7 @@ import { useEffect, useState } from 'react'
 import type { AccountView } from '../../preload/index.d'
 import type { CloudModel, EngineState, OwnKeyModel, SetupState } from '../../shared/protocol'
 import { shortcutLabel } from '../../shared/shortcut'
+import { AvatarsPage } from './AvatarBuilder'
 import { BrowserProfiles } from './BrowserProfiles'
 import { ComputerUse } from './ComputerUse'
 import { ProtectionsView } from './Protections'
@@ -17,7 +18,33 @@ import { ScreenAskRow } from './ScreenAsk'
 import { SetupView, type FixHandler } from './Setup'
 import { SoundRow } from './SoundRow'
 import type { SettingsPage, View } from './state'
+import { setThemeChoice, themeChoice, THEME_CHOICES, type ThemeChoice } from './theme-lib'
 import { Icon } from './ui'
+
+const THEME_NAMES: Record<ThemeChoice, string> = { light: 'Light', dark: 'Dark', system: 'System' }
+
+/** Light, Dark or System (decisions §98), kept on this computer. */
+function ThemePicker(): React.JSX.Element {
+  const [choice, setChoice] = useState<ThemeChoice>(themeChoice)
+  return (
+    <div className="segmented set-seg" role="radiogroup" aria-label="Theme">
+      {THEME_CHOICES.map((c) => (
+        <button
+          key={c}
+          role="radio"
+          aria-checked={choice === c}
+          className={choice === c ? 'seg on' : 'seg'}
+          onClick={() => {
+            setThemeChoice(c)
+            setChoice(c)
+          }}
+        >
+          {THEME_NAMES[c]}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 /** Settings' list panel. */
 export function SettingsList({
@@ -113,6 +140,7 @@ function Section({ h, children }: { h: string; children: React.ReactNode }): Rea
 const PAGES: Record<SettingsPage, { title: string; desc: string }> = {
   general: { title: 'General', desc: 'How tasks run, what they may cost, and your rules.' },
   appearance: { title: 'Appearance', desc: 'Colours and motion on this computer.' },
+  avatars: { title: 'Avatars', desc: 'Faces for your chats. Kept on this laptop only.' },
   sound: {
     title: 'Notifications and sound',
     desc: 'When Titan117 tells you something, and how it sounds.'
@@ -182,8 +210,8 @@ export function SettingsPageView({
       )}
       {page === 'appearance' && (
         <Section h="Look">
-          <SetRow title="Theme" help="Light for now. Dark and System come later.">
-            <span className="set-value">Light</span>
+          <SetRow title="Theme" help="System follows your computer's light or dark setting.">
+            <ThemePicker />
           </SetRow>
           <SetRow
             title="Motion"
@@ -193,6 +221,7 @@ export function SettingsPageView({
           </SetRow>
         </Section>
       )}
+      {page === 'avatars' && <AvatarsPage api={client} />}
       {page === 'sound' && (
         <>
           <SetupView

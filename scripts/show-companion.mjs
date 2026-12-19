@@ -1,10 +1,11 @@
 // Pictures of Titan on the screen (decisions §92.4), one per state, for the owner to look
-// at: the overlay's real page, drawn in an ordinary window on a light and a dark ground.
+// at: the overlay's real page, drawn in an ordinary window on a light and a dark ground
+// (the dark one with the system's dark mode, which the companion's panel follows).
 // (The overlay itself is left out of every picture of the screen, so it can't be
 // photographed where it lives.)
 //
 //   pnpm exec electron-vite build && pnpm exec electron scripts/show-companion.mjs <folder>
-import { app, BrowserWindow } from 'electron'
+import { app, BrowserWindow, nativeTheme } from 'electron'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +27,14 @@ const STATES = [
   ['idle', { state: 'idle' }]
 ]
 
+/** The drawings of Show me how, in their colours. */
+const MARKS = [
+  { kind: 'box', id: 'b', rect: { x: 24, y: 40, width: 150, height: 44 }, text: 'The Save button' },
+  { kind: 'arrow', id: 'a', from: { x: 330, y: 150 }, to: { x: 190, y: 70 } },
+  { kind: 'step', id: 's', at: { x: 250, y: 40 }, n: 2, text: 'Then type the name' },
+  { kind: 'label', id: 'l', at: { x: 220, y: 160 }, text: 'File name' }
+]
+
 async function main() {
   mkdirSync(out, { recursive: true })
   const shots = []
@@ -33,9 +42,10 @@ async function main() {
     ['light', '#f3f4f6'],
     ['dark', '#2b2d31']
   ]) {
+    nativeTheme.themeSource = ground
     const window = new BrowserWindow({
       width: 460,
-      height: 150,
+      height: 190,
       show: false,
       frame: false,
       useContentSize: true,
@@ -65,12 +75,21 @@ async function main() {
       shots.push({ name, ground, data: picture.toDataURL() })
       console.log(file)
     }
+    window.webContents.send('screenOverlay:scene', {
+      companion: null,
+      marks: MARKS,
+      pointer: { x: 0, y: 0 }
+    })
+    await sleep(500)
+    const drawn = `drawings-${ground}.png`
+    writeFileSync(join(out, drawn), (await window.webContents.capturePage()).toPNG())
+    console.log(drawn)
     window.destroy()
   }
   // One sheet with all of them: two states to a row, each on a light and a dark ground.
   const sheet = new BrowserWindow({
     width: 1270,
-    height: 4 * 130 + 56,
+    height: 4 * 160 + 56,
     show: false,
     frame: false,
     useContentSize: true,
@@ -79,7 +98,7 @@ async function main() {
   })
   const cells = STATES.map(([name]) => {
     const cell = (ground) =>
-      `<img src="${shots.find((s) => s.name === name && s.ground === ground).data}" width="300" height="98">`
+      `<img src="${shots.find((s) => s.name === name && s.ground === ground).data}" width="300" height="124">`
     return `<div class="cell"><div class="name">${name}</div><div class="pair">${cell('light')}${cell('dark')}</div></div>`
   }).join('')
   await sheet.loadURL(

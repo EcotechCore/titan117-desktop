@@ -5,21 +5,22 @@
  * 14, 18 and 24; lines are the frame's faint ones; shadows only on what floats.
  */
 
-/* The three kinds' colours: tasks tomato, web watches violet, recordings red. */
+/* The three kinds' colours: tasks our blue (decisions §94: no tomato for actions), web
+   watches violet, recordings red. */
 .k-task {
-  --k: #ff6347;
-  --k-bg: #fff1ee;
-  --k-ink: #8f2a17;
+  --k: var(--grad-solid);
+  --k-bg: var(--tint);
+  --k-ink: var(--accent-deep);
 }
 .k-watch {
   --k: #8b5cf6;
-  --k-bg: #f4f0ff;
-  --k-ink: #4c2a99;
+  --k-bg: var(--violet-bg);
+  --k-ink: var(--violet-ink);
 }
 .k-recording {
-  --k: #e24b4a;
-  --k-bg: #fdeeee;
-  --k-ink: #8a1f1e;
+  --k: var(--bad);
+  --k-bg: var(--bad-bg);
+  --k-ink: var(--bad-deep);
 }
 
 /* The sheet holds the calendar edge to edge; the List tab scrolls like any other screen. */
@@ -112,18 +113,18 @@
   transition: background-color 0.12s var(--press);
 }
 .ac-mini-day:hover {
-  background: rgba(20, 20, 24, 0.06);
+  background: rgb(var(--ink-rgb) / 0.06);
 }
 .ac-mini-day.out {
-  color: #a9adb1;
+  color: var(--faint);
 }
 .ac-mini-day.in {
   background: var(--tint);
 }
 .ac-mini-day.today,
 .ac-mini-day.today:hover {
-  background: var(--titan);
-  color: #fff;
+  background: var(--grad);
+  color: var(--on-grad);
   font-weight: 600;
 }
 
@@ -148,7 +149,7 @@
     transform 0.12s var(--press);
 }
 .ac-show:hover {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 .ac-show:active {
   transform: scale(0.97);
@@ -169,7 +170,7 @@
 .ac-box .icon {
   width: 11px;
   height: 11px;
-  stroke: #fff;
+  stroke: var(--on-grad);
   stroke-width: 3.2;
   opacity: 0;
 }
@@ -205,7 +206,7 @@
   transition: background-color 0.12s var(--press);
 }
 .ac-event-row:hover {
-  background: rgba(20, 20, 24, 0.04);
+  background: rgb(var(--ink-rgb) / 0.04);
 }
 .ac-event-row + .ac-event-row {
   box-shadow: inset 0 1px 0 var(--line-faint);
@@ -282,7 +283,7 @@
   display: flex;
   padding: 3px;
   border-radius: 10px;
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
   font-size: 13px;
 }
 .ac-tab {
@@ -318,8 +319,7 @@
   min-height: 0;
   overflow: auto;
   position: relative;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(20, 20, 24, 0.18) transparent;
+  /* Thin, themed scrollbars come from controls.css (scrollbar-color would turn them off). */
 }
 .ac-head,
 .ac-cols {
@@ -355,14 +355,14 @@
   transition: background-color 0.12s var(--press);
 }
 .ac-num:hover {
-  background: rgba(20, 20, 24, 0.06);
+  background: rgb(var(--ink-rgb) / 0.06);
 }
 .ac-day.today .ac-dow {
-  color: #c2361f;
+  color: var(--accent-deep);
 }
 .ac-day.today .ac-num {
-  background: var(--titan);
-  color: #fff;
+  background: var(--grad);
+  color: var(--on-grad);
 }
 .ac-cols {
   position: relative;
@@ -380,7 +380,7 @@
   box-shadow: inset 1px 0 0 var(--line-faint);
 }
 .ac-col.weekend {
-  background: #fafafb;
+  background: var(--surface-2);
 }
 .ac-slot {
   display: block;
@@ -452,7 +452,7 @@
   opacity: 0.72;
 }
 .ac-ev.s-paused {
-  background: #f4f4f6;
+  background: var(--fill);
   box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.14);
 }
 .ac-ev.s-paused .ac-ev-top {
@@ -468,23 +468,23 @@
   stroke-width: 3;
 }
 .ac-mark.ok {
-  color: #1e7d24;
+  color: var(--ok-ink);
 }
 .ac-mark.bad {
-  color: #c5221f;
+  color: var(--bad);
 }
 .ac-ev .dot {
   margin-right: 3px;
 }
 
-/* Now: Titan's tomato line across today. */
+/* Now: a blue line across today (decisions §94). */
 .ac-now {
   position: absolute;
   z-index: 3;
   left: -4px;
   right: 0;
   height: 2px;
-  background: var(--titan);
+  background: var(--grad-solid);
   pointer-events: none;
 }
 .ac-now::before {
@@ -495,7 +495,7 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: var(--titan);
+  background: var(--grad-solid);
 }
 
 /* ---------- what floats: the slot's menu and a run's card ---------- */
@@ -505,7 +505,7 @@
   background: var(--white);
   border-radius: 14px;
   box-shadow:
-    inset 0 1px 0 #fff,
+    inset 0 1px 0 var(--hi),
     0 0 0 1px var(--line),
     0 18px 40px -16px rgba(20, 20, 24, 0.35);
   animation: feel-menu-in 0.32s var(--spring) backwards;
@@ -533,7 +533,7 @@
     transform 0.12s var(--press);
 }
 .ac-opt:hover {
-  background: #f4f4f6;
+  background: var(--fill);
 }
 .ac-opt:active {
   transform: scale(0.97);
@@ -602,7 +602,7 @@
   overflow-wrap: anywhere;
 }
 .ac-card-state.bad {
-  color: #b3261e;
+  color: var(--bad-ink);
 }
 .ac-card-actions {
   display: flex;
@@ -656,10 +656,10 @@
   outline-offset: -2px;
 }
 .ac-cell.out {
-  background: #fafafb;
+  background: var(--surface-2);
 }
 .ac-cell.out .ac-cell-n {
-  color: #a9adb1;
+  color: var(--faint);
 }
 .ac-cell-n {
   align-self: flex-end;
@@ -673,8 +673,8 @@
   color: var(--soft);
 }
 .ac-cell.today .ac-cell-n {
-  background: var(--titan);
-  color: #fff;
+  background: var(--grad);
+  color: var(--on-grad);
   font-weight: 600;
 }
 .ac-chip {
@@ -693,7 +693,7 @@
   white-space: nowrap;
 }
 .ac-chip.s-paused {
-  background: #f4f4f6;
+  background: var(--fill);
   box-shadow: inset 0 0 0 1px rgba(20, 20, 24, 0.14);
   color: var(--muted);
 }

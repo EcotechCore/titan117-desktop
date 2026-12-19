@@ -125,7 +125,7 @@ describe('the list panel', () => {
 describe('Settings', () => {
   it('has the groups of §86.10 in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.title, g.entries.map((e) => e.label)])).toEqual([
-      ['', ['General', 'Appearance', 'Notifications and sound', 'Keyboard']],
+      ['', ['General', 'Appearance', 'Avatars', 'Notifications and sound', 'Keyboard']],
       ['Account', ['Profile', 'Plan and credits', 'Remote control']],
       [
         'This computer',

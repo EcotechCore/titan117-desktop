@@ -14,7 +14,7 @@ Everything waiting on the owner (decisions to confirm, checks only they can run,
 
 - **Decisions:** `docs/notes/decisions.md` wins over every other doc. A new decision gets a row and a section there in the same commit.
 - **Guardrails:** follow `docs/guardrails.md`. Every rule names what enforces it; a phase is done only when its check passes and "done means done" is met.
-- **Design:** the desktop app follows `docs/notes/design.md` (no black buttons or selections; tomato for actions); the website follows `homepage-grid/design.md` (web repo).
+- **Design:** the desktop app follows `docs/notes/design.md` (no black buttons or selections; the gradient for actions, decisions §94); the website follows `homepage-grid/design.md` (web repo).
 - **Security:** `docs/security.md` (protecting users, protecting us). Remote control off by default with two-factor; nothing secret in the app.
 - **Architecture:** `docs/03-architecture.md`. The engine's permission and approval layer is the only way to touch files, shell, network or the browser. Every Convex function uses the guardrail wrappers.
 - **Open source:** before building a phase, read its references in `docs/notes/open-source-references.md` (code in `D:\Officials\titan117-references` on the desktop PC or `C:\Users\dniss\Officials\titan117-references` on the laptop, cloned per phase, never pushed). Copy code only from MIT, Apache 2.0, BSD or ISC projects, and add it to the sources list. GPL, AGPL and fair-code are ideas only (decisions §4).

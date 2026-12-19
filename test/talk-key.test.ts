@@ -61,8 +61,8 @@ describe('the key itself (main process)', () => {
     return { key, held, presses, written, taken }
   }
 
-  it('is off by default, with Ctrl+Alt+Space as its keys, and registers nothing', () => {
-    expect(DEFAULT_TALK_KEY).toEqual({ on: false, shortcut: 'Control+Alt+Space' })
+  it('is off by default, with Ctrl+Alt+T as its keys, and registers nothing', () => {
+    expect(DEFAULT_TALK_KEY).toEqual({ on: false, shortcut: 'Control+Alt+T' })
     expect(isScreenShortcut(DEFAULT_TALK_SHORTCUT)).toBe(true)
     const t = keys()
     expect(t.key.view()).toMatchObject({ on: false, registered: false })
@@ -76,31 +76,31 @@ describe('the key itself (main process)', () => {
     expect(readTalkKey(dir)).toEqual(DEFAULT_TALK_KEY)
     writeFileSync(join(dir, 'talk-key.json'), 'not json')
     expect(readTalkKey(dir)).toEqual(DEFAULT_TALK_KEY)
-    writeTalkKey(dir, { on: true, shortcut: 'Control+Alt+T' })
-    expect(readTalkKey(dir)).toEqual({ on: true, shortcut: 'Control+Alt+T' })
+    writeTalkKey(dir, { on: true, shortcut: 'Control+Alt+Space' })
+    expect(readTalkKey(dir)).toEqual({ on: true, shortcut: 'Control+Alt+Space' })
   })
 
   it('registers the keys only once turned on, and lets them go when turned off', () => {
     const t = keys()
     expect(t.key.set({ on: true })).toMatchObject({ on: true, registered: true })
-    expect([...t.held.keys()]).toEqual(['Control+Alt+Space'])
-    t.held.get('Control+Alt+Space')!()
+    expect([...t.held.keys()]).toEqual(['Control+Alt+T'])
+    t.held.get('Control+Alt+T')!()
     expect(t.presses).toHaveLength(1)
     expect(t.key.set({ on: false })).toMatchObject({ on: false, registered: false })
     expect(t.held.size).toBe(0)
     expect(t.written).toEqual([
-      { on: true, shortcut: 'Control+Alt+Space' },
-      { on: false, shortcut: 'Control+Alt+Space' }
+      { on: true, shortcut: 'Control+Alt+T' },
+      { on: false, shortcut: 'Control+Alt+T' }
     ])
   })
 
   it('changes its keys, refuses ones that are no shortcut, and says when another app holds them', () => {
-    const t = keys({ on: true, shortcut: 'Control+Alt+Space' })
-    expect(t.key.set({ shortcut: 'Control+Alt+T' })).toMatchObject({ registered: true })
-    expect([...t.held.keys()]).toEqual(['Control+Alt+T'])
+    const t = keys({ on: true, shortcut: 'Control+Alt+T' })
+    expect(t.key.set({ shortcut: 'Control+Alt+Space' })).toMatchObject({ registered: true })
+    expect([...t.held.keys()]).toEqual(['Control+Alt+Space'])
     const bad = t.key.set({ shortcut: 'Space' })
     expect(bad.error).toBeTruthy()
-    expect(bad.shortcut).toBe('Control+Alt+T')
+    expect(bad.shortcut).toBe('Control+Alt+Space')
     t.taken.add('Control+Alt+M')
     expect(t.key.set({ shortcut: 'Control+Alt+M' })).toMatchObject({ on: true, registered: false })
     expect(t.held.size).toBe(0)

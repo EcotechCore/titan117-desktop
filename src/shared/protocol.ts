@@ -210,6 +210,23 @@ export interface EngineState {
   localModels: LocalModel[]
 }
 
+/**
+ * What a task's last model call carried besides its messages (decisions §98, the context
+ * meter), in characters, measured by the runtime as it sent them. Never sent anywhere.
+ */
+export interface ContextParts {
+  /** The agent's instructions and rules. */
+  system: number
+  /** What it remembers (memory). */
+  memory: number
+  /** Saved skills, past tasks and the team it may hand parts to. */
+  skills: number
+  /** The tools' descriptions. */
+  tools: number
+  /** When it was measured. */
+  at: number
+}
+
 export interface TaskDetail {
   task: Task
   messages: StoredMessage[]

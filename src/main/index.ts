@@ -7,6 +7,7 @@ import {
   dialog,
   globalShortcut,
   ipcMain,
+  nativeTheme,
   net,
   Notification,
   powerMonitor,
@@ -446,6 +447,11 @@ function dirnameOfInstall(): string {
 }
 
 /** Only the app's own page may use the bridge. */
+/** The grey of the system's window buttons over our toolbar, for the theme on screen. */
+function windowSymbols(): string {
+  return nativeTheme.shouldUseDarkColors ? '#a8a8b0' : '#5f6368'
+}
+
 function fromOurPage(event: IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url ?? ''
   return isAllowedNavigation(url, devServerUrl)
@@ -844,7 +850,7 @@ function createWindow(): void {
     titleBarStyle: 'hidden',
     ...(process.platform === 'darwin'
       ? { trafficLightPosition: { x: 16, y: 15 } }
-      : { titleBarOverlay: { color: '#00000000', symbolColor: '#5f6368', height: 44 } }),
+      : { titleBarOverlay: { color: '#00000000', symbolColor: windowSymbols(), height: 44 } }),
     ...(process.platform === 'linux' ? { icon } : {}),
     webPreferences: windowWebPreferences(join(__dirname, '../preload/index.js'))
   })
@@ -1053,6 +1059,20 @@ function start(): void {
       }
     },
     changed: (view) => appWindow?.webContents.send('talkKey:changed', view)
+  })
+  // Light, Dark or System (decisions §98): the system's window buttons and the overlays'
+  // prefers-color-scheme follow the app's choice. Only how things look changes.
+  ipcMain.handle('appearance:theme', (event, choice: unknown) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    if (choice !== 'light' && choice !== 'dark' && choice !== 'system') return false
+    nativeTheme.themeSource = choice
+    return true
+  })
+  nativeTheme.on('updated', () => {
+    if (process.platform === 'darwin') return
+    for (const window of BrowserWindow.getAllWindows())
+      if (!window.isDestroyed() && window === appWindow)
+        window.setTitleBarOverlay({ color: '#00000000', symbolColor: windowSymbols(), height: 44 })
   })
   ipcMain.handle('talkKey:status', (event) => {
     if (!fromOurPage(event)) throw new Error('Refused.')

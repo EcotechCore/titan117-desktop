@@ -46,7 +46,7 @@
   gap: 8px;
   padding: 0 14px;
   border-radius: 999px;
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--faint);
 }
 .mk-search:focus-within {
@@ -74,7 +74,7 @@
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: #f4f4f6;
+  background: var(--fill);
 }
 .mk-tab {
   height: 32px;
@@ -92,7 +92,7 @@
   height: 15px;
 }
 .mk-tab:hover {
-  background: rgba(20, 20, 24, 0.05);
+  background: rgb(var(--ink-rgb) / 0.05);
 }
 .mk-tab.on {
   background: var(--white);
@@ -104,7 +104,7 @@
 }
 .mk-tab-count {
   font-size: 12px;
-  color: #8a8f94;
+  color: var(--faint);
 }
 .mk-shelf {
   display: flex;
@@ -208,7 +208,7 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  color: #fff;
+  color: var(--on-grad);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3);
 }
 .mk-tile .icon {
@@ -218,7 +218,7 @@
 .mk-tile-soft {
   width: 34px;
   height: 34px;
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--muted);
   box-shadow: none;
 }
@@ -315,7 +315,7 @@
   flex: none;
   font-size: 12px;
   font-weight: 500;
-  color: #1e7a3a;
+  color: var(--ok-ink);
 }
 
 /* Category chips on the Connectors shelf. */
@@ -335,7 +335,7 @@
   transition: background-color 0.12s;
 }
 .mk-chip:hover {
-  background: #f6f6f8;
+  background: var(--surface-3);
 }
 .mk-chip.on {
   background: var(--tint);
@@ -350,7 +350,7 @@
   gap: 14px;
   padding: 18px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #f4f8ff, #fbfbfc);
+  background: linear-gradient(135deg, var(--tint), var(--surface-2));
   box-shadow: 0 0 0 1px var(--line-faint);
 }
 .mk-soon-icon {
@@ -409,7 +409,7 @@
   display: grid;
   place-items: center;
   border-radius: 10px;
-  background: #f6f6f8;
+  background: var(--surface-3);
 }
 .mk-member-face .eyes {
   width: 22px;
@@ -511,7 +511,7 @@
   color: var(--muted);
 }
 .mk-x:hover {
-  background: #f4f4f6;
+  background: var(--fill);
   color: var(--ink);
 }
 .mk-x .icon {
@@ -536,8 +536,8 @@
 .mk-never {
   padding: 12px 14px;
   border-radius: 14px;
-  background: #fff6f3;
-  box-shadow: 0 0 0 1px rgba(255, 99, 71, 0.18);
+  background: var(--bad-bg);
+  box-shadow: 0 0 0 1px var(--bad-line);
 }
 .mk-never-title {
   margin: 0;
@@ -546,7 +546,7 @@
   gap: 6px;
   font-size: 13px;
   font-weight: 600;
-  color: #b7412b;
+  color: var(--bad-ink);
 }
 .mk-never-title .icon {
   width: 15px;
@@ -601,7 +601,7 @@
   color: var(--ink);
 }
 .mk-never-lines li::before {
-  background: rgba(255, 99, 71, 0.55);
+  background: var(--bad);
 }
 .mk-never-small {
   margin-top: 8px;

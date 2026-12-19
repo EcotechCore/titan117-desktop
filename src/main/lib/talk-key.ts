@@ -53,8 +53,7 @@ export function changeTalkKey(
   if (on !== undefined && typeof on !== 'boolean') return { error: 'On or off?' }
   if (shortcut !== undefined && !isScreenShortcut(shortcut))
     return {
-      error:
-        'Use Ctrl, Alt or ⌘ (Shift may be added) and one more key, for example Ctrl + Alt + Space.'
+      error: 'Use Ctrl, Alt or ⌘ (Shift may be added) and one more key, for example Ctrl + Alt + T.'
     }
   return {
     on: on ?? current.on,

@@ -76,6 +76,7 @@ export type View =
 export type SettingsPage =
   | 'general'
   | 'appearance'
+  | 'avatars'
   | 'sound'
   | 'keyboard'
   | 'profile'

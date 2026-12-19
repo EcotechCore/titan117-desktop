@@ -144,6 +144,7 @@ import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/sch
 import type { AppModels } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
 import { cleanPins, pinsForInterests, type RailPins } from '../../shared/rail-pins'
+import { createAvatarStore } from './avatars'
 import { shelfItems } from '../../shared/market-shelf'
 
 export interface AccountState {
@@ -2330,6 +2331,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     },
     memory,
     skills,
+    // Avatars for your chats (decisions §86): this laptop's database only, never synced.
+    avatars: createAvatarStore(db, (id) => store.getTask(id) !== null),
     agents,
     async taskImage(taskId, callId) {
       const message = store

@@ -56,7 +56,11 @@ import type { ScreenPicture, TeamsView } from '../../preload/index.d'
 import { MediaModelsView } from './Media'
 import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
-import { folderOf } from './layout-lib'
+import { contextUse, folderOf } from './layout-lib'
+import { ContextMeter } from './ContextMeter'
+import { compactBrief } from './context-lib'
+import { ComputerUsePanel } from './ComputerUsePanel'
+import { AvatarPickerButton } from './AvatarBuilder'
 import { RightPanel } from './RightPanel'
 import { AutomationsPanel } from './AutomationsCalendar'
 import { defaultSlot } from './calendar-lib'
@@ -140,6 +144,23 @@ function App(): React.JSX.Element {
   // Ctrl K search, and the message box's + menu.
   const [palette, setPalette] = useState(false)
   const [plus, setPlus] = useState(false)
+  // The + menu closes on Escape and on a press anywhere outside it, like every other menu.
+  const plusMenu = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!plus) return
+    const away = (e: PointerEvent): void => {
+      if (!plusMenu.current?.contains(e.target as Node)) setPlus(false)
+    }
+    const esc = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape') setPlus(false)
+    }
+    document.addEventListener('pointerdown', away)
+    document.addEventListener('keydown', esc)
+    return () => {
+      document.removeEventListener('pointerdown', away)
+      document.removeEventListener('keydown', esc)
+    }
+  }, [plus])
   // Sidebar apps (6.2): read again whenever the engine says they changed.
   const [sidebarApps, setSidebarApps] = useState<SidebarAppInfo[]>([])
   const sidebarChanged = state.changed.sidebar ?? 0
@@ -858,6 +879,7 @@ function App(): React.JSX.Element {
             lastTexts={state.lastTexts}
             folders={engine.folders}
             colorOf={colorOf}
+            client={api}
             onAnswer={answer}
             onView={(next) => dispatch({ type: 'view', view: next })}
             onNew={() => {
@@ -1405,6 +1427,9 @@ function App(): React.JSX.Element {
                   {state.problem}
                 </p>
               )}
+              {view.kind === 'task' && detail && (
+                <ComputerUsePanel detail={detail} client={api} onError={fail} />
+              )}
               <div className="box">
                 {voice !== 'off' && (
                   <VoiceBar
@@ -1451,7 +1476,7 @@ function App(): React.JSX.Element {
                   }}
                 />
                 <div className="box-row">
-                  <div className="menu-wrap">
+                  <div className="menu-wrap" ref={plusMenu}>
                     <button
                       className="chip chip-icon"
                       aria-label="Add files, or switch on deep research or Show me how"
@@ -1513,52 +1538,6 @@ function App(): React.JSX.Element {
                       </div>
                     )}
                   </div>
-                  {!task && (
-                    <label className="chip">
-                      <Eyes name={agentName} color={colorOf(agentName)} state="idle" size="chip" />
-                      <span className="sr">Agent</span>
-                      <select value={agentName} onChange={(e) => setAgentName(e.target.value)}>
-                        {(agents.length ? agents : [{ name: 'Titan', id: 'titan' }]).map((a) => (
-                          <option key={a.id} value={a.name}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {task && (
-                    <span className="chip chip-static">
-                      <Eyes
-                        name={task.agent}
-                        color={colorOf(task.agent)}
-                        state={stateOf(task.status)}
-                        size="chip"
-                      />
-                      {task.agent}
-                    </span>
-                  )}
-                  <label className="chip">
-                    <span className="sr">Model</span>
-                    <select
-                      value={model ?? ''}
-                      onChange={(e) =>
-                        e.target.value === 'more'
-                          ? dispatch({ type: 'view', view: { kind: 'models' } })
-                          : chooseModel(e.target.value)
-                      }
-                    >
-                      {!model && <option value="">Choose a model</option>}
-                      {model && !ready.some((m) => `local:${m.id}` === model) && (
-                        <option value={model}>{modelName(model, engine)}</option>
-                      )}
-                      {ready.map((m) => (
-                        <option key={m.id} value={`local:${m.id}`}>
-                          {m.name} · local
-                        </option>
-                      ))}
-                      <option value="more">More models…</option>
-                    </select>
-                  </label>
                   {research && !task && (
                     <button
                       className="chip chip-on"
@@ -1580,31 +1559,20 @@ function App(): React.JSX.Element {
                     </button>
                   )}
                   <span className="spacer" />
-                  {freeNow ? (
-                    <button
-                      className={withAi ? 'chip' : 'chip chip-on'}
-                      aria-pressed={!withAi}
-                      title={
-                        withAi
-                          ? `"${freeNow.title}" can run without AI. Click to run it free.`
-                          : freeNow.ai
-                            ? `${freeNow.title}: a learned task. Its last step uses AI and credits.`
-                            : `${freeNow.title}: runs without AI and uses no credits. Click to use AI instead.`
-                      }
-                      onClick={() => setWithAi(!withAi)}
-                    >
-                      {withAi ? 'With AI' : freeNow.ai ? 'Learned, ends with AI' : 'Free, no AI'}
-                    </button>
-                  ) : null}
-                  <span className="cost mono">
-                    {model && estimate && (!freeNow || withAi) ? estimate.label : ''}
-                  </span>
-                  <span
-                    className="chip chip-static chip-ask"
-                    title="Agents ask before they change files, run commands, send or pay. “Always in this task” on a card lets one kind of step through for that task."
-                  >
-                    <Icon name="lock" /> <span className="chip-words">Asks before changes</span>
-                  </span>
+                  <ContextMeter
+                    client={api}
+                    taskId={task?.id ?? null}
+                    changed={task?.updatedAt ?? 0}
+                    messages={detail?.messages ?? []}
+                    limit={contextUse([], task?.model ?? model ?? '', state.cloud).limit}
+                    onCompact={() => {
+                      if (!task || !detail) return
+                      const brief = compactBrief(task.title, detail.messages)
+                      startWith(task.agent)
+                      setText(brief)
+                    }}
+                    onNewChat={() => startWith(task?.agent ?? agentName)}
+                  />
                   {voice === 'off' && (
                     <button
                       className="chip chip-icon"
@@ -1639,6 +1607,81 @@ function App(): React.JSX.Element {
                     </button>
                   )}
                 </div>
+              </div>
+              <div className="composer-bar" aria-label="Chat settings">
+                {!task && (
+                  <label className="chip">
+                    <Eyes name={agentName} color={colorOf(agentName)} state="idle" size="chip" />
+                    <span className="sr">Agent</span>
+                    <select value={agentName} onChange={(e) => setAgentName(e.target.value)}>
+                      {(agents.length ? agents : [{ name: 'Titan', id: 'titan' }]).map((a) => (
+                        <option key={a.id} value={a.name}>
+                          {a.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                {task && (
+                  <span className="chip chip-static chip-agent">
+                    <AvatarPickerButton
+                      api={api}
+                      taskId={task.id}
+                      agent={task.agent}
+                      agentColor={colorOf(task.agent)}
+                      state={stateOf(task.status)}
+                    />
+                    {task.agent}
+                  </span>
+                )}
+                <label className="chip">
+                  <span className="sr">Model</span>
+                  <select
+                    value={model ?? ''}
+                    onChange={(e) =>
+                      e.target.value === 'more'
+                        ? dispatch({ type: 'view', view: { kind: 'models' } })
+                        : chooseModel(e.target.value)
+                    }
+                  >
+                    {!model && <option value="">Choose a model</option>}
+                    {model && !ready.some((m) => `local:${m.id}` === model) && (
+                      <option value={model}>{modelName(model, engine)}</option>
+                    )}
+                    {ready.map((m) => (
+                      <option key={m.id} value={`local:${m.id}`}>
+                        {m.name} · local
+                      </option>
+                    ))}
+                    <option value="more">More models…</option>
+                  </select>
+                </label>
+                {freeNow ? (
+                  <button
+                    className={withAi ? 'chip' : 'chip chip-on'}
+                    aria-pressed={!withAi}
+                    title={
+                      withAi
+                        ? `"${freeNow.title}" can run without AI. Click to run it free.`
+                        : freeNow.ai
+                          ? `${freeNow.title}: a learned task. Its last step uses AI and credits.`
+                          : `${freeNow.title}: runs without AI and uses no credits. Click to use AI instead.`
+                    }
+                    onClick={() => setWithAi(!withAi)}
+                  >
+                    {withAi ? 'With AI' : freeNow.ai ? 'Learned, ends with AI' : 'Free, no AI'}
+                  </button>
+                ) : null}
+                <span className="spacer" />
+                {model && estimate && (!freeNow || withAi) && (
+                  <span className="cost mono">{estimate.label}</span>
+                )}
+                <span
+                  className="chip chip-static chip-ask"
+                  title="Agents ask before they change files, run commands, send or pay. “Always in this task” on a card lets one kind of step through for that task."
+                >
+                  <Icon name="lock" /> <span className="chip-words">Asks before changes</span>
+                </span>
               </div>
             </div>
           )}

@@ -68,6 +68,11 @@ contextBridge.exposeInMainWorld('titan117', {
       ipcRenderer.on('talkKey:changed', (_event, view) => listener(view))
     }
   },
+  /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
+  appearance: {
+    setTheme: (choice: 'light' | 'dark' | 'system') =>
+      ipcRenderer.invoke('appearance:theme', choice)
+  },
   platform: process.platform,
   /** A notification was clicked (1.9): open that task. */
   onOpenTask: (listener: (taskId: string) => void) => {

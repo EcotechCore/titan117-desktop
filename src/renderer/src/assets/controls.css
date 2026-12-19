@@ -1,0 +1,309 @@
+/*
+ * Layout v3's controls everywhere (decisions §86.3, §98): every dropdown, checkbox, radio,
+ * slider and scrollbar in the app gets the same look in light and dark. Dropdowns stay real
+ * <select>s (keyboard, screen readers and forms unchanged) and use Chromium's customizable
+ * select, so the open list is ours too. Loaded after the screens' own styles.
+ */
+
+/* ---------- dropdowns ---------- */
+select {
+  appearance: base-select;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.04);
+  cursor: pointer;
+  transition:
+    background-color 0.16s var(--ease),
+    border-color 0.16s var(--ease);
+}
+select:hover:not(:disabled) {
+  background: var(--surface-2);
+  border-color: rgb(var(--ink-rgb) / 0.14);
+}
+select:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+select::picker-icon {
+  content: '';
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  background: var(--muted);
+  /* Lucide's chevron-down (ISC), as a mask so it takes the theme's grey. */
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  transition: rotate 0.2s var(--ease);
+}
+select:open::picker-icon {
+  rotate: 180deg;
+}
+select::picker(select) {
+  appearance: base-select;
+  margin-top: 4px;
+  padding: 4px;
+  min-width: anchor-size(width);
+  max-height: min(360px, 60vh);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--ink);
+  box-shadow: var(--shadow-float);
+  opacity: 1;
+  transition:
+    opacity 0.14s var(--ease),
+    translate 0.14s var(--ease),
+    display 0.14s allow-discrete,
+    overlay 0.14s allow-discrete;
+}
+select:not(:open)::picker(select) {
+  opacity: 0;
+  translate: 0 -4px;
+}
+@starting-style {
+  select:open::picker(select) {
+    opacity: 0;
+    translate: 0 -4px;
+  }
+}
+select option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 7px;
+  font-size: 13px;
+  color: var(--ink);
+  background: transparent;
+  cursor: pointer;
+  white-space: nowrap;
+}
+select option:hover,
+select option:focus-visible {
+  background: var(--hover);
+  outline: 0;
+}
+select option:checked {
+  background: var(--sel);
+  font-weight: 500;
+}
+select option:disabled {
+  color: var(--faint);
+  cursor: default;
+}
+select option::checkmark {
+  order: 1;
+  margin-left: auto;
+  color: var(--accent-deep);
+}
+select optgroup {
+  padding: 4px 0;
+}
+select optgroup > legend,
+select optgroup::label {
+  padding: 6px 10px 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--faint);
+}
+/* Dropdowns that sit inside a chip or a button keep the chip's frame (the composer row). */
+.chip select,
+select.btn {
+  min-height: 0;
+  box-shadow: none;
+}
+.chip select {
+  border: 0;
+  padding: 0 2px;
+  background: none;
+}
+.chip select:hover:not(:disabled) {
+  background: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  select::picker(select),
+  select::picker-icon {
+    transition: none;
+  }
+}
+
+/* ---------- checkboxes and radios ---------- */
+input[type='checkbox'],
+input[type='radio'] {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  display: inline-grid;
+  place-content: center;
+  border: 1.5px solid var(--line-strong);
+  background: var(--white);
+  cursor: pointer;
+  vertical-align: -3px;
+  transition:
+    background-color 0.14s var(--ease),
+    border-color 0.14s var(--ease);
+}
+input[type='checkbox'] {
+  border-radius: 5px;
+}
+input[type='radio'] {
+  border-radius: 50%;
+}
+input[type='checkbox']:hover:not(:disabled),
+input[type='radio']:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+input[type='checkbox']:checked {
+  /* A solid fill: the check is thin, so the gradient's light end would fade it (§94). */
+  background: var(--grad-solid);
+  border-color: var(--grad-solid);
+}
+input[type='checkbox']::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: var(--on-grad);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  scale: 0;
+  transition: scale 0.14s var(--ease);
+}
+input[type='checkbox']:checked::before {
+  scale: 1;
+}
+input[type='checkbox']:indeterminate {
+  background: var(--grad-solid);
+  border-color: var(--grad-solid);
+}
+input[type='checkbox']:indeterminate::before {
+  scale: 1;
+  height: 2px;
+  mask: none;
+  border-radius: 1px;
+}
+input[type='radio']:checked {
+  border-color: var(--grad-solid);
+}
+input[type='radio']::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--grad-solid);
+  scale: 0;
+  transition: scale 0.14s var(--ease);
+}
+input[type='radio']:checked::before {
+  scale: 1;
+}
+input[type='checkbox']:disabled,
+input[type='radio']:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* A checkbox that switches something on (role="switch", or .switch): the 36 × 20 switch. */
+input[type='checkbox'][role='switch'],
+input[type='checkbox'].switch {
+  width: 36px;
+  height: 20px;
+  border-radius: 999px;
+  border: 0;
+  background: var(--fill-strong);
+  place-content: center start;
+  padding: 2px;
+}
+input[type='checkbox'][role='switch']::before,
+input[type='checkbox'].switch::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  mask: none;
+  scale: 1;
+  background: var(--white);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.25);
+  transition:
+    translate 0.18s var(--ease),
+    width 0.12s var(--ease);
+}
+input[type='checkbox'][role='switch']:active:not(:disabled)::before,
+input[type='checkbox'].switch:active:not(:disabled)::before {
+  width: 20px;
+}
+input[type='checkbox'][role='switch']:checked,
+input[type='checkbox'].switch:checked {
+  background: var(--grad);
+}
+input[type='checkbox'][role='switch']:checked::before,
+input[type='checkbox'].switch:checked::before {
+  translate: 16px 0;
+}
+input[type='checkbox'][role='switch']:checked:active:not(:disabled)::before,
+input[type='checkbox'].switch:checked:active:not(:disabled)::before {
+  translate: 12px 0;
+}
+:root[data-theme='dark'] input[type='checkbox'][role='switch']::before,
+:root[data-theme='dark'] input[type='checkbox'].switch::before {
+  background: #f4f4f6;
+}
+
+/* ---------- sliders ---------- */
+input[type='range'] {
+  accent-color: var(--accent);
+}
+
+/* ---------- text fields ---------- */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'])::placeholder,
+textarea::placeholder {
+  color: var(--faint);
+  opacity: 1;
+}
+/* Prose fields are in the app's font; fields for code and lists say .mono. */
+.field textarea {
+  font: 13px/1.5 var(--font);
+}
+.field textarea.mono {
+  font: 12px/1.5 var(--mono);
+}
+
+/* ---------- scrollbars ---------- */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--ink-rgb) / 0.18);
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background-color: rgb(var(--ink-rgb) / 0.3);
+}
+::-webkit-scrollbar-button {
+  display: none;
+}
