@@ -45,6 +45,11 @@ Each entry: date, phase, what was done, and anything left open. One entry per pi
 - Seen in the running app with scratch data, light and dark, 1280×800 and 1000×700: the Learning tabs, "Remembered: I use Chrome · Undo" with Edge marked replaced, the first-time card, the bar in all its states, Settings → Voice. Not seen: a real spoken request (no microphone to speak into here) and an answer read aloud; on the owner's checklist.
 - Checks: typecheck and lint pass; `pnpm test` passes apart from the 13 `remote-files` tests that fail on main too.
 
+### 19 Dec 2026 · Docs: decision 100 copied from web
+
+- Decision §100 (learning first, a talk bar, and the rest of freefall) and its seven owner items, copied from `titan117-web`. Nothing built yet; two Fable sessions build it next.
+- **A flaky test fixed:** `test/remote-files.test.ts` checked that a found file's result held no `h-` (the start of the test's temporary folder name), and failed whenever the random file id happened to contain `h-`, as it did on this PR's first CI run. It now checks for the folder itself.
+
 ### 19 Dec 2026 · Phase 13: computer use without the questions (decisions §99, #135; docs copied from web)
 
 - **One key press, one task:** the preload's listeners return an unsubscribe and the window's mount effect cleans up, so a press of the talk key reaches one controller (in `pnpm dev` it reached two).
