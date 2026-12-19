@@ -628,6 +628,8 @@ namespace Titan117.Computer
                     result["background"] = 1;
                     // 1: a window of the task's own in an app the user is using (decisions §92.2).
                     result["own"] = 1;
+                    // 1: how long the user's hands have been off, for going on without a card (decisions §99).
+                    result["seamless"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -697,6 +699,13 @@ namespace Titan117.Computer
                     if (c.ContainsKey("own")) foreach (object path in (IEnumerable)c["own"]) ours.Add(Convert.ToString(path));
                     return Own.InUse(ours);
                 }
+                case "idle":
+                    // How long the user's mouse and keyboard have been quiet (decisions §99): anywhere
+                    // (`ms`), and in the task's own windows (`task`, -1 when none was seen there).
+                    // Nothing about what was typed or clicked. Titan sends no input while paused.
+                    result["ms"] = Native.IdleMs();
+                    result["task"] = Usage.TaskAgo();
+                    return result;
                 case "own-window":
                 {
                     // The user is using this approved program: its windows are theirs from now

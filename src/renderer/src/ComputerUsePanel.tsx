@@ -79,6 +79,11 @@ export function ComputerUsePanel({
             {view.doing}
           </div>
         )}
+        {view.heard && (
+          <div className="cu-heard" title={view.heard}>
+            Titan heard: “{view.heard}”
+          </div>
+        )}
       </div>
       {view.stoppable && (
         <div className="cu-side">

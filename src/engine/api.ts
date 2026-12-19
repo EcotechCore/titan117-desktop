@@ -798,7 +798,7 @@ export function createApi(deps: {
   }
 
   /** The talk key's listening mark goes off by itself after this long (decisions §92.7). */
-  const LISTENING_MS = 90_000
+  const LISTENING_MS = 150_000
   let listeningOff: ReturnType<typeof setTimeout> | null = null
 
   /** Memory, skills, past tasks, connectors and speech for the window. Null when the route isn't one of these. */
@@ -1662,7 +1662,10 @@ export function createApi(deps: {
             model,
             guide ? 'guide' : field(body, 'mode') === 'research' ? 'research' : 'normal',
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
-            pictures
+            pictures,
+            // Spoken with the talk key at the laptop (decisions §99): a task for the user's
+            // own desktop apps. Never from a paired device or a chat.
+            { desktop: !remote && field(body, 'computer') === true }
           )
         )
       }

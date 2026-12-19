@@ -551,7 +551,7 @@ describe('Settings → Computer use', () => {
     expect(blocked.message).toMatch(/Windows didn't let the part that uses desktop apps start/)
     expect(
       startProblem(Object.assign(new Error('spawn ENOENT'), { code: 'ENOENT' })).message
-    ).toMatch(/didn't start: spawn ENOENT/)
+    ).toMatch(/didn't start \(spawn ENOENT\)/)
   })
 
   it("still shows the lists when the helper can't start", async () => {

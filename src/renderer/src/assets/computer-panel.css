@@ -75,6 +75,17 @@
   color: var(--muted);
 }
 
+/* What the talk key heard (decisions §99): stays while the task runs. */
+.cu-heard {
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-style: italic;
+  color: var(--muted);
+}
+
 .cu-side {
   display: flex;
   align-items: center;

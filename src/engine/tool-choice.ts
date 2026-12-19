@@ -41,7 +41,7 @@ const WORDS: Partial<Record<Group, RegExp>> = {
   browser:
     /\b(browser|google|bing|click|log ?in|sign in|fill (in|out)|web ?form|screenshot|navigheaz|completeaz)/i,
   computer:
-    /\b(desktop apps?|computer use|use my (computer|pc|laptop|desktop)|excel|word|outlook|powerpoint|notepad|sage|saga|winmentor|quickbooks|sap|on my screen|pe ecran|aplicatia de pe)\b/i,
+    /\b(desktop apps?|computer use|use my (computer|pc|laptop|desktop)|(on|from|in) my (computer|pc|laptop|desktop)|pe (laptopul|calculatorul) meu|the [\w.-]+( [\w.-]+)? app|excel|word|outlook|powerpoint|notepad|sage|saga|winmentor|quickbooks|sap|on my screen|pe ecran|aplicatia de pe)\b/i,
   code: /\b(code|coding|git|commit|branch|pull request|repo|repository|bug|refactor|cod sursa)\b/i,
   apps: /\b(apps?|sidebar|prototype|website|landing page|aplicati\w*|site)\b/i,
   servers: /\b(servers?|ssh|serverul\w*)\b/i,
@@ -51,6 +51,28 @@ const WORDS: Partial<Record<Group, RegExp>> = {
   sites: /\b(seo|qa|accessibility|audit|site check|broken links?|page ?speed)\b/i,
   automation:
     /\b(every (day|week|month|morning|evening|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday)|each (day|week|month|monday|morning)|daily|weekly|monthly|schedule\w*|remind\w*|watch|monitor|record(ing)?|zilnic|saptamanal|lunar|in fiecare|urmareste|programeaza)\b/i
+}
+
+/**
+ * A browser installed on the laptop, named in the user's words (decisions §99): their own
+ * app with their own sign-ins, used through computer use. "Edge", "Brave" and "Opera" are
+ * also plain words, so they count only next to a word that makes them the app.
+ */
+const INSTALLED_BROWSER =
+  /\b(microsoft edge|msedge|google chrome|chrome|firefox)\b|\b(edge|brave|opera) (browser|window|tab)\b|\b(open|launch|start|use|using|in|on|with|deschide|porneste|foloseste) (my |the )?(edge|brave|opera)\b/i
+
+/** The user asks for Titan's own browser (the browser tools), in so many words. */
+const OWN_BROWSER =
+  /\b(titan['’]?s? (own )?browser|your (own )?browser|built[- ]?in browser|browser tools?|playwright|browserul (lui )?titan|browserul tau)\b/i
+
+/** Whether these words name a browser installed on the laptop. */
+export function namesInstalledBrowser(text: string): boolean {
+  return INSTALLED_BROWSER.test(plain(text))
+}
+
+/** Whether these words ask for Titan's own browser. */
+export function asksOwnBrowser(text: string): boolean {
+  return OWN_BROWSER.test(plain(text))
 }
 
 /** The tool's spec as the model gets it: the full schema of connector tools, our own otherwise. */
@@ -87,7 +109,18 @@ export interface ToolChoice {
   find(input: Record<string, unknown>): { output: string; names: string[] }
 }
 
-export function createToolChoice(offered: AnyTool[], options: { local: boolean }): ToolChoice {
+export function createToolChoice(
+  offered: AnyTool[],
+  options: {
+    local: boolean
+    /**
+     * A desktop task (decisions §99): started with the talk key, so it is about the user's
+     * own apps. The computer tools are always shown, and Titan's own browser is not, unless
+     * the user's words ask for it.
+     */
+    desktop?: boolean
+  }
+): ToolChoice {
   const limit = options.local ? SHOW_ALL_CHARS_LOCAL : SHOW_ALL_CHARS
   const groupChars = options.local ? GROUP_CHARS_LOCAL : GROUP_CHARS
   const all = sum(offered) <= limit
@@ -110,6 +143,7 @@ export function createToolChoice(offered: AnyTool[], options: { local: boolean }
       : (TOOL_GROUPS.find((g) => g.id === group)?.label ?? group)
 
   const directory = [...groups]
+    .filter(([group]) => !(options.desktop && group === 'browser'))
     .map(([group, tools]) => ({ group, names: tools.map((t) => t.name) }))
     .map(({ group, names }) => ({ group, names: names.filter((n) => !coreNames.has(n)) }))
     .filter(({ names }) => names.length)
@@ -187,6 +221,16 @@ export function createToolChoice(offered: AnyTool[], options: { local: boolean }
     }
     if (!names.length && !notes.length)
       notes.push('Nothing matched. Name a tool or a group from the list.')
+    // Titan's own browser is not offered in a desktop task: only the user's words bring it.
+    if (options.desktop) {
+      const before = names.length
+      for (const name of [...names])
+        if (toolGroup(byName.get(name)!) === 'browser') names.splice(names.indexOf(name), 1)
+      if (names.length < before)
+        notes.push(
+          "Titan's own browser is not used in this task: the user spoke it at their laptop, so a browser means the one installed there, through computer use (computer_apps, computer_plan)."
+        )
+    }
     const lines = names.length
       ? [`Ready to use from your next step: ${names.join(', ')}.`, ...notes]
       : notes
@@ -201,12 +245,27 @@ export function createToolChoice(offered: AnyTool[], options: { local: boolean }
       have.add(tool.name)
       out.push(tool)
     }
+    // A desktop task has the computer tools from its first step, whatever its words.
+    if (options.desktop) groups.get('computer')?.forEach(add)
     for (const message of messages) {
       if (message.role === 'user') {
         const text = plain(message.text)
+        // A browser the user names is their installed app (decisions §99): the computer
+        // tools are shown, and these words don't bring Titan's own browser.
+        const installed = INSTALLED_BROWSER.test(text)
+        const own = OWN_BROWSER.test(text)
         for (const [group, words] of Object.entries(WORDS) as [Group, RegExp][]) {
           const tools = groups.get(group)
-          if (tools && sum(tools) <= groupChars && words.test(text)) tools.forEach(add)
+          if (!tools) continue
+          const wanted =
+            group === 'browser'
+              ? own || (!options.desktop && !installed && words.test(text))
+              : group === 'computer'
+                ? installed || words.test(text)
+                : words.test(text)
+          // The computer tools are shown whole: the user named a desktop app.
+          const fits = sum(tools) <= groupChars || (group === 'computer' && !options.local)
+          if (wanted && fits) tools.forEach(add)
         }
       } else if (message.role === 'assistant') {
         for (const call of message.toolCalls ?? []) {
@@ -219,10 +278,24 @@ export function createToolChoice(offered: AnyTool[], options: { local: boolean }
     return out
   }
 
+  /** In a desktop task: Titan's own browser, unless the user asked for it or it was already used. */
+  function withoutBrowser(tools: AnyTool[], messages: ChatMessage[]): AnyTool[] {
+    if (!options.desktop) return tools
+    if (messages.some((m) => m.role === 'user' && OWN_BROWSER.test(plain(m.text)))) return tools
+    const called = new Set(
+      messages.flatMap((m) =>
+        m.role === 'assistant' ? (m.toolCalls ?? []).map((c) => c.name) : []
+      )
+    )
+    return tools.filter((t) => toolGroup(t) !== 'browser' || called.has(t.name))
+  }
+
   return {
     all,
     specs: (messages) =>
-      all ? offered.map(specFor) : [findSpec, ...loaded(messages).map(specFor)],
+      all
+        ? withoutBrowser(offered, messages).map(specFor)
+        : [findSpec, ...withoutBrowser(loaded(messages), messages).map(specFor)],
     find
   }
 }

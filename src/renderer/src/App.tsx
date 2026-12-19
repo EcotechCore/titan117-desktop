@@ -31,7 +31,7 @@ import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
 import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
-import { createTalk, type TalkState } from './talk'
+import { createTalk, wireTalkKey, type TalkState } from './talk'
 import { playSound } from './sound'
 import { ALL_PROTECTIONS } from '../../shared/protections'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
@@ -175,11 +175,12 @@ function App(): React.JSX.Element {
   // Sound on actions (decisions §84): one listener for the window, off until turned on.
   useEffect(() => listenForActionSounds(), [])
   useEffect(() => {
-    window.titan117.teams.onChange((v) => setTeamBrand(v.brand))
+    const offTeams = window.titan117.teams.onChange((v) => setTeamBrand(v.brand))
     void window.titan117.teams
       .status()
       .then((v) => setTeamBrand(v.brand))
       .catch(() => undefined)
+    return offTeams
   }, [])
   const agentsChanged = state.changed.agents ?? 0
   // The Library reads documents, artifacts, skills and agents (decisions §86.8).
@@ -295,9 +296,11 @@ function App(): React.JSX.Element {
   }, [attempt])
 
   useEffect(() => {
-    window.titan117.onEngineRestart(() => setAttempt((n) => n + 1))
+    // Each listener is taken off again when this effect is undone: in development React
+    // runs it twice, and a listener left behind would hear every message twice.
+    const offRestart = window.titan117.onEngineRestart(() => setAttempt((n) => n + 1))
     // A notification was clicked: its task, or the Marketing screen for a post that is due (15.4).
-    window.titan117.onOpenTask((id) =>
+    const offOpenTask = window.titan117.onOpenTask((id) =>
       dispatch({
         type: 'view',
         view:
@@ -325,7 +328,9 @@ function App(): React.JSX.Element {
         const { task: created } = await client.current!.send<{ task: Task }>('POST', '/v1/tasks', {
           text: words,
           model: using,
-          heard: true
+          heard: true,
+          // Spoken at the laptop: a task for the user's own desktop apps (decisions §99).
+          computer: true
         })
         dispatch({
           type: 'detail',
@@ -343,11 +348,9 @@ function App(): React.JSX.Element {
           .catch(() => undefined)
       }
     })
-    window.titan117.talkKey.onPressed(() => {
-      if (client.current) void talking.press()
-    })
+    const offTalk = wireTalkKey(window.titan117.talkKey, talking, () => !!client.current)
     // Ask about the screen (decisions §80): a crop lands in the message box, never sent by itself.
-    window.titan117.screenAsk.onPicture((picture) => {
+    const offPicture = window.titan117.screenAsk.onPicture((picture) => {
       setPictures((list) => [...list, picture].slice(-MAX_PICTURES))
       if (viewKind.current !== 'task' && viewKind.current !== 'start')
         dispatch({ type: 'view', view: { kind: 'start' } })
@@ -355,11 +358,19 @@ function App(): React.JSX.Element {
     })
     const onUpdate = (s: { state: string; version?: string }): void =>
       setUpdate(s.state === 'ready' ? (s.version ?? '') : null)
-    window.titan117.updates.onChange(onUpdate)
+    const offUpdate = window.titan117.updates.onChange(onUpdate)
     void window.titan117.updates
       .state()
       .then(onUpdate)
       .catch(() => undefined)
+    return () => {
+      offRestart()
+      offOpenTask()
+      offTalk()
+      offPicture()
+      offUpdate()
+      if (noteTimer) clearTimeout(noteTimer)
+    }
   }, [])
 
   // Protections became switches (decisions §93.5): someone who had the app before is told

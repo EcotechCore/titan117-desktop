@@ -706,8 +706,10 @@ export function createPermissionLayer(deps: {
       // preview: the yes is given on those exact words.
       const spoken = kind === 'plan' || kind === 'do-it' ? heardWords.get(ctx.taskId) : undefined
       const words = ruled?.ask ? `${asked} · ${ruled.ask}` : asked
-      // Which protection the card is: none for the user's own rule, for Titan asking for
-      // the mouse back, and for the card after a preview the user asked for.
+      // Which protection the card is: none for the user's own rule and for the card after a
+      // preview the user asked for. The cards about the mouse and keyboard (`pause`, `wait`)
+      // are raised by the desktop service only while that protection is on, or in a task a
+      // paired device started (decisions §99), so they are always shown here.
       const protects: ProtectionKey | ProtectionKey[] | undefined =
         ruled?.ask || kind === 'pause' || kind === 'wait' || kind === 'do-it' || kind === 'always'
           ? undefined
@@ -775,7 +777,15 @@ export function createPermissionLayer(deps: {
       said: () => ownWords(ctx.taskId),
       recording: () => isAiReplay(store.getTask(ctx.taskId)?.title),
       takePreview: () => previews.delete(ctx.taskId),
-      log: (summary) => activity(ctx, 'tool', tool.name, summary, 'you (your message)')
+      log: (summary) => activity(ctx, 'tool', tool.name, summary, 'you (your message)'),
+      // The mouse and keyboard without a card (decisions §99): the protection is off, and
+      // the user started the task at this laptop. A paired device's task always asks.
+      handsFree: () => !protections().mouseKeyboard && originOf(ctx.taskId) === null,
+      paused: () => {
+        askedCalls.add(callId)
+        pausedCalls.add(callId)
+      },
+      heard: () => heardWords.get(ctx.taskId)
     }
 
     const net: TaskNet = createTaskNet({

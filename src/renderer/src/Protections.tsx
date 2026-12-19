@@ -58,6 +58,13 @@ const ROWS: Record<ProtectionKey, { title: string; on: string; off: string; agai
     on: 'A task that uses your desktop apps stops and asks when it has spent the limit set in Computer use.',
     off: 'A task goes on however much it has spent. Your own cost limits still hold.',
     against: 'One task that goes in circles spending more than you meant.'
+  },
+  mouseKeyboard: {
+    title: 'Desktop apps: ask before taking the mouse and keyboard',
+    on: 'Titan shows a card before it takes the mouse and keyboard from an app you are in, before it goes on after you took over, and before it uses a one-window app you are using.',
+    off: 'Titan takes them at once. When you use the mouse or keyboard in a window it is using, it pauses and goes on by itself 3 seconds after you stop. It waits until you have left a one-window app alone for 3 seconds. Stop, and Esc twice, still end it. A task started from your phone always asks.',
+    against:
+      'Titan taking the mouse or the window in front while you are in the middle of something.'
   }
 }
 

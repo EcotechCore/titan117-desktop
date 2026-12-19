@@ -87,9 +87,13 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
   head.append(cue, word)
   const say = document.createElement('div')
   say.className = 'companion-say'
+  // What the talk key heard (decisions §99): under the line, for as long as the task runs.
+  const heard = document.createElement('div')
+  heard.className = 'companion-heard'
+  heard.hidden = true
   const body = document.createElement('div')
   body.className = 'companion-body'
-  body.append(head, say)
+  body.append(head, say, heard)
   const foot = document.createElement('div')
   foot.className = 'companion-foot'
   const esc = document.createElement('kbd')
@@ -169,6 +173,8 @@ export function mountCompanion(document: Document, root: HTMLElement): Companion
       const doing = companion.text ?? SCREEN_DOING[companion.state]
       say.textContent = doing
       say.hidden = !doing
+      heard.textContent = companion.heard ? `Titan heard: “${companion.heard}”` : ''
+      heard.hidden = !companion.heard
       foot.hidden = !canStop(companion.state)
       // The exact spot, while it is about to act there.
       const here = companion.state === 'working' && companion.at ? companion.at : null

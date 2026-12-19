@@ -88,7 +88,7 @@ declare global {
         signOut(): Promise<GitHubSignInStatus>
         /** Opens GitHub's page to choose the repositories Titan may use. */
         install(): Promise<boolean>
-        onChange(listener: () => void): void
+        onChange(listener: () => void): () => void
       }
       /** Open a project in the user's editor (13.12); `folder` opens it in Explorer or Finder. */
       code: {
@@ -103,7 +103,7 @@ declare global {
       data: {
         revealDamaged(): Promise<boolean>
       }
-      onEngineRestart(listener: () => void): void
+      onEngineRestart(listener: () => void): () => void
       /** Auto-update (1.10): its state, and installing a downloaded update. */
       updates: {
         state(): Promise<{ state: string; version?: string; why?: string; message?: string }>
@@ -115,7 +115,7 @@ declare global {
             why?: string
             message?: string
           }) => void
-        ): void
+        ): () => void
       }
       /** Ask about the screen (decisions §80). */
       screenAsk: {
@@ -123,16 +123,16 @@ declare global {
         set(next: { on?: boolean; shortcut?: string }): Promise<ScreenAskView>
         /** Opens the overlay now (the window steps aside for the picture). */
         start(): Promise<boolean>
-        onPicture(listener: (picture: ScreenPicture) => void): void
-        onChange(listener: (view: ScreenAskView) => void): void
+        onPicture(listener: (picture: ScreenPicture) => void): () => void
+        onChange(listener: (view: ScreenAskView) => void): () => void
       }
       /** The talk key (decisions §92.7). */
       talkKey: {
         status(): Promise<TalkKeyView>
         set(next: { on?: boolean; shortcut?: string }): Promise<TalkKeyView>
         /** The key was pressed, in any app: start or stop listening. */
-        onPressed(listener: () => void): void
-        onChange(listener: (view: TalkKeyView) => void): void
+        onPressed(listener: () => void): () => void
+        onChange(listener: (view: TalkKeyView) => void): () => void
       }
       /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
       appearance: {
@@ -141,7 +141,7 @@ declare global {
       /** `process.platform`, for labels such as ⌘ or Ctrl. */
       platform: string
       /** A notification was clicked: open that task (1.9). */
-      onOpenTask(listener: (taskId: string) => void): void
+      onOpenTask(listener: (taskId: string) => void): () => void
       /** The user's own API keys. A key goes in once and never comes back to the page. */
       keys: {
         saved(): Promise<
@@ -216,7 +216,7 @@ declare global {
         screenFolder(): Promise<RemoteView>
         /** The laptop-only categories answered remotely after a second factor (decisions §65.7). */
         secondFactor(next?: ('external' | 'commands')[]): Promise<('external' | 'commands')[]>
-        onChange(listener: (view: RemoteView) => void): void
+        onChange(listener: (view: RemoteView) => void): () => void
       }
       sync: {
         status(): Promise<SyncView>
@@ -226,7 +226,7 @@ declare global {
         refuse(id: string): Promise<SyncView>
         remove(id: string): Promise<SyncView>
         confirm(accept: boolean): Promise<SyncView>
-        onChange(listener: (view: SyncView) => void): void
+        onChange(listener: (view: SyncView) => void): () => void
       }
       /** Teams (decisions §68): agents and apps' data shared with team members, sealed end to end. */
       teams: {
@@ -247,7 +247,7 @@ declare global {
           entry: string,
           parent: string
         ): Promise<{ error: string | null; view: TeamsView }>
-        onChange(listener: (view: TeamsView) => void): void
+        onChange(listener: (view: TeamsView) => void): () => void
       }
       /** The user's own Slack app in Socket Mode (decisions §64.11). Tokens go in, never out. */
       slack: {
@@ -256,7 +256,7 @@ declare global {
         disconnect(): Promise<SlackView>
         link(): Promise<SlackView>
         unlink(): Promise<SlackView>
-        onChange(listener: (view: SlackView) => void): void
+        onChange(listener: (view: SlackView) => void): () => void
       }
       /** The user's own Telegram bot (decisions §64.11). The token goes in, never out. */
       telegram: {
@@ -265,7 +265,7 @@ declare global {
         disconnect(): Promise<TelegramView>
         link(): Promise<TelegramView>
         unlink(): Promise<TelegramView>
-        onChange(listener: (view: TelegramView) => void): void
+        onChange(listener: (view: TelegramView) => void): () => void
       }
       /** The Titan117 account on this laptop (decisions §17, §39). Never the device token. */
       account: {
@@ -279,7 +279,7 @@ declare global {
         refresh(): Promise<AccountView>
         signOut(): Promise<AccountView>
         openPage(): Promise<boolean>
-        onChange(listener: (view: AccountView) => void): void
+        onChange(listener: (view: AccountView) => void): () => void
       }
     }
   }

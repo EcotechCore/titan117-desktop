@@ -46,6 +46,7 @@ function toTask(r: Row): Task {
       r.started_from === 'device' || r.started_from === 'chat' || r.started_from === 'automation'
         ? r.started_from
         : null,
+    ...(r.desktop === 1 ? { desktop: true } : {}),
     createdAt: r.created_at as number,
     updatedAt: r.updated_at as number
   }
@@ -105,6 +106,8 @@ export interface Store {
     model: string
     mode?: Task['mode']
     parentId?: string | null
+    /** A desktop task (decisions §99). */
+    desktop?: boolean
   }): Task
   /** Where a task was started, when not at the laptop (decisions §89.6). Set once, as it starts. */
   markStartedFrom(id: string, from: TaskOrigin): void
@@ -224,12 +227,12 @@ export const INTERRUPTED_NOTE = 'The app closed while this task was running.'
 
 export function createStore(db: Db, emit: Emit): Store {
   const store: Store = {
-    createTask({ title, agent, model, mode, parentId }) {
+    createTask({ title, agent, model, mode, parentId, desktop }) {
       const now = Date.now()
       const id = randomUUID()
       db.prepare(
-        `insert into tasks (id, title, agent, model, status, mode, parent_id, created_at, updated_at)
-         values (?, ?, ?, ?, 'running', ?, ?, ?, ?)`
+        `insert into tasks (id, title, agent, model, status, mode, parent_id, desktop, created_at, updated_at)
+         values (?, ?, ?, ?, 'running', ?, ?, ?, ?, ?)`
       ).run(
         id,
         redact(title).slice(0, 120),
@@ -237,6 +240,7 @@ export function createStore(db: Db, emit: Emit): Store {
         model,
         mode ?? 'normal',
         parentId ?? null,
+        desktop ? 1 : 0,
         now,
         now
       )

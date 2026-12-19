@@ -15,7 +15,7 @@ import { existsSync } from 'fs'
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'fs/promises'
 import { join, win32 } from 'path'
 import { PermissionError } from '../folders'
-import type { ComputerHelper, HelperEvent } from './helper'
+import { NO_DESKTOP, type ComputerHelper, type HelperEvent } from './helper'
 import type { ComputerSettings } from './levels'
 import { createComputerHost, type ComputerAccess, type ComputerHost } from './service'
 
@@ -308,7 +308,7 @@ export function createComputerVm(deps: {
       const helperPath = deps.helperPath()
       if (!helperPath || (!deps.connect && !existsSync(helperPath)))
         throw new PermissionError(
-          "This copy of Titan117 doesn't have the part that uses desktop apps. Tell the user; do not try again."
+          `${NO_DESKTOP}: the part that uses desktop apps is missing from it (installing Titan117 again puts it back).`
         )
       starting = true
       const exchange = join(deps.workDir, `exchange-${Date.now()}-${++count}`)

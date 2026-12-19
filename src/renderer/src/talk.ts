@@ -2,7 +2,7 @@
  * The talk key in the window (decisions §92.7). The key works in any app; the
  * main process tells the window it was pressed, and only then is the
  * microphone opened. Listening stops when the key is pressed again or after
- * two seconds of quiet. The sound becomes text on this laptop (Whisper, in the
+ * four seconds of quiet (decisions §99: long enough to think mid-sentence). The sound becomes text on this laptop (Whisper, in the
  * engine) and is then let go: it is never written anywhere. The text starts a
  * task as if it was typed here.
  */
@@ -11,11 +11,11 @@ import type { Recording } from './voice'
 export type TalkState = 'off' | 'listening' | 'transcribing'
 
 /** Quiet for this long after speech ends the listening. */
-export const QUIET_MS = 2000
+export const QUIET_MS = 4000
 /** Nothing said at all for this long: Titan stops listening and starts nothing. */
-export const NOTHING_MS = 6000
+export const NOTHING_MS = 12_000
 /** However long someone talks, listening ends here. */
-export const LONGEST_MS = 60_000
+export const LONGEST_MS = 120_000
 /** The microphone's level (0 to 1, as `Recording.level` gives it) that counts as speech. */
 export const SPEECH_LEVEL = 0.12
 /** The start sound itself is not speech. */
@@ -133,8 +133,11 @@ export function createTalk(deps: TalkDeps): Talk {
     state: () => state,
 
     async press() {
+      // One thing at a time: while the words become text a press starts nothing, and
+      // while listening the only press that counts is the one that stops it.
       if (state === 'transcribing') return
       if (state === 'listening') {
+        if (stopAsked) return
         if (!recording) stopAsked = true
         else await finish()
         return
@@ -164,5 +167,25 @@ export function createTalk(deps: TalkDeps): Talk {
       letGo()
       if (state !== 'off') set('off')
     }
+  }
+}
+
+/** The part of the preload bridge the talk key needs: listening returns how to stop. */
+export interface TalkKeyBridge {
+  onPressed(listener: () => void): () => void
+}
+
+/**
+ * The key reaches one controller. The answer undoes it: the window's mount effect runs
+ * twice in development (React StrictMode), and a listener left behind would start a
+ * second task from the same press.
+ */
+export function wireTalkKey(bridge: TalkKeyBridge, talk: Talk, ready: () => boolean): () => void {
+  const off = bridge.onPressed(() => {
+    if (ready()) void talk.press()
+  })
+  return () => {
+    off()
+    talk.cancel()
   }
 }

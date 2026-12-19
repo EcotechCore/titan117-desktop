@@ -57,6 +57,7 @@ import {
   readGuideReply
 } from './lib/computer/guide'
 import { acceptsToolset, NOT_EXECUTED } from './lib/computer/toolset'
+import { cantUseDesktop, NO_DESKTOP } from './lib/computer/helper'
 import type { LimitService } from './lib/limits'
 import type { CallResult, Match } from './actions'
 import type { Logger } from './lib/log'
@@ -130,6 +131,8 @@ export interface PromptContext {
   moreTools?: boolean
   /** This run is a part of another agent's task (4.6). */
   partOf?: string
+  /** A desktop task (decisions §99): spoken with the talk key, done in the user's own apps. */
+  desktop?: boolean
 }
 
 /** The fallback agent: Titan, as built in. */
@@ -186,7 +189,9 @@ export function systemParts(
     'Search the web with web_search, then read the best pages with web_fetch (read_site for a whole site, browser_open when a page needs clicking); not with the shell. Every fact from the web gets its address next to it. Use the file tools for files and run_command for real commands.',
     "For questions about the user's documents (contracts, invoices, reports, emails), use docs_search, read pages with docs_read, and cite every fact as (file, page). For totals or averages in a spreadsheet use sheet_query: never add numbers up yourself.",
     'When the answer is something to keep, look at or share (a report, offer, table, chart, diagram, slides, a small tool), make it with artifact_create instead of writing it all in the chat, then say in a sentence or two what it holds. To change it, use artifact_update with the whole new content.',
-    'When the user asks to search in the browser, or on a specific search engine such as Google or Bing, do that search in the browser (browser_open) instead of web_search, then read the results there.',
+    "A browser the user names (Edge, Chrome, Firefox, Brave, Opera), or “my browser”, is their own installed app with their own sign-ins: use it through computer use (computer_apps, then computer_plan), never browser_open. browser_open is Titan's own separate browser, with none of their sign-ins: it is for research, for a page that needs clicking when they named no browser, and for when they ask for Titan's browser.",
+    'When the user asks to search “in the browser” or on a search engine such as Google or Bing without naming an installed browser, do that search with browser_open instead of web_search, then read the results there.',
+    `If computer use is refused with “${NO_DESKTOP}…”, tell the user that one sentence and stop: do not do the task another way.`,
     'In the browser, never solve CAPTCHAs or hide that you are automated; stop before the final publish, send or pay step and let the user approve it.',
     'Save to memory what the user tells you about themselves, their company and their preferences (memory_save). Never save keys or passwords.',
     'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check).',
@@ -196,6 +201,10 @@ export function systemParts(
   if (context.moreTools)
     lines.push(
       `You have more tools than the ones shown: get them with ${FIND_TOOL} when a task needs them (its description lists them).`
+    )
+  if (context.desktop)
+    lines.push(
+      'The user spoke this task with the talk key, at their laptop: it is about their own desktop apps. Do it with computer use (computer_apps, then computer_plan, then the steps). “The browser” here means the browser installed on their laptop, never browser_open. A plain question that needs no app is simply answered.'
     )
   if (context.research) lines.push('', RESEARCH_RULES)
   if (context.team?.length)
@@ -280,7 +289,9 @@ export interface Runtime {
     mode?: Task['mode'],
     agent?: string,
     /** Crops of the screen the user put in the first message (decisions §80). */
-    pictures?: Picture[]
+    pictures?: Picture[],
+    /** `desktop`: spoken with the talk key at the laptop (decisions §99). */
+    options?: { desktop?: boolean }
   ): Task
   /**
    * One tool call run as its own task, without a model (a scheduled replay or
@@ -575,7 +586,11 @@ export function createRuntime(deps: {
     const startSteps = store.getTask(taskId)?.steps ?? 0
     const agent = agentOf(taskId)
     const agentName = agent?.def.name ?? store.getTask(taskId)?.agent ?? AGENT
-    const context = agent ? { ...promptContext(taskId, agent), research } : null
+    // A desktop task (decisions §99): the computer tools are shown, Titan's own browser isn't.
+    const desktop = store.getTask(taskId)?.desktop === true && !guide
+    const context = agent
+      ? { ...promptContext(taskId, agent), research, ...(desktop ? { desktop: true } : {}) }
+      : null
     // Smart routing (2.4): the main model plans each turn and steps after a failure; the fast one the rest.
     let firstStep = true
     let lastFailed = false
@@ -933,7 +948,7 @@ export function createRuntime(deps: {
       // Shown tools differ for a local model, which reads far less (decisions §72).
       const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
       const choiceFor = (local: boolean): ToolChoice =>
-        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local }))
+        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local, desktop }))
       for (;;) {
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // What the user said meanwhile, and what it did, is part of the conversation now.
@@ -1308,6 +1323,8 @@ export function createRuntime(deps: {
         let stepFailed = false
         // The screen isn't what the model planned on once a desktop action failed (§89.7).
         let computerFailed = false
+        /** The desktop helper can't be used at all: the one sentence that says so (decisions §99). */
+        let noDesktop: string | null = null
         for (const call of result.toolCalls) {
           loop ??= meter.onToolCall(call)
           if (loop) {
@@ -1356,8 +1373,26 @@ export function createRuntime(deps: {
           }
           const outcome = await executeCall(call, usedModel)
           if (outcome.status !== 'done') stepFailed = true
-          if (outcome.status !== 'done' && call.name.startsWith('computer_')) computerFailed = true
+          if (outcome.status !== 'done' && call.name.startsWith('computer_')) {
+            computerFailed = true
+            noDesktop ??= cantUseDesktop(outcome.output)
+          }
           answerCall(call, outcome)
+        }
+        if (noDesktop && !loop && !signal.aborted) {
+          // No silent fallback: the task ends on the plain sentence, in the chat and the log.
+          store.addMessage(taskId, { role: 'assistant', text: noDesktop })
+          store.log({
+            taskId,
+            kind: 'refused',
+            agent: agentName,
+            model: null,
+            tool: null,
+            summary: noDesktop,
+            costUsd: 0,
+            approvedBy: null
+          })
+          return finish('done', null)
         }
         lastFailed = stepFailed
         if (loop) {
@@ -1698,7 +1733,7 @@ export function createRuntime(deps: {
   }
 
   return {
-    start(text, chosen, mode = 'normal', agentName, pictures = []) {
+    start(text, chosen, mode = 'normal', agentName, pictures = [], options = {}) {
       const lock = deps.locked?.()
       if (lock) throw new RuntimeError('LOCKED', lock)
       const message = clean(text, pictures)
@@ -1710,7 +1745,8 @@ export function createRuntime(deps: {
         title: message.split('\n')[0].slice(0, 80),
         agent: def.name,
         model,
-        mode: mode === 'research' ? 'research' : mode === 'guide' ? 'guide' : 'normal'
+        mode: mode === 'research' ? 'research' : mode === 'guide' ? 'guide' : 'normal',
+        ...(options.desktop && mode === 'normal' ? { desktop: true } : {})
       })
       store.log({
         taskId: task.id,
