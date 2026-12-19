@@ -113,6 +113,7 @@ import { createLimits } from './limits'
 import { createRules } from './rules'
 import { matchAction, type ActionFacts, type FreeMatch, type Match } from '../actions'
 import { createLearn, type LearnService } from '../learn/service'
+import { createStepRecords } from '../learn/step-record'
 import { RecipeError } from '../learn/recipe'
 import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
 import { CREDITS_PER_USD, type Recipe, type TakeoverMode, type Task } from '../../shared/protocol'
@@ -603,6 +604,23 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   })
   // The timing log of computer use (decisions §100.9): times and command names only.
   const timings = createTimingLog(db)
+  // Every finished task's steps (decisions §101.2): on this laptop only, never synced.
+  const stepRecords = createStepRecords({
+    db,
+    store,
+    onChange: () => emit({ type: 'changed', what: 'automations' })
+  })
+  /**
+   * A task ended: a finished one keeps its steps, and is learned by itself when that is free
+   * (decisions §101.3). There is no setting that turns either off.
+   */
+  async function taskEnded(taskId: string, status: Task['status']): Promise<void> {
+    // Asked before anything is awaited: the task lets go of the desktop as it ends.
+    const end = status === 'done' ? await (computer.endWindows?.(taskId) ?? []) : []
+    if (!stepRecords.capture(taskId, end)) return
+    const { recipe, reason } = learn.auto(taskId)
+    if (recipe || reason) emit({ type: 'changed', what: 'automations' })
+  }
   const records = createRecordStore({
     db,
     store,
@@ -874,6 +892,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       memory,
       skills,
       records,
+      stepNote: (taskId, callId, control) => stepRecords.note(taskId, callId, control),
+      learnedDraft: (recording, taskId) => learn.draftOf(recording, taskId),
       addons: addonService,
       media: (mediaRef = createMediaService({
         fetch: connectivity.track(
@@ -1280,7 +1300,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     skills,
     records,
     agents,
-    timings
+    timings,
+    ended: taskEnded
   })
   // Esc twice or the bar's Stop (decisions §89.6) stops the task that is using the desktop.
   stopTask = (taskId) => runtime.cancel(taskId)
@@ -1328,6 +1349,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     db,
     store,
     records,
+    steps: stepRecords,
+    recordings: () => automation.recordings,
     isRunning: (taskId) => runtime.isRunning(taskId),
     ask: (input) => runtime.once(input),
     onChange: () => emit({ type: 'changed', what: 'automations' })
@@ -2303,6 +2326,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     },
     actions: freeActions,
     recipes,
+    stepRecords,
     takeover: {
       get: takeoverMode,
       set: (mode) => setMeta(db, 'takeover', mode)

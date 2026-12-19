@@ -7,14 +7,18 @@ import { CLOUD_MODEL_PREFIX } from '../../shared/protocol'
 import type {
   CloudModel,
   Recipe,
+  RecipeSaving,
   RecipeWay,
   Repeat,
+  Savings,
+  StepRecordsView,
   TakeoverMode,
   TaskLearning,
   TrialRow
 } from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { usd } from './format'
+import { savingLine } from './learning-lib'
 import { Icon } from './ui'
 
 const WAYS: { way: RecipeWay; label: string; note: string }[] = [
@@ -34,12 +38,22 @@ const WAYS: { way: RecipeWay; label: string; note: string }[] = [
     note: 'A cheaper model does it each time. For writing and judgement. It uses credits.'
   }
 ]
-const STATE = { draft: 'Try it first', ready: 'Ready', paused: 'Paused' }
+const STATE = { draft: 'Draft: try it first', ready: 'Ready', paused: 'Paused' }
+/** How it was learned, in words. A recording is made by itself from a desktop task (§101.4). */
+const WAY_LABEL: Record<RecipeWay, string> = {
+  steps: 'Same steps',
+  ai: 'Let AI write it',
+  small: 'Smaller model',
+  recording: 'Replays in the app'
+}
 
 interface Listing {
   recipes: Recipe[]
   trial: TrialRow[]
   repeats: Repeat[]
+  /** Missing from an engine older than decisions §101. */
+  savings?: Savings
+  records?: StepRecordsView | null
 }
 
 /** The steps, in plain words, before anything runs. */
@@ -149,10 +163,13 @@ export function TaskLearn({
     }
   }
   const { run, learned, repeat } = data
+  // The task's last line (decisions §101.3, §101.8): learned, why not, or what this run cost.
+  const line = data.line ? <p className="learn-line">{data.line}</p> : null
 
   if (run && run.result !== 'running' && !run.verdict && run.result !== 'refused')
     return (
       <div className="note offline-switch">
+        {line}
         <span>
           {run.result === 'rescued'
             ? `"${run.recipe.name}" needed AI this time. Was the result right?`
@@ -177,8 +194,9 @@ export function TaskLearn({
   if (learned && !run)
     return (
       <div className="note">
+        {line}
         <p>
-          Learned as &quot;{learned.name}&quot;.{' '}
+          {line ? 'It is a draft called' : 'Learned as'} &quot;{learned.name}&quot;.{' '}
           {learned.state === 'draft' && 'Run it once and say if it was right.'}
         </p>
         <details className="fold">
@@ -194,9 +212,10 @@ export function TaskLearn({
         />
       </div>
     )
-  if (!data.canLearn) return null
+  if (!data.canLearn) return line ? <div className="note">{line}</div> : null
   return (
     <div className="note">
+      {line}
       <div className="offline-switch">
         <span>
           {repeat
@@ -275,14 +294,49 @@ export function LearnedSection({
     client?.send('PUT', `/v1/recipes/${id}`, patch).then(load).catch(onProblem)
   }
   const ran = data?.trial.filter((t) => t.runs > 0) ?? []
+  const older = data?.records?.older ?? 0
+  const answer = (what: 'keep' | 'learn' | 'delete'): void => {
+    client?.send<Listing>('POST', `/v1/step-records/${what}`).then(setData).catch(onProblem)
+  }
+  const savingOf = (id: string): RecipeSaving | undefined =>
+    data?.savings?.recipes.find((s) => s.recipeId === id)
   return (
     <>
       <h2 className="section">Learned tasks</h2>
       <p className="muted">
-        Finish a task with AI once, choose &quot;Learn this task&quot; under it, and run it again
-        without AI. Approvals are still asked when it runs. It never sends, pays, publishes or
-        deletes.
+        Do it once with AI. After that it&apos;s free, or cheaper. A task Titan did in a desktop app
+        is learned by itself as a draft; for any other, choose &quot;Learn this task&quot; under it.
+        A draft runs by its button until you call a run right. Approvals are still asked when it
+        runs, and paying, ordering, sending, publishing and deleting ask every time.
       </p>
+      {data?.savings?.line && (
+        <p className="learn-saved">
+          <Icon name="sparkles" />
+          <span>{data.savings.line}</span>
+          <span className="muted">
+            from {data.savings.month.right} right run{data.savings.month.right === 1 ? '' : 's'},
+            counted on this laptop
+          </span>
+        </p>
+      )}
+      {older > 0 && (
+        <div className="note offline-switch">
+          <span>
+            {older} record{older === 1 ? ' is' : 's are'} older than {data?.records?.days ?? 30}{' '}
+            days. A record is the steps of a finished task, kept on this laptop. Nothing is deleted
+            until you choose.
+          </span>
+          <button className="btn" onClick={() => answer('keep')}>
+            Keep
+          </button>
+          <button className="btn" onClick={() => answer('learn')}>
+            Learn
+          </button>
+          <button className="btn" onClick={() => answer('delete')}>
+            Delete
+          </button>
+        </div>
+      )}
       {data?.repeats.map((r) => (
         <div key={r.taskId} className="row">
           <div className="row-main">
@@ -305,9 +359,10 @@ export function LearnedSection({
               <div className="row-main">
                 <p className="row-title">{r.name}</p>
                 <p className="muted">
-                  {STATE[r.state]} · {WAYS.find((w) => w.way === r.way)?.label}
+                  {STATE[r.state]} · {WAY_LABEL[r.way]}
                   {r.finish ? ' · ends with AI, uses credits' : ' · no AI'}
                 </p>
+                {savingOf(r.id) && <p className="muted">{savingLine(savingOf(r.id)!)}</p>}
               </div>
               {r.state !== 'draft' && (
                 <button
@@ -375,6 +430,26 @@ export function LearnedSection({
             </details>
           </div>
         ))}
+      {(data?.records?.notLearned.length ?? 0) > 0 && (
+        <details className="fold">
+          <summary>Tasks that couldn’t be learned, and why</summary>
+          {data?.records?.notLearned.map((n) => (
+            <div key={n.taskId} className="row">
+              <div className="row-main">
+                <p className="row-title">{n.request}</p>
+                <p className="muted">{n.reason}</p>
+              </div>
+              <button className="btn" onClick={() => onOpenTask(n.taskId)}>
+                Open
+              </button>
+            </div>
+          ))}
+          <p className="muted">
+            Their steps are kept. Open one and choose &quot;Learn this task&quot; to let AI write
+            it, which uses credits.
+          </p>
+        </details>
+      )}
       {ran.length > 0 && (
         <details className="fold">
           <summary>How each way of learning is doing</summary>
@@ -395,7 +470,7 @@ export function LearnedSection({
             <tbody>
               {ran.map((t) => (
                 <tr key={t.way}>
-                  <td>{WAYS.find((w) => w.way === t.way)?.label}</td>
+                  <td>{WAY_LABEL[t.way]}</td>
                   <td className="mono">{t.runs}</td>
                   <td className="mono">{t.right}</td>
                   <td className="mono">{t.wrong}</td>

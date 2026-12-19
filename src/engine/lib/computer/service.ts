@@ -44,7 +44,7 @@ import {
   paysOrdersOrDeletes,
   type FinalKind
 } from '../final-step'
-import type { ComputerAppView } from '../../../shared/protocol'
+import type { ComputerAppView, StepControl } from '../../../shared/protocol'
 import type { ComputerHelper } from './helper'
 import { appsInUse, newWindowArgs, type UsedWindow } from './own-window'
 import { createCompanion, PAUSED_CONTINUING, type CompanionShow } from './companion'
@@ -218,6 +218,26 @@ export interface DesktopRecordingSession {
 /** How long the notice before a scheduled replay shows (decisions §89.9). */
 export const NOTICE_SECONDS = 10
 
+/** A window's title as two runs are compared by it: letters only, so a count or a date may differ. */
+export function titleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/[^\p{L}]+/gu, ' ')
+    .trim()
+}
+
+/**
+ * The check at the end of a replay (decisions §101.6): the app has the window the task ended
+ * in, by its title (numbers and marks ignored). Null when it is there; otherwise why not.
+ */
+export function endCheck(wanted: string, titles: string[], app: string): string | null {
+  if (!titles.length) return `The result didn't pass its check: ${app} has no window open.`
+  const want = titleKey(wanted)
+  // A title with no words says nothing (a window named only by a number): any window passes.
+  if (!want || titles.some((t) => titleKey(t) === want)) return null
+  return `The result didn't pass its check: ${app} ended in “${titles[0].slice(0, 80)}”, not in “${wanted.slice(0, 80)}”.`
+}
+
 /** A recording's key names as the helper knows them. */
 const REPLAY_KEYS: Record<string, string> = {
   Enter: 'enter',
@@ -325,6 +345,11 @@ export interface ComputerAccess {
    * pressed no final step.
    */
   takeCovered(): string | null
+  /**
+   * The control the last click, typing or focus used, once (decisions §101.2): its app, id,
+   * name and kind, for the task's step record. Never its value. Null when it named none.
+   */
+  takeNamed(): StepControl | null
 }
 
 /** What a Show me how task can do with the desktop (decisions §92.6): look, and draw. */
@@ -393,6 +418,11 @@ export interface ComputerHost {
    * for the local check that needs no model (decisions §90.9). Null when there is none.
    */
   control?(taskId: string, n: number): { name: string; type: string; password: boolean } | null
+  /**
+   * The windows of a task's apps as it ends, the one in front first (decisions §101.6): what a
+   * replay of the learned task is checked against. Empty when the task used no desktop app.
+   */
+  endWindows?(taskId: string): Promise<{ path: string; title: string }[]>
   recorder: DesktopRecorder
   /** Told each time a plan was approved and a task starts using its apps (decisions §89.6: each start notifies). */
   onStarted(listener: (taskId: string, apps: string[]) => void): void
@@ -537,6 +567,11 @@ interface Session {
   wentCovered: string | null
   /** The task's window was brought back to the front for the action now running (§91.6). */
   broughtBack: string | null
+  /**
+   * The control the action now running used, by its id, name and kind (decisions §101.2):
+   * for the task's step record. Null when it used none, or one with neither id nor name.
+   */
+  named?: StepControl | null
   /** False once the helper turned out not to know input sent straight to a window (an older one). */
   direct?: boolean
   /**
@@ -2043,7 +2078,33 @@ export function createComputerHost(deps: {
             `${app.name} is view only: Titan can look at it but not click or type in it.${isBrowser(app.facts) ? ' Use the browser tools for web pages.' : ''} Nothing was done.`
           )
         const control = await theHelper().call<Control>('at', at)
-        return (await judge(control, at, app, what, session)).label
+        const label = (await judge(control, at, app, what, session)).label
+        // A point with a control under it that has an id or a name: the step names it (§101.2).
+        noteControl(session, control, app)
+        return label
+      }
+
+      /** Remembers which control an action used, for the step record. Never a password field. */
+      function noteControl(
+        session: Session,
+        control: Control | undefined,
+        app: Approved,
+        window?: Window
+      ): void {
+        const id = String(control?.automationId ?? '').trim()
+        const name = String(control?.name ?? '').trim()
+        if (!control || control.password || (!id && !name)) {
+          session.named = null
+          return
+        }
+        session.named = {
+          app: { path: app.facts.path, name: app.name },
+          ...(id ? { id } : {}),
+          ...(name ? { name } : {}),
+          kind: String(control.type ?? ''),
+          ...(control.index === undefined ? {} : { index: control.index }),
+          ...(window?.title ? { window: window.title } : {})
+        }
       }
 
       /**
@@ -2768,6 +2829,7 @@ export function createComputerHost(deps: {
               covered: free
             } = await judge(seen, middle(seen, n), app, what, session)
             const crop = await spot(middle(seen, n), CLICK_CROP)
+            noteControl(session, { ...session.controls[n - 1], ...seen }, app, seen.window)
             const said = `${what === 'Click' ? 'Clicked' : `${what}ed`} ${label} in ${app.name}${keys ? `, holding ${keys}` : ''}`
             // Found again just before acting. A plain click goes through UI Automation where
             // the control takes it; `asked` says the user approved a final step.
@@ -2883,6 +2945,7 @@ export function createComputerHost(deps: {
                 `Control #${n} is a ${seen.type.toLowerCase()}, not a field to type in. Click it instead, or name a field.`
               )
             const filled = await numbered(session, n, 'control-fill', { text })
+            noteControl(session, { ...session.controls[n - 1], ...seen }, where, seen.window)
             const field = seen.name ? quote(seen.name.trim()) : `a ${seen.type.toLowerCase()}`
             if (filled.done) return `Put ${text.length} characters in ${field} in ${where.name}`
             // The field didn't take it: the real mouse and keys, unless the user took over meanwhile.
@@ -2899,6 +2962,8 @@ export function createComputerHost(deps: {
             throw new PermissionError(
               'That is a password field. Titan117 never types a password: ask the user to type it, then continue.'
             )
+          // Where the cursor is: the field that has the keyboard names the step (§101.2).
+          if (!into) noteControl(session, focused.control, app, window)
           // Straight to the field that has the focus where it takes it, read back by the
           // helper (decisions §90.10). After typing into a numbered field failed above, the
           // real keys finish what the real mouse started.
@@ -3239,6 +3304,7 @@ export function createComputerHost(deps: {
             throw new PermissionError(
               `${label} doesn't take the keyboard that way. Click it instead (click #${n}).`
             )
+          noteControl(session, { ...session.controls[n - 1], ...seen }, app, seen.window)
           return `Put the keyboard in ${label} in ${app.name}${backNote(session)}`
         },
 
@@ -3353,6 +3419,13 @@ export function createComputerHost(deps: {
           return what
         },
 
+        takeNamed() {
+          if (active?.taskId !== taskId) return null
+          const what = active.named ?? null
+          active.named = null
+          return what
+        },
+
         async replay(recording, hooks) {
           const app = recording.app
           if (!app) throw new PermissionError('That recording was made in the browser.')
@@ -3429,6 +3502,7 @@ export function createComputerHost(deps: {
           let failedStep: number | null = 0
           let error: string | null = null
           let byHand = false
+          let checkFailed = false
           /** A control UI Automation can't use is clicked: from then on it is like computer use (§89.5). */
           const byMouse = async (found: Found, what: string): Promise<{ x: number; y: number }> => {
             if (found.x === undefined || found.y === undefined)
@@ -3516,7 +3590,8 @@ export function createComputerHost(deps: {
                   break
                 }
                 case 'press':
-                  // Enter beside a button that sends or pays asks, as in computer use.
+                  // Enter beside a button that sends or pays asks, as in computer use; so
+                  // does a shortcut that may send, print or delete.
                   await access.key(REPLAY_KEYS[s.key] ?? s.key.toLowerCase())
                   await sleep(settle)
                   break
@@ -3529,6 +3604,19 @@ export function createComputerHost(deps: {
               done = i + 1
             }
             failedStep = null
+            // The result is checked (decisions §101.6): the window expected at the end is there.
+            if (recording.expect || recording.learned) {
+              await sleep(settle)
+              const titles = (await openWindows())
+                .filter((w) => key(w.path) === key(f.path) && !w.minimized)
+                .map((w) => w.title)
+              const wanted = fillVariables(recording.expect?.window ?? '', recording, values)
+              const said = endCheck(wanted, titles, name)
+              if (said) {
+                checkFailed = true
+                error = said
+              }
+            }
           } catch (e) {
             if (e instanceof PermissionError) throw e
             error = String((e as Error).message ?? e)
@@ -3539,13 +3627,14 @@ export function createComputerHost(deps: {
           }
           return {
             name: recording.name,
-            passed: failedStep === null,
+            passed: failedStep === null && !checkFailed,
             done,
             failedStep,
             error,
             url: '',
             title: name,
-            ms: Date.now() - started
+            ms: Date.now() - started,
+            ...(checkFailed ? { checkFailed: true } : {})
           }
         },
 
@@ -3589,6 +3678,8 @@ export function createComputerHost(deps: {
             return name === 'click' ? { text: shown } : shown
           }
           companion.working()
+          // What the last action named is not this one's.
+          if (active?.taskId === taskId) active.named = null
           try {
             return await run.apply(access, args)
           } catch (error) {
@@ -3718,6 +3809,21 @@ export function createComputerHost(deps: {
 
     async letGo(taskId) {
       if (active?.taskId === taskId) await letGo(active)
+    },
+
+    async endWindows(taskId) {
+      // Read before anything is awaited: the task lets go of the desktop as it ends.
+      const session = active?.taskId === taskId ? active : null
+      if (!session || session.preview || !helper) return []
+      const mine = new Set(session.apps.keys())
+      try {
+        return (await openWindows())
+          .filter((w) => mine.has(key(w.path)) && !w.minimized && w.whose !== 'user')
+          .slice(0, 10)
+          .map((w) => ({ path: w.path, title: w.title }))
+      } catch {
+        return []
+      }
     },
 
     control(taskId, n) {

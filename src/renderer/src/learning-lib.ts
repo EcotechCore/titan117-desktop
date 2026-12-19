@@ -1,5 +1,6 @@
 // The Learning screen (decisions §100.1): its tabs, which tab a screen opens on, and the
 // app notes grouped by app. No React here, so the tests can run it in Node.
+import type { RecipeSaving } from '../../shared/protocol'
 import type { View } from './state'
 
 export type LearningTab = 'knows' | 'notes' | 'tasks' | 'skills' | 'past'
@@ -84,4 +85,28 @@ export function rememberedUnder<M extends { createdAt: number }>(
     out.set(under.id, [...(out.get(under.id) ?? []), memory])
   }
   return out
+}
+
+/** "2 minutes", from measured milliseconds. */
+function time(ms: number): string {
+  const one = (n: number, unit: string): string => `${n} ${unit}${n === 1 ? '' : 's'}`
+  if (ms >= 3_600_000) return one(Math.round(ms / 360_000) / 10, 'hour')
+  if (ms >= 60_000) return one(Math.round(ms / 60_000), 'minute')
+  return one(Math.max(1, Math.round(ms / 1000)), 'second')
+}
+
+const money = (n: number): string => (n > 0 && n < 0.01 ? '<$0.01' : `$${n.toFixed(2)}`)
+
+/** One learned task's numbers (decisions §101.8): only what was measured on this laptop. */
+export function savingLine(s: RecipeSaving): string {
+  const first = `${money(s.firstCostUsd)} the first time with AI`
+  if (s.runs === 0) return `${first} · not run yet`
+  const parts = [
+    s.savedUsd >= 0.005 ? money(s.savedUsd) : '',
+    s.savedMs >= 1000 ? time(s.savedMs) : ''
+  ].filter(Boolean)
+  const saved =
+    s.right === 0 || !parts.length ? 'nothing saved yet' : `saved ${parts.join(' and ')}`
+  const since = s.sinceCostUsd > 0 ? ` · ${money(s.sinceCostUsd)} spent on AI since` : ''
+  return `${first} · ${s.runs} run${s.runs === 1 ? '' : 's'}, ${s.right} right · ${saved}${since}`
 }

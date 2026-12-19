@@ -833,8 +833,66 @@ export interface DocHit {
   score: number
 }
 
-/** Learned tasks (decisions §74): how a recipe was made. */
-export type RecipeWay = 'steps' | 'ai' | 'small'
+/**
+ * Learned tasks (decisions §74): how a recipe was made. `recording`: a finished computer-use
+ * task turned into a desktop recording (decisions §101.4), which the recipe replays.
+ */
+export type RecipeWay = 'steps' | 'ai' | 'small' | 'recording'
+
+/**
+ * The control a desktop step used (decisions §101.2): the app, and the control's id, name and
+ * kind, as a recording finds it again (§89.9). Never its value.
+ */
+export interface StepControl {
+  app: { path: string; name: string }
+  id?: string
+  name?: string
+  kind: string
+  index?: number
+  window?: string
+}
+
+/** One step of a finished task, as its record keeps it (decisions §101.2). */
+export interface RecordedStep {
+  tool: string
+  input: Record<string, unknown>
+  control?: StepControl
+}
+
+/** What the Learning screen shows of the step records (decisions §101.2). */
+export interface StepRecordsView {
+  /** How many finished tasks have their steps kept. */
+  count: number
+  /** How many are older than 30 days and wait for the user's answer. */
+  older: number
+  days: number
+  /** Finished tasks that couldn't be learned, each with its one line. */
+  notLearned: { taskId: string; request: string; reason: string; at: number }[]
+}
+
+/** What one learned task saved, counted on this laptop only (decisions §101.8). */
+export interface RecipeSaving {
+  recipeId: string
+  /** What the first run with AI cost, and how long it took (null: not measured). */
+  firstCostUsd: number
+  firstMs: number | null
+  runs: number
+  /** Runs that ended by themselves, passed their check and weren't called wrong. */
+  right: number
+  /** What repairs and AI steps cost since. */
+  sinceCostUsd: number
+  savedUsd: number
+  /** Only from measured times: the AI run's time minus each right replay's. */
+  savedMs: number
+}
+
+export interface Savings {
+  recipes: RecipeSaving[]
+  /** This calendar month, from right runs only. */
+  month: { savedUsd: number; savedMs: number; right: number }
+  /** "Saved $41 and 6 hours this month", or null when nothing was measured yet. */
+  line: string | null
+}
 
 export interface RecipeInput {
   name: string
@@ -878,6 +936,10 @@ export interface Recipe {
   aiCostUsd: number
   learnCostUsd: number
   createdAt: number
+  /** Learned by itself when the task finished (decisions §101.3), not by the user's choice. */
+  auto?: boolean
+  /** The desktop recording it replays, when it came from a computer-use task (§101.4). */
+  recording?: string
 }
 
 export interface RecipeRun {
@@ -886,6 +948,8 @@ export interface RecipeRun {
   result: 'running' | 'ok' | 'failed' | 'rescued' | 'refused'
   verdict: 'right' | 'wrong' | null
   at: number
+  /** How long the run took, once it ended. */
+  ms?: number | null
 }
 
 /** A request the user keeps making. */
@@ -902,6 +966,11 @@ export interface TaskLearning {
   learned: Recipe | null
   run: (RecipeRun & { recipe: Recipe }) | null
   repeat: Repeat | null
+  /**
+   * The task's last line (decisions §101.3, §101.8): "Learned. Next time this is free.", why
+   * it couldn't be learned, or after a run "Free this time. $0.06 the first time."
+   */
+  line?: string | null
 }
 
 /** One way to learn, as measured on this laptop. */

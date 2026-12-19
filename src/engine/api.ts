@@ -174,6 +174,11 @@ export function createApi(deps: {
     service: LearnService
     run(id: string, values: Record<string, string>, model: string | null): Task
   }
+  /**
+   * Every finished task's steps (decisions §101.2). Only this window's routes read them or
+   * answer about the old ones: no sync, team or remote route does.
+   */
+  stepRecords?: import('./learn/step-record').StepRecords
   takeover?: { get(): TakeoverMode; set(mode: TakeoverMode): void }
   /**
    * Settings → Computer use (decisions §89.4): app levels and the limit per task. Changed only
@@ -669,12 +674,15 @@ export function createApi(deps: {
     id: string | undefined,
     body: unknown
   ): Promise<unknown | null> {
-    if (!/^[A-Z]+ recipes(?:\/|$)/.test(key)) return null
+    if (!/^[A-Z]+ (?:recipes|step-records)(?:\/|$)/.test(key)) return null
     const r = need(deps.recipes)
     const all = (): unknown => ({
       recipes: r.service.list(),
       trial: r.service.trial(),
-      repeats: r.service.repeats()
+      repeats: r.service.repeats(),
+      // What was saved, from right runs only, and the step records (decisions §101.2, §101.8).
+      savings: r.service.savings(),
+      records: deps.stepRecords?.view() ?? null
     })
     const model = (): string | null => {
       const value = field(body, 'model')
@@ -683,6 +691,18 @@ export function createApi(deps: {
     switch (key) {
       case 'GET recipes':
         return all()
+      // The records older than 30 days: nothing happens to them until the user answers here.
+      case 'POST step-records/:id': {
+        const records = need(deps.stepRecords)
+        if (id === 'keep') records.keepOlder()
+        else if (id === 'delete') records.deleteOlder()
+        else if (id === 'learn') {
+          // Each is tried once, for free; those that can't be learned say why, and all stay.
+          for (const record of records.older()) r.service.auto(record.taskId)
+          records.keepOlder()
+        } else throw new ApiError(400, 'BAD_REQUEST', 'Keep, learn or delete.')
+        return all()
+      }
       // What a task can teach; `:id` is the task's.
       case 'GET recipes/:id/task':
         return r.service.forTask(id!)
