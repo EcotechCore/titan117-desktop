@@ -464,7 +464,8 @@ describe('through the engine', () => {
       { computer: null }
     )
     expect(t.answer.startsWith(NO_DESKTOP)).toBe(true)
-    expect(t.answer).toMatch(/the part that uses desktop apps is missing/)
+    // The reason is this platform's own: missing on Windows, Windows only elsewhere.
+    expect(t.answer).toBe(helperProblem(null))
     expect(t.answer.split('\n')).toHaveLength(1)
     // It stopped there: the model was not asked again, so it never reached for the browser.
     expect(t.shown).toHaveLength(1)
