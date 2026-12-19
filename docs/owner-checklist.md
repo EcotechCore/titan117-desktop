@@ -350,6 +350,10 @@ Decision §100. Built on Fable in two sessions; these are the readings to confir
 - [ ] **Read answers aloud (§100.8):** off by default, with Windows' own voices. Say if it should be on.
 - [ ] **The pointing model (§100.13):** a small local model (Dexter-1) only if it runs fast enough on a Windows laptop's processor; otherwise not built. Confirm.
 - [ ] **Best model by default from a benchmark:** not taken until the timing log has real numbers. Confirm.
+- [ ] **The pointing model (§100.13), checked 19 Dec 2026:** Dexter-1 is Apache 2.0 but runs on a GPU server; its card gives 700 ms or more a step on a Mac and nothing for a Windows processor, so it is **not built**. Confirm, or say if a GPU on the laptop should count.
+- [ ] **Try session B (§100.9–§100.14)** on the built app, desktop branch `claude/d100-computer-use-274ebd`: give a model key, run a computer-use task in Notepad, then press **Times** in the chat's computer-use panel and send the numbers (or run `pnpm bench:computer --real --data <your data folder>`); none of it ran on a real desktop with a real model yet.
+- [ ] **Instant phrases that press (§100.10):** "press enter", "click", "type \"…\"" now run with no model call, through the same checks (a pay, order or delete control still asks). Try one on a harmless app and confirm.
+- [ ] **Pointer tolerance (§100.12):** Settings → Computer use → Pointer tolerance → Assistive. If you can, try it with a head pointer, an eye tracker or a gamepad: drift shouldn't pause a task, a deliberate move should.
 
 ## Phase 14 · Marketing and video (started 24 Nov 2026)
 

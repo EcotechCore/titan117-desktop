@@ -263,6 +263,14 @@ export interface FakeComputer {
   backgroundOn?: boolean
   /** Whether the user's own mouse and keyboard are watched right now. */
   watchOn?: boolean
+  /** What the last `watch` on said of pointer tolerance (decisions §100.12). */
+  tolerance?: string
+  /** Where the pointer is (decisions §100.10); none: the helper can't say. */
+  pointerAt?: { x: number; y: number }
+  /** What `hold` holds now (decisions §100.11). */
+  holding: Set<string>
+  /** How long ago the screen changed, newest first, as `frame` says it (decisions §100.9). */
+  changedAgo?: number[]
   /**
    * The helper can keep the user's windows of an app apart from the task's (decisions
    * §92.2). Off unless a test says so: an older helper.
@@ -325,6 +333,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
     commands: [],
     front: windows[0]?.hwnd ?? 0,
     focused: null,
+    holding: new Set(),
     emit: (event) => listeners.forEach((l) => l(event)),
     stopped: [],
     lockNotes: [],
@@ -368,6 +377,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
       lines: 'auto',
       goOn: false,
       overlay: 'tasks',
+      pointer: 'standard',
       checks: 'auto'
     }
   }
@@ -600,6 +610,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
             return { on: state.backgroundOn }
           case 'watch':
             state.watchOn = args['on'] === true
+            if (args['on'] === true) state.tolerance = String(args['tolerance'] ?? 'standard')
             return {}
           case 'task-window': {
             const w = working()
@@ -774,6 +785,7 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               changed: true,
               waited: 0,
               age: 0,
+              ...(state.changedAgo ? { changedAgo: state.changedAgo } : {}),
               ...picture()
             }
           case 'control-peek':
@@ -995,6 +1007,56 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
           case 'drag':
             state.actions.push(`drag ${x},${y} ${Number(args['x2'])},${Number(args['y2'])}`)
             land('drag', at())
+            return {}
+          // Reach (decisions §100.10, §100.11).
+          case 'pointer':
+            return state.pointerAt ? { ...state.pointerAt } : {}
+          case 'move':
+            state.pointerAt = { x, y }
+            state.actions.push(`move ${x},${y}`)
+            return {}
+          case 'hold':
+          case 'release': {
+            const what = args['mouse'] ? `mouse ${String(args['mouse'])}` : String(args['key'])
+            state.actions.push(`${cmd} ${what}`)
+            if (cmd === 'hold') state.holding.add(what)
+            else state.holding.delete(what)
+            return {}
+          }
+          case 'release-all': {
+            const released = state.holding.size
+            state.actions.push('release-all')
+            state.holding.clear()
+            return { released }
+          }
+          case 'inspect':
+            return {
+              jpeg: Buffer.from(`close-up ${x},${y}`).toString('base64'),
+              width: Number(args['w']),
+              height: Number(args['h'])
+            }
+          case 'control-focus': {
+            const { w, c } = again(args)
+            if (c.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never puts the keyboard in one: the user types it.'
+              )
+            if (!c.noPattern) {
+              state.actions.push(`focus ${c.name}`)
+              state.focused = c
+            }
+            return {
+              ...control(c, w.controls),
+              hwnd: w.hwnd,
+              window: describe(w),
+              done: !c.noPattern
+            }
+          }
+          case 'open-address':
+            state.actions.push(`open-address ${String(args['url'])}`)
+            return {}
+          case 'open-folder':
+            state.actions.push(`open-folder ${String(args['path'])}`)
             return {}
           default:
             return {}

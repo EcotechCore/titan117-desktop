@@ -110,6 +110,7 @@ describe('app levels', () => {
       lines: 'auto',
       goOn: false,
       overlay: 'tasks',
+      pointer: 'standard',
       checks: 'auto'
     })
     expect(readSettings({ taskLimitUsd: -3 }).taskLimitUsd).toBe(1)

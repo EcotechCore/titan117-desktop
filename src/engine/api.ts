@@ -169,6 +169,8 @@ export function createApi(deps: {
    * from the window: there is no tool and no remote command for it.
    */
   computerSettings?: import('./lib/computer/settings').ComputerSettingsService
+  /** The timing log of computer use (decisions §100.9). */
+  computerTimings?: import('./lib/computer/timing').TimingLog
   limits?: { get(): CostLimits; set(next: CostLimits): void; creditsToday(): number }
   /** The user's own rules (decisions §77): changed only from the window. */
   rules?: import('./lib/rules').RuleService
@@ -1277,6 +1279,9 @@ export function createApi(deps: {
         return { rules: need(deps.rules).get() }
       case 'GET computer-settings':
         return need(deps.computerSettings).view()
+      // The latest computer-use task's timing table (decisions §100.9): times and command names.
+      case 'GET computer-timings':
+        return { latest: need(deps.computerTimings).latest() }
       case 'PUT computer-settings':
         try {
           return { settings: await need(deps.computerSettings).change(checkChange(body)) }

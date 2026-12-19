@@ -264,6 +264,33 @@ namespace Titan117.Computer
         }
 
         /** Sets a field's text. Never a password field. `done` false: click it and type instead. */
+        /**
+         * Puts the keyboard in a numbered control (decisions §100.11): only in an app with full
+         * use, never in a password field. `done` false: it doesn't take the keyboard this way.
+         */
+        public static Dictionary<string, object> Focus(IntPtr hwnd, Dictionary<string, object> target)
+        {
+            Watch.RequireRunning();
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "putting the keyboard in a control", out w, "full");
+            Dictionary<string, object> d = Describe(e, w);
+            if (Replay.IsPassword(e))
+                throw new Refused("That is a password field. Titan117 never puts the keyboard in one: the user types it.");
+            bool done = false;
+            try
+            {
+                if (e.Current.IsKeyboardFocusable)
+                {
+                    e.SetFocus();
+                    done = Direct.Until(delegate () { return e.Current.HasKeyboardFocus; });
+                }
+            }
+            catch { done = false; }
+            d["done"] = done;
+            if (done) Frames.Acted();
+            return d;
+        }
+
         public static Dictionary<string, object> Fill(IntPtr hwnd, Dictionary<string, object> target, string text)
         {
             WindowInfo w;

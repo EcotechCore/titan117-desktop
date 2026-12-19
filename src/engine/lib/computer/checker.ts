@@ -77,7 +77,15 @@ export interface CheckedControl {
 }
 
 /** The calls that change something on the desktop: the ones "risky?" is asked about. */
-const ACTIONS = new Set(['computer_click', 'computer_type', 'computer_key', 'computer_drag'])
+const ACTIONS = new Set([
+  'computer_click',
+  'computer_type',
+  'computer_key',
+  'computer_drag',
+  // Decisions §100.11: holding a key or button, and moving with one held, change things too.
+  'computer_hold',
+  'computer_move'
+])
 export const isAction = (tool: string): boolean => ACTIONS.has(tool)
 
 const TEXT_FIELDS = new Set(['Edit', 'Document', 'ComboBox'])

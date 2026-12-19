@@ -428,9 +428,35 @@ export interface ComputerUseSettings {
    * with Stop, and Esc twice, stay.
    */
   overlay: ComputerOverlayMode
+  /**
+   * Pointer tolerance (decisions §100.12): `standard`, any move of the user's own pointer
+   * pauses a task; `assistive`, for a head pointer, eye tracker or gamepad, small drift
+   * doesn't, while a deliberate move, a click or a key still does.
+   */
+  pointer: ComputerPointer
 }
 
 export type ComputerOverlayMode = 'tasks' | 'always' | 'off'
+export type ComputerPointer = 'standard' | 'assistive'
+
+/** The six clocks of the timing log (decisions §100.9), in milliseconds. */
+export type ComputerClock = 'picture' | 'sending' | 'firstWord' | 'running' | 'app' | 'nextPicture'
+
+/**
+ * One action's times in the timing log (decisions §100.9): times and the command's name
+ * only, never a picture, typed text or a window's title. A clock that couldn't be read is null.
+ */
+export interface ComputerTiming {
+  taskId: string
+  /** When the action was done, on this laptop's clock. */
+  at: number
+  /** The model turn, counted from 1 in its task, and the action's place in it. */
+  turn: number
+  n: number
+  /** The command's name only: `click`, `type`, `key`… */
+  command: string
+  ms: Record<ComputerClock, number | null>
+}
 
 export type ComputerLines = 'auto' | 'lines' | 'tools'
 export type ComputerChecks = 'auto' | 'off'

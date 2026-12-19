@@ -32,6 +32,8 @@ export interface TurnRequest {
    * a piece handed over twice must not run a line twice.
    */
   onText(delta: string, at?: { offset: number; attempt: number }): void
+  /** The provider answered the request (its headers arrived): the timing log (§100.9). */
+  onHeaders?(): void
 }
 
 export interface TurnResult {

@@ -808,6 +808,158 @@ namespace Titan117.Computer
 
         public static bool IsExtended(ushort code) { return Extended.Contains(code); }
 
+        // ---- Reach (decisions §100.11) ----
+
+        static readonly object heldGate = new object();
+        /** Keys and mouse buttons a task holds now: let go of on every stop. */
+        static readonly List<ushort> heldKeys = new List<ushort>();
+        static readonly List<string> heldButtons = new List<string>();
+
+        /** Where the pointer is, in screen pixels: for the user's own "click" (decisions §100.10). */
+        public static Dictionary<string, object> Pointer()
+        {
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            Native.POINT p;
+            if (Native.GetCursorPos(out p)) { result["x"] = p.X; result["y"] = p.Y; }
+            return result;
+        }
+
+        /** Moves the pointer there; nothing is clicked. */
+        public static void Move(int x, int y)
+        {
+            Watch.RequireRunning();
+            WindowInfo w = Front.BackAt(x, y);
+            Windows.Require(w, "moving the pointer", "full", "click");
+            Driving = true;
+            try
+            {
+                Send(MoveTo(x, y));
+                Thread.Sleep(40);
+            }
+            finally { Driving = false; Frames.Acted(); }
+        }
+
+        /** Holds Ctrl, Alt or Shift down in the window in front, which has full use. */
+        public static void HoldKey(string name)
+        {
+            List<ushort> codes = Codes(name);
+            if (codes.Count != 1 || (codes[0] != 0x10 && codes[0] != 0x11 && codes[0] != 0x12))
+                throw new Refused("Only Ctrl, Alt and Shift can be held.");
+            RequireKeys("holding keys");
+            lock (heldGate)
+            {
+                if (heldKeys.Contains(codes[0])) return;
+                Send(KeyInput(codes[0], false));
+                heldKeys.Add(codes[0]);
+            }
+        }
+
+        /** Holds a mouse button down where the pointer is, over a window with full use. */
+        public static void HoldMouse(string button)
+        {
+            Watch.RequireRunning();
+            Native.POINT p;
+            if (!Native.GetCursorPos(out p)) throw new Refused("Where the pointer is couldn't be read.");
+            Windows.Require(Windows.RootAt(p.X, p.Y), "holding the mouse", "full");
+            string b = button == "right" ? "right" : "left";
+            lock (heldGate)
+            {
+                if (heldButtons.Contains(b)) return;
+                Send(Mouse(b == "right" ? Native.MOUSEEVENTF_RIGHTDOWN : Native.MOUSEEVENTF_LEFTDOWN, 0, 0, 0));
+                heldButtons.Add(b);
+            }
+            Frames.Acted();
+        }
+
+        /** Lets go of one key or button the task holds. Never throws once it is held. */
+        public static void Let(string key, string button)
+        {
+            lock (heldGate)
+            {
+                if (key.Length > 0)
+                    foreach (ushort code in Codes(key))
+                        if (heldKeys.Remove(code)) Native.SendInput(1, new Native.INPUT[] { KeyInput(code, true) }, 40);
+                string b = button == "right" ? "right" : "left";
+                if (button.Length > 0 && heldButtons.Remove(b))
+                    Native.SendInput(1, new Native.INPUT[] { Mouse(b == "right" ? Native.MOUSEEVENTF_RIGHTUP : Native.MOUSEEVENTF_LEFTUP, 0, 0, 0) }, 40);
+            }
+            Frames.Acted();
+        }
+
+        /** Every key and button the task holds is let go. Always runs and never throws; how many there were. */
+        public static int LetGoAll()
+        {
+            lock (heldGate)
+            {
+                int n = heldKeys.Count + heldButtons.Count;
+                foreach (string b in heldButtons)
+                    Native.SendInput(1, new Native.INPUT[] { Mouse(b == "right" ? Native.MOUSEEVENTF_RIGHTUP : Native.MOUSEEVENTF_LEFTUP, 0, 0, 0) }, 40);
+                for (int i = heldKeys.Count - 1; i >= 0; i--)
+                    Native.SendInput(1, new Native.INPUT[] { KeyInput(heldKeys[i], true) }, 40);
+                heldKeys.Clear();
+                heldButtons.Clear();
+                return n;
+            }
+        }
+
+        /**
+         * A close-up of part of the screen at full resolution (decisions §100.11): only the
+         * task's apps are drawn, as in every picture. No `jpeg` when none of them is there.
+         */
+        public static Dictionary<string, object> Inspect(int x, int y, int w, int h)
+        {
+            Dictionary<string, object> result = new Dictionary<string, object>();
+            Rectangle area = new Rectangle(x, y, Math.Max(1, Math.Min(w, 2000)), Math.Max(1, Math.Min(h, 2000)));
+            area.Intersect(SystemInformation.VirtualScreen);
+            if (area.Width <= 0 || area.Height <= 0) return result;
+            int shown;
+            using (Bitmap seen = Seen(area, Windows.OnScreen(false), out shown))
+            {
+                if (shown == 0) return result;
+                result["jpeg"] = Convert.ToBase64String(Jpeg(seen, 85));
+                result["width"] = area.Width;
+                result["height"] = area.Height;
+            }
+            return result;
+        }
+
+        /**
+         * A web address in the default browser, or a mailto: draft in the default mail app
+         * (decisions §100.10). Checked again here: http, https and mailto only, nothing that
+         * could be read as a program or its options. Opening a draft never sends it.
+         */
+        public static void OpenAddress(string url)
+        {
+            Watch.RequireRunning();
+            if (url.Length == 0 || url.Length > 2000 || url.IndexOfAny(new char[] { ' ', '"', '<', '>', '\\', '\r', '\n', '\t' }) >= 0)
+                throw new Refused("That address can't be opened.");
+            string scheme = url.Split(':')[0].ToLowerInvariant();
+            if (scheme != "http" && scheme != "https" && scheme != "mailto")
+                throw new Refused("Only web addresses and mail drafts are opened.");
+            if (scheme != "mailto")
+            {
+                Uri parsed;
+                if (!Uri.TryCreate(url, UriKind.Absolute, out parsed) || parsed.Host.Length == 0)
+                    throw new Refused("That address can't be read.");
+            }
+            ProcessStartInfo start = new ProcessStartInfo(url);
+            start.UseShellExecute = true;
+            Process.Start(start);
+            Frames.Acted();
+        }
+
+        /** A folder in File Explorer: a full path that is a folder, nothing else. */
+        public static void OpenFolder(string path)
+        {
+            Watch.RequireRunning();
+            if (path.Length == 0 || !Path.IsPathRooted(path) || path.StartsWith("\\\\") || path.IndexOf('"') >= 0 || !Directory.Exists(path))
+                throw new Refused("That isn't a folder on this laptop.");
+            ProcessStartInfo start = new ProcessStartInfo(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe"), "\"" + Path.GetFullPath(path) + "\"");
+            start.UseShellExecute = false;
+            Process.Start(start);
+            Frames.Acted();
+        }
+
         /** The keys of a combination, checked: the ones that are never pressed are refused here, however they are sent. */
         public static List<ushort> Codes(string combo)
         {

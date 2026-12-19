@@ -142,10 +142,52 @@ describe('a line of the model’s reply (decisions §90.6)', () => {
       'done and dusted',
       'Done.',
       'run_command "del *"',
-      'open "PowerShell"',
+      'open PowerShell',
+      'open ""',
+      'find Save',
+      'move #0',
+      'move 10',
+      'hold win',
+      'hold ctrl alt',
+      'hold mouse middle',
+      'release',
+      'inspect 1 2 3',
+      'inspect 1 2 0 5',
+      'focus 3',
+      'focus #2 now',
       '{"name":"computer_click","input":{"control":2}}'
     ])
       expect(parseLine(line).kind, line).toBe('unreadable')
+  })
+
+  it('reads the commands of decisions §100.11 and §100.13', () => {
+    const callOf = (line: string): unknown => {
+      const parsed = parseLine(line)
+      return parsed.kind === 'command' ? parsed.call : parsed.kind
+    }
+    expect(callOf('move 120 340')).toEqual({ name: 'computer_move', input: { x: 120, y: 340 } })
+    expect(callOf('move #4')).toEqual({ name: 'computer_move', input: { control: 4 } })
+    expect(callOf('hold shift')).toEqual({ name: 'computer_hold', input: { key: 'shift' } })
+    expect(callOf('release shift')).toEqual({
+      name: 'computer_hold',
+      input: { key: 'shift', release: true }
+    })
+    expect(callOf('hold mouse')).toEqual({ name: 'computer_hold', input: { mouse: 'left' } })
+    expect(callOf('release mouse right')).toEqual({
+      name: 'computer_hold',
+      input: { mouse: 'right', release: true }
+    })
+    expect(callOf('inspect 10 20 300 200')).toEqual({
+      name: 'computer_inspect',
+      input: { x: 10, y: 20, w: 300, h: 200 }
+    })
+    expect(callOf('focus #3')).toEqual({ name: 'computer_focus', input: { control: 3 } })
+    expect(callOf('open "Notes"')).toEqual({ name: 'computer_open_app', input: { app: 'Notes' } })
+    expect(callOf('open "example.com"')).toEqual({
+      name: 'computer_open_app',
+      input: { app: 'example.com' }
+    })
+    expect(callOf('find "Save as"')).toEqual({ name: 'computer_find', input: { what: 'Save as' } })
   })
 
   it('only maps onto computer action tools: no line can name another tool', () => {

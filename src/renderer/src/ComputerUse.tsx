@@ -273,6 +273,31 @@ export function ComputerUse({
               <option value="off">Off</option>
             </select>
           </div>
+          <div className="set-row">
+            <div className="set-main">
+              <div className="set-title">Pointer tolerance</div>
+              <div className="set-help">
+                Standard: moving your mouse pauses Titan. Assistive is for a head pointer, eye
+                tracker or gamepad, which drift by themselves: small drift doesn’t pause Titan,
+                while a deliberate move, a click or a key still does. Esc twice always stops it.
+              </div>
+            </div>
+            <select
+              className="cu-model"
+              value={settings.pointer}
+              disabled={busy}
+              aria-label="Pointer tolerance"
+              onChange={(e) =>
+                void change({
+                  action: 'pointer',
+                  pointer: e.target.value as 'standard' | 'assistive'
+                })
+              }
+            >
+              <option value="standard">Standard</option>
+              <option value="assistive">Assistive</option>
+            </select>
+          </div>
           <TalkKeyRow />
         </div>
       </section>
