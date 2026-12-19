@@ -193,6 +193,11 @@ export interface PermissionLayer {
     taskId: string,
     n: number
   ): { name: string; type: string; password: boolean } | null
+  /**
+   * A computer-use turn ended: every key and mouse button the task holds is let go
+   * (decisions §100.11). Nothing happens when it holds none.
+   */
+  computerLetGo(taskId: string): Promise<void>
   /** Give up on a task's waiting approvals (the task was cancelled). */
   cancelTask(taskId: string): void
   /** The user wrote a message: the sites it names join the task's site list. */
@@ -2098,6 +2103,9 @@ export function createPermissionLayer(deps: {
     },
 
     computerControl: (taskId, n) => services.computer?.control?.(taskId, n) ?? null,
+    computerLetGo: async (taskId) => {
+      await services.computer?.letGo?.(taskId).catch(() => undefined)
+    },
     computerPreviewing: (taskId) => services.computer?.previewing?.(taskId) === true,
 
     async decide(ctx, request) {

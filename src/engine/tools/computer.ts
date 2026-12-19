@@ -18,19 +18,31 @@
 import type { Target } from '../lib/computer/service'
 import { PermissionError } from '../lib/folders'
 import { GUIDE_DRAWINGS_OFF, readGuideReply } from '../lib/computer/guide'
+import { readOpenTarget } from '../../shared/open-target'
+import { siteRule } from './browser'
 import { defineTool } from './lib/define-tool'
 
 const computer = { computer: true } as const
 
 function target(input: { x?: number; y?: number; control?: number }): Target {
   if (input.control !== undefined) return { control: input.control }
+  if (
+    input.x === undefined &&
+    input.y === undefined &&
+    (input as { pointer?: boolean }).pointer === true
+  )
+    return { pointer: true }
   if (input.x === undefined || input.y === undefined)
     throw new PermissionError('Give a control number, or x and y from the last screenshot.')
   return { x: input.x, y: input.y }
 }
 
-const where = (input: { x?: number; y?: number; control?: number }): string =>
-  input.control !== undefined ? `control #${input.control}` : `(${input.x}, ${input.y})`
+const where = (input: { x?: number; y?: number; control?: number; pointer?: boolean }): string =>
+  input.control !== undefined
+    ? `control #${input.control}`
+    : input.x === undefined && input.pointer === true
+      ? 'where the pointer is'
+      : `(${input.x}, ${input.y})`
 
 export const computerApps = defineTool<Record<string, never>>({
   name: 'computer_apps',
@@ -100,17 +112,70 @@ export const computerPlan = defineTool<{ plan: string; apps: string[] }>({
 export const computerOpenApp = defineTool<{ app: string }>({
   name: 'computer_open_app',
   description:
-    "Bring one of this task's apps to the front, or start it again if it was closed. An open app that wasn't on the plan asks the user first, unless their own message named it.",
+    "Bring one of this task's apps to the front, or start it again if it was closed. An open app that wasn't on the plan asks the user first, unless their own message named it. It also opens a web address (https://…, or a bare domain) in the task's browser window or the default browser, a mailto: draft (a subject and a body only; it is never sent), or one of the user's allowed folders in File Explorer.",
   params: {
     type: 'object',
-    properties: { app: { type: 'string', description: "One of this task's apps." } },
+    properties: {
+      app: {
+        type: 'string',
+        description:
+          "One of this task's apps, a web address, a mailto: draft, or a folder's full path."
+      }
+    },
     required: ['app']
   },
   risk: 'read',
-  permissions: computer,
-  describe: (input) => `Open ${input.app}`,
+  // A web address goes through the task's network policy, a folder through the allowed folders.
+  permissions: { computer: true, network: true, folders: 'read' },
+  describe: (input) => `Open ${String(input.app ?? '').slice(0, 120)}`,
   async run(input, ctx) {
-    const done = await ctx.computer.open(String(input.app ?? ''))
+    const said = String(input.app ?? '')
+    const read = readOpenTarget(said)
+    if (read.kind === 'refused') throw new PermissionError(`${read.why} Nothing was opened.`)
+    if (read.kind === 'web') {
+      // The same site rules as Titan's own browser (decisions §100.10).
+      const rule = siteRule(read.url)
+      if (rule === 'never')
+        throw new PermissionError(
+          "Discord isn't automated: its terms forbid it, so Titan117 never does. Nothing was opened."
+        )
+      if (rule === 'forbids') {
+        const key = `automation:${read.host}`
+        let yes = ctx.remembered(key)
+        if (yes === null) {
+          yes = await ctx.ask(
+            `${read.host}'s terms don't allow automation. It may restrict your account. Open it anyway?`
+          )
+          ctx.remember(key, yes)
+        }
+        if (!yes) throw new PermissionError(`You chose not to automate ${read.host}.`)
+      }
+      await ctx.net.check(read.url, null, 'navigate')
+      const done = await ctx.computer.openAddress(read.url)
+      return { output: `${done}. Look again to see it.`, summary: done }
+    }
+    if (read.kind === 'mail') {
+      const done = await ctx.computer.openAddress(read.url)
+      return {
+        output: `${done}. It is a draft: nothing was sent. Look again to see it.`,
+        summary: done
+      }
+    }
+    if (read.kind === 'folder') {
+      // Only a folder the user allowed, and it must be a folder: anything else is refused,
+      // whatever the reason (not allowed, not there, not a folder).
+      try {
+        await ctx.files.list(read.path)
+      } catch (error) {
+        if (error instanceof PermissionError) throw error
+        throw new PermissionError(
+          "That isn't a folder you allowed Titan to use, or it isn't there. Nothing was opened."
+        )
+      }
+      const done = await ctx.computer.openFolder(await ctx.files.resolve(read.path))
+      return { output: `${done}. Look again to see it.`, summary: done }
+    }
+    const done = await ctx.computer.open(read.name)
     return { output: `${done}. Look again to see it.`, summary: done }
   }
 })
@@ -189,6 +254,7 @@ export const computerClick = defineTool<{
   x?: number
   y?: number
   control?: number
+  pointer?: boolean
   button?: 'left' | 'right' | 'middle'
   double?: boolean
   clicks?: number
@@ -203,6 +269,10 @@ export const computerClick = defineTool<{
       control: { type: 'number', description: 'The control number from computer_controls.' },
       x: { type: 'number', description: 'Pixels from the left of the last screenshot.' },
       y: { type: 'number', description: 'Pixels from the top of the last screenshot.' },
+      pointer: {
+        type: 'boolean',
+        description: 'Click where the mouse pointer is now, instead of a control or a point.'
+      },
       button: { type: 'string', description: 'Default left.', enum: ['left', 'right', 'middle'] },
       double: { type: 'boolean', description: 'Double-click. Default false.' },
       clicks: { type: 'number', description: 'How many clicks, 1 to 3. Default 1.' },
@@ -387,6 +457,128 @@ export const computerDrag = defineTool<{
   }
 })
 
+export const computerMove = defineTool<{ x?: number; y?: number; control?: number }>({
+  name: 'computer_move',
+  description:
+    "Move the mouse pointer to a control by its number, or to a point from the last screenshot, in one of this task's apps. Nothing is clicked: for a menu or a tip that shows when the pointer is over something.",
+  params: {
+    type: 'object',
+    properties: {
+      control: { type: 'number', description: 'The control number from the latest list.' },
+      x: { type: 'number', description: 'Pixels from the left of the last screenshot.' },
+      y: { type: 'number', description: 'Pixels from the top of the last screenshot.' }
+    },
+    required: []
+  },
+  risk: 'read',
+  permissions: computer,
+  describe: (input) => `Move the pointer to ${where(input)}`,
+  async run(input, ctx) {
+    const done = await ctx.computer.move(target(input))
+    return { output: `${done}. Look again to see what changed.`, summary: done }
+  }
+})
+
+export const computerHold = defineTool<{
+  key?: string
+  mouse?: 'left' | 'right'
+  release?: boolean
+}>({
+  name: 'computer_hold',
+  description:
+    'Hold down Ctrl, Alt or Shift, or a mouse button where the pointer is, in an app with full use; or let it go (release). Everything held is let go when your reply ends, and whenever the task stops, pauses, asks or is refused.',
+  params: {
+    type: 'object',
+    properties: {
+      key: { type: 'string', description: 'ctrl, alt or shift.', enum: ['ctrl', 'alt', 'shift'] },
+      mouse: { type: 'string', description: 'A mouse button.', enum: ['left', 'right'] },
+      release: { type: 'boolean', description: 'Let it go instead. Default false.' }
+    },
+    required: []
+  },
+  risk: 'read',
+  permissions: computer,
+  describe: (input) =>
+    `${input.release ? 'Let go of' : 'Hold'} ${input.mouse ? `the ${input.mouse} mouse button` : (input.key ?? 'a key')}`,
+  async run(input, ctx) {
+    const done = await ctx.computer.hold({
+      ...(input.key === undefined ? {} : { key: String(input.key) }),
+      ...(input.mouse === undefined ? {} : { mouse: input.mouse === 'right' ? 'right' : 'left' }),
+      release: input.release === true
+    })
+    const covered = ctx.computer.takeCovered()
+    return { output: `${done}.`, summary: done, ...(covered ? { coveredFinal: covered } : {}) }
+  }
+})
+
+export const computerInspect = defineTool<{ x: number; y: number; w: number; h: number }>({
+  name: 'computer_inspect',
+  description:
+    "A close-up of part of the latest picture, at the screen's full resolution: for small text, icons, or a target too small to point at. Give the part as X Y W H in the latest picture's pixels. Only this task's apps show in it. Nothing is clicked or typed.",
+  params: {
+    type: 'object',
+    properties: {
+      x: { type: 'number', description: 'Its left, in the latest picture.' },
+      y: { type: 'number', description: 'Its top, in the latest picture.' },
+      w: { type: 'number', description: 'Its width, in the latest picture.' },
+      h: { type: 'number', description: 'Its height, in the latest picture.' }
+    },
+    required: ['x', 'y', 'w', 'h']
+  },
+  risk: 'read',
+  permissions: computer,
+  untrustedOutput: true,
+  describe: (input) => `Look closer at (${input.x}, ${input.y}), ${input.w}×${input.h}`,
+  async run(input, ctx) {
+    const seen = await ctx.computer.inspect({ x: input.x, y: input.y, w: input.w, h: input.h })
+    return {
+      output: seen.note,
+      summary: 'Looked closer at part of the screen',
+      pictures: [seen.picture]
+    }
+  }
+})
+
+export const computerFocus = defineTool<{ control: number }>({
+  name: 'computer_focus',
+  description:
+    'Put the keyboard in a control by its number from the latest list (a field, a list, a button), in an app with full use. Nothing is pressed. Never a password field: the user types those.',
+  params: {
+    type: 'object',
+    properties: { control: { type: 'number', description: 'The control number.' } },
+    required: ['control']
+  },
+  risk: 'read',
+  permissions: computer,
+  describe: (input) => `Put the keyboard in control #${input.control}`,
+  async run(input, ctx) {
+    const done = await ctx.computer.focus(Number(input.control))
+    return { output: `${done}.`, summary: done }
+  }
+})
+
+export const computerFind = defineTool<{ what: string }>({
+  name: 'computer_find',
+  description:
+    "Find controls by their name in this task's windows (buttons, fields, menu items, links), without a picture, and number them for this step: then use them by #N. When nothing is found, look closer with computer_inspect and use a point.",
+  params: {
+    type: 'object',
+    properties: {
+      what: { type: 'string', description: 'The words on or beside the control, e.g. "Save as".' }
+    },
+    required: ['what']
+  },
+  risk: 'read',
+  permissions: computer,
+  untrustedOutput: true,
+  privateOutput: true,
+  describe: (input) => `Find "${String(input.what ?? '').slice(0, 60)}"`,
+  async run(input, ctx) {
+    const output = await ctx.computer.find(String(input.what ?? ''))
+    return { output, summary: `Looked for "${String(input.what ?? '').slice(0, 60)}"` }
+  }
+})
+
 export const computerWait = defineTool<{ seconds?: number }>({
   name: 'computer_wait',
   description: 'Wait for an app to load or finish, up to 30 seconds, then look again.',
@@ -561,6 +753,11 @@ export const computerTools = [
   computerKey,
   computerScroll,
   computerDrag,
+  computerMove,
+  computerHold,
+  computerInspect,
+  computerFocus,
+  computerFind,
   computerWait,
   computerVmStart,
   computerVmStop

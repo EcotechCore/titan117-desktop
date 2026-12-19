@@ -1,13 +1,20 @@
 // The computer-use panel in the chat (decisions §92.4): while a task uses the computer,
 // the same state the companion shows on the screen, with what Titan is doing, Stop and
-// the Esc-twice hint. It reads only what the window already has (see computer-panel-lib).
+// the Esc-twice hint. It reads only what the window already has (see computer-panel-lib),
+// and, when asked, the timing of each action (decisions §100.9): times only.
 import { useEffect, useState } from 'react'
 
-import type { TaskDetail } from '../../shared/protocol'
+import type { ComputerTiming, TaskDetail } from '../../shared/protocol'
 import type { EyesState } from './ui'
 import { Eyes, Icon } from './ui'
 import type { EngineClient } from './engine'
-import { computerPanel, type ComputerPanelView } from './computer-panel-lib'
+import {
+  computerPanel,
+  TIMING_COLUMNS,
+  timingTable,
+  type ComputerPanelView,
+  type TimingTable
+} from './computer-panel-lib'
 import './assets/computer-panel.css'
 
 const FACE: Record<ComputerPanelView['state'], EyesState> = {
@@ -39,14 +46,30 @@ export function ComputerUsePanel({
   const turn = `${taskId}:${detail.messages.length}`
   const [stoppingTurn, setStoppingTurn] = useState<string | null>(null)
   const stopping = stoppingTurn === turn
+  // The timing table (§100.9): fetched when opened; while it is open the panel stays.
+  const [times, setTimes] = useState<{ taskId: string; table: TimingTable | null } | null>(null)
+  const timesOpen = times?.taskId === taskId
 
   useEffect(() => {
-    if (until === null) return
+    if (until === null || timesOpen) return
     const timer = setTimeout(() => setNow(Date.now()), Math.max(0, until - Date.now()) + 50)
     return () => clearTimeout(timer)
-  }, [until])
+  }, [until, timesOpen])
 
   if (!view) return null
+
+  const showTimes = (): void => {
+    if (timesOpen || !client) return setTimes(null)
+    client
+      .get<{ latest: { taskId: string; rows: ComputerTiming[] } | null }>('/v1/computer-timings')
+      .then(({ latest }) =>
+        setTimes({
+          taskId,
+          table: latest && latest.taskId === taskId ? timingTable(latest.rows) : null
+        })
+      )
+      .catch((error: unknown) => onError?.(error))
+  }
 
   const stop = (): void => {
     if (!client || stopping) return
@@ -84,7 +107,19 @@ export function ComputerUsePanel({
             Titan heard: “{view.heard}”
           </div>
         )}
+        {timesOpen && <Times table={times.table} />}
       </div>
+      {client && (
+        <button
+          type="button"
+          className="cu-times-toggle"
+          onClick={showTimes}
+          aria-expanded={timesOpen}
+          title="How long each action took"
+        >
+          {timesOpen ? 'Hide times' : 'Times'}
+        </button>
+      )}
       {view.stoppable && (
         <div className="cu-side">
           <span className="cu-hint">
@@ -105,5 +140,44 @@ export function ComputerUsePanel({
         </div>
       )}
     </section>
+  )
+}
+
+/** Each action's six times, and their middle values (decisions §100.9). */
+function Times({ table }: { table: TimingTable | null }): React.JSX.Element {
+  if (!table) return <div className="cu-times-none">No actions timed in this task yet.</div>
+  return (
+    <div className="cu-times">
+      <table>
+        <thead>
+          <tr>
+            <th scope="col">Action</th>
+            {TIMING_COLUMNS.map((c) => (
+              <th scope="col" key={c.clock}>
+                {c.words}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {table.rows.map((r) => (
+            <tr key={r.key}>
+              <th scope="row">{r.command}</th>
+              {r.cells.map((cell, i) => (
+                <td key={TIMING_COLUMNS[i].clock}>{cell}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th scope="row">Middle</th>
+            {table.middle.map((cell, i) => (
+              <td key={TIMING_COLUMNS[i].clock}>{cell}</td>
+            ))}
+          </tr>
+        </tfoot>
+      </table>
+    </div>
   )
 }

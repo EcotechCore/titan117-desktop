@@ -557,6 +557,27 @@ const MIGRATIONS: string[] = [
   -- A desktop task (decisions §99): spoken with the talk key at the laptop, so it is done in
   -- the user's own apps through computer use.
   alter table tasks add column desktop integer not null default 0;
+  `,
+  `
+  -- The timing log (decisions §100.9): six times per action of a computer-use task, in
+  -- milliseconds, and the command's name. Never a picture, typed text or a window's title.
+  -- Kept 14 days; it goes with its task.
+  create table computer_timings (
+    id integer primary key autoincrement,
+    task_id text not null references tasks(id) on delete cascade,
+    at integer not null,
+    turn integer not null,
+    n integer not null,
+    command text not null,
+    picture_ms real,
+    sending_ms real,
+    first_word_ms real,
+    running_ms real,
+    app_ms real,
+    next_picture_ms real
+  );
+  create index computer_timings_at on computer_timings(at);
+  create index computer_timings_task on computer_timings(task_id, at);
   `
 ]
 

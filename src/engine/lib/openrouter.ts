@@ -258,6 +258,7 @@ export function createOpenRouter(deps: {
         })
       })
       if (!response.ok || !response.body) throw await problem(response, access.via, provider)
+      request.onHeaders?.()
 
       let text = ''
       let cutOff = false

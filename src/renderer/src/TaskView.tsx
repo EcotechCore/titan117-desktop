@@ -10,6 +10,7 @@ import {
   type TaskDetail,
   type ToolCall
 } from '../../shared/protocol'
+import { createCardKeyGate } from './card-keys-lib'
 import { diffCounts } from './code-lib'
 import { Diff } from './Diff'
 import { Markdown } from './Markdown'
@@ -199,8 +200,33 @@ export function ApprovalCard({
   // A card may name its own two buttons (decisions §92.2: "Go on" and "Stop").
   const buttons = cardButtons(approval.input)
   const preview = client ? previewButton(approval.input) : null
+  // Keys typed before the card opened never answer it (decisions §100.14).
+  const cardRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const gate = createCardKeyGate(performance.now())
+    const inCard = (e: KeyboardEvent): boolean =>
+      e.target instanceof Node && !!cardRef.current?.contains(e.target)
+    const down = (e: KeyboardEvent): void => {
+      if (!gate.down(e) && inCard(e)) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    const up = (e: KeyboardEvent): void => {
+      if (!gate.up(e) && inCard(e)) {
+        e.preventDefault()
+        e.stopPropagation()
+      }
+    }
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+    }
+  }, [approval.id])
   return (
-    <div className="approval" role="group" aria-label="Approval needed">
+    <div className="approval" role="group" aria-label="Approval needed" ref={cardRef}>
       <p className="approval-q">
         {approval.risk === 'external' ? 'This always needs your OK:' : 'Allow this?'}
       </p>

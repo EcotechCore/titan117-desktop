@@ -54,6 +54,9 @@ namespace Titan117.Computer
         static int generation;
         static long seq;
         static long acted = -1, lastChange = -1, lastSeen = -1;
+        /** When the screen was seen to change lately, for the timing log (decisions §100.9). Times only. */
+        static readonly List<long> changes = new List<long>();
+        const int KeepChanges = 32;
         /** The last look differs from the newest kept frame, by less than a change. */
         static bool dirty;
 
@@ -94,6 +97,7 @@ namespace Titan117.Computer
         {
             generation++;
             ring.Clear();
+            changes.Clear();
             dirty = false;
             lastChange = lastSeen = -1;
         }
@@ -173,7 +177,12 @@ namespace Titan117.Computer
                         while (ring.Count > Keep) ring.RemoveAt(0);
                         dirty = false;
                         lastSeen = tick;
-                        if (changed) lastChange = tick;
+                        if (changed)
+                        {
+                            lastChange = tick;
+                            changes.Add(tick);
+                            if (changes.Count > KeepChanges) changes.RemoveAt(0);
+                        }
                         Monitor.PulseAll(gate);
                     }
                     return frame;
@@ -228,7 +237,14 @@ namespace Titan117.Computer
             result["seq"] = frame.Seq;
             result["changed"] = settled || frame.Changed;
             result["waited"] = clock.ElapsedMilliseconds - waited;
-            result["age"] = clock.ElapsedMilliseconds - frame.Tick;
+            long at = clock.ElapsedMilliseconds;
+            result["age"] = at - frame.Tick;
+            List<object> ago = new List<object>();
+            lock (gate)
+            {
+                for (int i = changes.Count - 1; i >= 0; i--) ago.Add(at - changes[i]);
+            }
+            result["changedAgo"] = ago;
             return result;
         }
     }

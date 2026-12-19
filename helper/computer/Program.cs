@@ -25,9 +25,17 @@ namespace Titan117.Computer
         static IntPtr keyHook = IntPtr.Zero, mouseHook = IntPtr.Zero;
         static Native.HookProc keyProc, mouseProc;
         static volatile bool on, paused, active;
+        /** Pointer tolerance (decisions §100.12): small drift doesn't count as taking over. */
+        static volatile bool assistive;
         static long lastEsc, quietUntil;
         static Native.POINT moveStart;
         static long moveStartAt;
+        static int moves;
+
+        /** Assistive: this many moves within this long, travelling this far in a straight line. */
+        const int AssistiveMoves = 3;
+        const int AssistiveWindowMs = 500;
+        const double AssistiveTravel = 72;
 
         public static bool Paused { get { return paused; } }
 
@@ -49,18 +57,26 @@ namespace Titan117.Computer
 
         public static bool Installed { get { return keyHook != IntPtr.Zero && mouseHook != IntPtr.Zero; } }
 
-        public static void Set(bool watching)
+        public static void Set(bool watching, bool assist)
         {
             on = watching;
-            if (watching) paused = false;
+            if (watching) { paused = false; assistive = assist; }
+            // A card or the end: nothing is left held (decisions §100.11).
+            else LetGoSoon();
             moveStartAt = 0;
+        }
+
+        /** Lets go of everything the task holds, off the hook's thread. */
+        static void LetGoSoon()
+        {
+            ThreadPool.QueueUserWorkItem(delegate { Actions.LetGoAll(); });
         }
 
         /** A task is using the desktop (its bar shows): Esc twice stops it, paused or not. */
         public static void Active(bool using_)
         {
             active = using_;
-            if (!using_) { on = false; paused = false; }
+            if (!using_) { on = false; paused = false; LetGoSoon(); }
             lastEsc = 0;
         }
 
@@ -95,6 +111,8 @@ namespace Titan117.Computer
         {
             if (!on || paused || Environment.TickCount < quietUntil) return;
             paused = true;
+            // The user has the mouse and keyboard now: nothing of the task's stays held.
+            LetGoSoon();
             Program.Paused();
             Program.Event("took-over", why);
         }
@@ -128,6 +146,7 @@ namespace Titan117.Computer
                         paused = true;
                         on = false;
                         lastEsc = 0;
+                        LetGoSoon();
                         Program.Event("stop", "esc");
                     }
                     else
@@ -140,6 +159,29 @@ namespace Titan117.Computer
                 }
             }
             return Native.CallNextHookEx(keyHook, code, wParam, lParam);
+        }
+
+        /**
+         * Whether the user's own pointer move is taking over. Standard: it travelled more than
+         * 30 pixels within 0.6 s (a bumped desk isn't). Assistive (decisions §100.12): at least
+         * three moves within 0.5 s that travel 72 pixels in a straight line, so a head pointer's
+         * or a gamepad's drift never pauses a task while a deliberate move does. Clicks, the
+         * wheel and keys take over in both. Mirrored in `src/engine/lib/computer/pointer.ts`.
+         */
+        static bool Moved(Native.POINT pt, long now)
+        {
+            int window = assistive ? AssistiveWindowMs : 600;
+            if (moveStartAt == 0 || now - moveStartAt > window)
+            {
+                moveStart = pt;
+                moveStartAt = now;
+                moves = 1;
+                return false;
+            }
+            moves++;
+            double dx = pt.X - moveStart.X, dy = pt.Y - moveStart.Y;
+            if (!assistive) return Math.Abs(dx) + Math.Abs(dy) > 30;
+            return moves >= AssistiveMoves && Math.Sqrt(dx * dx + dy * dy) >= AssistiveTravel;
         }
 
         static IntPtr MouseEvent(int code, IntPtr wParam, IntPtr lParam)
@@ -175,13 +217,7 @@ namespace Titan117.Computer
                             TookOver("mouse");
                     }
                     else if (what != Native.WM_MOUSEMOVE) TookOver("mouse");
-                    else
-                    {
-                        // A bumped desk isn't taking over: the pointer has to travel.
-                        long now = Environment.TickCount;
-                        if (moveStartAt == 0 || now - moveStartAt > 600) { moveStart = m.pt; moveStartAt = now; }
-                        else if (Math.Abs(m.pt.X - moveStart.X) + Math.Abs(m.pt.Y - moveStart.Y) > 30) TookOver("mouse");
-                    }
+                    else if (Moved(m.pt, Environment.TickCount)) TookOver("mouse");
                 }
             }
             return Native.CallNextHookEx(mouseHook, code, wParam, lParam);
@@ -459,6 +495,7 @@ namespace Titan117.Computer
         /** The engine closed our input or died: put the user's windows back and leave. */
         static void Leave()
         {
+            try { Actions.LetGoAll(); } catch { }
             try { Actions.RestoreOthers(); } catch { }
             Environment.Exit(0);
         }
@@ -584,7 +621,8 @@ namespace Titan117.Computer
         /** The commands that act: a window that appears right after one may be the task's (decisions §92.2). */
         static readonly HashSet<string> Acting = new HashSet<string> {
             "click", "drag", "scroll", "type", "key", "launch", "press", "fill",
-            "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill"
+            "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill",
+            "move", "hold", "release", "control-focus", "open-address", "open-folder"
         };
 
         static Dictionary<string, object> Run(Dictionary<string, object> c)
@@ -630,6 +668,9 @@ namespace Titan117.Computer
                     result["own"] = 1;
                     // 1: how long the user's hands have been off, for going on without a card (decisions §99).
                     result["seamless"] = 1;
+                    // 1: move, hold and release, inspect, focus, the pointer, opening addresses
+                    // and folders, and pointer tolerance (decisions §100.11, §100.12).
+                    result["reach"] = 1;
                     result["hooks"] = Watch.Installed;
                     result["vm"] = exchange != null;
                     return result;
@@ -850,6 +891,32 @@ namespace Titan117.Computer
                 case "key":
                     Actions.Key(Str(c, "keys"));
                     return result;
+                // Reach (decisions §100.11).
+                case "pointer":
+                    return Actions.Pointer();
+                case "move":
+                    Actions.Move(Int(c, "x", 0), Int(c, "y", 0));
+                    return result;
+                case "hold":
+                    if (Str(c, "mouse").Length > 0) Actions.HoldMouse(Str(c, "mouse"));
+                    else Actions.HoldKey(Str(c, "key"));
+                    return result;
+                case "release":
+                    Actions.Let(Str(c, "key"), Str(c, "mouse"));
+                    return result;
+                case "release-all":
+                    result["released"] = Actions.LetGoAll();
+                    return result;
+                case "inspect":
+                    return Actions.Inspect(Int(c, "x", 0), Int(c, "y", 0), Int(c, "w", 1), Int(c, "h", 1));
+                case "control-focus":
+                    return Numbered.Focus(Hwnd(c), Target(c));
+                case "open-address":
+                    Actions.OpenAddress(Str(c, "url"));
+                    return result;
+                case "open-folder":
+                    Actions.OpenFolder(Str(c, "path"));
+                    return result;
                 case "launch":
                 {
                     string path = Str(c, "path");
@@ -870,7 +937,7 @@ namespace Titan117.Computer
                 case "watch":
                 {
                     bool watching = Convert.ToBoolean(c["on"]);
-                    Watch.Set(watching);
+                    Watch.Set(watching, Str(c, "tolerance") == "assistive");
                     // Answered in Titan117 instead of on the bar: the bar goes back to normal.
                     if (watching) bar.BeginInvoke((MethodInvoker)delegate { bar.Say(bar.Using); });
                     return result;

@@ -74,7 +74,8 @@ import type { ToolRegistry } from './tools'
 import { createToolChoice, FIND_TOOL, type ToolChoice } from './tool-choice'
 import { UNTRUSTED_RULE, wrapUntrusted } from './untrusted'
 import { randomUUID } from 'node:crypto'
-import { matchPhrase, type Phrase, type PhraseCall } from '../shared/computer-phrases'
+import { littleMore, matchPhrase, type Phrase, type PhraseCall } from '../shared/computer-phrases'
+import { TurnClock, type TimingLog } from './lib/computer/timing'
 import {
   CHECKER_SYSTEM,
   isAction,
@@ -421,6 +422,8 @@ export function createRuntime(deps: {
   memory?: MemoryStore
   skills?: SkillStore
   records?: RecordStore
+  /** The timing log of computer use (decisions §100.9): times and command names only. */
+  timings?: TimingLog
   /** Agent definitions (4.1); only Titan without them. */
   agents?: AgentStore
   /** Why Titan117 is locked (decisions §17), or null when it may work. */
@@ -473,6 +476,10 @@ export function createRuntime(deps: {
   const CHECK_TIMEOUT_MS = 8_000
   /** How a call that came from an instant phrase is told apart (decisions §90.8). */
   const PHRASE_ID = 'phrase_'
+  /** Turns in a row whose every computer step was refused before a run stops (freefall #1226). */
+  const REFUSED_TURNS = 3
+  const REFUSED_TURNS_NOTE =
+    'Stopped: everything I tried was refused, three turns in a row, so I stopped instead of trying again.'
   /** Show me how's two tools (decisions §92.6): the engine calls them; the model is shown the look. */
   const GUIDE_LOOK = 'computer_guide_look'
   const GUIDE_DRAW = 'computer_guide_draw'
@@ -602,7 +609,36 @@ export function createRuntime(deps: {
      */
     const said: { text: string; call?: ToolCall; outcome?: CallOutcome }[] = []
     let lastPhrase: PhraseCall | null = null
+    /** The last scroll that ran, for "a little more" (decisions §100.10). */
+    let lastScroll: { input: Record<string, unknown>; at: number } | null = null
     let closed = false
+
+    /**
+     * The timing log (decisions §100.9): the turn now running, the one before it (finished
+     * at this request), and the newest picture the model was given. Times only.
+     */
+    let turnNo = 0
+    let turnClock: TurnClock | null = null
+    let lastClock: TurnClock | null = null
+    let latestPicture: { takenAt: number; changedAt: number[] } | null = null
+    const pictureTakenAt = (): number | null => latestPicture?.takenAt ?? null
+    function writeTimes(clock: TurnClock | null, nextRequestAt: number | null): void {
+      if (!clock || !deps.timings) return
+      try {
+        const rows = clock.finish(taskId, nextRequestAt, latestPicture?.changedAt ?? [])
+        if (rows.length) deps.timings.add(rows)
+      } catch (error) {
+        log.capture('runtime', error, { taskId, part: 'timing log' })
+      }
+    }
+    /** Turns in a row whose every computer step was refused (freefall #1226): three stop the run. */
+    let refusedTurns = 0
+    function countRefused(outcomes: CallOutcome[]): boolean {
+      if (!outcomes.length) return false
+      if (outcomes.some((o) => o.status === 'done')) refusedTurns = 0
+      else if (outcomes.every((o) => o.status === 'refused')) refusedTurns++
+      return refusedTurns >= REFUSED_TURNS
+    }
 
     function tellSaid(all = false): void {
       // In the order they were said; one whose call is still running waits for the next step.
@@ -627,7 +663,12 @@ export function createRuntime(deps: {
         cancelTask(taskId)
         return true
       }
-      const what = phrase.kind === 'again' ? lastPhrase : phrase.call
+      const what =
+        phrase.kind === 'again'
+          ? lastPhrase
+          : phrase.kind === 'more'
+            ? littleMore(lastScroll, Date.now())
+            : phrase.call
       if (!what) return false
       lastPhrase = what
       const call: ToolCall = {
@@ -647,6 +688,10 @@ export function createRuntime(deps: {
 
     function finish(status: Task['status'], note: string | null): void {
       closed = true
+      // The last turn's times: there is no next picture.
+      writeTimes(lastClock, null)
+      writeTimes(turnClock, null)
+      lastClock = turnClock = null
       instants.delete(taskId)
       tellSaid(true)
       store.updateTask(taskId, {
@@ -857,6 +902,12 @@ export function createRuntime(deps: {
         !shownOnly
       )
         turnActs.push({ call, outcome })
+      if (outcome.status === 'done' && call.name === 'computer_scroll')
+        lastScroll = { input: { ...call.input }, at: Date.now() }
+      // When the newest picture was taken and the screen last changed: times only (§100.9).
+      const seen = outcome.status === 'done' ? outcome.pictures?.[0] : undefined
+      if (seen && typeof seen.takenAt === 'number')
+        latestPicture = { takenAt: seen.takenAt, changedAt: seen.changedAt ?? [] }
       if (outcome.status === 'done' && call.name === 'computer_plan') {
         const apps = call.input['apps']
         planSaid = `${String(call.input['plan'] ?? '')}\nApps: ${Array.isArray(apps) ? apps.join(', ') : ''}`
@@ -883,6 +934,22 @@ export function createRuntime(deps: {
         store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
       }
       return outcome
+    }
+
+    /** Three turns in a row did nothing: every computer step was refused (freefall #1226). */
+    function stopRefused(): void {
+      store.log({
+        taskId,
+        kind: 'refused',
+        agent: agentName,
+        model: null,
+        tool: null,
+        summary: REFUSED_TURNS_NOTE,
+        costUsd: 0,
+        approvedBy: null
+      })
+      store.addMessage(taskId, { role: 'assistant', text: REFUSED_TURNS_NOTE })
+      finish('stopped', REFUSED_TURNS_NOTE)
     }
 
     /** The answer to a call, as the conversation keeps it. `note`: said before the tool's own words. */
@@ -1100,15 +1167,25 @@ export function createRuntime(deps: {
         let lineLoop: string | null = null
         let lineFailed = false
         const lineId = (): string => `line_${randomUUID().replace(/-/g, '')}`
+        // The timing log (decisions §100.9): the turn before ends with this request.
+        const requestAt = Date.now()
+        if (desktopCapUsd !== null && !guide) {
+          writeTimes(lastClock, requestAt)
+          lastClock = null
+          turnClock = new TurnClock(++turnNo, pictureTakenAt(), requestAt)
+        }
+        const clock = turnClock
         const lines = byLines
           ? createLineTurn({
-              async run(lineCall) {
+              onLine: (entry) => clock?.line(entry.n, entry.call?.name, Date.now()),
+              async run(lineCall, entry) {
                 if (signal.aborted) return false
                 const call: ToolCall = { id: lineId(), ...lineCall }
                 lineLoop ??= meter.onToolCall(call)
                 const outcome: CallOutcome = lineLoop
                   ? { status: 'refused', output: 'Not run: the task was stopped.' }
                   : await executeCall(call, usedModel)
+                clock?.ran(entry.n, Date.now())
                 ran.push({ call, outcome })
                 if (outcome.status !== 'done') lineFailed = true
                 // A refusal, a failure or any card ends the turn: the screen isn't what the
@@ -1142,10 +1219,14 @@ export function createRuntime(deps: {
             pictures: picturesFor(taskId, messages),
             tools: specs,
             signal,
+            onHeaders: () => clock?.headers(Date.now()),
             onText: (text, at) => {
               emit({ type: 'delta', taskId, text })
               streamed += text
+              const now = Date.now()
+              clock?.textIn(text, now)
               lines?.feed(text, at)
+              clock?.textDone(text, now)
             }
           })
         } catch (error) {
@@ -1247,6 +1328,10 @@ export function createRuntime(deps: {
           const said = lineSummary(report)
           const finished = report.mode === 'lines' && report.done !== null
           const lastRan = ran[ran.length - 1]
+          // The turn is over: nothing it held stays held (decisions §100.11).
+          if (ran.length) await permissions.computerLetGo(taskId)
+          // Every line refused, three turns in a row: the run stops (freefall #1226).
+          const stuck = countRefused(ran.map((r) => r.outcome))
           if (
             !finished &&
             !signal.aborted &&
@@ -1302,6 +1387,9 @@ export function createRuntime(deps: {
             if (report.done) store.addMessage(taskId, { role: 'assistant', text: report.done })
             return finish('done', null)
           }
+          lastClock = turnClock
+          turnClock = null
+          if (stuck) return stopRefused()
           lastFailed = lineFailed
           continue
         }
@@ -1323,6 +1411,9 @@ export function createRuntime(deps: {
         let stepFailed = false
         // The screen isn't what the model planned on once a desktop action failed (§89.7).
         let computerFailed = false
+        /** This reply's computer steps, as they went: for the three refused turns (freefall #1226). */
+        const computerOutcomes: CallOutcome[] = []
+        const repliedAt = Date.now()
         /** The desktop helper can't be used at all: the one sentence that says so (decisions §99). */
         let noDesktop: string | null = null
         for (const call of result.toolCalls) {
@@ -1371,7 +1462,11 @@ export function createRuntime(deps: {
             })
             continue
           }
+          const index = result.toolCalls.indexOf(call) + 1
+          clock?.call(index, call.name, repliedAt)
           const outcome = await executeCall(call, usedModel)
+          clock?.ran(index, Date.now())
+          if (call.name.startsWith('computer_')) computerOutcomes.push(outcome)
           if (outcome.status !== 'done') stepFailed = true
           if (outcome.status !== 'done' && call.name.startsWith('computer_')) {
             computerFailed = true
@@ -1379,6 +1474,10 @@ export function createRuntime(deps: {
           }
           answerCall(call, outcome)
         }
+        // The reply is over: nothing it held stays held (decisions §100.11).
+        if (computerOutcomes.length) await permissions.computerLetGo(taskId)
+        lastClock = turnClock
+        turnClock = null
         if (noDesktop && !loop && !signal.aborted) {
           // No silent fallback: the task ends on the plain sentence, in the chat and the log.
           store.addMessage(taskId, { role: 'assistant', text: noDesktop })
@@ -1408,6 +1507,7 @@ export function createRuntime(deps: {
           })
           return finish('stopped', loop)
         }
+        if (desktopCapUsd !== null && countRefused(computerOutcomes)) return stopRefused()
       }
     } catch (error) {
       if (signal.aborted) return finish('stopped', 'You stopped this task.')
