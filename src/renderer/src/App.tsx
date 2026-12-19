@@ -9,6 +9,7 @@ import type {
   AgentDef,
   ApprovalAnswer,
   CloudModel,
+  Effort,
   EngineState,
   Estimate,
   LocalModel,
@@ -19,7 +20,7 @@ import type {
 import { connect, type EngineClient } from './engine'
 import { initialState, reducer } from './state'
 import { TaskView } from './TaskView'
-import { folderName, modelName } from './format'
+import { folderName } from './format'
 import { stateOf } from './avatar/look'
 import { Eyes, Icon, type EyesState } from './ui'
 import { LeaseWarning, LockScreen } from './Account'
@@ -67,11 +68,13 @@ import type { ScreenPicture, TeamsView } from '../../preload/index.d'
 import { MediaModelsView } from './Media'
 import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
-import { contextUse, folderOf } from './layout-lib'
+import { contextUse, folderOf, handOverOf } from './layout-lib'
 import { ContextMeter } from './ContextMeter'
 import { compactBrief } from './context-lib'
 import { ComputerUsePanel } from './ComputerUsePanel'
-import { AvatarPickerButton } from './AvatarBuilder'
+import { AvatarPickerButton, ChatAvatar } from './AvatarBuilder'
+import { useAvatars } from './avatar/avatars-client'
+import { AgentMenu, AskMenu, EffortMenu, EnvironmentMenu, ModelMenu } from './ChatControls'
 import { RightPanel } from './RightPanel'
 import { AutomationsPanel } from './AutomationsCalendar'
 import { defaultSlot } from './calendar-lib'
@@ -198,6 +201,11 @@ function App(): React.JSX.Element {
   // The team (4.2): agents in the sidebar under their teams; the one a new task goes to.
   const [agents, setAgents] = useState<AgentDef[]>([])
   const [agentName, setAgentName] = useState('Titan')
+  // The next chat's effort and set of folders (decisions §102.1, §102.2); a chat keeps its own.
+  const [effort, setEffort] = useState<Effort | null>(null)
+  const [envId, setEnvId] = useState<string | null>(null)
+  // The icon each agent wears (decisions §102.6), for the agent menu.
+  const { agentAvatar } = useAvatars(api)
   /** The agent whose page sent the user to Automations (a schedule or trigger for it, 4.1). */
   const [automateAgent, setAutomateAgent] = useState<string | null>(null)
   // Automations' calendar (decisions §86.6): shared by its list panel and its sheet.
@@ -690,7 +698,11 @@ function App(): React.JSX.Element {
           ...(shots.length ? { pictures: shots } : {}),
           ...(withAi ? { free: false } : {}),
           mode: guide ? 'guide' : research || /^research\b/i.test(message) ? 'research' : 'normal',
-          agent: agentName
+          agent: agentName,
+          ...(effort ? { effort } : {}),
+          ...(envId && state.engine?.environments?.some((e) => e.id === envId)
+            ? { environment: envId }
+            : {})
         })
         setResearch(false)
         setGuide(false)
@@ -936,6 +948,28 @@ function App(): React.JSX.Element {
       </button>
     </>
   )
+  // Titan handed this chat to another agent (decisions §102.3): said above the message box
+  // for as long as that agent has it, with the way back.
+  const handedOverByAgent = task ? handOverOf(task, detail?.activity ?? []) : null
+  /** Give the chat back to Titan; a working task is stopped first (the engine switches only a still one). */
+  const switchBack = async (id: string): Promise<void> => {
+    const c = client.current
+    if (!c) return
+    try {
+      if (busy) await c.send('POST', `/v1/tasks/${id}/cancel`)
+      for (let tries = 0; ; tries++) {
+        try {
+          await c.send('PUT', `/v1/tasks/${id}/agent`, { agent: 'Titan' })
+          return
+        } catch (error) {
+          if (tries >= 20) throw error
+          await new Promise((r) => setTimeout(r, 200))
+        }
+      }
+    } catch (error) {
+      fail(error)
+    }
+  }
   const startWith = (name: string): void => {
     setAgentName(name)
     dispatch({ type: 'view', view: { kind: 'start' } })
@@ -1105,6 +1139,9 @@ function App(): React.JSX.Element {
             tasks={state.tasks}
             approvals={state.approvals}
             lastTexts={state.lastTexts}
+            usage={state.usage}
+            cloud={state.cloud}
+            engine={engine}
             folders={engine.folders}
             colorOf={colorOf}
             client={api}
@@ -1569,6 +1606,29 @@ function App(): React.JSX.Element {
                   onStop={stopReading}
                 />
               )}
+              {task && handedOverByAgent && (
+                <div className="handover" role="status">
+                  <ChatAvatar
+                    avatar={agentAvatar(task.agent)}
+                    agent={task.agent}
+                    agentColor={colorOf(task.agent)}
+                  />
+                  <p className="handover-text">
+                    <strong>{task.agent} has this chat now.</strong> {handedOverByAgent.summary}
+                  </p>
+                  <button
+                    className="btn"
+                    title={
+                      busy
+                        ? `Stops ${task.agent} and gives the chat back to Titan`
+                        : 'Titan takes the chat back; it asks again before changes'
+                    }
+                    onClick={() => void switchBack(task.id)}
+                  >
+                    {busy ? 'Stop and switch back to Titan' : 'Switch back to Titan'}
+                  </button>
+                </div>
+              )}
               {task && !busy && task.status === 'done' && api && (
                 <TaskLearn
                   key={task.id}
@@ -1838,17 +1898,13 @@ function App(): React.JSX.Element {
               </div>
               <div className="composer-bar" aria-label="Chat settings">
                 {!task && (
-                  <label className="chip">
-                    <Eyes name={agentName} color={colorOf(agentName)} state="idle" size="chip" />
-                    <span className="sr">Agent</span>
-                    <select value={agentName} onChange={(e) => setAgentName(e.target.value)}>
-                      {(agents.length ? agents : [{ name: 'Titan', id: 'titan' }]).map((a) => (
-                        <option key={a.id} value={a.name}>
-                          {a.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <AgentMenu
+                    agents={agents}
+                    value={agentName}
+                    colorOf={colorOf}
+                    faceOf={agentAvatar}
+                    onChoose={setAgentName}
+                  />
                 )}
                 {task && (
                   <span className="chip chip-static chip-agent">
@@ -1859,31 +1915,58 @@ function App(): React.JSX.Element {
                       agentColor={colorOf(task.agent)}
                       state={stateOf(task.status)}
                     />
-                    {task.agent}
+                    {task.parentId || task.mode === 'guide' ? (
+                      task.agent
+                    ) : (
+                      <AgentMenu
+                        agents={agents}
+                        value={task.agent}
+                        colorOf={colorOf}
+                        faceOf={agentAvatar}
+                        note={busy ? 'Stop the task to change its agent' : undefined}
+                        onChoose={(name) =>
+                          void api
+                            ?.send('PUT', `/v1/tasks/${task.id}/agent`, { agent: name })
+                            .catch(fail)
+                        }
+                      />
+                    )}
                   </span>
                 )}
-                <label className="chip">
-                  <span className="sr">Model</span>
-                  <select
-                    value={model ?? ''}
-                    onChange={(e) =>
-                      e.target.value === 'more'
-                        ? dispatch({ type: 'view', view: { kind: 'models' } })
-                        : chooseModel(e.target.value)
-                    }
-                  >
-                    {!model && <option value="">Choose a model</option>}
-                    {model && !ready.some((m) => `local:${m.id}` === model) && (
-                      <option value={model}>{modelName(model, engine)}</option>
-                    )}
-                    {ready.map((m) => (
-                      <option key={m.id} value={`local:${m.id}`}>
-                        {m.name} · local
-                      </option>
-                    ))}
-                    <option value="more">More models…</option>
-                  </select>
-                </label>
+                <ModelMenu
+                  model={model}
+                  engine={engine}
+                  cloud={state.cloud}
+                  own={state.own}
+                  onChoose={chooseModel}
+                  onMore={() => dispatch({ type: 'view', view: { kind: 'models' } })}
+                />
+                <EffortMenu
+                  value={task ? (task.effort ?? null) : effort}
+                  note={busy ? 'Stop the task to change this' : undefined}
+                  onChoose={(next) => {
+                    if (!task) return setEffort(next)
+                    void api
+                      ?.send('PUT', `/v1/tasks/${task.id}/choices`, { effort: next })
+                      .catch(fail)
+                  }}
+                />
+                {!(task && task.parentId) && (
+                  <EnvironmentMenu
+                    client={api}
+                    folders={engine.folders}
+                    environments={engine.environments ?? []}
+                    value={task ? (task.environment ?? null) : envId}
+                    note={busy ? 'Stop the task to change its folders' : undefined}
+                    onChoose={(next) => {
+                      if (!task) return setEnvId(next)
+                      void api
+                        ?.send('PUT', `/v1/tasks/${task.id}/choices`, { environment: next })
+                        .catch(fail)
+                    }}
+                    onProblem={fail}
+                  />
+                )}
                 {freeNow ? (
                   <button
                     className={withAi ? 'chip' : 'chip chip-on'}
@@ -1902,14 +1985,16 @@ function App(): React.JSX.Element {
                 ) : null}
                 <span className="spacer" />
                 {model && estimate && (!freeNow || withAi) && (
-                  <span className="cost mono">{estimate.label}</span>
+                  <span className="cost">{estimate.label}</span>
                 )}
-                <span
-                  className="chip chip-static chip-ask"
-                  title="Agents ask before they change files, run commands, send or pay. “Always in this task” on a card lets one kind of step through for that task."
-                >
-                  <Icon name="lock" /> <span className="chip-words">Asks before changes</span>
-                </span>
+                <AskMenu
+                  client={api}
+                  changed={view.kind === 'task' ? view.id : view.kind}
+                  onSettings={() =>
+                    dispatch({ type: 'view', view: { kind: 'settings', page: 'protections' } })
+                  }
+                  onProblem={fail}
+                />
               </div>
             </div>
           )}
@@ -1922,6 +2007,9 @@ function App(): React.JSX.Element {
             cloud={state.cloud}
             detail={detail}
             parts={parts}
+            agents={agents}
+            colorOf={colorOf}
+            agentsUsed={detail ? (state.usage[detail.task.id]?.agents ?? []) : []}
             artifactId={state.artifact}
             artifactsChanged={state.changed.artifacts ?? 0}
             tab={state.rightTab}

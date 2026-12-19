@@ -168,4 +168,34 @@ export const agentCreate = defineTool<Record<string, unknown>>({
   }
 })
 
-export const agentTools = [agentDelegate, agentCreate]
+export const agentHandOver = defineTool<{ agent: string; why: string }>({
+  name: 'agent_hand_over',
+  description: [
+    'Hand this whole chat to another agent when the request is plainly that specialist’s job (research to the researcher, a post to the marketing agent…). The agent takes over from the next step with its own tools and approvals and sees the whole conversation; the user sees the switch and can switch back.',
+    'Use it before you start on the work, at most once. For a task with separate parts for different agents use agent_delegate instead; do everyday requests yourself.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      agent: { type: 'string', description: 'The agent’s name, from the list you were given.' },
+      why: { type: 'string', description: 'One short sentence the user reads: why this agent.' }
+    },
+    required: ['agent', 'why']
+  },
+  risk: 'read',
+  permissions: { team: 'delegate' },
+  describe: (input) => `Hand this chat to ${String(input.agent ?? 'another agent')}`,
+  async run(input, ctx) {
+    const agent = String(input.agent ?? '').trim()
+    const why = String(input.why ?? '').trim()
+    if (!agent) throw new AgentError('Say which agent.')
+    if (why.length < 3) throw new AgentError('Say in one sentence why, for the user.')
+    const name = ctx.team.handOver(agent, why)
+    return {
+      output: `This chat is now ${name}'s. Stop here: ${name} carries on from the next step.`,
+      summary: `Handed this chat to ${name}: ${why.slice(0, 160)}`
+    }
+  }
+})
+
+export const agentTools = [agentDelegate, agentCreate, agentHandOver]

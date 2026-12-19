@@ -1,0 +1,639 @@
+/*
+ * Menus and lists everywhere (decisions §102.4, §102.5), loaded last.
+ *
+ * 1. One rule for rows in every menu and list: a row is short (28px for one line), has a
+ *    2px gap to the next one, and its hover and chosen backgrounds never touch.
+ * 2. The chat's own menus under the message box (ChatControls.tsx).
+ * 3. One font: everything is in the app's font. The fixed-width font is only for code,
+ *    file contents and keys.
+ * 4. One hover effect on a button.
+ */
+
+/* ---------- 1. rows in menus and lists ---------- */
+:root {
+  --row-h: 28px;
+  --row-gap: 2px;
+  --row-radius: 7px;
+}
+.menu,
+.pick-list,
+.pick-group,
+.av-pop-list {
+  gap: var(--row-gap);
+}
+.menu > button {
+  display: flex;
+  align-items: center;
+  min-height: var(--row-h);
+  padding: 3px 10px;
+  border-radius: var(--row-radius);
+}
+.menu > button .icon {
+  margin-right: 8px;
+}
+select::picker(select) {
+  padding: 4px;
+}
+select option {
+  min-height: var(--row-h);
+  border-radius: var(--row-radius);
+}
+/* The open list is a block box: the gap is a margin between rows, none before the first. */
+select option + option,
+select optgroup option + option {
+  margin-top: var(--row-gap);
+}
+.av-pop-item,
+.av-pop-build {
+  height: 32px;
+  border-radius: var(--row-radius);
+}
+.palette-hit + .palette-hit {
+  margin-top: var(--row-gap);
+}
+
+/* ---------- 2. the chat's menus ---------- */
+.pick-wrap {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+.chip-menu {
+  max-width: 220px;
+}
+.chip-menu .chip-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chip-menu.open {
+  background: var(--hover);
+  color: var(--ink);
+}
+.chip-caret {
+  display: inline-flex;
+  margin-left: -2px;
+  color: var(--faint);
+}
+.chip-caret .icon {
+  width: 12px;
+  height: 12px;
+  transition: rotate 0.2s var(--ease);
+}
+.chip-menu.open .chip-caret .icon {
+  rotate: 180deg;
+}
+.chip-agent .chip-menu {
+  padding-left: 2px;
+}
+/* In a chat the face is its own button (the chat's avatar): the menu shows the name only. */
+.chip-agent .chip-menu > .eyes,
+.chip-agent .chip-menu > .av-face {
+  display: none;
+}
+.vendor-mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 5px;
+  font: 700 9px/1 var(--font);
+  letter-spacing: -0.02em;
+}
+.pick {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  left: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 5px;
+  border-radius: 14px;
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow:
+    var(--raised),
+    0 18px 40px -22px rgb(0 0 0 / 0.3);
+  color: var(--ink);
+  font-size: 13px;
+  white-space: normal;
+  transform-origin: bottom left;
+  animation: pick-in 0.22s var(--spring) backwards;
+}
+.pick-wide {
+  width: 320px;
+}
+.pick-right {
+  left: auto;
+  right: 0;
+  transform-origin: bottom right;
+}
+@keyframes pick-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+}
+.pick-head {
+  margin: 0;
+  padding: 6px 9px 4px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.pick-list {
+  display: flex;
+  flex-direction: column;
+  max-height: min(320px, 46vh);
+  overflow-y: auto;
+}
+.pick-group {
+  display: flex;
+  flex-direction: column;
+}
+.pick-line {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  border-radius: var(--row-radius);
+}
+.pick-line:hover,
+.pick-line:focus-within {
+  background: var(--hover);
+}
+.pick-line.on {
+  background: var(--sel);
+}
+.pick-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex: 1;
+  min-width: 0;
+  min-height: var(--row-h);
+  padding: 4px 9px;
+  border-radius: var(--row-radius);
+  color: var(--soft);
+  text-align: left;
+}
+.pick-row:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.pick-row:focus-visible,
+.pick-foot:focus-visible,
+.pick-edit:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pick-line.on .pick-row {
+  color: var(--ink);
+}
+.pick-lead {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  color: var(--muted);
+}
+.pick-lead .icon {
+  width: 15px;
+  height: 15px;
+}
+.pick-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.pick-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pick-line.on .pick-name {
+  font-weight: 500;
+}
+.pick-detail {
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.pick-tag {
+  flex: none;
+  max-width: 96px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--faint);
+}
+.pick-check {
+  display: inline-flex;
+  flex: none;
+  color: var(--accent-deep);
+}
+.pick-check .icon {
+  width: 15px;
+  height: 15px;
+}
+.pick-edit {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  border-radius: var(--row-radius);
+  color: var(--faint);
+}
+.pick-edit:hover {
+  color: var(--ink);
+  background: var(--hover);
+}
+.pick-edit .icon {
+  width: 14px;
+  height: 14px;
+}
+.pick-note,
+.pick-error {
+  margin: 0;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+.pick-error {
+  color: var(--bad-ink);
+}
+.pick-foot {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--row-h);
+  margin-top: var(--row-gap);
+  padding: 4px 9px;
+  border-radius: var(--row-radius);
+  color: var(--soft);
+  text-align: left;
+}
+.pick-list + .pick-foot,
+.pick-note + .pick-foot {
+  margin-top: 5px;
+  position: relative;
+}
+.pick-list + .pick-foot::before,
+.pick-note + .pick-foot::before {
+  content: '';
+  position: absolute;
+  inset: -3px 4px auto;
+  border-top: 1px solid var(--line);
+}
+.pick-foot:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.pick-foot .icon {
+  width: 15px;
+  height: 15px;
+  margin: 0 2.5px;
+  color: var(--muted);
+}
+.pick-search,
+.pick-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  margin: 1px 1px 5px;
+  padding: 0 9px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--white);
+}
+.pick-search:focus-within,
+.pick-field:focus-within {
+  border-color: var(--accent);
+}
+.pick-search .icon {
+  width: 14px;
+  height: 14px;
+  color: var(--faint);
+}
+.pick-search input,
+.pick-field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: 13px var(--font);
+  color: var(--ink);
+}
+.pick-form {
+  display: flex;
+  flex-direction: column;
+}
+.pick-checks {
+  max-height: min(220px, 34vh);
+}
+.pick-check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--row-h);
+  padding: 4px 9px;
+  border-radius: var(--row-radius);
+  cursor: pointer;
+}
+.pick-check-row:hover {
+  background: var(--hover);
+}
+.pick-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 4px 3px;
+}
+.pick-actions .btn {
+  min-height: 28px;
+}
+.btn-quiet-danger {
+  color: var(--bad-ink);
+}
+.chip-ask.warn .chip-menu {
+  color: var(--bad-ink);
+}
+/* The row narrows with the right panel open: words go before the menus do. */
+@container (max-width: 640px) {
+  .pick-effort .chip-words,
+  .pick-env .chip-words {
+    display: none;
+  }
+}
+@container (max-width: 480px) {
+  .chip-ask .chip-words {
+    display: none;
+  }
+  .chip-menu {
+    max-width: 130px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pick {
+    animation: none;
+  }
+}
+
+/* ---------- 3. one font ---------- */
+/*
+ * `.mono` used to switch small labels (a cost, a percentage, a model's id, a file's name)
+ * to the fixed-width font, so the same row showed two fonts. Those are words and numbers
+ * like any other: the app's font, with figures of one width so columns still line up.
+ */
+.mono,
+.cost,
+.step-state,
+.team-count {
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+}
+.mono {
+  font-size: 12px;
+}
+.step-state,
+.team-count {
+  font-size: 11.5px;
+}
+/* Code, file contents and what you type as code keep the fixed-width font. */
+pre.mono,
+code.mono,
+textarea.mono,
+input.mono,
+.field textarea.mono,
+.vt-field input.mono {
+  font-family: var(--mono);
+}
+
+/* ---------- 4. one hover effect ---------- */
+/*
+ * A button is one target: the icon inside it never answers the pointer by itself (no
+ * second tooltip, no second hover), and it moves once when the button is entered, not
+ * again each time the pointer crosses from the button's edge onto the icon.
+ */
+button .icon,
+[role='button'] .icon,
+[role='tab'] .icon,
+label.chip .icon,
+a .icon {
+  pointer-events: none;
+}
+/* A raised button already lifts: its icon stays still, so there is one movement. */
+@media (hover: hover) and (pointer: fine) {
+  :is(.btn-primary, .send, .pill-accent):hover .icon[data-motion],
+  :is(.btn-primary, .send, .pill-accent):hover .icon[data-motion='redraw'] path {
+    animation: none;
+  }
+}
+
+/* ---------- a chat's usage, in the list (decisions §102.9) ---------- */
+.chat-use {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 1px;
+  font-size: 11.5px;
+  line-height: 16px;
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.chat-use > span {
+  flex: none;
+}
+.chat-ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.chat-ctx .ctx-ring {
+  width: 12px;
+  height: 12px;
+}
+.chat-ctx .ctx-ring circle {
+  stroke-width: 3;
+}
+.chat-use > .chat-use-model {
+  flex: 0 100 auto;
+}
+.chat-use > .chat-use-agents {
+  flex: 0 1 auto;
+}
+.chat-use > .chat-use-model,
+.chat-use > .chat-use-agents {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-use > .chat-use-agents {
+  margin-left: auto;
+  color: var(--muted);
+}
+
+/* ---------- the agents in a chat, in the right panel (decisions §102.6) ---------- */
+.info-agents {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+}
+.info-agent {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 2px 0;
+}
+.info-agent .av-trigger {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  flex: none;
+}
+.info-agent-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.info-agent-name {
+  font-size: 13px;
+  color: var(--ink);
+}
+.info-agent-role {
+  font-size: 11.5px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.info-agents-hint {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+}
+
+/* ---------- Titan handed the chat to another agent (decisions §102.3) ---------- */
+.handover {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 2px 8px;
+  padding: 8px 10px 8px 12px;
+  border: 1px solid var(--tint-line, var(--line));
+  border-radius: 14px;
+  background: var(--tint);
+  animation: pick-in 0.3s var(--spring) backwards;
+}
+.handover-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: var(--soft);
+}
+.handover-text strong {
+  color: var(--ink);
+  font-weight: 600;
+}
+.handover .btn {
+  flex: none;
+}
+.approval-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.approval-actions {
+  flex-wrap: wrap;
+}
+
+/* ---------- Settings → Sound: which areas make a sound (decisions §102.8) ---------- */
+.sound-areas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 8px 0 0 22px;
+  padding: 0;
+  border: 0;
+}
+.sound-areas legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+.sound-area {
+  font-size: 13px;
+}
+.rd-record-go .icon {
+  rotate: -90deg;
+}
+.pick-check-row .pick-detail {
+  display: block;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* The agent's name is never cut before the other chips give way. */
+.chip-agent,
+.chip-agent .pick-wrap,
+.pick-agent {
+  flex: none;
+}
+.chip-agent .chip-menu,
+.pick-agent .chip-menu {
+  max-width: 180px;
+}
+.pick-model {
+  flex: 0 1 auto;
+}
+@container (max-width: 560px) {
+  .chip-ask .chip-words {
+    display: none;
+  }
+}
+
+/* ---------- the message box floats over the chat ---------- */
+/*
+ * The chat scrolls under the message box. Its settings row has no box of its own, so the
+ * chat's text used to show through it: the sheet's colour now fades in behind the box and
+ * is solid behind the row.
+ */
+.composer::before {
+  content: '';
+  position: absolute;
+  inset: 28px -20px -16px;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent, var(--white) 36px);
+}
+/* The row narrows with the right panel open: every chip but the model keeps its width. */
+.composer-bar .pick-wrap {
+  flex: none;
+}
+.composer-bar .pick-model {
+  flex: 0 1 auto;
+  min-width: 56px;
+}
+@container (max-width: 700px) {
+  .composer-bar .cost {
+    display: none;
+  }
+}

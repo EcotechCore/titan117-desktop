@@ -453,7 +453,16 @@ export interface ComputerHost {
  * `always`: not a protection, the user has to do something themself.
  */
 export type ComputerCardKind =
-  'plan' | 'final' | 'loss' | 'pause' | 'wait' | 'do-it' | 'app' | 'always'
+  | 'plan'
+  | 'final'
+  | 'loss'
+  | 'pause'
+  | 'wait'
+  | 'do-it'
+  | 'app'
+  | 'always'
+  /** Not a protection either: the user's own turn in Titan's browser (decisions §102.7). */
+  | 'user'
 
 /** An app as Settings shows it. */
 export type OpenApp = ComputerAppView

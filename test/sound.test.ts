@@ -62,17 +62,82 @@ const approval = (id: string): never =>
   ({ type: 'approval', approval: { id, taskId: 't', status: 'pending' } }) as never
 
 describe('sound settings', () => {
-  it('starts with actions off and task sounds on', async () => {
+  const ALL = {
+    sidebar: true,
+    chat: true,
+    panel: true,
+    toolbar: true,
+    settings: true,
+    screens: true
+  }
+
+  it('starts with sound on actions and tasks, in every area (decisions §102.8)', async () => {
     const { readSoundSettings } = await import('../src/renderer/src/sound')
-    expect(readSoundSettings()).toEqual({ actions: false, tasks: true, style: 'soft', volume: 0.7 })
+    expect(readSoundSettings()).toEqual({
+      actions: true,
+      areas: ALL,
+      tasks: true,
+      style: 'soft',
+      volume: 0.7
+    })
   })
 
-  it('ignores hand-edited nonsense', async () => {
-    store.set('titan117.sound', JSON.stringify({ actions: 'yes', style: 'loud', volume: 9 }))
+  it('keeps what was chosen before areas existed, and ignores hand-edited nonsense', async () => {
+    // Someone who had switched action sounds off keeps them off.
+    store.set('titan117.sound', JSON.stringify({ actions: false, tasks: true }))
     const { readSoundSettings } = await import('../src/renderer/src/sound')
-    expect(readSoundSettings()).toEqual({ actions: false, tasks: true, style: 'soft', volume: 1 })
-    store.set('titan117.sound', '{not json')
     expect(readSoundSettings().actions).toBe(false)
+    expect(readSoundSettings().areas).toEqual(ALL)
+    store.set(
+      'titan117.sound',
+      JSON.stringify({ actions: 'yes', style: 'loud', volume: 9, areas: { chat: false, panel: 0 } })
+    )
+    expect(readSoundSettings()).toEqual({
+      actions: true,
+      areas: { ...ALL, chat: false },
+      tasks: true,
+      style: 'soft',
+      volume: 1
+    })
+    store.set('titan117.sound', '{not json')
+    expect(readSoundSettings().areas).toEqual(ALL)
+  })
+
+  it('knows which area a button is in', async () => {
+    const { soundAreaOf } = await import('../src/renderer/src/sound')
+    const inside =
+      (...found: string[]) =>
+      (selector: string) =>
+        found.some((f) => selector.split(', ').includes(f))
+    expect(soundAreaOf(inside('.rail'))).toBe('sidebar')
+    expect(soundAreaOf(inside('.side'))).toBe('sidebar')
+    expect(soundAreaOf(inside('.composer'))).toBe('chat')
+    expect(soundAreaOf(inside('.right'))).toBe('panel')
+    expect(soundAreaOf(inside('.toolbar'))).toBe('toolbar')
+    expect(soundAreaOf(inside('.settings-page'))).toBe('settings')
+    // Settings' own list is in the sidebar; a dialog over everything is "other screens".
+    expect(soundAreaOf(inside('.side', '.settings-page'))).toBe('sidebar')
+    expect(soundAreaOf(inside())).toBe('screens')
+  })
+
+  it('an area switched off is quiet, the others still sound', async () => {
+    const sound = await import('../src/renderer/src/sound')
+    sound.actionSound('tap', 'chat')
+    const once = played.length
+    expect(once).toBeGreaterThan(0)
+    sound.saveSoundSettings({
+      ...sound.readSoundSettings(),
+      areas: { ...sound.readSoundSettings().areas, chat: false }
+    })
+    sound.actionSound('tap', 'chat')
+    expect(played.length).toBe(once)
+    sound.actionSound('tap', 'sidebar')
+    expect(played.length).toBeGreaterThan(once)
+    // Everything off: no area sounds.
+    sound.saveSoundSettings({ ...sound.readSoundSettings(), actions: false })
+    const before = played.length
+    sound.actionSound('tap', 'sidebar')
+    expect(played.length).toBe(before)
   })
 })
 

@@ -310,10 +310,8 @@ describe('rolling backups (decisions §85)', () => {
     // As if this database came from the version before the last change to the tables.
     const { user_version } = db.prepare('pragma user_version').get() as { user_version: number }
     db.exec(
-      `drop table step_records; drop table step_notes;
-       alter table recipes drop column request; alter table recipes drop column ai_ms;
-       alter table recipes drop column recording; alter table recipes drop column auto;
-       alter table recipe_runs drop column ms; pragma user_version = ${user_version - 1}`
+      `alter table tasks drop column effort; alter table tasks drop column environment;
+       pragma user_version = ${user_version - 1}`
     )
     close(db)
     const again = openDataDb(dir, () => T0)

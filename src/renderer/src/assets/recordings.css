@@ -15,28 +15,96 @@
 .rd-panel .panel-title {
   margin: 4px 8px 10px;
 }
-.btn.rd-record {
-  height: 36px;
-  border-radius: 11px;
-  margin: 0 2px;
-  justify-content: center;
-  gap: 8px;
+/*
+ * Record your steps (decisions §102.5): a quiet card, not a wide coloured bar. The record
+ * dot is the only colour; the card lifts a little under the pointer. While recording, the
+ * dot breathes and the card says how many steps it has seen.
+ */
+.rd-record {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: calc(100% - 4px);
+  margin: 0 2px 12px;
+  padding: 9px 10px 9px 9px;
+  border-radius: 14px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--line-faint, var(--line)),
+    0 1px 2px rgb(0 0 0 / 0.05);
+  text-align: left;
+  transition:
+    box-shadow 0.18s var(--press),
+    transform 0.18s var(--press);
 }
-.rd-record .icon {
-  width: 16px;
-  height: 16px;
+.rd-record:hover {
+  box-shadow:
+    0 0 0 1px var(--line),
+    0 10px 22px -14px rgb(0 0 0 / 0.35);
+  transform: translateY(-1px);
 }
-.btn.rd-recording {
+.rd-record:active {
+  transform: translateY(0) scale(0.99);
+}
+.rd-record:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.rd-record[aria-current='page'] {
+  box-shadow:
+    0 0 0 1.5px var(--accent),
+    0 1px 2px rgb(0 0 0 / 0.05);
+}
+.rd-record-badge {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
   background: var(--bad-bg);
-  color: var(--bad-deep);
-  box-shadow: 0 0 0 1px rgba(226, 75, 74, 0.25);
-  font-weight: 600;
+  box-shadow: inset 0 0 0 1px var(--bad-line);
 }
-.rd-panel-help {
-  margin: 8px 10px 12px;
+.rd-record-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--bad);
+  transition: transform 0.25s var(--spring);
+}
+.rd-record:hover .rd-record-dot {
+  transform: scale(1.18);
+}
+.rd-record-text {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+.rd-record-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.rd-record-sub {
   font-size: 12px;
-  line-height: 1.45;
+  line-height: 1.35;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rd-record-go {
+  display: inline-flex;
+  flex: none;
   color: var(--faint);
+}
+.rd-record-go .icon {
+  width: 15px;
+  height: 15px;
+}
+.rd-recording .rd-record-title {
+  color: var(--bad-deep);
 }
 .rd-panel-scroll {
   gap: 2px;

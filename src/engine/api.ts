@@ -80,6 +80,8 @@ import { AutomationError } from './lib/automation/schedule'
 import { MarketingError } from './lib/marketing/brand'
 import type { SetupInterest, SetupState } from '../shared/protocol'
 import { SEARCH_KEY_PROVIDERS, type SearchSettings } from '../shared/protocol'
+import { isEffort, type Effort, type Environment } from '../shared/protocol'
+import { EnvironmentError, isEnvironmentId } from '../shared/environments'
 
 export interface ApiRequest {
   method: string
@@ -275,6 +277,15 @@ export function createApi(deps: {
     update(folder: string): Promise<{ started: boolean }>
     remove(id: string, deleteData: boolean): Promise<void>
     call(id: string, method: string, args: unknown): unknown
+  }
+  /**
+   * Environments (decisions §102.2): named sets of allowed folders. Only the window's
+   * routes make or change one, and only from folders the user already allowed.
+   */
+  environments?: {
+    list(): Environment[]
+    save(id: string | null, input: unknown): Environment
+    remove(id: string): void
   }
   /** Laptop-only categories answered remotely after a second factor (decisions §65.7). */
   /** The protections the user switched on; none by default. */
@@ -1626,6 +1637,24 @@ export function createApi(deps: {
     }
   }
 
+  /** An effort from the window: one of ours, `null` for the model's own, or left out. */
+  function effortOf(body: unknown): Effort | null | undefined {
+    const value = field(body, 'effort')
+    if (value === undefined) return undefined
+    if (value === null || value === '') return null
+    if (!isEffort(value)) throw new ApiError(400, 'BAD_REQUEST', 'Effort is low, medium or high.')
+    return value
+  }
+
+  /** An environment from the window: its id, `null` for every allowed folder, or left out. */
+  function environmentOf(body: unknown): string | null | undefined {
+    const value = field(body, 'environment')
+    if (value === undefined) return undefined
+    if (value === null || value === '') return null
+    if (!isEnvironmentId(value)) throw new ApiError(400, 'BAD_REQUEST', 'Which environment?')
+    return value
+  }
+
   function modelId(value: unknown): string {
     const prefixes = [LOCAL_MODEL_PREFIX, CLOUD_MODEL_PREFIX, ...Object.values(OWN_KEY_PREFIXES)]
     if (typeof value !== 'string' || !prefixes.some((p) => value.startsWith(p)))
@@ -1720,6 +1749,8 @@ export function createApi(deps: {
           localChecking: local.checking(),
           tasks,
           lastTexts: store.lastTexts(tasks.map((t) => t.id)),
+          usage: store.usage(tasks.filter((t) => !t.parentId).map((t) => t.id)),
+          environments: deps.environments?.list() ?? [],
           approvals: store.listApprovals({ status: 'pending' }),
           localModels: await local.list()
         }
@@ -1784,6 +1815,9 @@ export function createApi(deps: {
             // chose to speak goes into its prompt (decisions §100.8).
             {
               desktop: !remote && field(body, 'computer') === true,
+              // Chosen in the chat, at the laptop (decisions §102): never from a paired device.
+              ...(!remote && effortOf(body) ? { effort: effortOf(body) } : {}),
+              ...(!remote && environmentOf(body) ? { environment: environmentOf(body) } : {}),
               ...(spokenLanguage(field(body, 'language'))
                 ? { language: spokenLanguage(field(body, 'language'))!.name }
                 : {})
@@ -1817,7 +1851,8 @@ export function createApi(deps: {
           id,
           field(body, 'text') as string,
           model ? modelId(model) : undefined,
-          pictures
+          pictures,
+          effortOf(body) !== undefined ? { effort: effortOf(body) } : {}
         )
         // Only a task started at the laptop: a paired device's or a chat's words aren't kept.
         const remembered = task.startedFrom ? null : rememberStated(task, field(body, 'text'))
@@ -1828,6 +1863,50 @@ export function createApi(deps: {
       case 'GET tasks/:id/context':
         if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
         return { parts: runtime.contextParts(id) }
+
+      // The chat's own settings (decisions §102): its agent, its effort and its environment,
+      // changed by the user in the window, between turns. No tool and no remote command.
+      case 'PUT tasks/:id/agent': {
+        const agent = field(body, 'agent')
+        if (typeof agent !== 'string' || !agent.trim())
+          throw new ApiError(400, 'BAD_REQUEST', 'Which agent?')
+        return { task: runtime.setAgent(id, agent.trim(), { by: 'user' }) }
+      }
+
+      case 'PUT tasks/:id/choices': {
+        const effort = effortOf(body)
+        const environment = environmentOf(body)
+        return {
+          task: runtime.setChoices(id, {
+            ...(effort !== undefined ? { effort } : {}),
+            ...(environment !== undefined ? { environment } : {})
+          })
+        }
+      }
+
+      // The user wants Titan's browser back while the task waits for them (decisions §102.7).
+      case 'POST tasks/:id/browser': {
+        if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
+        if (!runtime.isRunning(id))
+          throw new ApiError(409, 'CONFLICT', 'This task isn’t waiting in the browser now.')
+        return permissions.showBrowser(id)
+      }
+
+      case 'GET environments':
+        return { environments: need(deps.environments).list() }
+      case 'POST environments':
+      case 'PUT environments/:id':
+        try {
+          const saved = need(deps.environments).save(key === 'POST environments' ? null : id, body)
+          return { environment: saved, environments: need(deps.environments).list() }
+        } catch (error) {
+          if (error instanceof EnvironmentError)
+            throw new ApiError(400, 'BAD_REQUEST', error.message)
+          throw error
+        }
+      case 'DELETE environments/:id':
+        need(deps.environments).remove(id)
+        return { environments: need(deps.environments).list() }
 
       case 'POST tasks/:id/cancel':
         if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')

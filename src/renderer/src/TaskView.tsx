@@ -202,6 +202,20 @@ export function ApprovalCard({
   // A card may name its own two buttons (decisions §92.2: "Go on" and "Stop").
   const buttons = cardButtons(approval.input)
   const preview = client ? previewButton(approval.input) : null
+  // The agent waits while you type in its browser (decisions §102.7): if the browser was
+  // closed by mistake, it comes back from here, on the page it was on.
+  const yourTurn = approval.input.browser === true
+  const [browser, setBrowser] = useState<'idle' | 'opening' | 'open' | string>('idle')
+  const reopen = (): void => {
+    if (!client) return
+    setBrowser('opening')
+    client
+      .send('POST', `/v1/tasks/${approval.taskId}/browser`, {})
+      .then(() => setBrowser('open'))
+      .catch((e: unknown) =>
+        setBrowser(e instanceof Error ? e.message : 'The browser didn’t open.')
+      )
+  }
   // Keys typed before the card opened never answer it (decisions §100.14).
   const cardRef = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -230,7 +244,11 @@ export function ApprovalCard({
   return (
     <div className="approval" role="group" aria-label="Approval needed" ref={cardRef}>
       <p className="approval-q">
-        {approval.risk === 'external' ? 'This always needs your OK:' : 'Allow this?'}
+        {yourTurn
+          ? 'Your turn in the browser:'
+          : approval.risk === 'external'
+            ? 'This always needs your OK:'
+            : 'Allow this?'}
       </p>
       <p className="approval-what">{approval.summary}</p>
       {client && picture && (
@@ -293,10 +311,29 @@ export function ApprovalCard({
             {preview}
           </button>
         )}
+        {yourTurn && client && (
+          <button
+            className="btn"
+            disabled={browser === 'opening'}
+            title="Opens Titan’s browser again on the page it was on, if you closed it."
+            onClick={reopen}
+          >
+            <Icon name="globe" /> Open the browser again
+          </button>
+        )}
         <button className="btn" onClick={() => onAnswer(approval.id, 'deny')}>
           {buttons?.no ?? 'Deny'}
         </button>
       </div>
+      {yourTurn && (
+        <p className="approval-note" role="status">
+          {browser === 'open'
+            ? 'The browser is open. Type what it needs there, then say Done here.'
+            : browser === 'idle' || browser === 'opening'
+              ? 'What you type there stays in the browser: Titan doesn’t see or keep passwords.'
+              : browser}
+        </p>
+      )}
     </div>
   )
 }
@@ -398,7 +435,7 @@ function Reply({
         onClick={() => setOpen(!unfolded)}
       >
         <ChatAvatar
-          avatar={avatarOf(task.id)}
+          avatar={avatarOf(task.id, task.agent)}
           agent={task.agent}
           agentColor={agentColor}
           state={stateOf(task.status)}

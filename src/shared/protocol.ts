@@ -56,8 +56,41 @@ export interface Task {
    * in the user's own apps. The computer tools are always shown; Titan's own browser isn't.
    */
   desktop?: boolean
+  /** How hard the model thinks, chosen in the chat (decisions §102.1); absent: its own default. */
+  effort?: Effort | null
+  /** The environment the task works in (decisions §102.2), by id; absent: every allowed folder. */
+  environment?: string | null
   createdAt: number
   updatedAt: number
+}
+
+/**
+ * How hard a model thinks before it answers (decisions §102.1), for models that can. Chosen
+ * in the chat; `null` leaves the model's own default, which is what every task had before.
+ */
+export const EFFORTS = ['low', 'medium', 'high'] as const
+export type Effort = (typeof EFFORTS)[number]
+
+export function isEffort(value: unknown): value is Effort {
+  return typeof value === 'string' && (EFFORTS as readonly string[]).includes(value)
+}
+
+/**
+ * An environment (decisions §102.2): a named set of folders a chat works in. Its folders are
+ * always folders the user already allowed; a task in an environment may use only those.
+ */
+export interface Environment {
+  id: string
+  name: string
+  folders: string[]
+}
+
+/** What a chat used, for the Chats list (decisions §102.9): sizes and names only. */
+export interface TaskUsage {
+  /** The characters of its messages: four make a token, as the context meter counts. */
+  chars: number
+  /** Every agent that worked in it, parts included, the first one first. */
+  agents: string[]
 }
 
 export interface ToolCall {
@@ -211,6 +244,10 @@ export interface EngineState {
   tasks: Task[]
   /** Each listed task's latest text from you or the agent, for the Chats list (decisions §86.5). */
   lastTexts?: Record<string, string>
+  /** What each listed task used (decisions §102.9). */
+  usage?: Record<string, TaskUsage>
+  /** The user's environments (decisions §102.2). */
+  environments?: Environment[]
   approvals: Approval[]
   localModels: LocalModel[]
 }
@@ -250,6 +287,7 @@ export type EngineEvent =
   | { type: 'approval'; approval: Approval }
   | { type: 'activity'; activity: Activity }
   | { type: 'folders'; folders: string[] }
+  | { type: 'environments'; environments: Environment[] }
   | { type: 'localModel'; model: LocalModel }
   | {
       type: 'local'

@@ -4,16 +4,27 @@
 // (Rail.tsx) and Settings (Settings.tsx); every screen stays reachable.
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import type { AgentDef, Approval, ApprovalAnswer, Task } from '../../shared/protocol'
-import { chatList, needsReview, type ChatRow, type ChatsTab } from './chats-lib'
+import type {
+  AgentDef,
+  Approval,
+  ApprovalAnswer,
+  CloudModel,
+  EngineState,
+  Task,
+  TaskUsage
+} from '../../shared/protocol'
+import { chatList, chatUse, needsReview, type ChatRow, type ChatsTab } from './chats-lib'
 import { folderName } from './format'
 import { MORE_ITEMS, SETTINGS_GROUPS, type IconName } from './frame-lib'
-import { age } from './layout-lib'
+import { age, tokensLabel } from './layout-lib'
 import type { View } from './state'
 import type { EngineClient } from './engine'
 import { ChatAvatar } from './AvatarBuilder'
 import { useAvatars } from './avatar/avatars-client'
 import { Icon } from './ui'
+
+/** The small context ring's length (r 6.5). */
+const RING = 2 * Math.PI * 6.5
 
 /** The screens Ctrl K finds by name, beyond More and Settings' pages. */
 const SCREENS: { view: View; title: string; icon: IconName }[] = [
@@ -48,6 +59,9 @@ export function ChatsPanel({
   tasks,
   approvals,
   lastTexts,
+  usage = {},
+  cloud = [],
+  engine = null,
   folders,
   colorOf,
   onView,
@@ -61,6 +75,10 @@ export function ChatsPanel({
   tasks: Task[]
   approvals: Approval[]
   lastTexts: Record<string, string>
+  /** What each chat used (decisions §102.9), and what is needed to say it. */
+  usage?: Record<string, TaskUsage>
+  cloud?: CloudModel[]
+  engine?: EngineState | null
   folders: string[]
   colorOf(agent: string): string
   onView(view: View): void
@@ -90,68 +108,101 @@ export function ChatsPanel({
       return next
     })
 
-  const taskRow = ({ task: t, line, approvals: waiting }: ChatRow): React.JSX.Element => (
-    <div key={t.id} className="chat-item">
-      <button
-        className={taskId === t.id ? 'chat-row on' : 'chat-row'}
-        aria-current={taskId === t.id ? 'page' : undefined}
-        onClick={() => open(t.id)}
-        title={t.title}
-      >
-        <span className="chat-face">
-          <ChatAvatar avatar={avatarOf(t.id)} agent={t.agent} agentColor={colorOf(t.agent)} />
-          {waiting.length > 0 && (
-            <span className="chat-count" aria-label={`${waiting.length} waiting for you`}>
-              {waiting.length}
-            </span>
-          )}
-        </span>
-        <span className="chat-main">
-          <span className="chat-top">
-            <strong className="chat-title">{t.title}</strong>
-            <span className="chat-tag">{t.agent}</span>
-            {t.status === 'running' ? (
-              <span className="dot dot-running" aria-label="Working" />
-            ) : t.status === 'error' ? (
-              <span className="dot dot-error" aria-label="Error" />
-            ) : (
-              <span className="chat-time">{age(t.updatedAt, now)}</span>
+  const taskRow = ({ task: t, line, approvals: waiting }: ChatRow): React.JSX.Element => {
+    const use = chatUse(t, usage[t.id], cloud, engine)
+    const context = use.percent !== null ? `${use.percent}%` : `${tokensLabel(use.tokens)} tokens`
+    return (
+      <div key={t.id} className="chat-item">
+        <button
+          className={taskId === t.id ? 'chat-row on' : 'chat-row'}
+          aria-current={taskId === t.id ? 'page' : undefined}
+          onClick={() => open(t.id)}
+          title={t.title}
+        >
+          <span className="chat-face">
+            <ChatAvatar
+              avatar={avatarOf(t.id, t.agent)}
+              agent={t.agent}
+              agentColor={colorOf(t.agent)}
+            />
+            {waiting.length > 0 && (
+              <span className="chat-count" aria-label={`${waiting.length} waiting for you`}>
+                {waiting.length}
+              </span>
             )}
           </span>
-          <span className="chat-line">
-            {line ||
-              (t.syncedFrom ? `From ${t.syncedFrom}` : t.status === 'running' ? 'Working…' : ' ')}
-          </span>
-        </span>
-      </button>
-      {tab === 'needs' &&
-        waiting.map((a) => (
-          <div key={a.id} className="chat-approval" role="group" aria-label="Approval needed">
-            <p className="chat-approval-what">
-              <Icon name="shield" />
-              <span>{a.summary}</span>
-            </p>
-            <div className="chat-approval-actions">
-              {needsReview(a) ? (
-                <button className="btn btn-primary btn-small" onClick={() => open(a.taskId)}>
-                  Review
-                </button>
+          <span className="chat-main">
+            <span className="chat-top">
+              <strong className="chat-title">{t.title}</strong>
+              {t.status === 'running' ? (
+                <span className="dot dot-running" aria-label="Working" />
+              ) : t.status === 'error' ? (
+                <span className="dot dot-error" aria-label="Error" />
               ) : (
-                <button
-                  className="btn btn-primary btn-small"
-                  onClick={() => onAnswer(a.id, 'approve')}
-                >
-                  Approve
-                </button>
+                <span className="chat-time">{age(t.updatedAt, now)}</span>
               )}
-              <button className="btn btn-small" onClick={() => onAnswer(a.id, 'deny')}>
-                Deny
-              </button>
+            </span>
+            <span className="chat-line">
+              {line ||
+                (t.syncedFrom ? `From ${t.syncedFrom}` : t.status === 'running' ? 'Working…' : ' ')}
+            </span>
+            <span
+              className="chat-use"
+              title={`Context: ${use.percent !== null ? `${use.percent}% full` : `about ${tokensLabel(use.tokens)} tokens`} · Cost so far: ${use.cost} · Model: ${use.model} · ${use.agents.length > 1 ? 'Agents' : 'Agent'}: ${use.agents.join(', ')}`}
+            >
+              <span className={`chat-ctx ctx-${use.level}`}>
+                <svg className="ctx-ring" viewBox="0 0 18 18" aria-hidden="true">
+                  <circle className="ctx-ring-track" cx="9" cy="9" r="6.5" />
+                  <circle
+                    className="ctx-ring-fill"
+                    cx="9"
+                    cy="9"
+                    r="6.5"
+                    strokeDasharray={RING}
+                    strokeDashoffset={RING * (1 - (use.percent ?? 0) / 100)}
+                  />
+                </svg>
+                {context}
+              </span>
+              <span className="chat-use-cost">{use.cost}</span>
+              <span className="chat-use-model">{use.model}</span>
+              <span className="chat-use-agents">
+                {use.agents.length > 1
+                  ? `${use.agents[0]} +${use.agents.length - 1}`
+                  : use.agents.join(', ')}
+              </span>
+            </span>
+          </span>
+        </button>
+        {tab === 'needs' &&
+          waiting.map((a) => (
+            <div key={a.id} className="chat-approval" role="group" aria-label="Approval needed">
+              <p className="chat-approval-what">
+                <Icon name="shield" />
+                <span>{a.summary}</span>
+              </p>
+              <div className="chat-approval-actions">
+                {needsReview(a) ? (
+                  <button className="btn btn-primary btn-small" onClick={() => open(a.taskId)}>
+                    Review
+                  </button>
+                ) : (
+                  <button
+                    className="btn btn-primary btn-small"
+                    onClick={() => onAnswer(a.id, 'approve')}
+                  >
+                    Approve
+                  </button>
+                )}
+                <button className="btn btn-small" onClick={() => onAnswer(a.id, 'deny')}>
+                  Deny
+                </button>
+              </div>
             </div>
-          </div>
-        ))}
-    </div>
-  )
+          ))}
+      </div>
+    )
+  }
 
   return (
     <nav className="side chats" aria-label="Chats">

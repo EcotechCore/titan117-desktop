@@ -148,6 +148,15 @@ import type { AppModels } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
 import { cleanPins, pinsForInterests, type RailPins } from '../../shared/rail-pins'
 import { createAvatarStore } from './avatars'
+import {
+  checkEnvironment,
+  EnvironmentError,
+  MAX_ENVIRONMENTS,
+  narrowFolders,
+  newEnvironmentId,
+  readEnvironments
+} from '../../shared/environments'
+import type { Environment } from '../../shared/protocol'
 import { shelfItems } from '../../shared/market-shelf'
 
 export interface AccountState {
@@ -877,11 +886,20 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     ...connectors.tools(),
     ...addonStore.tools()
   ])
+  // Environments (decisions §102.2): named sets of allowed folders, kept on this laptop.
+  const environments = (): Environment[] =>
+    readEnvironments(getMeta<unknown>(db, 'environments', []))
+  /** The folders of a task's environment, or null when it has none. */
+  const environmentFoldersOf = (taskId: string): string[] | null => {
+    const chosen = store.getTask(taskId)?.environment
+    return chosen ? narrowFolders(folders(), chosen, environments()) : null
+  }
   const permissions = createPermissionLayer({
     tools,
     store,
     log,
     folders: policy,
+    taskFolders: environmentFoldersOf,
     protections,
     // Laptop-only categories the user lets be answered remotely with a second factor (decisions §65.7).
     remoteSecondFactor: () =>
@@ -1226,6 +1244,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const runtime = createRuntime({
     store,
     emit,
+    taskFolders: (taskId) => environmentFoldersOf(taskId) ?? folders(),
+    environmentExists: (id) => environments().some((e) => e.id === id),
     appNotes: (taskId, request, urls) => {
       const noted = appNotes.list().map((n) => n.label)
       if (!noted.length) return []
@@ -2188,6 +2208,28 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     dataRecovery: {
       notice: () => recoveryNotice(db),
       dismiss: () => dismissRecoveryNotice(db)
+    },
+    environments: {
+      list: environments,
+      save(id, input) {
+        const list = environments()
+        const checked = checkEnvironment(input, folders())
+        const at = id ? list.findIndex((e) => e.id === id) : -1
+        if (id && at < 0) throw new EnvironmentError('That environment is gone.')
+        if (!id && list.length >= MAX_ENVIRONMENTS)
+          throw new EnvironmentError(`You can keep up to ${MAX_ENVIRONMENTS} environments.`)
+        const saved: Environment = { id: id ?? newEnvironmentId(), ...checked }
+        if (at >= 0) list[at] = saved
+        else list.push(saved)
+        setMeta(db, 'environments', list)
+        emit({ type: 'environments', environments: list })
+        return saved
+      },
+      remove(id) {
+        const list = environments().filter((e) => e.id !== id)
+        setMeta(db, 'environments', list)
+        emit({ type: 'environments', environments: list })
+      }
     },
     documents,
     code: codeView,

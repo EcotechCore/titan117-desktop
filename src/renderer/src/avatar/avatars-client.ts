@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 
 import {
+  readAgentAvatars,
   readAvatar,
   readAvatars,
   readChatAvatars,
@@ -16,10 +17,12 @@ export interface AvatarsSnapshot {
   avatars: UserAvatar[]
   /** Task id → avatar id. */
   chats: Record<string, string>
+  /** Agent name → avatar id (decisions §102.6). */
+  agents: Record<string, string>
   loaded: boolean
 }
 
-let snapshot: AvatarsSnapshot = { avatars: [], chats: {}, loaded: false }
+let snapshot: AvatarsSnapshot = { avatars: [], chats: {}, agents: {}, loaded: false }
 const listeners = new Set<() => void>()
 let loading: Promise<void> | null = null
 
@@ -37,9 +40,14 @@ const read = (): AvatarsSnapshot => snapshot
 
 export function loadAvatars(api: EngineClient): Promise<void> {
   loading ??= api
-    .get<{ avatars: unknown; chats: unknown }>('/v1/avatars')
+    .get<{ avatars: unknown; chats: unknown; agents?: unknown }>('/v1/avatars')
     .then((r) =>
-      publish({ avatars: readAvatars(r.avatars), chats: readChatAvatars(r.chats), loaded: true })
+      publish({
+        avatars: readAvatars(r.avatars),
+        chats: readChatAvatars(r.chats),
+        agents: readAgentAvatars(r.agents),
+        loaded: true
+      })
     )
     .finally(() => {
       loading = null
@@ -49,7 +57,11 @@ export function loadAvatars(api: EngineClient): Promise<void> {
 
 /** Your avatars, loaded once and kept in step across screens. */
 export function useAvatars(api: EngineClient | null): AvatarsSnapshot & {
-  avatarOf(taskId: string): UserAvatar | null
+  /** A chat's face: the one chosen for the chat, else the one its agent wears, else null. */
+  avatarOf(taskId: string, agent?: string): UserAvatar | null
+  /** The avatar an agent wears everywhere it has no chat face (decisions §102.6), or null. */
+  agentAvatar(agent: string): UserAvatar | null
+  setAgent(agent: string, avatarId: string | null): Promise<void>
   save(draft: AvatarDraft, id?: string): Promise<UserAvatar>
   remove(id: string): Promise<void>
   setChat(taskId: string, avatarId: string | null): Promise<void>
@@ -61,11 +73,32 @@ export function useAvatars(api: EngineClient | null): AvatarsSnapshot & {
   }, [api])
 
   const avatarOf = useCallback(
-    (taskId: string): UserAvatar | null => {
-      const id = state.chats[taskId]
+    (taskId: string, agent?: string): UserAvatar | null => {
+      const id = state.chats[taskId] ?? (agent ? state.agents[agent] : undefined)
       return (id && state.avatars.find((a) => a.id === id)) || null
     },
     [state]
+  )
+
+  const agentAvatar = useCallback(
+    (agent: string): UserAvatar | null => {
+      const id = state.agents[agent]
+      return (id && state.avatars.find((a) => a.id === id)) || null
+    },
+    [state]
+  )
+
+  const setAgent = useCallback(
+    async (agent: string, avatarId: string | null): Promise<void> => {
+      if (!api) throw new Error('The engine isn’t running.')
+      const r = await api.send<{ agents: unknown }>(
+        'PUT',
+        `/v1/avatars/agents/${encodeURIComponent(agent)}`,
+        { avatar: avatarId }
+      )
+      publish({ agents: readAgentAvatars(r.agents) })
+    },
+    [api]
   )
 
   const save = useCallback(
@@ -89,13 +122,14 @@ export function useAvatars(api: EngineClient | null): AvatarsSnapshot & {
   const remove = useCallback(
     async (id: string): Promise<void> => {
       if (!api) throw new Error('The engine isn’t running.')
-      const r = await api.send<{ chats: unknown }>(
+      const r = await api.send<{ chats: unknown; agents?: unknown }>(
         'DELETE',
         `/v1/avatars/${encodeURIComponent(id)}`
       )
       publish({
         avatars: snapshot.avatars.filter((a) => a.id !== id),
-        chats: readChatAvatars(r.chats)
+        chats: readChatAvatars(r.chats),
+        agents: readAgentAvatars(r.agents)
       })
     },
     [api]
@@ -114,5 +148,5 @@ export function useAvatars(api: EngineClient | null): AvatarsSnapshot & {
     [api]
   )
 
-  return { ...state, avatarOf, save, remove, setChat }
+  return { ...state, avatarOf, agentAvatar, setAgent, save, remove, setChat }
 }

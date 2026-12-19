@@ -212,6 +212,23 @@ async function problem(
   return new ModelError(`${name} answered ${response.status}${detail ? `: ${detail}` : ''}.`)
 }
 
+/**
+ * The chosen effort in each provider's own words (decisions §102.1): OpenRouter's unified
+ * `reasoning.effort`; OpenAI's and Google's `reasoning_effort`. Nothing when none was chosen.
+ *
+ * Checked on 19 Dec 2026 against openrouter.ai/docs (reasoning tokens), OpenAI's chat
+ * completions reference and Google's OpenAI-compatibility page: `low`, `medium` and `high`
+ * are valid on all three. None says whether a model that can't reason ignores the field or
+ * refuses it, so a 400 answer is asked again once without it (see `post` below).
+ */
+export function effortField(
+  provider: Label,
+  effort: TurnRequest['effort']
+): { reasoning: { effort: string } } | { reasoning_effort: string } | Record<string, never> {
+  if (!effort) return {}
+  return provider === 'openrouter' ? { reasoning: { effort } } : { reasoning_effort: effort }
+}
+
 export function createOpenRouter(deps: {
   fetch: Fetch
   access(): CloudAccess | null
@@ -233,30 +250,36 @@ export function createOpenRouter(deps: {
       const mark =
         provider === 'openrouter' && request.tools.length > 0 && cachesWhenMarked(request.model)
 
-      const response = await deps.fetch(`${access.base}/chat/completions`, {
-        method: 'POST',
-        signal: request.signal,
-        headers: {
-          Authorization: `Bearer ${access.key}`,
-          'Content-Type': 'application/json',
-          'X-Title': 'Titan117'
-        },
-        body: JSON.stringify({
-          model: request.model,
-          stream: true,
-          messages: mark ? markCache(wire, request.stableSystem) : wire,
-          // OpenAI and Google send token counts only when asked; OpenRouter always does.
-          ...(provider === 'openrouter' ? {} : { stream_options: { include_usage: true } }),
-          ...(request.tools.length
-            ? {
-                tools: request.tools.map((t) => ({
-                  type: 'function',
-                  function: { name: t.name, description: t.description, parameters: t.params }
-                }))
-              }
-            : {})
+      const post = (effort: TurnRequest['effort']): Promise<Response> =>
+        deps.fetch(`${access.base}/chat/completions`, {
+          method: 'POST',
+          signal: request.signal,
+          headers: {
+            Authorization: `Bearer ${access.key}`,
+            'Content-Type': 'application/json',
+            'X-Title': 'Titan117'
+          },
+          body: JSON.stringify({
+            model: request.model,
+            stream: true,
+            messages: mark ? markCache(wire, request.stableSystem) : wire,
+            // OpenAI and Google send token counts only when asked; OpenRouter always does.
+            ...(provider === 'openrouter' ? {} : { stream_options: { include_usage: true } }),
+            ...effortField(provider, effort),
+            ...(request.tools.length
+              ? {
+                  tools: request.tools.map((t) => ({
+                    type: 'function',
+                    function: { name: t.name, description: t.description, parameters: t.params }
+                  }))
+                }
+              : {})
+          })
         })
-      })
+      let response = await post(request.effort)
+      // A model that can't take an effort says so with a 400 before it writes anything: the
+      // step is asked again without it, so choosing an effort never breaks a task (§102.1).
+      if (request.effort && response.status === 400) response = await post(undefined)
       if (!response.ok || !response.body) throw await problem(response, access.via, provider)
       request.onHeaders?.()
 

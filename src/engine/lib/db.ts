@@ -627,6 +627,13 @@ const MIGRATIONS: string[] = [
   alter table recipes add column recording text;
   alter table recipes add column auto integer not null default 0;
   alter table recipe_runs add column ms integer;
+  `,
+  `
+  -- Chosen in the chat (decisions §102): how hard the model thinks in this task (null: the
+  -- model's own default) and the environment, a named set of allowed folders, it works in
+  -- (null: every allowed folder). An environment only ever narrows where a task may work.
+  alter table tasks add column effort text;
+  alter table tasks add column environment text;
   `
 ]
 

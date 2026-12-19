@@ -1212,6 +1212,17 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(empty.status).not.toBe('done')
   },
 
+  async agent_hand_over() {
+    // Without the team service (no other agents here) the chat stays where it is.
+    const b = bench()
+    const outcome = await b.run({
+      name: 'agent_hand_over',
+      input: { agent: 'Researcher', why: 'This is research.' }
+    })
+    expect(outcome.status).toBe('refused')
+    expect(outcome.output).toMatch(/isn't available/)
+  },
+
   async agent_create() {
     const b = bench()
     const input = {
@@ -2142,6 +2153,23 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(
       (await bare.run({ name: 'browser_open', input: { url: 'https://a.example' } })).status
     ).toBe('refused')
+  },
+
+  async browser_wait_for_user() {
+    // No browser, nothing to wait in.
+    const bare = bench({ noServices: true })
+    expect(
+      (await bare.run({ name: 'browser_wait_for_user', input: { what: 'Sign in' } })).status
+    ).toBe('refused')
+    // It always puts a card to the user; "Stop" on it ends the wait without going on.
+    const b = bench()
+    const before = b.asked()
+    const stopped = await b.run(
+      { name: 'browser_wait_for_user', input: { what: 'Sign in to the shop' } },
+      'deny'
+    )
+    expect(stopped.status).toBe('refused')
+    expect(b.asked()).toBe(before + 1)
   },
 
   async browser_view() {

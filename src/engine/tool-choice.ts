@@ -27,7 +27,8 @@ type Group = ToolGroup | 'team'
 const CORE: Group[] = ['files', 'shell', 'web', 'documents', 'memory', 'artifacts']
 const CORE_LOCAL: Group[] = ['files', 'web', 'documents']
 /** The team tools every manager needs; making agents and add-ons are found when wanted. */
-const CORE_TOOLS = ['agent_delegate']
+// Titan also always sees the tool that hands the whole chat to a specialist (decisions §102.3).
+const CORE_TOOLS = ['agent_delegate', 'agent_hand_over']
 
 /** A whole group is added at once up to this size; a bigger one is added by tool name. */
 const GROUP_CHARS = 10_000

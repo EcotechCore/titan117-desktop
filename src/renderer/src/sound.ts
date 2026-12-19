@@ -4,7 +4,9 @@
  * nothing to licence or download. Pitch and loudness vary a little so repeats don't
  * sound identical. The recipes are our own (OpenBot's code is ideas only, decisions §4).
  *
- * - Sound on actions: off by default. A tap for a button, a toggle for a switch, send.
+ * - Sound on actions: on by default since decisions §102.8 (it was off): a tap for every
+ *   button, a toggle for a switch, send. Each area of the window (the sidebar, the chat, the
+ *   right panel, the toolbar, Settings, the other screens) can be switched off by itself.
  * - Done and needs you: on by default, and only when Titan117 isn't the window in front.
  * - Never on hover, on each key you type, or in a loop. One audio context, started on
  *   the first sound, never before; with every sound off none is ever made.
@@ -28,9 +30,40 @@ export type SoundName =
   | 'listen'
   | 'heard'
 
+/** The parts of the window whose buttons can be quiet by themselves (decisions §102.8). */
+export const SOUND_AREAS = [
+  { id: 'sidebar', label: 'Sidebar', detail: 'the icon column and the lists beside it' },
+  { id: 'chat', label: 'Chat', detail: 'the conversation and the message box' },
+  { id: 'panel', label: 'Right panel', detail: 'the task, its files and artifacts' },
+  { id: 'toolbar', label: 'Toolbar', detail: 'Back, Forward, search and the panel buttons' },
+  { id: 'settings', label: 'Settings', detail: 'every Settings page' },
+  { id: 'screens', label: 'Other screens', detail: 'Automations, Apps, Library, dialogs and menus' }
+] as const
+export type SoundArea = (typeof SOUND_AREAS)[number]['id']
+
+/** The first match decides: a menu inside the chat belongs to the chat. */
+const AREA_SELECTORS: [SoundArea, string][] = [
+  ['sidebar', '.rail, .side'],
+  ['toolbar', '.toolbar'],
+  ['panel', '.right'],
+  ['chat', '.composer, .work-chat'],
+  ['settings', '.settings-page']
+]
+
+/**
+ * Which area a control is in. `inside` says whether the control sits inside something
+ * matching a selector (`Element.closest`), so this needs no page to be tested.
+ */
+export function soundAreaOf(inside: (selector: string) => boolean): SoundArea {
+  for (const [area, selector] of AREA_SELECTORS) if (inside(selector)) return area
+  return 'screens'
+}
+
 export interface SoundSettings {
   /** Sound on actions (tap, toggle, send…). */
   actions: boolean
+  /** Sound on actions, area by area: an area left out is on. */
+  areas: Record<SoundArea, boolean>
   /** Sound when a task finishes or needs you, only when the app isn't in front. */
   tasks: boolean
   style: 'soft' | 'click'
@@ -38,8 +71,14 @@ export interface SoundSettings {
   volume: number
 }
 
+const ALL_AREAS = Object.fromEntries(SOUND_AREAS.map((a) => [a.id, true])) as Record<
+  SoundArea,
+  boolean
+>
+
 export const SOUND_DEFAULTS: SoundSettings = {
-  actions: false,
+  actions: true,
+  areas: ALL_AREAS,
   tasks: true,
   style: 'soft',
   volume: 0.7
@@ -52,6 +91,13 @@ export function readSoundSettings(): SoundSettings {
     const raw = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<SoundSettings>
     return {
       actions: typeof raw.actions === 'boolean' ? raw.actions : SOUND_DEFAULTS.actions,
+      // Only an exact `false` switches an area off: anything else leaves it on.
+      areas: Object.fromEntries(
+        SOUND_AREAS.map((a) => [
+          a.id,
+          (raw.areas as Record<string, unknown> | undefined)?.[a.id] !== false
+        ])
+      ) as Record<SoundArea, boolean>,
       tasks: typeof raw.tasks === 'boolean' ? raw.tasks : SOUND_DEFAULTS.tasks,
       style: raw.style === 'click' ? 'click' : 'soft',
       volume:
@@ -60,7 +106,7 @@ export function readSoundSettings(): SoundSettings {
           : SOUND_DEFAULTS.volume
     }
   } catch {
-    return { ...SOUND_DEFAULTS }
+    return { ...SOUND_DEFAULTS, areas: { ...ALL_AREAS } }
   }
 }
 
@@ -208,9 +254,9 @@ export function playSound(name: SoundName, style: SoundSettings['style'] = setti
   }
 }
 
-/** A sound on an action: only when "Sound on actions" is on. */
-export function actionSound(name: SoundName): void {
-  if (settings.actions) playSound(name)
+/** A sound on an action: only when "Sound on actions" is on, and its area if one is named. */
+export function actionSound(name: SoundName, area?: SoundArea): void {
+  if (settings.actions && (!area || settings.areas[area])) playSound(name)
 }
 
 /** Which sound a click makes: a control can name its own with `data-sound`. */
@@ -218,12 +264,16 @@ function soundFor(target: Element): SoundName | null {
   // `data-sound="none"` keeps a control quiet (Settings → Sound plays its own).
   const named = target.closest<HTMLElement>('[data-sound]')?.dataset.sound
   if (named !== undefined) return named in RECIPES ? (named as SoundName) : null
-  const control = target.closest<HTMLElement>('button, a[href], input, select, [role="tab"]')
+  // Everything you press (decisions §102.8): buttons, links, tabs, menu rows, dropdowns and
+  // their choices, and the rows that fold open.
+  const control = target.closest<HTMLElement>(
+    'button, a[href], input, select, option, summary, [role="tab"], [role="button"], [role="menuitem"], [role="menuitemradio"], [role="option"], [role="switch"]'
+  )
   if (!control || control.matches(':disabled, [aria-disabled="true"]')) return null
   if (control instanceof HTMLInputElement) {
     return control.type === 'checkbox' || control.type === 'radio' ? 'toggle' : null
   }
-  if (control instanceof HTMLSelectElement) return null
+  if (control.matches('[role="switch"]')) return 'toggle'
   if (control.matches('.btn-primary')) return 'success'
   return 'tap'
 }
@@ -232,8 +282,10 @@ function soundFor(target: Element): SoundName | null {
 export function listenForActionSounds(): () => void {
   const onClick = (e: MouseEvent): void => {
     if (!settings.actions || !(e.target instanceof Element)) return
-    const name = soundFor(e.target)
-    if (name) playSound(name)
+    const target = e.target
+    const name = soundFor(target)
+    if (name && settings.areas[soundAreaOf((selector) => !!target.closest(selector))])
+      playSound(name)
   }
   document.addEventListener('click', onClick, true)
   return () => document.removeEventListener('click', onClick, true)

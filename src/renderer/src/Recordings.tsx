@@ -121,20 +121,33 @@ export function RecordingsPanel({
     <nav className="side rd-panel" aria-label="Recordings">
       <h1 className="panel-title">Recordings</h1>
       <button
-        className={session ? 'btn rd-record rd-recording' : 'btn btn-primary rd-record'}
+        className={session ? 'rd-record rd-recording' : 'rd-record'}
         aria-current={view.page === 'record' ? 'page' : undefined}
         onClick={() => onView({ kind: 'recordings', page: 'record' })}
       >
-        {session ? <span className="rd-rec-dot" aria-hidden="true" /> : <Icon name="video" />}
-        {appSession?.stopped
-          ? 'Stopped: name it to save'
-          : session
-            ? `Recording… ${session.events} seen`
-            : 'Record your steps'}
+        <span className="rd-record-badge" aria-hidden="true">
+          {session ? <span className="rd-rec-dot" /> : <span className="rd-record-dot" />}
+        </span>
+        <span className="rd-record-text">
+          <span className="rd-record-title">
+            {appSession?.stopped
+              ? 'Stopped: name it to save'
+              : session
+                ? 'Recording…'
+                : 'Record your steps'}
+          </span>
+          <span className="rd-record-sub">
+            {appSession?.stopped
+              ? 'Open it to finish'
+              : session
+                ? `${session.events} ${session.events === 1 ? 'step' : 'steps'} seen so far`
+                : 'Do it once. Titan repeats it later.'}
+          </span>
+        </span>
+        <span className="rd-record-go" aria-hidden="true">
+          <Icon name="chevron" />
+        </span>
       </button>
-      <p className="rd-panel-help">
-        Do it once while Titan117 watches. It writes the steps down and can repeat them later.
-      </p>
 
       <div className="side-scroll rd-panel-scroll">
         {data && data.recordings.length === 0 && (

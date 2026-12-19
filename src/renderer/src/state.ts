@@ -9,7 +9,8 @@ import type {
   LocalModel,
   StoredMessage,
   Task,
-  TaskDetail
+  TaskDetail,
+  TaskUsage
 } from '../../shared/protocol'
 
 export type View =
@@ -103,6 +104,8 @@ export interface AppState {
   tasks: Task[]
   /** Each task's latest text from you or the agent, for the Chats list's last line (§86.5). */
   lastTexts: Record<string, string>
+  /** What each chat used, for the Chats list (decisions §102.9): kept in step as it works. */
+  usage: Record<string, TaskUsage>
   approvals: Approval[]
   details: Record<string, TaskDetail>
   /** Text streaming in for a task's current step. */
@@ -135,6 +138,7 @@ export const initialState: AppState = {
   own: [],
   tasks: [],
   lastTexts: {},
+  usage: {},
   approvals: [],
   details: {},
   streaming: {},
@@ -204,7 +208,13 @@ function onEvent(state: AppState, event: EngineEvent): AppState {
         message.role !== 'tool' && message.text.trim()
           ? { ...state.lastTexts, [taskId]: message.text.slice(0, 400) }
           : state.lastTexts
-      return withDetail({ ...state, streaming, lastTexts }, taskId, (d) => ({
+      // The chat's size grows with each message, as the engine counts it (its stored form).
+      const used = state.usage[taskId] ?? { chars: 0, agents: [] }
+      const usage = {
+        ...state.usage,
+        [taskId]: { ...used, chars: used.chars + JSON.stringify(message).length }
+      }
+      return withDetail({ ...state, streaming, lastTexts, usage }, taskId, (d) => ({
         ...d,
         messages: upsert<StoredMessage>(d.messages, event.message)
       }))
@@ -227,14 +237,27 @@ function onEvent(state: AppState, event: EngineEvent): AppState {
         approvals: upsert<Approval>(d.approvals, event.approval)
       }))
     }
-    case 'activity':
-      return withDetail(state, event.activity.taskId, (d) => ({
+    case 'activity': {
+      // Who worked in a chat: an agent's first step adds it; a part counts for its chat.
+      const { taskId: at, agent } = event.activity
+      const chat = state.tasks.find((t) => t.id === at)?.parentId ?? at
+      const used = state.usage[chat] ?? { chars: 0, agents: [] }
+      const usage =
+        agent && !used.agents.includes(agent)
+          ? { ...state.usage, [chat]: { ...used, agents: [...used.agents, agent] } }
+          : state.usage
+      return withDetail({ ...state, usage }, event.activity.taskId, (d) => ({
         ...d,
         activity: upsert<Activity>(d.activity, event.activity)
       }))
+    }
     case 'folders':
       return state.engine
         ? { ...state, engine: { ...state.engine, folders: event.folders } }
+        : state
+    case 'environments':
+      return state.engine
+        ? { ...state, engine: { ...state.engine, environments: event.environments } }
         : state
     case 'localModel':
       return state.engine
@@ -297,6 +320,7 @@ export function reducer(state: AppState, action: Action): AppState {
         engine: action.engine,
         tasks: action.engine.tasks,
         lastTexts: action.engine.lastTexts ?? {},
+        usage: action.engine.usage ?? {},
         approvals: action.engine.approvals,
         model: state.model ?? action.engine.defaultModel
       }
