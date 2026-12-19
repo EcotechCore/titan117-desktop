@@ -27,9 +27,13 @@ function toMemory(r: Row): Memory {
     source: r.source as string,
     taskId: (r.task_id as string | null) ?? null,
     createdAt: r.created_at as number,
-    updatedAt: r.updated_at as number
+    updatedAt: r.updated_at as number,
+    replacedBy: (r.replaced_by as string | null) ?? null
   }
 }
+
+/** The source of a preference saved from the user's own words (decisions §100.3). */
+export const STATED_SOURCE = 'you said it'
 
 export function agentScope(agent: string): string {
   return `agent:${agent}`
@@ -89,7 +93,19 @@ export interface MemoryStore {
     taskId?: string | null
   }): Memory
   update(id: string, patch: { text?: string; kind?: string; scope?: string }): Memory
+  /** Deleting a newer preference brings back the one it replaced (Undo, decisions §100.3). */
   remove(id: string): void
+  /**
+   * A preference from the user's own words (decisions §100.3): saved without asking. Older
+   * shared preferences about the same topic are marked replaced, and kept until cleared.
+   */
+  rememberStated(input: {
+    text: string
+    taskId: string
+    topic: (line: string) => string | null
+  }): Memory
+  /** What was remembered from the user's words in one task. */
+  statedIn(taskId: string): Memory[]
   /** What an agent sees at the start of a task: its profile and preferences, then what matches. */
   forPrompt(agent: string, about: string, ownOnly?: boolean): Memory[]
 }
@@ -158,7 +174,43 @@ export function createMemoryStore(db: Db, onChange: () => void = () => undefined
 
     remove(id) {
       db.prepare('delete from memories where id = ?').run(id)
+      db.prepare('update memories set replaced_by = null where replaced_by = ?').run(id)
       onChange()
+    },
+
+    rememberStated({ text, taskId, topic }) {
+      const memory = store.add({
+        scope: 'shared',
+        kind: 'preference',
+        text,
+        source: STATED_SOURCE,
+        taskId
+      })
+      const about = topic(memory.text)
+      if (about) {
+        const older = (
+          db
+            .prepare(
+              `select * from memories where scope = 'shared' and kind = 'preference'
+               and replaced_by is null and id != ?`
+            )
+            .all(memory.id) as Row[]
+        )
+          .map(toMemory)
+          .filter((m) => topic(m.text) === about)
+        for (const m of older)
+          db.prepare('update memories set replaced_by = ? where id = ?').run(memory.id, m.id)
+        if (older.length) onChange()
+      }
+      return store.get(memory.id)!
+    },
+
+    statedIn(taskId) {
+      return (
+        db
+          .prepare('select * from memories where task_id = ? and source = ? order by created_at')
+          .all(taskId, STATED_SOURCE) as Row[]
+      ).map(toMemory)
     },
 
     forPrompt(agent, about, ownOnly = false) {
@@ -167,12 +219,16 @@ export function createMemoryStore(db: Db, onChange: () => void = () => undefined
         db
           .prepare(
             `select * from memories where scope in (${scopes.map(() => '?').join(', ')})
-             and kind in ('profile', 'preference') order by updated_at desc limit 25`
+             and kind in ('profile', 'preference') and replaced_by is null
+             order by updated_at desc limit 25`
           )
           .all(...scopes) as Row[]
       ).map(toMemory)
       const seen = new Set(standing.map((m) => m.id))
-      const related = store.list({ scopes, query: about, limit: 15 }).filter((m) => !seen.has(m.id))
+      // A preference a newer one replaced isn't used; the Learning screen still shows it.
+      const related = store
+        .list({ scopes, query: about, limit: 15 })
+        .filter((m) => !seen.has(m.id) && !m.replacedBy)
       return [...standing, ...related]
     }
   }

@@ -45,7 +45,9 @@ export default defineConfig({
         input: {
           index: resolve('src/preload/index.ts'),
           overlay: resolve('src/preload/overlay.ts'),
-          'screen-overlay': resolve('src/preload/screen-overlay.ts')
+          'screen-overlay': resolve('src/preload/screen-overlay.ts'),
+          // The talk bar (decisions §100.5).
+          'talk-bar': resolve('src/preload/talk-bar.ts')
         }
       }
     }
@@ -64,7 +66,8 @@ export default defineConfig({
         input: {
           index: resolve('src/renderer/index.html'),
           overlay: resolve('src/renderer/overlay.html'),
-          'screen-overlay': resolve('src/renderer/screen-overlay.html')
+          'screen-overlay': resolve('src/renderer/screen-overlay.html'),
+          'talk-bar': resolve('src/renderer/talk-bar.html')
         }
       }
     }

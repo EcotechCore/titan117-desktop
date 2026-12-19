@@ -65,7 +65,15 @@ contextBridge.exposeInMainWorld('titan117', {
     status: () => ipcRenderer.invoke('talkKey:status'),
     set: (next: { on?: boolean; shortcut?: string }) => ipcRenderer.invoke('talkKey:set', next),
     onPressed: (listener: () => void) => on('talkKey:pressed', () => listener()),
-    onChange: (listener: (view: unknown) => void) => on('talkKey:changed', listener)
+    onChange: (listener: (view: unknown) => void) => on('talkKey:changed', listener),
+    /** Windows' own microphone settings page (decisions §100.6). */
+    microphoneSettings: () => ipcRenderer.invoke('talkKey:microphoneSettings')
+  },
+  /** The talk bar (decisions §100.5): what it shows, its buttons, and Esc while reading aloud. */
+  talkBar: {
+    show: (view: unknown) => ipcRenderer.invoke('talkBar:show', view),
+    escape: (on: boolean) => ipcRenderer.invoke('talkBar:escape', on),
+    onAction: (listener: (action: unknown) => void) => on('talkBar:action', listener)
   },
   /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
   appearance: {

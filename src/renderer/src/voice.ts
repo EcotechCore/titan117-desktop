@@ -8,6 +8,11 @@ export interface Recording {
   cancel(): void
   /** How loud the microphone is right now, 0 to 1: drives the sound bars. */
   level(): number
+  /**
+   * What was recorded so far, as `stop` gives it, while recording goes on (early
+   * transcription, decisions §100.7). Optional: a recording without it is transcribed at the end.
+   */
+  snapshot?(): Promise<string>
 }
 
 export async function record(): Promise<Recording> {
@@ -17,7 +22,8 @@ export async function record(): Promise<Recording> {
   recorder.ondataavailable = (event) => {
     if (event.data.size) chunks.push(event.data)
   }
-  recorder.start()
+  // A piece every quarter second, so what was said so far can be read while recording goes on.
+  recorder.start(250)
   // A live meter, so the user can see the microphone is hearing them.
   const meter = new AudioContext()
   const analyser = meter.createAnalyser()
@@ -41,31 +47,42 @@ export async function record(): Promise<Recording> {
       if (recorder.state !== 'inactive') recorder.stop()
       release()
     },
+    async snapshot() {
+      return pcm16(new Blob(chunks, { type: recorder.mimeType }))
+    },
     async stop() {
       const done = new Promise<void>((resolve) => (recorder.onstop = () => resolve()))
       if (recorder.state !== 'inactive') recorder.stop()
       await done
       release()
-      const encoded = await new Blob(chunks, { type: recorder.mimeType }).arrayBuffer()
-      const decoded = await new AudioContext().decodeAudioData(encoded)
-      // Mixed to mono and resampled to 16 kHz by the browser's own audio engine.
-      const frames = Math.ceil(decoded.duration * 16000)
-      const offline = new OfflineAudioContext(1, Math.max(frames, 1), 16000)
-      const source = offline.createBufferSource()
-      source.buffer = decoded
-      source.connect(offline.destination)
-      source.start()
-      const samples = (await offline.startRendering()).getChannelData(0)
-      const ints = new Int16Array(samples.length)
-      for (let i = 0; i < samples.length; i++)
-        ints[i] = Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767)))
-      const bytes = new Uint8Array(ints.buffer)
-      let binary = ''
-      for (let i = 0; i < bytes.length; i += 0x8000)
-        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-      return btoa(binary)
+      return pcm16(new Blob(chunks, { type: recorder.mimeType }))
     }
   }
+}
+
+/** A recording (all its pieces from the first) as 16 kHz mono 16-bit samples, base64. */
+async function pcm16(recorded: Blob): Promise<string> {
+  const encoded = await recorded.arrayBuffer()
+  const context = new AudioContext()
+  const decoded = await context.decodeAudioData(encoded).finally(() => {
+    void context.close().catch(() => undefined)
+  })
+  // Mixed to mono and resampled to 16 kHz by the browser's own audio engine.
+  const frames = Math.ceil(decoded.duration * 16000)
+  const offline = new OfflineAudioContext(1, Math.max(frames, 1), 16000)
+  const source = offline.createBufferSource()
+  source.buffer = decoded
+  source.connect(offline.destination)
+  source.start()
+  const samples = (await offline.startRendering()).getChannelData(0)
+  const ints = new Int16Array(samples.length)
+  for (let i = 0; i < samples.length; i++)
+    ints[i] = Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767)))
+  const bytes = new Uint8Array(ints.buffer)
+  let binary = ''
+  for (let i = 0; i < bytes.length; i += 0x8000)
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  return btoa(binary)
 }
 
 let playing: HTMLAudioElement | null = null

@@ -17,6 +17,8 @@ import { pullRequestUrl } from './links-lib'
 import { stateOf } from './avatar/look'
 import { Icon } from './ui'
 import type { EngineClient } from './engine'
+import { rememberedUnder } from './learning-lib'
+import type { Memory } from '../../shared/protocol'
 import { ChatAvatar } from './AvatarBuilder'
 import { useAvatars } from './avatar/avatars-client'
 import {
@@ -480,6 +482,33 @@ function Reply({
   )
 }
 
+/**
+ * What was remembered from the user's own words in this task (decisions §100.3), and Undo,
+ * which forgets it (an older preference it replaced is used again).
+ */
+function useRemembered(
+  client: EngineClient | null,
+  taskId: string,
+  stamp: string
+): [Memory[], (id: string) => void] {
+  const [items, setItems] = useState<Memory[]>([])
+  useEffect(() => {
+    let live = true
+    client
+      ?.get<{ memories: Memory[] }>(`/v1/memory?task=${encodeURIComponent(taskId)}`)
+      .then((r) => live && setItems(r.memories))
+      .catch(() => live && setItems([]))
+    return () => {
+      live = false
+    }
+  }, [client, taskId, stamp])
+  const forget = (id: string): void => {
+    setItems((list) => list.filter((m) => m.id !== id))
+    void client?.send('DELETE', `/v1/memory/${id}`).catch(() => undefined)
+  }
+  return [items, forget]
+}
+
 export function TaskView({
   detail,
   streaming,
@@ -517,6 +546,15 @@ export function TaskView({
     if (message.role === 'assistant')
       for (const call of message.toolCalls ?? []) toolCallIds.add(call.id)
   const all = turns(messages)
+  const asks = messages
+    .filter((m) => m.message.role === 'user')
+    .map((m) => ({ id: m.id, createdAt: m.createdAt }))
+  const [remembered, forget] = useRemembered(
+    client ?? null,
+    task.id,
+    `${messages.length}:${task.status}`
+  )
+  const under = rememberedUnder(asks, remembered)
 
   return (
     <div className="thread">
@@ -534,6 +572,18 @@ export function TaskView({
               {turn.ask.message.text}
             </div>
           )}
+          {turn.ask &&
+            under.get(turn.ask.id)?.map((m) => (
+              <p key={m.id} className="learn-remembered" role="status">
+                <Icon name="brain" />
+                <span>
+                  Remembered: <strong>{m.text}</strong>
+                </span>
+                <button className="learn-undo" onClick={() => forget(m.id)}>
+                  Undo
+                </button>
+              </p>
+            ))}
           <Reply
             turn={turn}
             last={i === all.length - 1}

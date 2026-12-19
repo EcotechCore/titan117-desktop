@@ -25,7 +25,7 @@ import { checkRules, RuleError } from './lib/rules'
 import type { FreeMatch } from './actions'
 import type { LearnService } from './learn/service'
 import { RecipeError } from './learn/recipe'
-import type { TakeoverMode, Task } from '../shared/protocol'
+import type { Memory, TakeoverMode, Task } from '../shared/protocol'
 import type { LocalModels } from './lib/llama'
 import type { Logger } from './lib/log'
 import type { DataRecovery } from './lib/db'
@@ -41,6 +41,15 @@ import { AgentError, checkAgent, parseAgent, TITAN, type AgentStore } from './li
 import { CompareError, type CompareResult } from './compare'
 import { TOOL_GROUPS } from '../shared/protocol'
 import { MemoryError } from './memory'
+import { AppNoteError, type AppNoteStore } from './app-notes'
+import {
+  PREFERENCE_QUESTION,
+  preferenceTopic,
+  readPreferenceAnswer,
+  statedPreference
+} from './learn/preference'
+import { learnedLately, type LearnedThing } from './learn/lately'
+import { spokenLanguage } from '../shared/languages'
 import { ApprovalError, type PermissionLayer } from './permissions'
 import type { Router } from './router'
 import { forModel, RuntimeError, systemPrompt, type Runtime } from './runtime'
@@ -126,6 +135,8 @@ export function createApi(deps: {
   settings: Settings
   log: Logger
   memory?: MemoryStore
+  /** App notes (decisions §100.2): only this window's routes add or change one. */
+  appNotes?: AppNoteStore
   skills?: SkillStore
   /** Avatars you build for your chats (decisions §86), kept on this laptop only. */
   avatars?: AvatarStore
@@ -801,6 +812,39 @@ export function createApi(deps: {
   const LISTENING_MS = 150_000
   let listeningOff: ReturnType<typeof setTimeout> | null = null
 
+  /**
+   * A preference stated in the user's own words, typed or spoken at the laptop (decisions
+   * §100.3): saved at once when the local check is sure. When it can't tell, the task's model
+   * gets one short question after the task's run, counted in the task's cost. Called only by
+   * the task routes of the laptop's window: never on a page, file, email, screen, tool result
+   * or a paired device's message.
+   */
+  function rememberStated(task: Task, text: unknown): Memory | null {
+    const memory = deps.memory
+    if (!memory || typeof text !== 'string' || task.startedFrom) return null
+    const verdict = statedPreference(text)
+    if (verdict.kind === 'yes')
+      return memory.rememberStated({ text: verdict.line, taskId: task.id, topic: preferenceTopic })
+    if (verdict.kind === 'unsure' && task.model) {
+      void runtime
+        .settled(task.id)
+        .then(() =>
+          runtime.once({
+            taskId: task.id,
+            model: task.model,
+            system: PREFERENCE_QUESTION,
+            text: text.slice(0, 1000)
+          })
+        )
+        .then((answer) => {
+          const line = readPreferenceAnswer(answer)
+          if (line) memory.rememberStated({ text: line, taskId: task.id, topic: preferenceTopic })
+        })
+        .catch(() => undefined)
+    }
+    return null
+  }
+
   /** Memory, skills, past tasks, connectors and speech for the window. Null when the route isn't one of these. */
   async function phase3(
     key: string,
@@ -811,7 +855,51 @@ export function createApi(deps: {
     if (key === 'POST speech/:id') key = `POST speech/${id}`
     switch (key) {
       case 'GET memory':
+        // What was remembered from the user's own words in one task (decisions §100.3).
+        if (query.task) return { memories: need(deps.memory).statedIn(query.task) }
         return { memories: need(deps.memory).list({ query: query.q || undefined }) }
+      // App notes (decisions §100.2): the user's own words, from this window only.
+      case 'GET app-notes':
+        return { notes: need(deps.appNotes).list() }
+      case 'POST app-notes':
+        return {
+          note: need(deps.appNotes).add({ app: field(body, 'app'), text: field(body, 'text') })
+        }
+      case 'PUT app-notes/:id':
+        return { note: need(deps.appNotes).update(id!, { text: field(body, 'text') }) }
+      case 'DELETE app-notes/:id':
+        need(deps.appNotes).remove(id!)
+        return { ok: true }
+      // The Learning screen's top line (decisions §100.1): what was learned lately, once each.
+      case 'GET learning': {
+        const things: LearnedThing[] = [
+          ...(deps.memory?.list({ limit: 200 }) ?? []).map((m) => ({
+            kind: 'memory' as const,
+            id: m.id,
+            text: m.text,
+            at: m.createdAt
+          })),
+          ...(deps.appNotes?.list() ?? []).map((n) => ({
+            kind: 'note' as const,
+            id: n.id,
+            text: `${n.label}: ${n.text}`,
+            at: n.createdAt
+          })),
+          ...(deps.recipes?.service.list() ?? []).map((r) => ({
+            kind: 'task' as const,
+            id: r.id,
+            text: r.name,
+            at: r.createdAt
+          })),
+          ...(deps.skills?.list() ?? []).map((k) => ({
+            kind: 'skill' as const,
+            id: k.name,
+            text: k.name,
+            at: k.updatedAt
+          }))
+        ]
+        return { lately: learnedLately(things, Date.now()) }
+      }
       case 'POST memory':
         return {
           memory: need(deps.memory).add({
@@ -921,7 +1009,9 @@ export function createApi(deps: {
         const bytes = Buffer.from(pcm, 'base64')
         const ints = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.length / 2))
         const samples = Float32Array.from(ints, (v) => v / 32768)
-        return { text: await need(deps.speech).transcribe(samples) }
+        // The language the user chose (decisions §100.8); Automatic lets Whisper guess.
+        const language = spokenLanguage(field(body, 'language'))?.code
+        return { text: await need(deps.speech).transcribe(samples, language) }
       }
       case 'POST speech/speak': {
         const text = field(body, 'text')
@@ -1615,7 +1705,7 @@ export function createApi(deps: {
         // The shell's remote bridge says when a paired device or a chat started it (decisions
         // §89.6); the mark is set before the task's first step can reach a tool.
         const from = field(body, 'startedFrom')
-        const started = (task: Task): { task: Task } => {
+        const started = (task: Task): { task: Task; remembered?: Memory } => {
           if (from === 'device' || from === 'chat') {
             store.markStartedFrom(task.id, from)
             return { task: store.getTask(task.id) ?? task }
@@ -1624,7 +1714,8 @@ export function createApi(deps: {
           // show these words. Set before the task's first step can reach a tool.
           if (field(body, 'heard') === true && typeof field(body, 'text') === 'string')
             permissions.heard(task.id, field(body, 'text') as string)
-          return { task }
+          const remembered = rememberStated(task, field(body, 'text'))
+          return remembered ? { task, remembered } : { task }
         }
         // Show me how (decisions §92.6): chosen in the composer, or asked for in words
         // ("show me how to…"). At the laptop only: the drawings are on its screen.
@@ -1664,8 +1755,14 @@ export function createApi(deps: {
             typeof field(body, 'agent') === 'string' ? (field(body, 'agent') as string) : undefined,
             pictures,
             // Spoken with the talk key at the laptop (decisions §99): a task for the user's
-            // own desktop apps. Never from a paired device or a chat.
-            { desktop: !remote && field(body, 'computer') === true }
+            // own desktop apps. Never from a paired device or a chat. The language the user
+            // chose to speak goes into its prompt (decisions §100.8).
+            {
+              desktop: !remote && field(body, 'computer') === true,
+              ...(spokenLanguage(field(body, 'language'))
+                ? { language: spokenLanguage(field(body, 'language'))!.name }
+                : {})
+            }
           )
         )
       }
@@ -1691,14 +1788,15 @@ export function createApi(deps: {
         const model = field(body, 'model')
         const chosen = model ? modelId(model) : store.getTask(id)?.model
         const pictures = chosen ? await picturesFor(body, chosen) : []
-        return {
-          task: runtime.send(
-            id,
-            field(body, 'text') as string,
-            model ? modelId(model) : undefined,
-            pictures
-          )
-        }
+        const task = runtime.send(
+          id,
+          field(body, 'text') as string,
+          model ? modelId(model) : undefined,
+          pictures
+        )
+        // Only a task started at the laptop: a paired device's or a chat's words aren't kept.
+        const remembered = task.startedFrom ? null : rememberStated(task, field(body, 'text'))
+        return remembered ? { task, remembered } : { task }
       }
 
       // The context meter (decisions §98): what the task's last model call carried, measured.
@@ -1957,6 +2055,7 @@ export function createApi(deps: {
       if (
         error instanceof ModelError ||
         error instanceof MemoryError ||
+        error instanceof AppNoteError ||
         error instanceof SkillError ||
         error instanceof ConnectorError ||
         error instanceof SearchError ||

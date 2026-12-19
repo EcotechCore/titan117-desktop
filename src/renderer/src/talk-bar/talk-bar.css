@@ -1,0 +1,248 @@
+/*
+ * The talk bar (decisions §100.5), in Titan's style (docs/notes/design.md): a white card
+ * (dark in dark mode) on a see-through window, ink text, the AA gradient for the one action
+ * (Send now / Send, decisions §94), nothing black. Prefix: tb-.
+ */
+:root {
+  --grad: linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%);
+  --on-grad: #fff;
+  --accent: #2f7cf6;
+  --accent-deep: #1a5fd0;
+  --card: #ffffff;
+  --ink: #1f1f1f;
+  --muted: #5f6368;
+  --line: rgba(20, 20, 24, 0.1);
+  --fill: #f4f4f6;
+  --hover: #ebebeb;
+  --shadow: 0 16px 38px -16px rgba(20, 20, 24, 0.42), 0 2px 8px rgba(20, 20, 24, 0.1);
+  --font: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --grad: linear-gradient(135deg, #2a6fe8 0%, #1f6ae0 50%, #0b78bf 100%);
+    --accent: #6ea4ff;
+    --accent-deep: #9cc0ff;
+    --card: #232429;
+    --ink: #ececef;
+    --muted: #a5a7ad;
+    --line: rgba(255, 255, 255, 0.1);
+    --fill: #2d2e34;
+    --hover: #34353c;
+    --shadow: 0 16px 38px -14px rgba(0, 0, 0, 0.7), 0 2px 8px rgba(0, 0, 0, 0.35);
+    color-scheme: dark;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+#root,
+.tb {
+  height: 100%;
+}
+
+.tb {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 12px 14px;
+  box-sizing: border-box;
+}
+
+.tb-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 56px;
+  box-sizing: border-box;
+  padding: 8px 8px 8px 14px;
+  border-radius: 18px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  animation: tb-in 160ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+@keyframes tb-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-bar {
+    animation: none;
+  }
+}
+
+.eyes {
+  width: 24px;
+  height: 24px;
+  flex: none;
+  display: block;
+  overflow: visible;
+}
+
+.eyes svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.75;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.tb-bar > .icon {
+  color: var(--accent-deep);
+}
+
+.icon[data-icon='loader'] {
+  animation: tb-spin 900ms linear infinite;
+}
+
+@keyframes tb-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.tb-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 22px;
+  flex: none;
+}
+
+.tb-level-bar {
+  width: 3px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--grad);
+  transform-origin: center;
+  transition: transform 90ms linear;
+}
+
+.tb-text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.tb-hint {
+  color: var(--muted);
+}
+
+/* An early draft (decisions §100.7): shown as heard so far, replaced when more is said. */
+.tb-draft {
+  color: var(--muted);
+  font-style: italic;
+}
+
+.tb-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex: none;
+}
+
+.tb-btn:hover {
+  background: var(--hover);
+}
+
+.tb-btn:focus-visible,
+.tb-field:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.tb-primary {
+  background: var(--grad);
+  border-color: transparent;
+  color: var(--on-grad);
+}
+
+.tb-primary:hover {
+  background: var(--grad);
+  filter: brightness(1.06);
+}
+
+.tb-primary:disabled {
+  opacity: 0.5;
+  cursor: default;
+  filter: none;
+}
+
+.tb-icon {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
+
+.tb-btn kbd {
+  font: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  padding: 1px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+}
+
+.tb-field {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--fill);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  user-select: text;
+}
+
+.tb-field::placeholder {
+  color: var(--muted);
+}

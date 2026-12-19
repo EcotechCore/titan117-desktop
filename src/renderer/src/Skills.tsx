@@ -28,8 +28,11 @@ export function SkillsView({
   client,
   changed,
   onTry,
-  onProblem
+  onProblem,
+  bare
 }: {
+  /** Inside the Learning screen's Skills tab (decisions §100.1): no title of its own. */
+  bare?: boolean
   client: EngineClient | null
   /** Bumped when the engine says skills or agents changed. */
   changed: number
@@ -58,8 +61,8 @@ export function SkillsView({
   useEffect(load, [load, changed])
 
   return (
-    <div className="list-view">
-      <h1 className="view-title">Skills</h1>
+    <div className={bare ? undefined : 'list-view'}>
+      {!bare && <h1 className="view-title">Skills</h1>}
       <p className="muted">
         The steps your agents follow. Each save keeps the earlier text as a revision. An agent
         pinned to a revision stays on it until you move it; one with no pin follows the newest.

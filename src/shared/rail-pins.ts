@@ -9,6 +9,7 @@
 
 /** More's screens that can be pinned (frame-lib.ts MORE_ITEMS). */
 export const PINNABLE_SCREENS = [
+  'learning',
   'code',
   'marketing',
   'team',
@@ -27,6 +28,14 @@ export interface RailPins {
 
 export const NO_PINS: RailPins = { order: [], off: [] }
 
+/**
+ * Screens pinned until you unpin them, like sidebar apps: Learning (decisions §100.1).
+ * Unpinned, they are remembered in `off` and stay under More.
+ */
+export const DEFAULT_PINS: readonly string[] = ['screen:learning']
+
+const offable = (id: string): boolean => id.startsWith('app:') || DEFAULT_PINS.includes(id)
+
 const MAX = 40
 const ID = /^(app:[A-Za-z0-9_-]{1,80}|screen:[a-z]+)$/
 
@@ -41,7 +50,7 @@ export function cleanPins(input: unknown): RailPins {
     Array.isArray(v) ? [...new Set(v.filter(isPinId))].slice(0, MAX) : []
   const o = input && typeof input === 'object' ? (input as Record<string, unknown>) : {}
   const order = list(o.order)
-  const off = list(o.off).filter((id) => id.startsWith('app:') && !order.includes(id))
+  const off = list(o.off).filter((id) => offable(id) && !order.includes(id))
   return { order, off }
 }
 
@@ -53,9 +62,9 @@ export function pinnedList(pins: RailPins, appIds: string[]): string[] {
   const apps = new Set(appIds.map((a) => `app:${a}`))
   const exists = (id: string): boolean => (id.startsWith('app:') ? apps.has(id) : isPinId(id))
   const placed = pins.order.filter(exists)
-  const rest = appIds
-    .map((a) => `app:${a}`)
-    .filter((id) => !placed.includes(id) && !pins.off.includes(id))
+  const rest = [...DEFAULT_PINS, ...appIds.map((a) => `app:${a}`)].filter(
+    (id) => !placed.includes(id) && !pins.off.includes(id)
+  )
   return [...placed, ...rest]
 }
 
@@ -73,7 +82,7 @@ export function pinItem(pins: RailPins, id: string, appIds: string[]): RailPins 
 export function unpinItem(pins: RailPins, id: string, appIds: string[]): RailPins {
   return {
     order: pinnedList(pins, appIds).filter((x) => x !== id),
-    off: id.startsWith('app:') && !pins.off.includes(id) ? [...pins.off, id] : pins.off
+    off: offable(id) && !pins.off.includes(id) ? [...pins.off, id] : pins.off
   }
 }
 

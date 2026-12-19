@@ -25,13 +25,24 @@ import { Eyes, Icon, type EyesState } from './ui'
 import { LeaseWarning, LockScreen } from './Account'
 import { useAccount } from './useAccount'
 import { ApprovalsView, ModelsView } from './Views'
-import { MemoryView } from './Memory'
-import { SkillsView } from './Skills'
+import { LearningView } from './Learning'
+import { isLearningView, learningTab } from './learning-lib'
 import { ConnectorsView } from './Connectors'
 import { AddonsView, SafeModeBanner } from './Addons'
 import { DataRecoveryNotice } from './DataRecovery'
 import { play, record, stopPlaying, type Recording } from './voice'
-import { createTalk, wireTalkKey, type TalkState } from './talk'
+import { createTalk, wireTalkKey, type Talk, type TalkState } from './talk'
+import {
+  barTakesEsc,
+  chosenLanguage,
+  readVoiceSettings,
+  spokenAnswer,
+  talkBarView
+} from './voice-settings-lib'
+import type { TalkBarView } from '../../shared/talk-bar'
+import { TalkFirst } from './TalkFirst'
+import type { TalkKeyView } from '../../preload/index.d'
+import { shortcutLabel } from '../../shared/shortcut'
 import { playSound } from './sound'
 import { ALL_PROTECTIONS } from '../../shared/protections'
 import { ReadAloudBar, type Reading } from './ReadAloudBar'
@@ -85,6 +96,26 @@ import type { View } from './state'
 
 /** Titan's own colour: its dot and eyes stay tomato whatever the accent (decisions §67). */
 const TITAN_COLOR = '#ff6347'
+
+/** Typed in the talk bar, and the task couldn't start (no model, the engine away…). */
+const NOT_STARTED = 'Titan couldn’t start that. Open Titan117 to see why.'
+
+/** The Talk button's first-time card was answered (decisions §100.6): on this computer. */
+const TALK_ASKED = 'titan117.talkAsked'
+function talkAsked(): boolean {
+  try {
+    return localStorage.getItem(TALK_ASKED) === '1'
+  } catch {
+    return true
+  }
+}
+function markTalkAsked(): void {
+  try {
+    localStorage.setItem(TALK_ASKED, '1')
+  } catch {
+    // Storage off: the card shows again next time, nothing else.
+  }
+}
 
 /** What the toolbar's breadcrumb says when no task is open. */
 const VIEW_TITLE: Partial<Record<View['kind'], string>> = {
@@ -227,6 +258,26 @@ function App(): React.JSX.Element {
   const viewKind = useRef(view.kind)
   // The talk key (decisions §92.7): what the window shows while Titan listens.
   const [talk, setTalk] = useState<{ state: TalkState; note?: string }>({ state: 'off' })
+  /**
+   * The talk bar and the Talk button (decisions §100.5–6): set by the mount effect, which
+   * owns the microphone. `open` listens, `type` opens Type instead, `speak` reads a talk-key
+   * task's answer aloud with the bar's Stop, `quiet` closes the bar after reading.
+   */
+  const talkApi = useRef<{
+    open(): void
+    type(): void
+    speaking(note: string): void
+    quiet(): void
+  } | null>(null)
+  /** The talk key's settings, for the Talk button's tooltip and the first-time card. */
+  const [talkKeyView, setTalkKeyView] = useState<TalkKeyView | null>(null)
+  /** The first-time card of the Talk button (decisions §100.6). */
+  const [talkFirst, setTalkFirst] = useState<'listen' | 'type' | null>(null)
+  /** The last task started from the talk bar: its short answer may be read aloud (§100.8). */
+  const [spokenId, setSpokenId] = useState<string | null>(null)
+  const spokenRead = useRef<string | null>(null)
+  /** Stops the voice reading an answer: set below, where reading aloud lives. */
+  const stopReadingRef = useRef<() => void>(() => undefined)
   const modelNow = useRef(model)
   useEffect(() => {
     modelNow.current = model
@@ -311,44 +362,157 @@ function App(): React.JSX.Element {
               : { kind: 'task', id }
       })
     )
-    // The talk key (decisions §92.7): pressed in any app. The microphone opens only here,
-    // only after the key; the words start a task as if they were typed.
+    // The talk key (decisions §92.7) and the talk bar (§100.5): pressed in any app, or the
+    // Talk button. The microphone opens only here, only then; the words start a task as if
+    // they were typed. The bar shows the live level and what was heard, and closes before
+    // the task's first action; the main process keeps it closed while a task acts.
     let noteTimer: ReturnType<typeof setTimeout> | null = null
+    let bar: TalkBarView | null = null
+    let escOn = false
+    let shortcut = ''
+    let reading = false
+    const offKeyView = window.titan117.talkKey.onChange((view) => {
+      shortcut = view.on ? shortcutLabel(view.shortcut, window.titan117.platform === 'darwin') : ''
+      setTalkKeyView(view)
+    })
+    void window.titan117.talkKey
+      .status()
+      .then((view) => {
+        shortcut = view.on
+          ? shortcutLabel(view.shortcut, window.titan117.platform === 'darwin')
+          : ''
+        setTalkKeyView(view)
+      })
+      .catch(() => undefined)
+    const showBar = (next: TalkBarView | null): void => {
+      bar = next
+      if (noteTimer) clearTimeout(noteTimer)
+      noteTimer = null
+      void window.titan117.talkBar?.show(next).catch(() => undefined)
+      const esc = barTakesEsc(next)
+      if (esc !== escOn) {
+        escOn = esc
+        void window.titan117.talkBar?.escape(esc).catch(() => undefined)
+      }
+    }
+    /** A spoken or typed request from the bar: starts the task as if typed at the laptop. */
+    const startSpoken = async (words: string): Promise<void> => {
+      // The bar is gone before the task can act (§100.5).
+      showBar(null)
+      const using = modelNow.current
+      if (!using) {
+        dispatch({ type: 'view', view: { kind: 'models' } })
+        throw new Error('No model chosen.')
+      }
+      const language = chosenLanguage(readVoiceSettings())
+      const { task: created } = await client.current!.send<{ task: Task }>('POST', '/v1/tasks', {
+        text: words,
+        model: using,
+        heard: true,
+        // Spoken at the laptop: a task for the user's own desktop apps (decisions §99).
+        computer: true,
+        ...(language ? { language } : {})
+      })
+      setSpokenId(created.id)
+      dispatch({
+        type: 'detail',
+        detail: { task: created, messages: [], approvals: [], activity: [] }
+      })
+      dispatch({ type: 'view', view: { kind: 'task', id: created.id } })
+    }
     const talking = createTalk({
       record,
-      transcribe: async (pcm16) =>
-        (await client.current!.send<{ text: string }>('POST', '/v1/speech/transcribe', { pcm16 }))
-          .text,
-      start: async (words) => {
-        const using = modelNow.current
-        if (!using) {
-          dispatch({ type: 'view', view: { kind: 'models' } })
-          throw new Error('No model chosen.')
-        }
-        const { task: created } = await client.current!.send<{ task: Task }>('POST', '/v1/tasks', {
-          text: words,
-          model: using,
-          heard: true,
-          // Spoken at the laptop: a task for the user's own desktop apps (decisions §99).
-          computer: true
-        })
-        dispatch({
-          type: 'detail',
-          detail: { task: created, messages: [], approvals: [], activity: [] }
-        })
-        dispatch({ type: 'view', view: { kind: 'task', id: created.id } })
+      transcribe: async (pcm16) => {
+        const language = chosenLanguage(readVoiceSettings())
+        return (
+          await client.current!.send<{ text: string }>('POST', '/v1/speech/transcribe', {
+            pcm16,
+            ...(language ? { language } : {})
+          })
+        ).text
       },
+      start: startSpoken,
       sound: (name) => playSound(name),
+      heard: (heard, draft) => {
+        if (bar && (bar.state === 'listening' || bar.state === 'transcribing'))
+          showBar({ ...bar, heard, draft })
+      },
+      level: (level) => {
+        if (bar?.state === 'listening') showBar({ ...bar, level })
+      },
       show: (next, note) => {
         setTalk({ state: next, ...(note ? { note } : {}) })
-        if (noteTimer) clearTimeout(noteTimer)
-        if (note) noteTimer = setTimeout(() => setTalk({ state: 'off' }), 6000)
+        if (next === 'listening') showBar(talkBarView({ state: 'listening', shortcut }))
+        else if (next === 'transcribing')
+          showBar(talkBarView({ ...(bar ?? {}), state: 'transcribing', shortcut }))
+        else if (note) {
+          showBar(talkBarView({ state: 'note', note, shortcut }))
+          noteTimer = setTimeout(() => {
+            setTalk({ state: 'off' })
+            if (bar?.state === 'note') showBar(null)
+          }, 6000)
+        } else if (bar && bar.state !== 'typing' && bar.state !== 'speaking') showBar(null)
         void client.current
           ?.send('POST', '/v1/computer-talk', { listening: next === 'listening' })
           .catch(() => undefined)
       }
     })
-    const offTalk = wireTalkKey(window.titan117.talkKey, talking, () => !!client.current)
+    const stopSpeech = (): void => {
+      reading = false
+      stopReadingRef.current()
+      showBar(null)
+    }
+    // The talk key also stops a voice reading an answer (§100.8), at once.
+    const keyTalk: Talk = {
+      ...talking,
+      press: async () => {
+        if (reading) return stopSpeech()
+        return talking.press()
+      }
+    }
+    talkApi.current = {
+      open: () => {
+        if (reading) stopSpeech()
+        if (talking.state() === 'off') void talking.press()
+      },
+      type: () => {
+        if (reading) stopSpeech()
+        talking.cancel()
+        showBar(talkBarView({ state: 'typing', shortcut }))
+      },
+      speaking: (note) => {
+        reading = true
+        showBar(talkBarView({ state: 'speaking', note, shortcut }))
+      },
+      quiet: () => {
+        reading = false
+        if (bar?.state === 'speaking') showBar(null)
+      }
+    }
+    const offBar =
+      window.titan117.talkBar?.onAction((action) => {
+        if (action.kind === 'send') void talking.sendNow()
+        else if (action.kind === 'stop') {
+          if (reading) stopSpeech()
+          else {
+            talking.cancel()
+            showBar(null)
+          }
+        } else if (action.kind === 'type') talkApi.current?.type()
+        else if (action.kind === 'close') {
+          if (talking.state() !== 'off') talking.cancel()
+          showBar(null)
+        } else if (action.kind === 'typed' && bar?.state === 'typing') {
+          // Typed in the bar: sent the same way as speech (§100.5).
+          playSound('heard')
+          startSpoken(action.text).catch(() => {
+            playSound('error')
+            showBar(talkBarView({ state: 'note', note: NOT_STARTED, shortcut }))
+            noteTimer = setTimeout(() => showBar(null), 6000)
+          })
+        }
+      }) ?? (() => undefined)
+    const offTalk = wireTalkKey(window.titan117.talkKey, keyTalk, () => !!client.current)
     // Ask about the screen (decisions §80): a crop lands in the message box, never sent by itself.
     const offPicture = window.titan117.screenAsk.onPicture((picture) => {
       setPictures((list) => [...list, picture].slice(-MAX_PICTURES))
@@ -367,6 +531,10 @@ function App(): React.JSX.Element {
       offRestart()
       offOpenTask()
       offTalk()
+      offBar()
+      offKeyView()
+      showBar(null)
+      talkApi.current = null
       offPicture()
       offUpdate()
       if (noteTimer) clearTimeout(noteTimer)
@@ -650,6 +818,35 @@ function App(): React.JSX.Element {
       })
   }
 
+  // Read answers aloud (decisions §100.8): off by default. A talk-bar task's short answer or
+  // question is read with the system's own voices, on this laptop; Esc, Stop on the bar or
+  // the talk key stops it at once.
+  const readAloudRef = useRef(readAloud)
+  useEffect(() => {
+    readAloudRef.current = readAloud
+    stopReadingRef.current = stopReading
+  })
+  const spokenStatus = spokenId ? state.tasks.find((t) => t.id === spokenId)?.status : undefined
+  useEffect(() => {
+    if (!spokenId || spokenStatus !== 'done' || spokenRead.current === spokenId) return
+    spokenRead.current = spokenId
+    if (!readVoiceSettings().readAloud) return
+    client.current
+      ?.get<TaskDetail>(`/v1/tasks/${spokenId}`)
+      .then((d) => {
+        const last = [...d.messages].reverse().find((m) => m.message.role === 'assistant')
+        const said = last?.message.role === 'assistant' ? spokenAnswer(last.message.text) : null
+        if (!said) return
+        talkApi.current?.speaking('Reading the answer aloud')
+        readAloudRef.current(said)
+      })
+      .catch(() => undefined)
+  }, [spokenId, spokenStatus])
+  // The voice ended or was stopped: the bar's "reading" goes.
+  useEffect(() => {
+    if (!reading) talkApi.current?.quiet()
+  }, [reading])
+
   const answer = useCallback(
     (id: string, reply: ApprovalAnswer) => {
       client.current?.send('POST', `/v1/approvals/${id}`, { answer: reply }).catch(fail)
@@ -768,14 +965,22 @@ function App(): React.JSX.Element {
           </span>
         </div>
       )}
-      {(talk.state !== 'off' || talk.note) && (
-        <div className="talk-pill" role="status" aria-live="polite">
-          {talk.state === 'listening'
-            ? 'Listening… Press the talk key again, or stay quiet, to stop.'
-            : talk.state === 'transcribing'
-              ? 'Turning what you said into text…'
-              : talk.note}
-        </div>
+      {talkFirst && (
+        <TalkFirst
+          type={talkFirst === 'type'}
+          keyView={talkKeyView}
+          onTurnKeyOn={() =>
+            void window.titan117.talkKey.set({ on: true }).then(setTalkKeyView).catch(fail)
+          }
+          onMicrophoneSettings={() => void window.titan117.talkKey.microphoneSettings()}
+          onStart={() => {
+            markTalkAsked()
+            setTalkFirst(null)
+            if (talkFirst === 'type') talkApi.current?.type()
+            else talkApi.current?.open()
+          }}
+          onClose={() => setTalkFirst(null)}
+        />
       )}
       <Rail
         view={view}
@@ -792,6 +997,18 @@ function App(): React.JSX.Element {
           dispatch({ type: 'view', view: next })
         }}
         onReport={() => dispatch({ type: 'report', report: { feature: 'report a problem' } })}
+        talking={talk.state !== 'off'}
+        talkKey={
+          talkKeyView?.on
+            ? shortcutLabel(talkKeyView.shortcut, window.titan117.platform === 'darwin')
+            : null
+        }
+        onTalk={(typeInstead) => {
+          // The first time, a card says what happens and offers the talk key (§100.6).
+          if (!talkAsked()) setTalkFirst(typeInstead ? 'type' : 'listen')
+          else if (typeInstead) talkApi.current?.type()
+          else talkApi.current?.open()
+        }}
       />
       <header className="toolbar">
         <div className="toolbar-left">
@@ -1023,13 +1240,13 @@ function App(): React.JSX.Element {
                 />
               </div>
             )}
-            {view.kind === 'memory' && (
-              <MemoryView client={api} changed={state.changed} onProblem={fail} />
-            )}
-            {view.kind === 'skills' && (
-              <SkillsView
+            {isLearningView(view) && (
+              <LearningView
                 client={api}
-                changed={(state.changed.skills ?? 0) + agentsChanged}
+                changed={{ ...state.changed, agents: (state.changed.agents ?? 0) + agentsChanged }}
+                tab={learningTab(view)}
+                onTab={(tab) => dispatch({ type: 'view', view: { kind: 'learning', tab } })}
+                onOpenTask={(id) => dispatch({ type: 'view', view: { kind: 'task', id } })}
                 onTry={(agent, sentence) => {
                   // Try fills the message box; it never sends or starts a task.
                   setAgentName(agent)

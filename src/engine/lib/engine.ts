@@ -26,6 +26,7 @@ import { registerSecret } from '../redact'
 import { createRouter } from '../router'
 import { createRuntime, NO_MODEL, type Runtime } from '../runtime'
 import { createMemoryStore, type MemoryStore } from '../memory'
+import { createAppNoteStore, taskAppNames } from '../app-notes'
 import { createRecordStore, type RecordStore } from '../records'
 import { createBrowserHost, type BrowserHost } from './browser'
 import { helperProblem, startHelper } from './computer/helper'
@@ -465,6 +466,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     (what: 'memory' | 'skills' | 'records' | 'connectors' | 'reports' | 'agents') => (): void =>
       emit({ type: 'changed', what })
   const memory = createMemoryStore(db, changed('memory'))
+  // App notes (decisions §100.2): written only by the user, on this laptop only.
+  const appNotes = createAppNoteStore(db, changed('memory'))
+  /** The apps of each task's approved plan, while the app runs (for its app notes). */
+  const planApps = new Map<string, string[]>()
   // Add-ons (phase 16, decisions §66): in the data folder, a core folder no agent can write to.
   const addonStore = createAddonStore({
     root: options.dataDir ? join(options.dataDir, 'addons') : null,
@@ -1198,6 +1203,23 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const runtime = createRuntime({
     store,
     emit,
+    appNotes: (taskId, request, urls) => {
+      const noted = appNotes.list().map((n) => n.label)
+      if (!noted.length) return []
+      let root = store.getTask(taskId)
+      for (let depth = 0; root?.parentId && depth < 5; depth++) root = store.getTask(root.parentId)
+      return appNotes.forApps(
+        taskAppNames({
+          planApps: [
+            ...(planApps.get(taskId) ?? []),
+            ...(root ? (planApps.get(root.id) ?? []) : [])
+          ],
+          request,
+          noted,
+          urls
+        })
+      )
+    },
     log,
     router,
     permissions,
@@ -1260,6 +1282,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   stopTask = (taskId) => runtime.cancel(taskId)
   // A plan approved in a task started from the web or phone (decisions §89.6): each start notifies.
   computer.onStarted((taskId, apps) => {
+    planApps.set(taskId, apps.slice(0, 20))
+    if (planApps.size > 200) planApps.delete(planApps.keys().next().value!)
     let task = store.getTask(taskId)
     for (let depth = 0; task?.parentId && depth < 5; depth++) task = store.getTask(task.parentId)
     if (task?.startedFrom !== 'device') return
@@ -2330,6 +2354,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       set: (next) => setMeta(db, 'search', next)
     },
     memory,
+    appNotes,
     skills,
     // Avatars for your chats (decisions §86): this laptop's database only, never synced.
     avatars: createAvatarStore(db, (id) => store.getTask(id) !== null),
