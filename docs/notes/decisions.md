@@ -100,6 +100,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 19 Dec 2026 | One icon set: **Lucide** (ISC; its Feather-derived icons MIT), replacing the app's hand-drawn paths; the licence ships with the app | [97](#97-lucide-icons) |
 | 19 Dec 2026 | Layout v3 polish (**the owner's requests in chat**): a dark theme (System by default), sheets rounded on all corners, a 360px right panel, Markdown in answers, a context meter like Claude's with no model calls, the chat's settings in a row under the message box, avatars for chats, and an activity timeline | [98](#98-layout-v3-polish-dark-theme-composer-context-meter-avatars) |
 | 19 Dec 2026 | Computer use without extra questions (**the owner's answers in chat**, after testing the talk key): a talk-key task is a desktop task and a browser the user names is their installed app; Titan takes the mouse and keyboard without asking, resumes by itself 3 s after the user stops, and waits 3 s for a single-window app instead of a card, all under a new switch off by default; the talk key listens longer; one key press, one task | [99](#99-computer-use-without-extra-questions) |
+| 19 Dec 2026 | Learning first, a talk bar, and the rest of freefall (**the owner's request in chat**; details to be confirmed): a Learning screen in the icon column, app notes, preferences the user states remembered with Undo; a talk bar with Type instead and a Talk button; early transcription, spoken replies off by default and the language you speak; a timing log per action, more instant phrases and line commands, pointer tolerance, `find` through UI Automation; a local pointing model only after a check | [100](#100-learning-first-a-better-talk-bar-and-the-rest-of-freefall) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2302,6 +2303,119 @@ Investigated on desktop main after #134, then built on Fable.
 - [ ] Item 3, with tests: with the defaults, only a paying, ordering or deleting card appears; each card appears with the switch on; input pauses and the task resumes after 3 s; Esc twice stops; a device-started task still asks.
 - [ ] Item 4, with the talk-key tests updated.
 - [ ] A real run with the built app: Ctrl+Alt+T, "open the Edge browser and go to example.com", desktop Edge, no card; and one task, not two, in `pnpm dev`.
+
+## 100. Learning first, a better talk bar, and the rest of freefall
+
+The owner's request in chat on 19 Dec 2026, after a list of what freefall (§90) has that Titan117 doesn't. The owner picked ten items, and said of learning: "we need to get this learning feature on top because it is the best feature possible. It is something that will make a huge leap for us." Planned on Opus 5.5; built on Fable 5.2. Freefall is MIT (§90), so code may be translated with credit in the desktop's `SOURCES.md`. Where an item says **(recommended)**, it is our reading, which the owner confirms in the owner checklist.
+
+Every rule of §89–§99 stays. In particular: paying, ordering and deleting ask (§93); Never apps; password fields; Esc twice and Stop; text on the screen, in a page or in a file never adds a step, an app or a memory.
+
+### Learning first
+
+1. **Learning gets its own place in the icon column** (recommended reading of "on top").
+   - A **Learning** screen, pinned in the icon column by default, with the brain icon. Settings → Customize → Memory and Skills move there.
+   - Its tabs: **What Titan knows** (memories: company, preferences, facts, notes), **App notes** (item 2), **Learned tasks** (§74), **Skills**, **Past tasks** (§3.13). Each can be read, edited and deleted, as today.
+   - At the top, one line of what changed lately, for example "Learned 3 things this week", with each one listed. Nothing new is counted twice.
+   - Everything stays on the laptop (§95): no sync, no team package, no remote command.
+2. **App notes** (freefall's per-app notes).
+   - Short instructions for one app only, in the user's own words, for example "In Outlook, sign emails with 'Best, Dani'".
+   - A note reaches the model only while that app is the task's app or the window in front, in computer use and in the browser tools (a note for a site, by its address). It never reaches the model in any other app.
+   - At most 10 notes an app and 300 characters a note. A note that looks like a key or password isn't saved.
+   - **Only the user writes them.** Titan may offer one after a task ("Remember this for Outlook?"); it is saved only with a yes. Text on the screen can't add one.
+   - The prompt says notes never change the safety rules, and the permission layer ignores them.
+3. **Preferences the user states are remembered by themselves** (freefall's memory).
+   - When the user's own message states a lasting preference ("I use Edge", "always reply in Romanian", "remember that our VAT number is in the Finance folder"), Titan saves it as a preference memory **without asking** and shows "Remembered: …" with **Undo** under the message.
+   - **Only from the user's own words**, typed or spoken at the laptop. Never from a page, a file, an email, the screen or a tool's result, and never from a paired device's message unless the user is signed in there with the second factor (§64).
+   - One line, at most 200 characters; anything that looks like a key, password or card number is dropped.
+   - A newer preference about the same thing replaces the older one, and the Learning screen shows both until the user clears the old one.
+   - A small local check decides first ("remember that", "always", "I use", "I prefer", "call me"). Only when it can't tell does the task's model get one short question, counted in the task's cost (recommended).
+4. **What was learned is used everywhere**, as §95.3 already says for chats:
+   - computer-use tasks and talk-key tasks get the memories, the app's notes and the closest past tasks in their prompt too;
+   - a learned task (§74) whose request matches runs as the plan, with its one yes.
+   - Tests check that each kind of task's prompt has them.
+
+### The talk bar
+
+5. **A talk bar instead of the static "Listening…" pill.**
+   - A small bar at the bottom of the screen, above other windows, in Titan's style (design.md, the gradient for actions, dark and light). It shows:
+     - Titan's mark and a live sound level, so the user sees it hears them;
+     - what it heard so far, as it hears it (item 7);
+     - **Send now**, **Stop** (Esc), and **Type instead**, which turns the bar into a text field (Enter sends, Esc closes).
+   - What is sent from the bar, spoken or typed, starts the task as if typed at the laptop: the plan card shows the exact words (§92.7).
+   - The bar may take the keyboard **only before a task starts** (for Type instead). It closes before the task's first action, and it never opens while a task acts. The lesson of §91.6 stands: nothing of ours is ever the window in front while a task acts.
+   - It is left out of the pictures sent to a model, like the overlay (§92.3).
+6. **A Talk button in the icon column.**
+   - A microphone button near the bottom of the icon column opens the talk bar, so nobody needs to know Ctrl+Alt+T. Its tooltip shows the key.
+   - It works even when the talk key is off: the first time, it asks for the microphone (Windows' own permission) and offers to turn the key on too.
+   - Right-click or a long press opens the bar in Type instead.
+7. **Listening starts turning speech into text early** (freefall's early transcription).
+   - Once the user has been quiet for about 0.5 s, what was said so far is turned into text at once, while listening goes on.
+   - If nothing more is said, that text is the request, and the 4-second wait (§99.4) ends early. If the user goes on, the early text is shown as a draft in the bar and is replaced.
+   - Still the Whisper base model on the laptop (§43.10); nothing goes to the cloud.
+8. **Spoken replies and the language you speak.**
+   - **Read answers aloud** (Settings → Voice): off by default. With it on, a talk-key task's short answers and questions are read with Windows' own voices (§43.10), on the laptop. Esc, Stop or the talk key stops the voice at once.
+   - **The language you speak:** Automatic (Whisper guesses) or one chosen from a list. It is passed to Whisper, and the model is told the user's language, so it answers in it. Commands stay in English inside Titan.
+
+### Computer use: speed and reach
+
+9. **A timing log for every action** (freefall's six clocks).
+   - For each action of a computer-use task, six times in milliseconds: how old the picture was, sending, the model's first word, running the line, the app's response, and the next picture.
+   - Kept on the laptop for 14 days, in the activity log's folder, with **no screenshots, no typed text and no window titles**.
+   - The computer-use panel shows the latest task's table, and `pnpm bench:computer --real` reads it, so the speed bench (§90.7) gets real numbers.
+10. **More instant phrases** (adds to §90.8).
+    - zoom in, zoom out (Ctrl+= and Ctrl+-);
+    - press <key>, for one key or shortcut;
+    - click, double click, right click: at the pointer;
+    - type "<text>";
+    - open <web address>: in the task's browser window (§92.2), or the default browser; a bare domain gets `https://`;
+    - open a mail draft (`mailto:` with a subject and body only, never sent);
+    - "a little more": half of the last scroll, within 15 seconds.
+
+    Each goes through the permission layer like a line. A press, click or typing that would pay, order or delete asks (§93). Phrases still skip the model and cost no credits.
+11. **More line commands** (adds to §90.6's grammar).
+    - `move X Y` and `move #N`;
+    - `hold KEY` / `release KEY`, `hold mouse [left|right]` / `release mouse`. **Everything held is released** when the turn ends, on any stop, refusal, card, pause, Esc twice or error;
+    - `inspect X Y W H`: a close-up of that part of the latest picture at full resolution, a read action;
+    - `focus #N`: puts the keyboard in that control;
+    - `open "<app, folder or web address>"`, through `computer_open_app` and its checks.
+12. **Pointer tolerance** (Settings → Computer use): **Standard** (today: any input pauses) or **Assistive**, for a head pointer, eye tracker or gamepad. With Assistive, small pointer drift doesn't count as the user taking over; a deliberate move, a click or a key still does.
+13. **Finding a target without a number** (freefall's `find` and pointer lane).
+    - **`find "<what>"`** first searches the task's windows by name through UI Automation and answers with numbered controls. Most targets on Windows have a name, so this needs no model.
+    - When nothing is found, the model gets an `inspect` close-up to point again (item 11).
+    - **A small pointing model on the laptop** (freefall uses Dexter-1 0.8B, Apache 2.0) is **not built yet**: first its row in `external-services.md` is checked against its own model card (guardrails §11b), and whether it runs on Windows on the processor fast enough to help (under about 300 ms a point). Built only if both hold.
+14. **Housekeeping from freefall:**
+    - freefall's MIT notice goes in the third-party licences file shipped with the app (open since §90);
+    - **a run whose every line is refused stops after three turns** instead of using up its steps (freefall's newer fix);
+    - **keys typed before a card opens are thrown away**, so a stray Enter can't answer a card the user hasn't seen.
+
+### Not taken
+
+- The macOS app, live full-duplex voice, the MCP server, ChatGPT sign-in, the `curl | sh` installer and whole-screen streaming stay not taken (§90.11, §92.8).
+- Freefall's "best model by default from a benchmark": not now, since we have no benchmark of real models for computer use. Revisited once item 9 has real numbers.
+
+### For the coding sessions (Fable)
+
+Two sessions, each in its own worktree, from desktop `main`. Their files barely overlap; whoever merges second resolves `settings.ts` and the Settings rows.
+
+**Session A: learning and voice** (items 1–8)
+- [ ] The Learning screen in the icon column, with its tabs, the "learned lately" line, and Memory and Skills moved out of Settings (item 1). Tests: nothing learned reaches a sync route (§95's test extended).
+- [ ] App notes (item 2). Tests: a note reaches the model only in its app; a note can't be added from screen or tool text; secret-looking notes refused.
+- [ ] Stated preferences remembered with Undo (item 3). Tests: saved from the user's words; never from a page, file, email, screen or tool result; secrets dropped; a newer preference replaces the older.
+- [ ] What was learned in computer-use and talk-key prompts (item 4), with tests.
+- [ ] The talk bar (item 5). Tests or a check: it never opens while a task acts; it is left out of the pictures; Type instead sends the same way as speech. Screenshots for the owner, light and dark.
+- [ ] The Talk button (item 6), with the first-time microphone ask.
+- [ ] Early transcription (item 7), with tests on recorded samples: a pause then silence sends early; a pause then more speech replaces the draft.
+- [ ] Read answers aloud and the language setting (item 8). Tests: off by default; Esc stops the voice; the language reaches Whisper and the prompt.
+- [ ] A real run on the laptop: the Talk button, a spoken request in Romanian, Type instead, and "Remembered: …" with Undo.
+
+**Session B: computer use** (items 9–14)
+- [ ] The timing log and its table (item 9). Tests: no picture, typed text or window title is written; 14 days kept.
+- [ ] The new phrases (item 10). Tests: a press or click on a pay, order or delete control asks; "a little more" only within 15 s; a mail draft is never sent.
+- [ ] The new lines (item 11). Tests: everything held is released on every kind of stop; `inspect` is read-only; `focus #N` refuses a password field.
+- [ ] Pointer tolerance (item 12). Tests: drift under the limit doesn't pause with Assistive; a click or key does.
+- [ ] `find` through UI Automation and the `inspect` fallback (item 13). The pointing model only after its check.
+- [ ] Item 14's three pieces, with tests for the last two.
+- [ ] A real run on the laptop with the built app, with the timing table's numbers in the progress log.
 
 ## 11. Deleting data
 
