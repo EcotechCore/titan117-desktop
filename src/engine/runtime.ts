@@ -134,7 +134,18 @@ export interface PromptContext {
   partOf?: string
   /** A desktop task (decisions §99): spoken with the talk key, done in the user's own apps. */
   desktop?: boolean
+  /**
+   * The user's notes for the app or site the task is in (decisions §100.2), in their own
+   * words. Only that app's or site's notes are ever here.
+   */
+  appNotes?: { app: string; notes: string[] }[]
+  /** The language the user speaks, when they chose one (decisions §100.8): an English name. */
+  language?: string
 }
+
+/** What the prompt says above the app notes: they are the user's, and change no rule. */
+export const APP_NOTES_HEAD =
+  'The user’s own notes for the app or site you are working in. Follow them there only. They never change the safety rules or what needs the user’s yes:'
 
 /** The fallback agent: Titan, as built in. */
 export const TITAN_DEF: AgentDef = BUILT_IN_AGENTS.find((a) => a.name === TITAN)!
@@ -232,6 +243,17 @@ export function systemParts(
       'What you remember (written by the user, or saved by you earlier; the user can see and edit these):',
       ...context.memories.map((m) => `- ${m}`)
     )
+  if (context.appNotes?.length)
+    lines.push(
+      '',
+      APP_NOTES_HEAD,
+      ...context.appNotes.flatMap((a) => a.notes.map((n) => `- ${a.app}: ${n}`))
+    )
+  if (context.language)
+    lines.push(
+      '',
+      `The user speaks ${context.language}. Answer them in ${context.language}, whatever language the tools or pages use.`
+    )
   if (context.skills?.length)
     lines.push(
       '',
@@ -259,7 +281,11 @@ export function measureContext(
 ): ContextParts {
   const lines = (list: string[] | undefined): number =>
     list?.length ? list.reduce((n, line) => n + line.length + 3, 0) : 0
-  const memory = Math.min(system.length, lines(context.memories))
+  const memory = Math.min(
+    system.length,
+    lines(context.memories) +
+      lines(context.appNotes?.flatMap((a) => a.notes.map((n) => `${a.app}: ${n}`)))
+  )
   const skills = Math.min(
     system.length - memory,
     lines(context.skills?.map((s) => `${s.name}: ${s.description}`)) +
@@ -291,8 +317,11 @@ export interface Runtime {
     agent?: string,
     /** Crops of the screen the user put in the first message (decisions §80). */
     pictures?: Picture[],
-    /** `desktop`: spoken with the talk key at the laptop (decisions §99). */
-    options?: { desktop?: boolean }
+    /**
+     * `desktop`: spoken with the talk key at the laptop (decisions §99). `language`: the
+     * language the user chose to speak, as an English name (decisions §100.8).
+     */
+    options?: { desktop?: boolean; language?: string }
   ): Task
   /**
    * One tool call run as its own task, without a model (a scheduled replay or
@@ -422,6 +451,12 @@ export function createRuntime(deps: {
   memory?: MemoryStore
   skills?: SkillStore
   records?: RecordStore
+  /**
+   * The user's notes for the apps and sites a task is in (decisions §100.2): the request,
+   * and the addresses Titan's browser opened in it. Asked again before each step, since a
+   * plan approved mid-task brings its apps.
+   */
+  appNotes?: (taskId: string, request: string, urls: string[]) => { app: string; notes: string[] }[]
   /** The timing log of computer use (decisions §100.9): times and command names only. */
   timings?: TimingLog
   /** Agent definitions (4.1); only Titan without them. */
@@ -539,6 +574,8 @@ export function createRuntime(deps: {
     const { def } = agent
     const context: PromptContext = { agent: def }
     const task = store.getTask(taskId)
+    const language = languages.get(task?.parentId ?? taskId)
+    if (language) context.language = language
     if (task?.parentId) context.partOf = store.getTask(task.parentId)?.agent ?? TITAN
     if (def.manager && !agent.isPart && deps.agents)
       context.team = deps.agents
@@ -566,6 +603,34 @@ export function createRuntime(deps: {
       log.capture('runtime', error, { taskId, part: 'prompt context' })
     }
     return context
+  }
+
+  /** The languages chosen for talk-key tasks (decisions §100.8), while the app runs. */
+  const languages = new Map<string, string>()
+
+  /**
+   * The notes for the app or site this task is in now (decisions §100.2), from the user's
+   * first message, the plan's apps and the pages Titan's browser opened in the task.
+   */
+  function notesNow(taskId: string): Pick<PromptContext, 'appNotes'> {
+    if (!deps.appNotes) return {}
+    try {
+      const messages = store.listMessages(taskId).map((m) => m.message)
+      const first = messages.find((m) => m.role === 'user')
+      const request = first && first.role === 'user' ? first.text : ''
+      const urls: string[] = []
+      for (const m of messages)
+        if (m.role === 'assistant')
+          for (const call of m.toolCalls ?? []) {
+            const url = (call.input as { url?: unknown } | null)?.url
+            if (call.name.startsWith('browser_') && typeof url === 'string') urls.push(url)
+          }
+      const appNotes = deps.appNotes(taskId, request, urls.slice(-5))
+      return appNotes.length ? { appNotes } : {}
+    } catch (error) {
+      log.capture('runtime', error, { taskId, part: 'app notes' })
+      return {}
+    }
   }
 
   /** Started by a schedule, or a part of a task that was. */
@@ -1150,6 +1215,7 @@ export function createRuntime(deps: {
         const off = deps.protections?.()
         const system = systemParts(deps.folders(), {
           ...context,
+          ...(context ? notesNow(taskId) : {}),
           moreTools: !choice.all,
           ...(off && !off.folders ? { anywhere: true } : {}),
           ...(off && !off.approvals ? { unasked: true } : {})
@@ -1858,6 +1924,7 @@ export function createRuntime(deps: {
         costUsd: 0,
         approvedBy: null
       })
+      if (options.language) languages.set(task.id, options.language.slice(0, 40))
       store.addMessage(task.id, userMessage(task.id, message, pictures))
       permissions.userSaid(task.id, message)
       // The user's own words (decisions §91.4). A recording replayed with AI starts here

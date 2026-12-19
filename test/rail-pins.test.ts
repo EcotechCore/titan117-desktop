@@ -18,10 +18,25 @@ import { call, testEngine } from './helpers'
 
 describe('the pins', () => {
   const apps = ['crm', 'stock']
+  // Learning is pinned by default (decisions §100.1); these start with it unpinned.
+  const NONE = { order: [], off: ['screen:learning'] }
+
+  it('pins Learning by default, first, until you unpin it (§100.1)', () => {
+    expect(pinnedList(NO_PINS, apps)).toEqual(['screen:learning', 'app:crm', 'app:stock'])
+    const off = unpinItem(NO_PINS, 'screen:learning', apps)
+    expect(off.off).toEqual(['screen:learning'])
+    expect(pinnedList(off, apps)).toEqual(['app:crm', 'app:stock'])
+    expect(cleanPins(off)).toEqual(off)
+    expect(pinnedList(pinItem(off, 'screen:learning', apps), apps)).toEqual([
+      'app:crm',
+      'app:stock',
+      'screen:learning'
+    ])
+  })
 
   it('shows every sidebar app until you unpin it, new ones too', () => {
-    expect(pinnedList(NO_PINS, apps)).toEqual(['app:crm', 'app:stock'])
-    const off = unpinItem(NO_PINS, 'app:crm', apps)
+    expect(pinnedList(NONE, apps)).toEqual(['app:crm', 'app:stock'])
+    const off = unpinItem(NONE, 'app:crm', apps)
     expect(pinnedList(off, apps)).toEqual(['app:stock'])
     // An app added later shows by itself; the unpinned one stays off.
     expect(pinnedList(off, [...apps, 'invoices'])).toEqual(['app:stock', 'app:invoices'])
@@ -31,17 +46,17 @@ describe('the pins', () => {
   })
 
   it('pins More screens at the end, and only those', () => {
-    const code = pinItem(NO_PINS, 'screen:code', apps)
+    const code = pinItem(NONE, 'screen:code', apps)
     expect(pinnedList(code, apps)).toEqual(['app:crm', 'app:stock', 'screen:code'])
     expect(pinItem(code, 'screen:code', apps)).toEqual(code)
-    expect(pinnedList(pinItem(NO_PINS, 'screen:settings', apps), apps)).not.toContain(
+    expect(pinnedList(pinItem(NONE, 'screen:settings', apps), apps)).not.toContain(
       'screen:settings'
     )
     expect(pinnedList(unpinItem(code, 'screen:code', apps), apps)).toEqual(['app:crm', 'app:stock'])
   })
 
   it('moves a pin, dragged or moved up and down', () => {
-    const p = pinItem(NO_PINS, 'screen:marketing', apps)
+    const p = pinItem(NONE, 'screen:marketing', apps)
     expect(pinnedList(movePin(p, 'screen:marketing', 0, apps), apps)).toEqual([
       'screen:marketing',
       'app:crm',
@@ -72,12 +87,12 @@ describe('the pins', () => {
   })
 
   it('first launch pins Code for apps and Marketing for marketing, and nothing else', () => {
-    expect(pinnedList(pinsForInterests(NO_PINS, ['apps', 'marketing'], []), [])).toEqual([
+    expect(pinnedList(pinsForInterests(NONE, ['apps', 'marketing'], []), [])).toEqual([
       'screen:code',
       'screen:marketing'
     ])
     expect(
-      pinnedList(pinsForInterests(NO_PINS, ['everyday', 'documents', 'research'], []), [])
+      pinnedList(pinsForInterests(NONE, ['everyday', 'documents', 'research'], []), [])
     ).toEqual([])
   })
 
@@ -102,6 +117,7 @@ describe('through the engine', () => {
     expect((await call(engine, 'GET', '/v1/rail')).body.pins).toEqual(NO_PINS)
     await call(engine, 'PUT', '/v1/setup', { interests: ['apps', 'marketing'], done: true })
     expect((await call(engine, 'GET', '/v1/rail')).body.pins.order).toEqual([
+      'screen:learning',
       'screen:code',
       'screen:marketing'
     ])

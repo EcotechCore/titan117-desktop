@@ -17,6 +17,7 @@ import { filterSettings, PLAN_NAME, settingsEntryFor } from './frame-lib'
 import { ScreenAskRow } from './ScreenAsk'
 import { SetupView, type FixHandler } from './Setup'
 import { SoundRow } from './SoundRow'
+import { VoiceRows } from './VoiceRows'
 import type { SettingsPage, View } from './state'
 import { setThemeChoice, themeChoice, THEME_CHOICES, type ThemeChoice } from './theme-lib'
 import { Icon } from './ui'
@@ -145,6 +146,10 @@ const PAGES: Record<SettingsPage, { title: string; desc: string }> = {
     title: 'Notifications and sound',
     desc: 'When Titan117 tells you something, and how it sounds.'
   },
+  voice: {
+    title: 'Voice',
+    desc: 'Talking to Titan: the language you speak, and answers read aloud. All on this laptop.'
+  },
   keyboard: { title: 'Keyboard', desc: 'Shortcuts that work anywhere in Titan117.' },
   profile: {
     title: 'Profile',
@@ -234,6 +239,7 @@ export function SettingsPageView({
           <SoundRow />
         </>
       )}
+      {page === 'voice' && <VoiceRows />}
       {page === 'keyboard' && <Keyboard />}
       {page === 'profile' && <Profile account={account} />}
       {page === 'plan' && <Plan account={account} client={client} changed={changed} />}

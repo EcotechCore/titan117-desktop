@@ -18,6 +18,8 @@ export type View =
   | { kind: 'approvals' }
   | { kind: 'models' }
   | { kind: 'memory' }
+  /** Learning (decisions §100.1): what Titan knows, app notes, learned tasks, skills, past tasks. */
+  | { kind: 'learning'; tab?: import('./learning-lib').LearningTab }
   /** The skill library (decisions §81): revisions, pins and Try. */
   | { kind: 'skills' }
   | { kind: 'connectors' }
@@ -78,6 +80,8 @@ export type SettingsPage =
   | 'appearance'
   | 'avatars'
   | 'sound'
+  /** Talking to Titan (decisions §100.8): the language you speak and reading answers aloud. */
+  | 'voice'
   | 'keyboard'
   | 'profile'
   | 'plan'

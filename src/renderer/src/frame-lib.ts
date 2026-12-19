@@ -49,6 +49,8 @@ export function railTarget(id: RailId): View | null {
 
 /** More (§86.4.7). Where Agents finally lives is for the owner to confirm (§86.5). */
 export const MORE_ITEMS: { view: View; title: string; icon: IconName }[] = [
+  // Learning (decisions §100.1): pinned by default (rail-pins.ts DEFAULT_PINS), here when unpinned.
+  { view: { kind: 'learning' }, title: 'Learning', icon: 'brain' },
   { view: { kind: 'code' }, title: 'Code', icon: 'code' },
   { view: { kind: 'marketing' }, title: 'Marketing', icon: 'tag' },
   { view: { kind: 'team' }, title: 'Team', icon: 'users' },
@@ -57,7 +59,16 @@ export const MORE_ITEMS: { view: View; title: string; icon: IconName }[] = [
   { view: { kind: 'agents' }, title: 'Agents', icon: 'users' }
 ]
 
-const MORE_KINDS = new Set<View['kind']>(['code', 'marketing', 'team', 'compare', 'agents'])
+const MORE_KINDS = new Set<View['kind']>([
+  'code',
+  'marketing',
+  'team',
+  'compare',
+  'agents',
+  'learning',
+  'memory',
+  'skills'
+])
 
 /** A More screen pinned in the column (§86.4): its pin id, title and icon. */
 export function screenPin(id: string): (typeof MORE_ITEMS)[number] | null {
@@ -69,15 +80,15 @@ export function screenPin(id: string): (typeof MORE_ITEMS)[number] | null {
 export function pinActive(view: View, pinned: string[]): string | null {
   if (view.kind === 'sidebar-app')
     return pinned.includes(`app:${view.id}`) ? `app:${view.id}` : null
-  return pinned.includes(`screen:${view.kind}`) ? `screen:${view.kind}` : null
+  // Memory and Skills are tabs of Learning now (decisions §100.1).
+  const kind = view.kind === 'memory' || view.kind === 'skills' ? 'learning' : view.kind
+  return pinned.includes(`screen:${kind}`) ? `screen:${kind}` : null
 }
 
 /** Screens that open with Settings' list beside them. */
 const SETTINGS_KINDS = new Set<View['kind']>([
   'settings',
   'setup',
-  'memory',
-  'skills',
   'connectors',
   'models',
   'keys',
@@ -189,6 +200,14 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
           'notifications desktop sound on actions task finishes needs you style soft click volume listen'
       },
       {
+        id: 'voice',
+        label: 'Voice',
+        icon: 'mic',
+        view: page('voice'),
+        words:
+          'voice talk talking speak speech microphone language read aloud answers whisper talk key talk bar'
+      },
+      {
         id: 'keyboard',
         label: 'Keyboard',
         icon: 'keyboard',
@@ -277,20 +296,6 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   {
     title: 'Customize',
     entries: [
-      {
-        id: 'memory',
-        label: 'Memory',
-        icon: 'brain',
-        view: { kind: 'memory' },
-        words: 'memory remember past tasks records forget'
-      },
-      {
-        id: 'skills',
-        label: 'Skills',
-        icon: 'book',
-        view: { kind: 'skills' },
-        words: 'skills skill library revisions try'
-      },
       {
         id: 'connectors',
         label: 'Connectors',

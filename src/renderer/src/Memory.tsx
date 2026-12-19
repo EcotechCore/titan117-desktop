@@ -1,12 +1,10 @@
-// Memory you can see, edit and delete (features 3.2-3.5, 3.13): what Titan
-// remembers, the skills it saved, and how past tasks went. All on this laptop.
+// Memory you can see, edit and delete (features 3.2-3.4, 3.13): what Titan remembers and
+// how past tasks went, as two tabs of the Learning screen (decisions §100.1). All on this laptop.
 import { useCallback, useEffect, useState } from 'react'
 
-import type { Memory, MemoryKind, Skill, TaskRecord } from '../../shared/protocol'
+import type { Memory, MemoryKind, TaskRecord } from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { Icon } from './ui'
-
-type Tab = 'memory' | 'skills' | 'records'
 
 const KINDS: { kind: MemoryKind; label: string }[] = [
   { kind: 'profile', label: 'Company' },
@@ -27,57 +25,7 @@ function day(at: number): string {
   return new Date(at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })
 }
 
-export function MemoryView({
-  client,
-  changed,
-  onProblem
-}: {
-  client: EngineClient | null
-  /** Bumped when the engine says memory, skills or records changed. */
-  changed: Record<string, number>
-  onProblem(error: unknown): void
-}): React.JSX.Element {
-  const [tab, setTab] = useState<Tab>('memory')
-  return (
-    <div className="list-view">
-      <h1 className="view-title">Memory</h1>
-      <p className="muted">
-        What Titan remembers, the skills it saved and how past tasks went. It all stays on this
-        laptop; change or delete anything.
-      </p>
-      <div className="segmented" role="tablist" aria-label="Memory">
-        {(
-          [
-            ['memory', 'Remembered'],
-            ['skills', 'Skills'],
-            ['records', 'Past tasks']
-          ] as [Tab, string][]
-        ).map(([id, label]) => (
-          <button
-            key={id}
-            role="tab"
-            aria-selected={tab === id}
-            className={tab === id ? 'seg on' : 'seg'}
-            onClick={() => setTab(id)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      {tab === 'memory' && (
-        <Memories client={client} changed={changed.memory ?? 0} onProblem={onProblem} />
-      )}
-      {tab === 'skills' && (
-        <Skills client={client} changed={changed.skills ?? 0} onProblem={onProblem} />
-      )}
-      {tab === 'records' && (
-        <Records client={client} changed={changed.records ?? 0} onProblem={onProblem} />
-      )}
-    </div>
-  )
-}
-
-function Memories({
+export function Memories({
   client,
   changed,
   onProblem
@@ -173,6 +121,12 @@ function Memories({
             <p className="muted">
               {KINDS.find((k) => k.kind === m.kind)?.label} · {scopeLabel(m.scope)} · from{' '}
               {m.source} · {day(m.updatedAt)}
+              {m.replacedBy && (
+                <>
+                  {' '}
+                  · <span className="learn-replaced">Replaced by a newer one; not used</span>
+                </>
+              )}
             </p>
           </div>
           {editing?.id === m.id ? (
@@ -206,7 +160,7 @@ function Memories({
                   client?.send('DELETE', `/v1/memory/${m.id}`).then(load).catch(onProblem)
                 }
               >
-                Forget
+                {m.replacedBy ? 'Clear' : 'Forget'}
               </button>
             </>
           )}
@@ -216,100 +170,7 @@ function Memories({
   )
 }
 
-function Skills({
-  client,
-  changed,
-  onProblem
-}: {
-  client: EngineClient | null
-  changed: number
-  onProblem(error: unknown): void
-}): React.JSX.Element {
-  const [items, setItems] = useState<Skill[]>([])
-  const [open, setOpen] = useState<{ name: string; body: string } | null>(null)
-
-  const load = useCallback(() => {
-    client
-      ?.get<{ skills: Skill[] }>('/v1/skills')
-      .then((r) => setItems(r.skills))
-      .catch(onProblem)
-  }, [client, onProblem])
-  useEffect(load, [load, changed])
-
-  return (
-    <>
-      {items.length === 0 && (
-        <p className="empty">
-          No skills yet. After a task you are likely to repeat, Titan offers to save how it did it.
-        </p>
-      )}
-      {items.map((s) => (
-        <div key={s.name} className="row row-stack">
-          <div className="row-line">
-            <span className="row-icon">
-              <Icon name="file" />
-            </span>
-            <div className="row-main">
-              <p className="row-title">
-                {s.description} <span className="tag mono">{s.name}.md</span>
-              </p>
-              <p className="muted">
-                Written by {s.source} · {day(s.updatedAt)}
-              </p>
-            </div>
-            <button
-              className="btn"
-              onClick={() => setOpen(open?.name === s.name ? null : { name: s.name, body: s.body })}
-            >
-              {open?.name === s.name ? 'Close' : 'Read and edit'}
-            </button>
-            <button
-              className="btn"
-              onClick={() =>
-                client
-                  ?.send('DELETE', `/v1/skills/${encodeURIComponent(s.name)}`)
-                  .then(load)
-                  .catch(onProblem)
-              }
-            >
-              Delete
-            </button>
-          </div>
-          {open?.name === s.name && (
-            <div className="skill-edit">
-              <textarea
-                className="edit mono"
-                rows={12}
-                aria-label={`Steps of ${s.name}`}
-                value={open.body}
-                onChange={(e) => setOpen({ name: s.name, body: e.target.value })}
-              />
-              <button
-                className="btn btn-primary"
-                onClick={() =>
-                  client
-                    ?.send('PUT', `/v1/skills/${encodeURIComponent(s.name)}`, {
-                      description: s.description,
-                      body: open.body
-                    })
-                    .then(() => {
-                      setOpen(null)
-                      load()
-                    })
-                    .catch(onProblem)
-                }
-              >
-                Save
-              </button>
-            </div>
-          )}
-        </div>
-      ))}
-    </>
-  )
-}
-
-function Records({
+export function Records({
   client,
   changed,
   onProblem

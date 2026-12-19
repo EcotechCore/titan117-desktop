@@ -2398,14 +2398,14 @@ Every rule of §89–§99 stays. In particular: paying, ordering and deleting as
 Two sessions, each in its own worktree, from desktop `main`. Their files barely overlap; whoever merges second resolves `settings.ts` and the Settings rows.
 
 **Session A: learning and voice** (items 1–8)
-- [ ] The Learning screen in the icon column, with its tabs, the "learned lately" line, and Memory and Skills moved out of Settings (item 1). Tests: nothing learned reaches a sync route (§95's test extended).
-- [ ] App notes (item 2). Tests: a note reaches the model only in its app; a note can't be added from screen or tool text; secret-looking notes refused.
-- [ ] Stated preferences remembered with Undo (item 3). Tests: saved from the user's words; never from a page, file, email, screen or tool result; secrets dropped; a newer preference replaces the older.
-- [ ] What was learned in computer-use and talk-key prompts (item 4), with tests.
-- [ ] The talk bar (item 5). Tests or a check: it never opens while a task acts; it is left out of the pictures; Type instead sends the same way as speech. Screenshots for the owner, light and dark.
-- [ ] The Talk button (item 6), with the first-time microphone ask.
-- [ ] Early transcription (item 7), with tests on recorded samples: a pause then silence sends early; a pause then more speech replaces the draft.
-- [ ] Read answers aloud and the language setting (item 8). Tests: off by default; Esc stops the voice; the language reaches Whisper and the prompt.
+- [x] The Learning screen in the icon column, with its tabs, the "learned lately" line, and Memory and Skills moved out of Settings (item 1). Tests: nothing learned reaches a sync route (§95's test extended).
+- [x] App notes (item 2). Tests: a note reaches the model only in its app; a note can't be added from screen or tool text; secret-looking notes refused. Built without the offer after a task ("Remember this for Outlook?"): notes are written on the Learning screen only, for now.
+- [x] Stated preferences remembered with Undo (item 3). Tests: saved from the user's words; never from a page, file, email, screen or tool result; secrets dropped; a newer preference replaces the older.
+- [x] What was learned in computer-use and talk-key prompts (item 4), with tests.
+- [x] The talk bar (item 5). Tests or a check: it never opens while a task acts; it is left out of the pictures; Type instead sends the same way as speech. Screenshots for the owner, light and dark. Built and seen, light and dark (19 Dec 2026, desktop `claude/d100-learning-voice`).
+- [x] The Talk button (item 6), with the first-time microphone ask.
+- [x] Early transcription (item 7), with tests on recorded samples: a pause then silence sends early; a pause then more speech replaces the draft.
+- [x] Read answers aloud and the language setting (item 8). Tests: off by default; Esc stops the voice; the language reaches Whisper and the prompt.
 - [ ] A real run on the laptop: the Talk button, a spoken request in Romanian, Type instead, and "Remembered: …" with Undo.
 
 **Session B: computer use** (items 9–14)

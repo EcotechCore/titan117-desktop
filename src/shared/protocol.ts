@@ -346,6 +346,8 @@ export interface Memory {
   taskId: string | null
   createdAt: number
   updatedAt: number
+  /** A newer preference about the same thing replaced it (decisions §100.3); kept until cleared. */
+  replacedBy?: string | null
 }
 
 /** A learned skill (feature 3.5): a Markdown file the user can read and edit. */

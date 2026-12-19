@@ -5,6 +5,13 @@
  * four seconds of quiet (decisions §99: long enough to think mid-sentence). The sound becomes text on this laptop (Whisper, in the
  * engine) and is then let go: it is never written anywhere. The text starts a
  * task as if it was typed here.
+ *
+ * Early transcription (decisions §100.7, freefall's `audio/early.py`, MIT, ideas only):
+ * once the user has been quiet for about half a second, what was said so far becomes text
+ * at once, while listening goes on. It is shown as a draft. If they go on talking, the
+ * draft is replaced by the next one. If they stay quiet, that text is the request: no
+ * second transcription at the end, and when it ends a sentence the wait ends after 2 s of
+ * quiet instead of 4 (our reading of "the 4-second wait ends early").
  */
 import type { Recording } from './voice'
 
@@ -18,6 +25,10 @@ export const NOTHING_MS = 12_000
 export const LONGEST_MS = 120_000
 /** The microphone's level (0 to 1, as `Recording.level` gives it) that counts as speech. */
 export const SPEECH_LEVEL = 0.12
+/** Quiet for this long after speech: what was said so far becomes text at once. */
+export const EARLY_PAUSE_MS = 500
+/** With an early text that ends a sentence and nothing said since, listening ends here. */
+export const EARLY_DONE_MS = 2000
 /** The start sound itself is not speech. */
 const SOUND_MS = 400
 const TICK_MS = 100
@@ -36,6 +47,10 @@ export interface TalkDeps {
   sound(name: 'listen' | 'heard' | 'error'): void
   /** What the window and Titan's mark on the screen show. `note` is said once, when it ends. */
   show(state: TalkState, note?: string): void
+  /** What was heard so far, early (a draft) or final, for the talk bar (decisions §100.5). */
+  heard?(text: string, draft: boolean): void
+  /** The microphone's level, every tick while listening (the talk bar's live level). */
+  level?(value: number): void
   now?(): number
   every?(run: () => void, ms: number): () => void
 }
@@ -43,6 +58,8 @@ export interface TalkDeps {
 export interface Talk {
   /** The talk key was pressed. */
   press(): Promise<void>
+  /** Send now (the talk bar): stop listening and start the task with what was heard. */
+  sendNow(): Promise<void>
   state(): TalkState
   /** Stop without starting anything (the window is closing). */
   cancel(): void
@@ -71,6 +88,16 @@ export function createTalk(deps: TalkDeps): Talk {
   let began = 0
   let lastSpeech = 0
   let spoke = false
+  /**
+   * The early text (decisions §100.7): `forSpeech` is the moment of speech it covers up to;
+   * it is the request only while nothing was said after it (`valid`).
+   */
+  let early: { pending: boolean; text: string; valid: boolean; forSpeech: number } = {
+    pending: false,
+    text: '',
+    valid: false,
+    forSpeech: -1
+  }
 
   /** No longer listening (cancelled while the microphone was opening). */
   const gone = (): boolean => state !== 'listening'
@@ -81,6 +108,7 @@ export function createTalk(deps: TalkDeps): Talk {
   }
 
   function letGo(): void {
+    early = { pending: false, text: '', valid: false, forSpeech: -1 }
     stopTicking?.()
     stopTicking = null
     recording?.cancel()
@@ -98,6 +126,21 @@ export function createTalk(deps: TalkDeps): Talk {
       deps.sound('error')
       return set('off', HEARD_NOTHING)
     }
+    // Nothing was said after the early text: it is the request, with no second transcription.
+    const ready = early.valid && early.forSpeech === lastSpeech ? early.text : ''
+    early = { pending: false, text: '', valid: false, forSpeech: -1 }
+    if (ready) {
+      taken.cancel()
+      deps.heard?.(ready, false)
+      deps.sound('heard')
+      try {
+        await deps.start(ready)
+        return set('off')
+      } catch {
+        deps.sound('error')
+        return set('off', NOT_UNDERSTOOD)
+      }
+    }
     set('transcribing')
     try {
       const text = heardText(await deps.transcribe(await taken.stop()))
@@ -105,6 +148,7 @@ export function createTalk(deps: TalkDeps): Talk {
         deps.sound('error')
         return set('off', HEARD_NOTHING)
       }
+      deps.heard?.(text, false)
       deps.sound('heard')
       await deps.start(text)
       set('off')
@@ -114,15 +158,52 @@ export function createTalk(deps: TalkDeps): Talk {
     }
   }
 
+  /** Quiet for about half a second: what was said so far becomes text now (§100.7). */
+  function startEarly(taken: Recording): void {
+    if (!taken.snapshot) return
+    const forSpeech = lastSpeech
+    early = { ...early, pending: true, forSpeech }
+    void taken
+      .snapshot()
+      .then((pcm) => deps.transcribe(pcm))
+      .then((raw) => {
+        // Listening ended or started again meanwhile: this text belongs to nothing.
+        if (recording !== taken || early.forSpeech !== forSpeech) return
+        const text = heardText(raw)
+        early = { pending: false, text, valid: !!text && lastSpeech === forSpeech, forSpeech }
+        if (text) deps.heard?.(text, true)
+      })
+      .catch(() => {
+        if (early.forSpeech === forSpeech) early = { ...early, pending: false, valid: false }
+      })
+  }
+
   function tick(): void {
     if (state !== 'listening' || !recording) return
     const at = now()
-    if (at - began >= SOUND_MS && recording.level() >= SPEECH_LEVEL) {
+    const level = recording.level()
+    deps.level?.(level)
+    if (at - began >= SOUND_MS && level >= SPEECH_LEVEL) {
       spoke = true
       lastSpeech = at
+      // They went on talking: the early text is a draft until the next pause replaces it.
+      if (early.forSpeech !== lastSpeech) early = { ...early, valid: false }
     }
     if (
+      spoke &&
+      at - lastSpeech >= EARLY_PAUSE_MS &&
+      !early.pending &&
+      early.forSpeech !== lastSpeech
+    )
+      startEarly(recording)
+    const sentence = /[.!?…。？！]["”')\]]*$/.test(early.text)
+    if (
       (spoke && at - lastSpeech >= QUIET_MS) ||
+      (spoke &&
+        early.valid &&
+        early.forSpeech === lastSpeech &&
+        sentence &&
+        at - lastSpeech >= EARLY_DONE_MS) ||
       (!spoke && at - began >= NOTHING_MS) ||
       at - began >= LONGEST_MS
     )
@@ -131,6 +212,15 @@ export function createTalk(deps: TalkDeps): Talk {
 
   return {
     state: () => state,
+
+    async sendNow() {
+      if (state !== 'listening') return
+      if (!recording) {
+        stopAsked = true
+        return
+      }
+      await finish()
+    },
 
     async press() {
       // One thing at a time: while the words become text a press starts nothing, and

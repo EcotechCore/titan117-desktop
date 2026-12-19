@@ -50,6 +50,7 @@ import { startRemote, type RemoteHooks } from './lib/remote-ipc'
 import { startComputerOverlay, type ComputerOverlay } from './lib/computer-overlay'
 import { startScreenAsk } from './lib/screen-ask'
 import { createTalkKey, readTalkKey, writeTalkKey, type Microphone } from './lib/talk-key'
+import { createTalkBar, type TalkBar } from './lib/talk-bar'
 import {
   APP_ORIGIN,
   APP_SCHEME,
@@ -307,6 +308,8 @@ function startEngine(): void {
         desktopInUse = message.using === true
         // The overlay Titan draws on is never in a picture, task or no task (decisions §92.3).
         for (const window of appWindows()) window.setContentProtection(desktopInUse)
+        // The talk bar closes the moment a task acts, and doesn't open again until it's done.
+        talkBar?.desktop(desktopInUse)
       } else if (message?.type === 'desktopAside') {
         stepAside(message.aside === true)
       } else if (message?.type === 'desktopGuide') {
@@ -377,10 +380,18 @@ const steppedAside = new Set<BrowserWindow>()
 /** The overlay Titan draws on while a task uses desktop apps (decisions §92.3). */
 let computerOverlay: ComputerOverlay | null = null
 
-/** The app's windows a person can see and use: never the overlay, which is only a drawing. */
+/** The talk bar (decisions §100.5): at the bottom of the screen while Titan listens. */
+let talkBar: TalkBar | null = null
+
+/**
+ * The app's windows a person can see and use: never the overlay, which is only a drawing,
+ * nor the talk bar, which looks after itself (it is never in a picture, and closes when a
+ * task acts).
+ */
 function appWindows(): BrowserWindow[] {
   const overlay = computerOverlay?.window() ?? null
-  return BrowserWindow.getAllWindows().filter((window) => window !== overlay)
+  const bar = talkBar?.window() ?? null
+  return BrowserWindow.getAllWindows().filter((window) => window !== overlay && window !== bar)
 }
 
 function stepAside(aside: boolean): void {
@@ -861,6 +872,9 @@ function createWindow(): void {
     // so closing the app's window still quits.
     computerOverlay?.show(null)
     computerOverlay?.window()?.destroy()
+    // The talk bar too: nothing is left listening or reading without the app's window.
+    talkBar?.show(null)
+    talkBar?.window()?.destroy()
     if (appWindow === mainWindow) appWindow = null
   })
 
@@ -1083,6 +1097,54 @@ function start(): void {
     return talkKey.set(next)
   })
   app.on('will-quit', () => talkKey.stop())
+  // Settings → Voice and the Talk button (decisions §100.6): Windows' own microphone page.
+  ipcMain.handle('talkKey:microphoneSettings', (event) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    if (process.platform === 'win32') void shell.openExternal('ms-settings:privacy-microphone')
+    return process.platform === 'win32'
+  })
+
+  // The talk bar (decisions §100.5): only the app's window says what it shows, and only the
+  // bar's own page sends its buttons back. It is never in a picture of the screen.
+  talkBar = createTalkBar({
+    webPreferences: windowWebPreferences(join(__dirname, '../preload/talk-bar.js')),
+    url: devServerUrl
+      ? new URL('talk-bar.html', devServerUrl).toString()
+      : `${APP_ORIGIN}/talk-bar.html`,
+    create: (options) => new BrowserWindow(options),
+    workArea: () => screen.getDisplayNearestPoint(screen.getCursorScreenPoint()).workArea,
+    desktopInUse: () => desktopInUse,
+    act: (action) => {
+      if (appWindow && !appWindow.isDestroyed())
+        appWindow.webContents.send('talkBar:action', action)
+    }
+  })
+  ipcMain.handle('talkBar:show', (event, view: unknown) => {
+    if (!fromOurPage(event) || event.sender !== appWindow?.webContents) throw new Error('Refused.')
+    return talkBar?.show(view) ?? false
+  })
+  ipcMain.on('talkBar:act', (event, action: unknown) => {
+    const bar = talkBar?.window()
+    if (!bar || bar.isDestroyed() || event.sender !== bar.webContents) return
+    talkBar?.fromPage(action)
+  })
+  // Listening, or an answer read aloud (decisions §100.5, §100.8): Esc stops it, in any app,
+  // only while the bar shows it.
+  let escHeld = false
+  ipcMain.handle('talkBar:escape', (event, speaking: unknown) => {
+    if (!fromOurPage(event) || event.sender !== appWindow?.webContents) throw new Error('Refused.')
+    if (speaking === true && !escHeld) {
+      escHeld = globalShortcut.register('Escape', () => {
+        if (appWindow && !appWindow.isDestroyed())
+          appWindow.webContents.send('talkBar:action', { kind: 'stop' })
+      })
+    } else if (speaking !== true && escHeld) {
+      globalShortcut.unregister('Escape')
+      escHeld = false
+    }
+    return escHeld
+  })
+  app.on('will-quit', () => talkBar?.stop())
 
   // The overlay Titan draws on while a task uses desktop apps (decisions §92.3): made when
   // there is first something to draw. Windows only: the helper that acts is Windows only.

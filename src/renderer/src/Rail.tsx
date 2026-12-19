@@ -4,7 +4,7 @@
 // Each icon has a tooltip and §84's press and movement (feel.css). Below the
 // line: pinned sidebar apps and More's screens, in your order. Right-click a
 // pin to unpin or move it, or one of More's items to pin it; drag to reorder.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 
 import {
   MORE_ITEMS,
@@ -31,6 +31,62 @@ interface Ctx {
   y: number
 }
 
+/** The microphone near the foot of the column. A long press (half a second) types instead. */
+function TalkButton({
+  talking,
+  talkKey,
+  onTalk
+}: {
+  talking: boolean
+  talkKey: string | null
+  onTalk(typeInstead: boolean): void
+}): React.JSX.Element {
+  const held = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const long = useRef(false)
+  const release = (): void => {
+    if (held.current) clearTimeout(held.current)
+    held.current = null
+  }
+  const tip = talkKey ? `Talk to Titan · ${talkKey}` : 'Talk to Titan'
+  return (
+    <button
+      className={talking ? 'rail-btn on rail-talk' : 'rail-btn rail-talk'}
+      aria-label={`${tip}. Right-click to type instead`}
+      aria-pressed={talking}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return
+        long.current = false
+        release()
+        held.current = setTimeout(() => {
+          long.current = true
+          onTalk(true)
+        }, 500)
+      }}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onClick={() => {
+        if (long.current) {
+          long.current = false
+          return
+        }
+        onTalk(false)
+      }}
+      onContextMenu={(e) => {
+        e.preventDefault()
+        release()
+        onTalk(true)
+      }}
+    >
+      <Icon name="mic" />
+      <span className="rail-tip" aria-hidden="true">
+        {tip}
+        <br />
+        Right-click: type instead
+      </span>
+    </button>
+  )
+}
+
 export function Rail({
   view,
   titan,
@@ -42,8 +98,17 @@ export function Rail({
   onPin,
   onUnpin,
   onMove,
-  onReport
+  onReport,
+  talking,
+  talkKey,
+  onTalk
 }: {
+  /** Titan is listening (the Talk button is lit). */
+  talking: boolean
+  /** The talk key's label when it is on, for the tooltip; null when off. */
+  talkKey: string | null
+  /** The Talk button (decisions §100.6): listen, or Type instead (right-click, long press). */
+  onTalk(typeInstead: boolean): void
   view: View
   /** Titan's face: idle, working or needs you. */
   titan: EyesState
@@ -286,6 +351,10 @@ export function Rail({
       </div>
 
       <span className="rail-fill" />
+
+      {/* Talk (decisions §100.6): opens the talk bar, key or no key. Right-click or a long
+          press: Type instead. */}
+      <TalkButton talking={talking} talkKey={talkKey} onTalk={onTalk} />
 
       {button('marketplace', 'Marketplace', 'store')}
       <button

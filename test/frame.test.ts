@@ -6,6 +6,7 @@ import {
   filterSettings,
   listPanel,
   MORE_ITEMS,
+  pinActive,
   railActive,
   railTarget,
   SETTINGS_GROUPS,
@@ -59,8 +60,9 @@ describe('the icon column', () => {
     expect(railActive({ kind: 'sidebar-app', id: 'crm' })).toBe('app:crm')
   })
 
-  it('lists Code, Marketing, Team, Remote control, Compare and Agents under More', () => {
+  it('lists Learning, Code, Marketing, Team, Remote control, Compare and Agents under More', () => {
     expect(MORE_ITEMS.map((m) => m.title)).toEqual([
+      'Learning',
       'Code',
       'Marketing',
       'Team',
@@ -72,17 +74,22 @@ describe('the icon column', () => {
       expect(railActive({ kind } as View)).toBe('more')
   })
 
+  it('lights Learning for Memory and Skills, which moved out of Settings (§100.1)', () => {
+    const pins = ['screen:learning']
+    for (const view of [
+      { kind: 'learning' },
+      { kind: 'learning', tab: 'notes' },
+      { kind: 'memory' },
+      { kind: 'skills' }
+    ] as View[])
+      expect(pinActive(view, pins)).toBe('screen:learning')
+    // Unpinned, Learning is under More.
+    expect(railActive({ kind: 'learning' })).toBe('more')
+    expect(listPanel({ kind: 'learning' })).toBeNull()
+  })
+
   it('lights Settings for the old Customize screens, which now open inside Settings', () => {
-    for (const kind of [
-      'setup',
-      'memory',
-      'skills',
-      'connectors',
-      'models',
-      'keys',
-      'search',
-      'remote'
-    ] as const)
+    for (const kind of ['setup', 'connectors', 'models', 'keys', 'search', 'remote'] as const)
       expect(railActive({ kind } as View)).toBe('settings')
   })
 
@@ -98,7 +105,6 @@ describe('the list panel', () => {
     expect(listPanel({ kind: 'task', id: 't1' })).toBe('chats')
     expect(listPanel({ kind: 'settings', page: 'sound' })).toBe('settings')
     expect(listPanel({ kind: 'setup' })).toBe('settings')
-    expect(listPanel({ kind: 'memory' })).toBe('settings')
     expect(listPanel({ kind: 'automations' })).toBe('automations')
     expect(listPanel({ kind: 'recordings' })).toBe('recordings')
     expect(listPanel({ kind: 'recordings', name: 'monthly-report' })).toBe('recordings')
@@ -111,8 +117,8 @@ describe('the list panel', () => {
     expect(railActive({ kind: 'library', tab: 'made', agent: 'SEO' })).toBe('library')
     expect(railActive({ kind: 'documents' })).toBe('library')
     expect(railActive({ kind: 'artifacts' })).toBe('library')
-    // Skills stays in Settings (Customize), its pins and copies there.
-    expect(listPanel({ kind: 'skills' })).toBe('settings')
+    // Skills moved to the Learning screen (§100.1), which has no list panel.
+    expect(listPanel({ kind: 'skills' })).toBeNull()
     expect(listPanel({ kind: 'apps' })).toBeNull()
     expect(listPanel({ kind: 'addons' })).toBeNull()
     // Our own marketplace (§86.9), and Add-ons under the same icon.
@@ -125,7 +131,7 @@ describe('the list panel', () => {
 describe('Settings', () => {
   it('has the groups of §86.10 in order', () => {
     expect(SETTINGS_GROUPS.map((g) => [g.title, g.entries.map((e) => e.label)])).toEqual([
-      ['', ['General', 'Appearance', 'Avatars', 'Notifications and sound', 'Keyboard']],
+      ['', ['General', 'Appearance', 'Avatars', 'Notifications and sound', 'Voice', 'Keyboard']],
       ['Account', ['Profile', 'Plan and credits', 'Remote control']],
       [
         'This computer',
@@ -138,7 +144,7 @@ describe('Settings', () => {
           'Updates'
         ]
       ],
-      ['Customize', ['Memory', 'Skills', 'Connectors', 'Models and keys', 'Web search', 'Add-ons']]
+      ['Customize', ['Connectors', 'Models and keys', 'Web search', 'Add-ons']]
     ])
   })
 
@@ -188,9 +194,9 @@ describe('Settings', () => {
   })
 
   it('keeps only the groups that still have a match, with their titles', () => {
-    const groups = filterSettings('memory')
-    expect(groups.map((g) => g.title)).toEqual(['This computer', 'Customize'])
-    expect(groups[1].entries.map((e) => e.id)).toEqual(['memory'])
+    const groups = filterSettings('microphone')
+    expect(groups.map((g) => g.title)).toEqual([''])
+    expect(groups[0].entries.map((e) => e.id)).toEqual(['voice'])
   })
 
   it('matches a group by its title', () => {

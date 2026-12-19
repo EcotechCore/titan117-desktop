@@ -133,6 +133,16 @@ declare global {
         /** The key was pressed, in any app: start or stop listening. */
         onPressed(listener: () => void): () => void
         onChange(listener: (view: TalkKeyView) => void): () => void
+        /** Opens Windows' microphone settings; false where there is no such page. */
+        microphoneSettings(): Promise<boolean>
+      }
+      /** The talk bar (decisions §100.5). */
+      talkBar: {
+        /** Show this view, or hide the bar with null. False when it may not open now. */
+        show(view: import('../shared/talk-bar').TalkBarView | null): Promise<boolean>
+        /** While listening or reading aloud, Esc stops it, in any app. */
+        escape(on: boolean): Promise<boolean>
+        onAction(listener: (action: import('../shared/talk-bar').TalkBarAction) => void): () => void
       }
       /** Light, Dark or System (decisions §98): the window buttons and overlays follow. */
       appearance: {

@@ -309,7 +309,9 @@ describe('rolling backups (decisions §85)', () => {
     addTasks(db, 'a', 3)
     // As if this database came from the version before the last change to the tables.
     const { user_version } = db.prepare('pragma user_version').get() as { user_version: number }
-    db.exec(`drop table computer_timings; pragma user_version = ${user_version - 1}`)
+    db.exec(
+      `drop table app_notes; alter table memories drop column replaced_by; pragma user_version = ${user_version - 1}`
+    )
     close(db)
     const again = openDataDb(dir, () => T0)
     expect(listBackups(dir).map((b) => b.takenAt)).toEqual([T0])

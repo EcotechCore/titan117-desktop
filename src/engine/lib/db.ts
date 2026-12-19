@@ -578,6 +578,22 @@ const MIGRATIONS: string[] = [
   );
   create index computer_timings_at on computer_timings(at);
   create index computer_timings_task on computer_timings(task_id, at);
+  `,
+  `
+  -- App notes (decisions §100.2): short instructions for one app or site, written only by the
+  -- user. 'app' is the compared name ("outlook", or a site's host). Local only, never synced.
+  create table app_notes (
+    id text primary key,
+    app text not null,
+    label text not null,
+    text text not null,
+    created_at integer not null,
+    updated_at integer not null
+  );
+  create index app_notes_app on app_notes(app);
+  -- A newer stated preference about the same thing replaces the older one (decisions §100.3):
+  -- the older one stays, marked, until the user clears it.
+  alter table memories add column replaced_by text;
   `
 ]
 

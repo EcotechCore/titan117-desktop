@@ -1,0 +1,228 @@
+/* The Learning screen (decisions §100.1) and "Remembered: …" under a message (§100.3).
+   Prefix: learn-. Colours are tokens, so dark follows by itself. */
+
+.learn-lately {
+  margin: 4px 0 14px;
+}
+
+.learn-lately-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--tint-line);
+  background: var(--tint);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.learn-lately-line:disabled {
+  cursor: default;
+  background: var(--fill);
+  border-color: var(--line);
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.learn-lately-line svg {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-deep);
+}
+
+.learn-lately-line:disabled svg {
+  color: var(--muted);
+}
+
+.learn-lately-line[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+
+.learn-lately-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  max-width: 640px;
+}
+
+.learn-lately-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.learn-lately-item:hover {
+  background: var(--hover);
+}
+
+.learn-lately-item .tag {
+  flex: none;
+}
+
+.learn-lately-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.learn-tabs {
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.learn-replaced {
+  color: var(--warn-ink);
+}
+
+.learn-note-add {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-top: 10px;
+}
+
+.learn-note-add .search {
+  margin: 0;
+}
+
+.learn-note-app {
+  flex: 0 0 190px;
+}
+
+.learn-note-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.learn-note-count {
+  margin: 4px 0 10px;
+  min-height: 18px;
+  font-size: 12px;
+  text-align: right;
+}
+
+.learn-problem {
+  color: var(--bad-ink);
+}
+
+.learn-note-group {
+  margin-top: 10px;
+}
+
+.learn-note-of {
+  font-weight: 400;
+  font-size: 12px;
+}
+
+/* Under the user's message: what Titan remembered from it, with Undo. */
+.learn-remembered {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  margin: 4px 2px 0 auto;
+  max-width: 80%;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.learn-remembered svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  color: var(--accent-deep);
+}
+
+.learn-remembered strong {
+  color: var(--soft);
+  font-weight: 600;
+}
+
+.learn-undo {
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  color: var(--accent-deep);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: 6px;
+}
+
+.learn-undo:hover {
+  background: var(--tint);
+}
+
+@media (max-width: 1100px) {
+  .learn-note-add {
+    flex-wrap: wrap;
+  }
+
+  .learn-note-app {
+    flex-basis: 100%;
+  }
+}
+
+/* The Talk button's first use (decisions §100.6). Prefix: tf-. */
+.tf {
+  max-width: 520px;
+}
+
+.tf-mic,
+.tf-key {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--fill);
+  font-size: 13px;
+}
+
+.tf-mic span,
+.tf-key span {
+  flex: 1;
+}
+
+.tf-mic svg,
+.tf-key svg {
+  color: var(--accent-deep);
+}
+
+.tf-mic-off {
+  background: var(--warn-bg);
+  color: var(--warn-ink);
+}
+
+.tf-mic-off svg {
+  color: var(--warn-ink);
+}
+
+.tf kbd {
+  font: inherit;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-strong);
+  background: var(--white);
+}
+
+.tf .row-actions {
+  justify-content: flex-end;
+}
