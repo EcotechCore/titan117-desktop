@@ -27,6 +27,7 @@ import { mailTools } from './mail'
 import { addonTools } from './addons'
 import { moreAddonTools } from './addons-more'
 import { securityTools } from './security'
+import { securityActiveTools } from './security-active'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyTool = ToolDefinition<any>
@@ -56,7 +57,8 @@ export const builtInTools: AnyTool[] = [
   ...mailTools,
   ...addonTools,
   ...moreAddonTools,
-  ...securityTools
+  ...securityTools,
+  ...securityActiveTools
 ]
 
 export interface ToolRegistry {

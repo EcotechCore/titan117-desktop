@@ -33,6 +33,25 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 21 Dec 2026 · Security agent split into Blue team and Red team + Step 2 active testing (decisions §104, §103)
+
+The security-testing agent is now **two built-in agents** (`src/engine/lib/agents.ts`), mapping the §103 Job 1 / Job 2 split (decisions §104):
+
+- **Security (blue team)** — defensive: scan, triage, fix, report (the §103 Step-1 tools). Not adversarial, so it may run on the best model **including Titan credits**.
+- **Red team** — offensive: active credentialed testing, locked to a **local model or the user's own key, never Titan credits**, until OpenRouter's written red-teaming approval (§104, §103.10).
+
+Built in the desktop engine, all behind the permission layer and the network policy:
+
+- **Tool groups & permission** (`src/shared/protocol.ts`, `define-tool.ts`, `agents.ts`): new `security` permission (`scan` | `active`) and two tool groups, `security` (defensive) and `security_active` (offensive). The Step-1 tools moved into the `security` group.
+- **Ownership verification** (`src/engine/lib/security/ownership.ts`, `security_verify_owner` tool, §103.3): localhost always owned; any other host proven by a DNS TXT record or a served file at `/.well-known/titan117-verify.txt`; proof kept on the laptop (SQLite meta, **no Convex table**, §103.9) with a 90-day expiry; one host at a time, no bulk.
+- **Red-team model gate** (`ctx.security.offensiveReady()`, engine `SecurityAccess`): active testing refuses unless a local model or an own key is set up — never credits (§104).
+- **Active testing** (`src/engine/lib/security/active.ts`, `security_active_test` tool): IDOR/BOLA (access-control), privilege escalation (BFLA) and business-logic abuse, full breadth. The model crafts probes (Job 2); the tool runs them only on the verified/local host, rate-limited, no cross-host jumps, and judges them. Findings never leave the laptop (private + untrusted).
+- **Retest loop** (`security_retest` tool, §103.7/§101): a confirmed probe is recorded and replayed **free** (no model) on a later deploy, reporting fixed vs regressed; still ownership-gated. (The §101 recorder is computer-use/browser-step focused, so this uses its own HTTP-probe store rather than that recorder.)
+- **DeepHat** (the security-tuned offline model, §103.5) is **not** added: like UI-TARS, only third-party GGUF conversions with mixed/unclear licences exist (no authoritative MIT/Apache release), so §4 keeps it out pending one — noted in `llama.ts` and the owner checklist. The red team works on any local model or own key.
+- **Tests** (`test/security-active.test.ts`, `test/tool-denials.test.ts`): ownership (localhost/DNS/served-file/fail), the three active categories found on a fake target, no cross-host jump, rate-limit pause, probe cap, and the three new tools refuse without the security service, deny the external ask (no request sent) and refuse a bulk list. `pnpm typecheck` + `pnpm lint` clean; the security suites pass (the 13 failing `remote-files` tests are pre-existing on `main`, unrelated).
+
+The shared-doc changes — **decision §104**, the guardrails line, `security.md` A7, the `external-services.md` note and the `open-source-references.md` DeepHat/test-target rows — are in a companion **titan117-web** PR (shared docs are edited in web and synced, §6); this desktop PR keeps only its own `progress.md`.
+
 ### 21 Dec 2026 · Security-testing agent, Step 1 (decisions §103)
 
 Step 1 built in the desktop engine, behind the permission layer and the network policy; Step 2 (active credentialed testing and ownership verification) deliberately not built — held for the owner's OpenRouter red-teaming decision (§103.10).

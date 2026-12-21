@@ -48,6 +48,16 @@ export interface CatalogueEntry {
   note: string
 }
 
+/*
+ * Not listed: DeepHat (ex-WhiteRabbitNeo), the security-tuned model the red team
+ * (decisions §103.5, §104) would use for strong offline results. Checked 21 Dec
+ * 2026: like UI-TARS, the only GGUFs are third-party conversions with mixed and
+ * unclear licences (community uploads tagged MIT, Apache-2.0, "deepseek/other",
+ * Llama 2, or a custom licence), and no authoritative first-party MIT/Apache GGUF
+ * release could be confirmed. §4 keeps a tool out until its licence is clean, so
+ * DeepHat waits for an authoritative permissive GGUF (owner checklist). The red
+ * team does not depend on it: any local model here, or the user's own key, works.
+ */
 export const LOCAL_CATALOGUE: CatalogueEntry[] = [
   {
     id: 'qwen2.5-1.5b-instruct-q4_k_m',

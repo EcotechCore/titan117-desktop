@@ -77,7 +77,8 @@ import {
   type Db
 } from './db'
 import { checkWritable, realFolder, resolveAllowed, type FolderPolicy } from './folders'
-import { createLocalModels, type LocalModels } from './llama'
+import { createLocalModels, LOCAL_CATALOGUE, type LocalModels } from './llama'
+import { isLoopbackHost } from './security/ownership'
 import { createLogger, type Logger } from './log'
 import { engineFetch, type Fetch } from './net'
 import { createAnthropic } from './anthropic'
@@ -144,7 +145,7 @@ import {
   stepsFromEvents
 } from './automation/recorder'
 import { describeAction, describeWhen, RUN_HISTORY_DAYS } from './automation/schedule'
-import type { AppModels } from '../tools/lib/define-tool'
+import type { AppModels, OwnershipProof, SecurityAccess } from '../tools/lib/define-tool'
 import { FINAL_STEP } from '../tools/browser'
 import { cleanPins, pinsForInterests, type RailPins } from '../../shared/rail-pins'
 import { createAvatarStore } from './avatars'
@@ -470,6 +471,85 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     add(taskId: string) {
       const list = getMeta<string[]>(db, 'localOnlyTasks', [])
       if (!list.includes(taskId)) setMeta(db, 'localOnlyTasks', [...list, taskId].slice(-2000))
+    }
+  }
+
+  // The security-testing agent's ownership store and the offensive-model gate
+  // (decisions §103.3, §104). Proofs and tokens live here on the laptop — no
+  // Convex table (§103.9). The red team may run offensive tests only on a local
+  // model or the user's own key, never on Titan credits, until OpenRouter's
+  // written red-teaming approval (§103.10).
+  const NINETY_DAYS = 90 * 24 * 60 * 60 * 1000
+  type RetestRecord = ReturnType<SecurityAccess['retestProbes']>[number]
+  const security: SecurityAccess = {
+    tokenFor(host) {
+      const key = host.toLowerCase()
+      const tokens = getMeta<Record<string, string>>(db, 'securityTokens', {})
+      if (tokens[key]) return tokens[key]
+      const token = `titan117-verify=${randomBytes(16).toString('hex')}`
+      setMeta(db, 'securityTokens', { ...tokens, [key]: token })
+      return token
+    },
+    proofFor(host) {
+      const key = host.toLowerCase()
+      if (isLoopbackHost(key))
+        return {
+          host: key,
+          method: 'localhost',
+          token: '',
+          verifiedAt: 0,
+          expiresAt: Number.MAX_SAFE_INTEGER
+        }
+      const proof = getMeta<OwnershipProof[]>(db, 'securityProofs', []).find((p) => p.host === key)
+      if (!proof || proof.expiresAt < Date.now()) return null
+      return proof
+    },
+    saveProof(input) {
+      const key = input.host.toLowerCase()
+      const now = Date.now()
+      const proof: OwnershipProof = {
+        host: key,
+        method: input.method,
+        token: input.token,
+        verifiedAt: now,
+        expiresAt: now + NINETY_DAYS
+      }
+      const rest = getMeta<OwnershipProof[]>(db, 'securityProofs', []).filter((p) => p.host !== key)
+      setMeta(db, 'securityProofs', [...rest, proof].slice(-2000))
+      return proof
+    },
+    offensiveReady() {
+      const ownKey = !!(ownKeys.openrouter || ownKeys.anthropic || ownKeys.openai || ownKeys.google)
+      const localReady = LOCAL_CATALOGUE.some(
+        (entry) => getMeta<string | null>(db, `localModel:${entry.id}`, null) !== null
+      )
+      if (ownKey || localReady) return { ok: true, reason: null }
+      return {
+        ok: false,
+        reason:
+          'Offensive (red-team) testing can\u2019t use Titan credits yet (decisions \u00a7104). ' +
+          'Set up a local model on the Models screen, or add your own OpenRouter, Anthropic, ' +
+          'OpenAI or Google key, then try again.'
+      }
+    },
+    recordProbe(entry) {
+      const host = entry.host.toLowerCase()
+      const list = getMeta<RetestRecord[]>(db, 'securityRetests', [])
+      const without = list.filter(
+        (r) =>
+          !(r.host === host && r.category === entry.category && r.probe.name === entry.probe.name)
+      )
+      const record: RetestRecord = {
+        host,
+        category: entry.category,
+        probe: entry.probe,
+        recordedAt: Date.now()
+      }
+      setMeta(db, 'securityRetests', [...without, record].slice(-2000))
+    },
+    retestProbes(host) {
+      const key = host.toLowerCase()
+      return getMeta<RetestRecord[]>(db, 'securityRetests', []).filter((r) => r.host === key)
     }
   }
 
@@ -1198,6 +1278,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     artifacts,
     documents,
     localOnlyTasks,
+    security,
     rules,
     code,
     apps,

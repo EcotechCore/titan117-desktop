@@ -242,7 +242,24 @@ function bench(
             }
           }
         }),
-        answers: { get: (k) => answers.get(k) ?? null, set: (k, v) => void answers.set(k, v) }
+        answers: { get: (k) => answers.get(k) ?? null, set: (k, v) => void answers.set(k, v) },
+        security: {
+          tokenFor: () => 'titan117-verify=testtoken',
+          proofFor: (host) =>
+            /^(localhost|127\.0\.0\.1|::1)$/.test(host)
+              ? {
+                  host,
+                  method: 'localhost',
+                  token: '',
+                  verifiedAt: 0,
+                  expiresAt: Number.MAX_SAFE_INTEGER
+                }
+              : null,
+          saveProof: (p) => ({ ...p, verifiedAt: 0, expiresAt: Number.MAX_SAFE_INTEGER }),
+          offensiveReady: () => ({ ok: true, reason: null }),
+          recordProbe: () => undefined,
+          retestProbes: () => []
+        }
       }
   const layer = createPermissionLayer({
     tools: createRegistry([...builtInTools, ...(options.extraTools ?? [])]),
@@ -2906,6 +2923,78 @@ Object.assign(DENIALS, {
     const none = bench({ noServices: true })
     expect(
       (await none.run({ name: 'security_report', input: { target: 'x', findings: [] } })).status
+    ).toBe('refused')
+  },
+
+  async security_verify_owner() {
+    const b = bench()
+    // A list of hosts is refused: one owned host at a time (§103.3).
+    expect(
+      (
+        await b.run({
+          name: 'security_verify_owner',
+          input: { target: 'a.example, b.example' }
+        })
+      ).status
+    ).toBe('refused')
+    // No security service: refused.
+    const none = bench({ noServices: true })
+    expect(
+      (
+        await none.run(
+          { name: 'security_verify_owner', input: { target: 'app.example' } },
+          'approve'
+        )
+      ).status
+    ).toBe('refused')
+  },
+
+  async security_active_test() {
+    const b = bench()
+    // It sends real requests (external): the ask is denied, so nothing is probed.
+    const denied = await b.run(
+      {
+        name: 'security_active_test',
+        input: {
+          target: 'http://localhost:3000',
+          category: 'access-control',
+          probes: [{ name: 'p', request: { path: '/x' } }]
+        }
+      },
+      'deny'
+    )
+    expect(denied.status).toBe('refused')
+    expect(b.web.requests.some((r) => r.url.includes('localhost:3000'))).toBe(false)
+    // No security service: refused.
+    const none = bench({ noServices: true })
+    expect(
+      (
+        await none.run(
+          {
+            name: 'security_active_test',
+            input: { target: 'http://localhost:3000', category: 'access-control', probes: [] }
+          },
+          'approve'
+        )
+      ).status
+    ).toBe('refused')
+  },
+
+  async security_retest() {
+    const b = bench()
+    const denied = await b.run(
+      { name: 'security_retest', input: { target: 'http://localhost:3000' } },
+      'deny'
+    )
+    expect(denied.status).toBe('refused')
+    const none = bench({ noServices: true })
+    expect(
+      (
+        await none.run(
+          { name: 'security_retest', input: { target: 'http://localhost:3000' } },
+          'approve'
+        )
+      ).status
     ).toBe('refused')
   }
 })
