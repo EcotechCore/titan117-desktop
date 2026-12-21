@@ -263,6 +263,32 @@ Checked on 26 Nov 2026 (decisions §66). Phase 16 ships one new dependency, quic
 
 ---
 
+## Security-testing agent (decisions §103)
+
+Read before building §103. All tooling is MIT or Apache only (§4); the AGPL and LGPL/restricted tools listed under **Avoided** are not shipped or copied. Clone into `security/<project>` and open each `LICENSE` before use. Our own nuclei templates and ast-grep rules are the owned asset that grows with every finding (§103.4).
+
+| Project | What to take | Licence (believed) | Use | Folder | Licence checked | Commit |
+|---|---|---|---|---|---|---|
+| [projectdiscovery/subfinder](https://github.com/projectdiscovery/subfinder) | Passive subdomain enumeration for recon; a separate program, run only on an owned target | MIT | Lib | `security/subfinder` | believed MIT (ProjectDiscovery); open the LICENSE before use | |
+| [projectdiscovery/httpx](https://github.com/projectdiscovery/httpx) | Fast HTTP probing (status, headers, tech) for recon and config checks | MIT | Lib | `security/httpx` | MIT (ProjectDiscovery), from the project's listings 21 Dec 2026; confirm the LICENSE | |
+| [projectdiscovery/tlsx](https://github.com/projectdiscovery/tlsx) | TLS data (versions, ciphers, certificates) for the TLS checks | MIT | Lib | `security/tlsx` | MIT (ProjectDiscovery), 21 Dec 2026; confirm the LICENSE | |
+| [projectdiscovery/nuclei](https://github.com/projectdiscovery/nuclei) | Template-driven vulnerability and config probes; **we write our own templates**, not the community set wholesale | MIT | Lib + own templates | `security/nuclei` | MIT (ProjectDiscovery), 21 Dec 2026; confirm the LICENSE | |
+| [gitleaks/gitleaks](https://github.com/gitleaks/gitleaks) | Secret scanning (already shipped, §35); our own entropy and regex rules on top | MIT | Lib | `market/gitleaks` | MIT (Zachary Rice, 2019), checked §35 and §66 | `5f6ec56cfa6f` |
+| [ast-grep/ast-grep](https://github.com/ast-grep/ast-grep) | Structural (tree-sitter) code search for static analysis with **our own rules**; **replaces Semgrep/Opengrep** | MIT | Lib + own rules | `security/ast-grep` | MIT, from the project's listings 21 Dec 2026; confirm the LICENSE | |
+| [PyCQA/bandit](https://github.com/PyCQA/bandit) | Optional Python static security checks | Apache 2.0 | Lib | `security/bandit` | believed Apache 2.0; confirm the LICENSE | |
+| [securego/gosec](https://github.com/securego/gosec) | Optional Go static security checks | Apache 2.0 | Lib | `security/gosec` | believed Apache 2.0; confirm the LICENSE | |
+| [eslint-community/eslint-plugin-security](https://github.com/eslint-community/eslint-plugin-security) | Optional JS/TS static security rules | Apache 2.0 | Lib | `security/eslint-plugin-security` | believed Apache 2.0; confirm the LICENSE | |
+| [google/osv-scanner](https://github.com/google/osv-scanner) | Dependency vulnerabilities: we ask OSV's public API from the laptop (already used, §66.5) | Apache 2.0 | Ideas | `market/osv-scanner` | Apache 2.0, checked §66 | `66586f4a200a` |
+
+**Avoided (licence, §4):**
+
+- [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) — **AGPL-3.0** since v3 (confirmed 21 Dec 2026 from the project README, Homebrew and the Debian copyright file). Ideas only, nothing copied; Gitleaks plus our own rules do secrets instead.
+- [semgrep/semgrep](https://github.com/semgrep/semgrep) and [opengrep/opengrep](https://github.com/opengrep/opengrep) — an **LGPL 2.1 engine** and a **proprietary, vendor-restricted rules licence** (the Semgrep Rules License; Opengrep's shared registry inherits it), confirmed 21 Dec 2026. Ideas only; `ast-grep` plus our own rules do static analysis instead.
+
+Checked 21 Dec 2026 (decisions §103). The permissive tools run as separate programs or libraries, against owned targets only (§103.3). Each `LICENSE` is opened and the row's **Licence checked** column filled before the tool ships.
+
+---
+
 ## Website and brand
 
 | Project | What to take | Licence (believed) | Use | Folder | Licence checked | Commit |

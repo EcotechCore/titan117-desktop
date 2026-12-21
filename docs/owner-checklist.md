@@ -372,6 +372,25 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
 - [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
 
+## We don't judge, scan or lock user content (21 Dec 2026)
+
+Decision §102. A policy decision; the draft acceptable-use wording is in the decision section.
+
+- [ ] **Legal review of the acceptable-use wording** (§102.4) for the legal pages: the Romanian lawyer reads the draft alongside the terms and privacy policy (added to the §41 legal review).
+- [ ] **Re-check OpenRouter's current terms** (§102.5) for exactly what they require us to pass to the end user, including each model provider's Model Terms, before the wording is finalized (external-services.md, to verify).
+- [ ] **Confirm the stance:** we add no content filter of our own and never scan or lock chats; the only account suspensions are for a provider or legal report, or for non-content abuse (reselling or sharing credits, attacking our service, breaking the law). Say if you want anything narrower or wider.
+
+## A security-testing agent (21 Dec 2026)
+
+Decision §103. Nothing built yet; both steps are specified (Step 1 first, Step 2 behind the ownership gate). Confirm these before the coding session.
+
+- [ ] **Both steps, in order (§103.1–2):** Step 1 (scan and fix the user's own repo plus black-box recon and config checks) ships first; Step 2 (active IDOR/BOLA/BFLA, privilege escalation, business-logic abuse) is gated behind ownership verification. Confirm both, or say Step 1 only for now.
+- [ ] **Ownership verification (§103.3):** localhost always; any domain proven by a DNS TXT record or a file served over HTTPS, the proof expiring (90 days recommended), no bulk target lists. Confirm the method and the expiry.
+- [ ] **Licence-clean tooling (§103.4):** ProjectDiscovery `subfinder`/`httpx`/`tlsx`, `nuclei`, Gitleaks and `ast-grep` (all MIT) with our own templates and rules; TruffleHog (AGPL) and Semgrep/Opengrep (LGPL engine, restricted rules) are avoided. Each licence is verified in open-source-references.md before it ships.
+- [ ] **Models (§103.5), verify on OpenRouter's live catalogue:** Job 1 (triage, report, fix) on the strongest reasoning model; Job 2 (active PoC) on security-tuned or permissive models with fallback (GLM-5.3 Flash Uncensored, DeepSeek V4.1 Flash Uncensored :thinking on zero-data-retention, DeepHat locally). Say if the recommended defaults are fine.
+- [ ] **Active testing through our credits (§103.10):** OpenRouter's terms (31 Aug 2026) forbid adversarial "red teaming" without written approval, and model and stealth terms forbid generating malicious code. The recommendation is to default Job 2 to the user's own key or a local model, and to ask OpenRouter in writing before routing active testing through our proxy. Decide whether to ask them.
+- [ ] **Positioning and framing:** public positioning is "you choose the model, including private and offline ones", never "uncensored AI"; the report is the customer's own self-assessment produced with Titan117, never styled as a named firm's signed attestation, and the generic template carries no external firm, person or customer name. Confirm, with the honest limit (§103.8): it does not replace a signed named-firm pen test; it lowers how often you need one and catches regressions between them.
+
 ## Phase 14 · Marketing and video (started 24 Nov 2026)
 
 Nothing here blocks other phases. Merged into `main` (24 Nov 2026); run the desktop app from `main` with `pnpm dev` and open **Marketing** in the sidebar.

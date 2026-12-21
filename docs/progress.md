@@ -33,6 +33,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 21 Dec 2026 · Docs: decisions 102 and 103 copied from web
+
+- Decision §102 (we don't judge, scan or lock user content; acceptable use through providers) and §103 (a security-testing agent, both steps), with the owner checklist, external-services register and open-source references, copied from `titan117-web`. Docs only; nothing built yet.
+
 ### 19 Dec 2026 · The chat, market ready: model, effort, folders, ask level and agent from the chat; hand-over; usage; sounds; one font
 
 Fourteen items from the owner, on one branch. The decisions it takes are not in `docs/notes/decisions.md` yet (the web repo was on another branch): they are listed in the pull request for the owner to confirm, and the code calls them "decisions §102" until then.
