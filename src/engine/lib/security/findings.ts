@@ -15,6 +15,7 @@ export type FindingSource =
   | 'secrets' // Gitleaks-style rules plus our own entropy (§35)
   | 'static' // our own ast-grep-style rules (§103.4)
   | 'recon' // our own nuclei-style config/recon templates (§103.4)
+  | 'active' // red-team active credentialed testing (§103 Step 2, §104)
 
 export interface Finding {
   /** Stable within one run, e.g. `TTN-001`. Assigned when findings are ordered. */

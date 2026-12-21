@@ -415,6 +415,8 @@ export type ToolGroup =
   | 'sites'
   | 'automation'
   | 'marketing'
+  | 'security'
+  | 'security_active'
   | 'connectors'
   | 'addons'
 
@@ -550,6 +552,8 @@ export const TOOL_GROUPS: { id: ToolGroup; label: string }[] = [
   { id: 'sites', label: 'Site checks (QA and SEO)' },
   { id: 'automation', label: 'Schedules, web watches and recordings' },
   { id: 'marketing', label: 'Brand kit, posts and promo videos' },
+  { id: 'security', label: 'Security testing (defensive: scan, recon, report)' },
+  { id: 'security_active', label: 'Active security testing (offensive, owned targets only)' },
   { id: 'connectors', label: 'Your connectors' },
   { id: 'addons', label: 'Add-on tools (installed or made by Titan)' }
 ]

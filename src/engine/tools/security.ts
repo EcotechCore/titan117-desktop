@@ -87,7 +87,7 @@ export const securityScan = defineTool<{ folder: string }>({
     required: ['folder']
   },
   risk: 'read',
-  permissions: { folders: 'read', network: true },
+  permissions: { folders: 'read', network: true, security: 'scan' },
   untrustedOutput: true,
   privateOutput: true,
   describe: (input) => `Security scan of ${input.folder}`,
@@ -134,7 +134,7 @@ export const securityRecon = defineTool<{ target: string }>({
     required: ['target']
   },
   risk: 'external',
-  permissions: { network: true },
+  permissions: { network: true, security: 'scan' },
   untrustedOutput: true,
   privateOutput: true,
   describe: (input) => `Security recon of ${input.target}`,
@@ -204,7 +204,7 @@ export const securityReport = defineTool<{
     required: ['target', 'findings']
   },
   risk: 'read',
-  permissions: { artifacts: 'write' },
+  permissions: { artifacts: 'write', security: 'scan' },
   privateOutput: true,
   describe: (input) => `Security report for ${String(input.target).slice(0, 60)}`,
   async run(input, ctx) {

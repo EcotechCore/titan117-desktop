@@ -80,6 +80,13 @@ export interface ToolPermissions {
   /** The brand kit, the content calendar and the promo video (phase 14, decisions §62): reading, or also saving and making. */
   marketing?: 'read' | 'write'
   /**
+   * The security-testing agent (decisions §103, §104): `scan` for the defensive
+   * tools (blue team: scan, recon, report) and `active` for the offensive ones
+   * (red team: ownership verification and active credentialed testing). Without
+   * it, `ctx.security` refuses. The `active` tools also need `network`.
+   */
+  security?: 'scan' | 'active'
+  /**
    * Add-ons (phase 16, decisions §66): `run` for a tool an add-on brings (it runs
    * in the add-on sandbox), `manage` for inspecting, installing and rolling back
    * add-ons, which only Titan does.
@@ -456,6 +463,53 @@ export interface PageAccess {
   allowedSite(host: string): boolean
 }
 
+/** A proof that the user controls a host, kept on the laptop (decisions §103.3, §104). */
+export interface OwnershipProof {
+  host: string
+  method: 'localhost' | 'dns-txt' | 'served-file'
+  /** The verification token we generated for this host; never a secret of the user's. */
+  token: string
+  verifiedAt: number
+  /** When the proof lapses and must be re-verified (90 days, §103.3). */
+  expiresAt: number
+}
+
+/**
+ * The security-testing agent's gated capability (decisions §103, §104). Given
+ * only when a tool holds the `security` permission; otherwise it refuses. The
+ * ownership store lives in the laptop's database — no Convex table (§103.9).
+ */
+export interface SecurityAccess {
+  /** A stored, unexpired proof for this host, or null. localhost/loopback is always owned. */
+  proofFor(host: string): OwnershipProof | null
+  /** Record a proof; fills verifiedAt and a 90-day expiry. */
+  saveProof(proof: Pick<OwnershipProof, 'host' | 'method' | 'token'>): OwnershipProof
+  /** The stable token to place for a host that isn't verified yet. */
+  tokenFor(host: string): string
+  /**
+   * Whether offensive (red-team) work may run now: true only when a local model
+   * or the user's own key is set up — never on Titan credits, until OpenRouter's
+   * written red-teaming approval (decisions §104, §103.10).
+   */
+  offensiveReady(): { ok: boolean; reason: string | null }
+  /**
+   * Record a probe that confirmed a flaw, so a retest can replay it free on a
+   * later deploy (decisions §103.7, §101): no model, so no AI cost.
+   */
+  recordProbe(entry: {
+    host: string
+    category: import('../../lib/security/active').ActiveCategory
+    probe: import('../../lib/security/active').Probe
+  }): void
+  /** The recorded probes for a host, to replay (§103.7). */
+  retestProbes(host: string): {
+    host: string
+    category: import('../../lib/security/active').ActiveCategory
+    probe: import('../../lib/security/active').Probe
+    recordedAt: number
+  }[]
+}
+
 export interface ToolContext {
   taskId: string
   agent: string
@@ -483,6 +537,7 @@ export interface ToolContext {
   automation: AutomationAccess
   marketing: MarketingAccess
   addons: AddonAccess
+  security: SecurityAccess
   /**
    * Ask the user mid-run (a final step on a page, a site that forbids
    * automation). Resolves true when they approve. Laptop-only.

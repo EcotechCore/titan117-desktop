@@ -315,6 +315,8 @@ export interface Services {
   marketing?: MarketingService
   /** Installed add-ons and the marketplace (phase 16; decisions §66). */
   addons?: AddonService
+  /** The security-testing agent's ownership store and offensive-model gate (decisions §103, §104). */
+  security?: import('./tools/lib/define-tool').SecurityAccess
   /** The user's own rules: who may be written to, and money (decisions §77). */
   rules?: import('./lib/rules').RuleService
 }
@@ -1829,6 +1831,10 @@ export function createPermissionLayer(deps: {
       automation,
       marketing,
       addons,
+      security:
+        p.security && services.security
+          ? services.security
+          : denied<import('./tools/lib/define-tool').SecurityAccess>('security testing'),
       search,
       documents,
       pages,
