@@ -70,6 +70,17 @@ Already in the guardrails, summarised: API keys and passwords only in the OS key
 
 **GitHub:** agents act as the user, with the user's own git setup and a GitHub token the user grants (device flow, limited to the repos they pick, expires after 8 hours). The token stays in the laptop's keychain and never reaches our cloud; pushes and pull requests need approval (decisions §25).
 
+### A6. The security-testing agent (Step 1)
+
+**A self-assessment of the user's own code and systems, run on the laptop (decisions §103).** Step 1 scans the user's own repository (dependencies through OSV's public API, leaked secrets, and static code findings from our own rules) and runs black-box recon and config checks against one target the user owns.
+
+- **Everything goes through the permission layer and the network policy (A3).** The scanners and recon checks are ordinary `defineTool`s; they never open a socket or shell out to a tool that reaches the network outside the policy. Recon runs one owned or local target at a time — never a bulk host list.
+- **No finding leaves the laptop.** A scan reads the user's code and systems, so it marks the task private: the network policy then blocks any finding from leaving in a web request. The only thing that leaves is the package name@version sent to OSV, exactly as the add-on check already does (§66.5).
+- **Secret values are never kept.** A secret finding is only file, line and the rule name — never the value — in findings, logs or fixtures (§8).
+- **Fixes are proposed, never pushed.** A fix is handed to the code builder and shown as a diff for approval (§54); nothing is committed or pushed on its own.
+- **The report is the user's own.** It is branded as the customer's self-assessment produced with Titan117, generic, naming no external security firm, person or customer, and it states plainly that it does not replace a signed, named-firm penetration test (§103.8). Findings and reports stay on the laptop; sharing one is the existing share flow (§44). No new Convex table (§103.9).
+- **Step 2** (active credentialed testing — IDOR/BOLA/BFLA, privilege escalation, business logic — and the DNS/served-file ownership verification that gates it) is **not built**: it is held for the owner's decision on OpenRouter's red-teaming terms (§103.10, owner checklist).
+
 ---
 
 ## Part B · Protecting us
