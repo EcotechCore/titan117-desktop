@@ -33,6 +33,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 21 Dec 2026 · CI: documented audit exception for the plist advisory (guardrails §11)
+
+`pnpm audit --audit-level high` on `main` started failing on a newly-published **HIGH** advisory, **GHSA-rwwr-mcmf-whxp** (`plist <5.0.1`, uncontrolled recursion in its binary-plist parser). It is **build-time only** and transitive — `electron-builder › app-builder-lib › plist` (macOS packaging) — not shipped to users and fed only trusted inputs; there is no fix below plist 5, and forcing plist 5 risks the macOS build (untestable off a Mac). So the advisory is a documented, named exception: it is listed under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, beside the existing `overrides` for other advisories, with a comment giving the reason (mirroring the named licence-exception rule, §11) — `pnpm audit` is left unchanged and honours it. Chosen over an `overrides: { plist }` bump because the fix is a major version jump of a macOS-packaging dep that can't be verified without a Mac (owner checklist). To revisit when electron-builder ships a fixed plist. Unrelated to the §104 work; it surfaced on `main` the same day.
+
 ### 21 Dec 2026 · Security agent split into Blue team and Red team + Step 2 active testing (decisions §104, §103)
 
 The security-testing agent is now **two built-in agents** (`src/engine/lib/agents.ts`), mapping the §103 Job 1 / Job 2 split (decisions §104):
