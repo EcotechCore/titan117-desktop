@@ -27,5 +27,15 @@ overrides:
   dompurify: 3.5.1
   # GHSA-2756-j7rr-9464 (high), Zip Slip inside ExcelJS's streaming reader, which Titan doesn't use.
   unzipper: 0.12.5
+# Advisories we accept rather than override, each with its reason (guardrails §11,
+# like a named licence exception): the fix is out of reach or riskier than the flaw.
+auditConfig:
+  ignoreGhsas:
+    # GHSA-rwwr-mcmf-whxp (high): plist <5.0.1 recursion. Build-time only and
+    # transitive via electron-builder > app-builder-lib > plist (macOS packaging),
+    # not shipped to users and fed only trusted inputs. No fix below plist 5, and
+    # overriding to 5 risks the macOS build, which can't be verified without a Mac
+    # (owner checklist). Revisit when electron-builder ships a fixed plist.
+    - GHSA-rwwr-mcmf-whxp
 patchedDependencies:
   tesseract.js@7.0.0: patches/tesseract.js@7.0.0.patch
