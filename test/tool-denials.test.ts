@@ -2866,6 +2866,47 @@ Object.assign(DENIALS, {
       (await b.run({ name: 'sidebar_update', input: { folder: b.allowed } }, 'deny')).status
     ).toBe('refused')
     expect(b.store.listApprovals({ taskId: b.taskId }).map((a) => a.tool)).toEqual(['app_run'])
+  },
+
+  async security_scan() {
+    const b = bench()
+    // A repository outside the allowed folders: refused (decisions §103).
+    expect((await b.run({ name: 'security_scan', input: { folder: b.outside } })).status).toBe(
+      'refused'
+    )
+    // No folder allowed: nothing to scan.
+    const none = bench({ noFolders: true })
+    expect(
+      (await none.run({ name: 'security_scan', input: { folder: none.allowed } })).status
+    ).toBe('refused')
+  },
+
+  async security_recon() {
+    const b = bench()
+    // A list of hosts is refused: one owned target at a time, no bulk (§103).
+    expect(
+      (
+        await b.run({
+          name: 'security_recon',
+          input: { target: 'http://a.example, http://b.example' }
+        })
+      ).status
+    ).toBe('refused')
+    // It sends probes outward (external): asks; denied, nothing is probed.
+    const denied = await b.run(
+      { name: 'security_recon', input: { target: 'http://localhost:3000' } },
+      'deny'
+    )
+    expect(denied.status).toBe('refused')
+    expect(b.web.requests.some((r) => r.url.includes('localhost:3000'))).toBe(false)
+  },
+
+  async security_report() {
+    // No artifact service: refused, nothing written.
+    const none = bench({ noServices: true })
+    expect(
+      (await none.run({ name: 'security_report', input: { target: 'x', findings: [] } })).status
+    ).toBe('refused')
   }
 })
 
