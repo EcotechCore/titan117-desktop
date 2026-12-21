@@ -102,6 +102,8 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 19 Dec 2026 | Computer use without extra questions (**the owner's answers in chat**, after testing the talk key): a talk-key task is a desktop task and a browser the user names is their installed app; Titan takes the mouse and keyboard without asking, resumes by itself 3 s after the user stops, and waits 3 s for a single-window app instead of a card, all under a new switch off by default; the talk key listens longer; one key press, one task | [99](#99-computer-use-without-extra-questions) |
 | 19 Dec 2026 | Learning first, a talk bar, and the rest of freefall (**the owner's request in chat**; details to be confirmed): a Learning screen in the icon column, app notes, preferences the user states remembered with Undo; a talk bar with Type instead and a Talk button; early transcription, spoken replies off by default and the language you speak; a timing log per action, more instant phrases and line commands, pointer tolerance, `find` through UI Automation; a local pointing model only after a check | [100](#100-learning-first-a-better-talk-bar-and-the-rest-of-freefall) |
 | 19 Dec 2026 | Every task is recorded and gets cheaper (**the owner's request in chat**; details to be confirmed): every finished task keeps its steps on the laptop for 30 days and nothing is deleted without telling the user; learning is on by default with no switch, and every finished task is learned by itself as a draft when that is free, and asks only when learning costs credits; finished browser and computer-use tasks become recordings that replay without AI, connected services' reading tools become recipe steps, judgement keeps one AI step; paying, ordering, sending, publishing and deleting still ask every time; every replay checks its result; a broken step is repaired by a local model first; the saving is shown only as measured; no models with refusals removed; a game coach that never presses a key comes later, playing games for the user is not taken | [101](#101-every-task-is-recorded-and-gets-cheaper) |
+| 21 Dec 2026 | We don't judge, scan or lock user content; acceptable use through providers (**the owner's decision in chat**): the per-action permission layer stays (it governs what agents **do** — files, shell, network, browser — and never reads content); we add no content filter of our own and never scan or lock chats, which live on the laptop; with a local model or the user's own key nothing reaches our servers; the one exception is credits through our OpenRouter proxy, where our terms pass OpenRouter's and the chosen model provider's usage policies through to the end user, and we may suspend an account on a provider or legal report or for non-content abuse (reselling or sharing credits, attacking our service, breaking the law) — none of it needs reading chats; a short acceptable-use policy in our own name, its wording checked against OpenRouter's current terms before the legal pages (**to verify**, owner checklist) | [102](#102-we-dont-judge-scan-or-lock-user-content-acceptable-use-through-providers) |
+| 21 Dec 2026 | A security-testing agent, for daily value where paid tools (Aikido and the like) are yearly (**the owner's decision in chat**): an agent on the laptop that runs open-source scanners and uses a model for triage, fixes and a report, in two steps — **Step 1 (built first):** scan and fix the user's own repo and black-box recon and config checks (dependency vulnerabilities, leaked secrets, exposed API docs, CORS, security headers, TLS, missing rate limiting, OIDC or scope leaks, verbose errors), low refusal risk; **Step 2 (gated):** active credentialed testing (IDOR/BOLA/BFLA, privilege escalation, business-logic abuse) only against ownership-verified targets (localhost always, or a domain verified by a DNS record or a server file), each active scan through the permission layer with rate limits and no bulk target lists — the ownership check is a guardrail on **actions**, not content, keeping us consistent with §102. MIT/Apache tooling only (ProjectDiscovery `subfinder`/`httpx`/`tlsx`, `nuclei`, Gitleaks, `ast-grep`, plus our own templates and rules; **not** TruffleHog (AGPL) or Semgrep/Opengrep (LGPL engine, restricted rules)); recommended models noted with zero-data-retention or local routing a hard default (a report is the user's own weaknesses); the report is the customer's **own self-assessment**, never styled as a named firm's signed attestation; the retest loop ties to §101 (replay each finding's PoC free on every deploy) | [103](#103-a-security-testing-agent-step-1-scan-and-fix-step-2-gated-active-testing) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2536,6 +2538,148 @@ Desktop, from `main`, after §100's session A (the Learning screen). In this ord
 - [ ] `pnpm eval:learning` for every kind (item 10), with its report in `test/live/results/learning.md`.
 - [ ] A guardrails line for items 2, 4 and 5 with the tests that enforce it, and `recipe.ts`'s tool list changed only as item 4 says.
 - [ ] A real run in the built app: an Excel task done once with AI, learned, then run again on another month with no AI, and the saving shown.
+
+## 102. We don't judge, scan or lock user content; acceptable use through providers
+
+The owner's decision in chat on 21 Dec 2026, settling how Titan117 treats what users write and make: we are a tool, not a judge. Planned on Fable 5.2. Where an item says **(to verify)**, it is checked against the vendor's own terms before the legal pages, not invented (owner checklist).
+
+It builds on §29 (browser automation is the user's choice; we never bypass CAPTCHAs), §31–§32 (local by default; only OpenRouter through our credits), §43 (the permission layer governs actions), §93 and §96 (protections are the user's switches) and §95 and §101 (learning stays on the laptop). Every rule of those stays.
+
+### The principle
+
+1. **We don't judge, scan or lock user content.**
+   - Titan117 adds **no content filter of its own**. We never read, scan, score or lock a user's chats, files, prompts or outputs to decide whether they are allowed.
+   - The per-action **permission layer stays** (§43, `03-architecture.md`). It governs what agents **do** on the laptop — files, shell, network, the browser — and asks or refuses by the *action*, never by the *content*. Seeing that a step writes a file is not judging a chat.
+   - **Chats live on the user's laptop** (§32). With a local model or the user's own API key, a request and its answer **never reach our servers** (§40). There is nothing for us to scan even if we wanted to.
+
+### The one exception: our OpenRouter credits
+
+2. **When a user pays with our credits, their traffic goes through our OpenRouter proxy, in our name** (§12, §31, §35). That is the only time a user's model traffic touches a service we run, so three things follow — none of which needs us to read chats:
+   - **(a) Usage policies pass through.** The user's contract is with **us**, not OpenRouter. So our terms must pass OpenRouter's acceptable-use terms, and the chosen model provider's usage policy, **through to the end user** (OpenRouter requires that our users agree to each model's terms; **to verify** against OpenRouter's current terms and each provider's Model Terms before the legal pages).
+   - **(b) We may suspend an account** on a provider's or a lawful authority's report, or for **non-content abuse** we can see without reading chats: reselling or sharing credits (item 3), attacking our service, or breaking the law. Suspension is on the *account and its proxy usage*, never on the contents of a conversation.
+   - **(c) None of this requires reading chats.** The proxy already records only metadata (`proxyCalls`: model, time, cost — never the prompt or the answer, §11). A provider's report names an account, not a conversation we hold.
+3. **Non-content abuse, defined.** The only things that get an account suspended, all visible from account and usage data and never from chat content: sharing or reselling credits or a seat; automated abuse of the proxy or our service; using our account to evade a provider's own ban; and unlawful use a provider or a court tells us about. Everything a user writes or makes, within the law and the providers' usage policies, is theirs.
+
+### The acceptable-use policy (draft, in our own name)
+
+4. **A short acceptable-use policy, written as Titan117's own** (draft below; the lawyer reviews the wording for the legal pages, owner checklist). It is not a content filter — it is the contract term that lets credits flow through our proxy and lets us act on a report.
+
+   > **Titan117 Acceptable Use (draft, 21 Dec 2026 — pending legal review)**
+   >
+   > Titan117 runs on your computer and works for you. We do not read, scan or filter what you write, build or ask of your agents.
+   >
+   > **Your own models and keys.** When you run a local model or use your own API key, your prompts and results never pass through us; this policy's model-provider terms do not apply to that traffic (your agreement is then directly with that provider).
+   >
+   > **Titan117 credits.** When you pay with Titan117 credits, your model requests run through our provider (OpenRouter) on our account. For that traffic you agree to follow OpenRouter's acceptable-use terms and the usage policy of whichever model you choose, as if they were ours — because your agreement for that traffic is with us. We pass these through unchanged; we don't add rules of our own.
+   >
+   > **What gets an account suspended.** We may suspend or limit an account when a model provider or a lawful authority reports it to us, or for abuse we can see without reading your content: sharing or reselling credits, attacking or overloading our service, or using Titan117 to break the law. We act on the account, not on the contents of your conversations.
+   >
+   > **What we don't do.** We don't moderate, rank or lock your chats, files or outputs. Running Titan117 responsibly, and within the terms of any model or service you use through it, is yours to do.
+
+### Verification and legal
+
+5. **To verify before the legal pages** (owner checklist; `external-services.md`): OpenRouter's **current** terms (the register notes the 31 Aug 2026 version) for exactly what they require us to pass to end users, including each provider's Model Terms; and that funding one account and passing these through is covered by OpenRouter's written OK (§12, §33.5). We note what OpenRouter requires; we don't invent it.
+6. **Legal review.** The acceptable-use wording goes to the Romanian lawyer with the other legal pages (§41, owner checklist), alongside the terms, privacy policy and the content rules already there for shared pages (§44, §50).
+
+### Not changed
+
+- The per-action permission layer and every approval (§43, §93).
+- Protections are the user's switches, off by default except "ask before paying, ordering and deleting" (§96).
+- Shared pages still have a Report button and takedown (§44, §50) — that is about pages the user **publishes to others**, not private content.
+
+## 103. A security-testing agent (Step 1: scan and fix; Step 2: gated active testing)
+
+The owner's decision in chat on 21 Dec 2026: a security-testing agent that gives daily value where paid tools (Aikido, Snyk and the like) charge by the year, built on open-source scanners with a model for triage, fixes and a professional report. **Confirmed scope: both steps** (Step 1 first to ship, Step 2 scoped behind the ownership rule). Planned on Fable 5.2. Where an item says **(recommended)**, it is our reading, which the owner confirms in the owner checklist.
+
+It builds on §102 (we check actions and ownership, not content — the ownership rule in Step 2 is what keeps this consistent with "we don't judge content"), §43 (the permission layer and the network policy), §89–§100 (computer use and the browser), §101 (record a task, replay it free) and §4 (licence-clean reuse). Every rule of those stays: each active scan goes through the permission layer; nothing bulk; the network policy holds.
+
+**Positioning (decided):** "**you choose the model, including private and offline ones**" — never "uncensored AI". The value is an authorized self-assessment the user owns, run as often as they like, that catches regressions between the signed pen tests auditors still require (item 8).
+
+### Two steps
+
+1. **Step 1 — scan and fix (built first; low refusal risk).** The agent works on the **user's own repository and their own running systems**:
+   - **Code and dependencies:** dependency vulnerabilities (OSV, as §66.5 already uses), leaked secrets, and static code findings.
+   - **Black-box recon and config checks on the user's own targets:** exposed API docs or Swagger, CORS, security headers, TLS, missing rate limiting, OIDC or scope leaks, verbose error disclosure.
+   - A model does **triage, fixes and the report** (item 6). Fixes are proposed as a diff through the code builder's approval (§54), never pushed on their own.
+   - This is a self-assessment of the user's own code and configuration, so refusals are rare.
+2. **Step 2 — active credentialed testing (gated behind ownership).** Active checks that send real requests: IDOR/BOLA/BFLA across endpoints, privilege escalation, business-logic abuse.
+   - **Only against ownership-verified targets.** `localhost` and the loopback are always allowed. Any other host must be **verified owned** first (item 3).
+   - **Each active scan goes through the permission layer** (§43) with **rate limits** and **no bulk target lists** — one owned target at a time, never a list of hosts.
+   - **This is the scope guardrail that keeps §102 true.** We never look at the *content* of what the user tests; we check that they **own the target** and that each **action** is allowed. It is a check on ownership and actions, not on content.
+   - Refusals bite most here, so Step 2 uses the model levers in item 5.
+
+### Ownership verification (Step 2)
+
+3. **How a target is proven owned**, before any active scan touches it:
+   - **localhost / 127.0.0.1 / ::1:** always allowed, no proof.
+   - **A domain:** a **DNS TXT record** with a token we generate (`titan117-verify=…`), or a **file we name served over HTTPS** from the host (for example `/.well-known/titan117-verify.txt`). Either proves control of the host.
+   - The proof, the target and the time are kept **on the laptop** with the scan; a proof expires (recommended: 90 days) and re-verifies. No bulk import of targets; each is verified on its own.
+   - A target that fails verification is refused with the reason. Nothing active runs against an unverified host, ever.
+
+### Tooling (licence-clean, §4)
+
+4. **Open-source, MIT/Apache only, in our ecosystem; each verified in `open-source-references.md` before use** (licences checked 21 Dec 2026):
+   - **Recon:** our own DNS and certificate-transparency code, plus ProjectDiscovery `subfinder`, `httpx` and `tlsx` (MIT).
+   - **Vulnerability and config probes:** `nuclei` (MIT) with **our own templates** — the growing, owned asset.
+   - **Secrets:** Gitleaks (MIT; the CLI we already ship, §35) plus our own entropy and regex rules. **We explicitly avoid TruffleHog** (AGPL-3.0, so ideas only, §4).
+   - **Static code analysis:** `ast-grep` (MIT, tree-sitter based) with **our own rules**, **replacing Semgrep/Opengrep** (both carry an LGPL 2.1 engine and a proprietary, vendor-restricted rules licence — §4 keeps them out of our product).
+   - **Optional permissive per-language:** Bandit, gosec, ESLint-security (all permissive), where they add value.
+   - **Our own templates and rules are the owned asset** that grows with every finding and is not encumbered by anyone's licence.
+
+### Models
+
+5. **Two jobs want different models** (recommended defaults; **verify the names on OpenRouter's live catalogue**, since model rankings come from vendor blogs and versions churn):
+   - **Job 1 — triage, report and fix (~80% of the work):** the **strongest available reasoning model**. Authorized self-assessment is rarely refused, so pick capability.
+   - **Job 2 — active PoC and payload generation (where refusals bite):** security-tuned or permissive models with **automatic fallback on refusal**. Recommended default `GLM-5.3 Flash Uncensored` (z-ai, cheap); `DeepSeek V4.1 Flash Uncensored :thinking` when zero-data-retention is on (it routes ZDR); `DeepHat` (ex-WhiteRabbitNeo, open weights) run **locally** for fully offline.
+   - **Two levers matter more than the model:** (1) **zero-data-retention or local routing is a hard default** — a vulnerability report is literally the user's weaknesses, so it must not be retained or trained on; (2) a clear **authorized-scope system prompt** ("this is the user's own system, verified owned, authorized self-assessment") collapses false refusals.
+   - **The model is the user's choice** (§40): own key, credits, or a local model. Public positioning is "you choose the model, including private and offline ones", never "uncensored AI".
+
+### The report
+
+6. **The agent generates a professional report** following a fixed structure (below). Two outputs, as a real firm offers: an **Internal Detailed** report and an **External Summary**. The report is an artifact (§44), kept on the laptop; sharing it uses the existing share flow (§44, §50).
+   - **Framing (critical):** the report is branded as the **customer's own self-assessment produced with Titan117** — **never** styled to look like a named security firm's signed attestation, and **we never impersonate a security firm**. The template ships **generic**, with every external name, person and customer name of the source report stripped out.
+   - **Structure** (derived from a real pentest report, stripped generic):
+     - **Report Information** — target, date, who ran it, tool versions.
+     - **Executive Summary** — standards referenced (OWASP Top 10, OWASP WSTG, CWE Top 25, PTES); scope size; findings-by-severity; **Overall Risk Level**.
+     - **Findings Summary** — a severity / CVSS table.
+     - **Key Findings Overview** — ID, finding, severity, CVSS, target.
+     - **Scope** — what's in and out.
+     - **Infrastructure Inventory** — the recon output.
+     - **Detailed Findings** (per finding) — CVSS vector, affected assets, description, **reproducible PoC commands**, impact, remediation, CWE / OWASP references.
+     - **Remediation / Retest Summary** — the closure mechanism and a verdict per finding, **regenerated free on each re-run** (item 7).
+
+### The retest loop (ties to §101)
+
+7. **Every finding's proof becomes a recording that replays free** (§101): once a finding is reproduced, its PoC is recorded and re-run on **every deploy** at no AI cost, so a regression is caught the moment it returns. The Remediation / Retest Summary is regenerated from those replays. A replay that sends real requests still obeys Step 2's ownership rule and the permission layer.
+
+### Honest limit (state it plainly)
+
+8. **This does not replace a signed, named-firm penetration test.** SOC 2 and ISO auditors, and many customers, require a pen test signed by a named firm; our self-assessment does **not** satisfy that. What it does: **lower how often** you need one, and **catch regressions between** them. The app and the website say exactly this — no more.
+
+### Where it lives
+
+9. **On the laptop, local-first.** Scan runs, findings and reports are kept on the laptop like everything else the user owns (§32, §95), with the retest recordings (§101). **No new Convex table** (so nothing to add to §11). Sharing a report is the existing shared-artifact flow (§44), the user's choice.
+
+### Verification and owner items
+
+10. **To confirm or check** (owner checklist):
+    - Each tool's licence in `open-source-references.md` before it ships (§4).
+    - The recommended model names against OpenRouter's **live** catalogue, and that **active PoC generation through our credits** does not fall foul of OpenRouter's terms (the register notes the 31 Aug 2026 terms forbid adversarial "red teaming" without written approval, and model and stealth terms forbid generating malicious code): **default Job 2 to the user's own key or a local model**, and ask OpenRouter in writing before routing active testing through our proxy (`external-services.md`, **to verify**).
+    - That the generic report template carries **no** external firm, person or customer name.
+    - The ownership-verification method (DNS TXT or served file) and the proof's expiry.
+
+### For the coding session (Fable)
+
+Desktop, from `main`, after §101's recording work (the retest loop depends on it). Step 1 first, Step 2 behind the ownership gate. In this order:
+
+- [ ] **Step 1 scanners** behind the permission layer: OSV dependencies (reuse §66.5), Gitleaks secrets (reuse §35) with our own rules, `ast-grep` with our own rules. Tests: a known-vulnerable fixture is found; a planted secret is found; no finding leaves the laptop.
+- [ ] **Step 1 recon and config checks** on an owned target: `subfinder`/`httpx`/`tlsx` and `nuclei` with our own templates for exposed docs, CORS, headers, TLS, rate limiting, OIDC/scope, verbose errors. Tests: the probes run only through the network policy; a local test server's findings are reported.
+- [ ] **Triage, fixes and the report** by a model: the report's structure (item 6), both outputs, PoC commands, CWE/OWASP refs; fixes as diffs through the code builder's approval (§54). Tests: the template carries no external name; a fix is never pushed without approval.
+- [ ] **Step 2 ownership verification:** DNS TXT and served-file checks, the proof kept with the scan and expiring; localhost always allowed. Tests: an unverified host is refused with the reason; a bulk list is refused; a proof expires and re-verifies.
+- [ ] **Step 2 active checks** (IDOR/BOLA/BFLA, privilege escalation, business-logic) against a verified-owned local target, each through the permission layer with rate limits. Tests: no active request reaches an unverified host; rate limits hold; the model's Job-2 fallback triggers on a refusal.
+- [ ] **The retest loop** (§101): each finding's PoC becomes a recording that replays free on a deploy and regenerates the Remediation/Retest Summary. Tests: a reintroduced bug is caught on replay with no AI cost; a replay still obeys the ownership rule.
+- [ ] **A guardrails line** for Step 2 (ownership before any active scan, no bulk targets, rate limits) with the tests that enforce it, and a note in `security.md`.
+- [ ] **A real run in the built app:** scan a small sample repo and a local test site, get both reports, fix one finding, and re-run to see the retest verdict regenerate free.
 
 ## 11. Deleting data
 
