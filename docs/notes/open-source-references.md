@@ -279,11 +279,14 @@ Read before building §103. All tooling is MIT or Apache only (§4); the AGPL an
 | [securego/gosec](https://github.com/securego/gosec) | Optional Go static security checks | Apache 2.0 | Lib | `security/gosec` | believed Apache 2.0; confirm the LICENSE | |
 | [eslint-community/eslint-plugin-security](https://github.com/eslint-community/eslint-plugin-security) | Optional JS/TS static security rules | Apache 2.0 | Lib | `security/eslint-plugin-security` | believed Apache 2.0; confirm the LICENSE | |
 | [google/osv-scanner](https://github.com/google/osv-scanner) | Dependency vulnerabilities: we ask OSV's public API from the laptop (already used, §66.5) | Apache 2.0 | Ideas | `market/osv-scanner` | Apache 2.0, checked §66 | `66586f4a200a` |
+| [juice-shop/juice-shop](https://github.com/juice-shop/juice-shop) | A deliberately vulnerable app to point the **red team** at for the owner's live walkthrough (§104) — **run-only, a target, never copied** | MIT | Target | not cloned | MIT, from the project's listings 21 Dec 2026; confirm before the walkthrough | |
+| [OWASP/crAPI](https://github.com/OWASP/crAPI) | A deliberately vulnerable API (BOLA/BFLA/IDOR) to test the **red team** against locally (§104) — **run-only, a target, never copied** | Apache 2.0 | Target | not cloned | Apache 2.0, from the project's listings 21 Dec 2026; confirm before the walkthrough | |
 
 **Avoided (licence, §4):**
 
 - [trufflesecurity/trufflehog](https://github.com/trufflesecurity/trufflehog) — **AGPL-3.0** since v3 (confirmed 21 Dec 2026 from the project README, Homebrew and the Debian copyright file). Ideas only, nothing copied; Gitleaks plus our own rules do secrets instead.
 - [semgrep/semgrep](https://github.com/semgrep/semgrep) and [opengrep/opengrep](https://github.com/opengrep/opengrep) — an **LGPL 2.1 engine** and a **proprietary, vendor-restricted rules licence** (the Semgrep Rules License; Opengrep's shared registry inherits it), confirmed 21 Dec 2026. Ideas only; `ast-grep` plus our own rules do static analysis instead.
+- **DeepHat / WhiteRabbitNeo** (the security-tuned offline model for the red team's Job 2, §103.5, §104) — **not shipped yet.** Checked 21 Dec 2026: only third-party GGUF conversions exist, tagged inconsistently (MIT, Apache-2.0, "deepseek/other", Llama 2, or a custom licence), with no authoritative first-party MIT/Apache GGUF release. Like UI-TARS (§89.7), §4 keeps it out until a clean permissive GGUF appears. The red team runs on any listed local model or the user's own key meanwhile.
 
 Checked 21 Dec 2026 (decisions §103). The permissive tools run as separate programs or libraries, against owned targets only (§103.3). Each `LICENSE` is opened and the row's **Licence checked** column filled before the tool ships.
 

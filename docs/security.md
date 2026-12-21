@@ -79,7 +79,17 @@ Already in the guardrails, summarised: API keys and passwords only in the OS key
 - **Secret values are never kept.** A secret finding is only file, line and the rule name — never the value — in findings, logs or fixtures (§8).
 - **Fixes are proposed, never pushed.** A fix is handed to the code builder and shown as a diff for approval (§54); nothing is committed or pushed on its own.
 - **The report is the user's own.** It is branded as the customer's self-assessment produced with Titan117, generic, naming no external security firm, person or customer, and it states plainly that it does not replace a signed, named-firm penetration test (§103.8). Findings and reports stay on the laptop; sharing one is the existing share flow (§44). No new Convex table (§103.9).
-- **Step 2** (active credentialed testing — IDOR/BOLA/BFLA, privilege escalation, business logic — and the DNS/served-file ownership verification that gates it) is **not built**: it is held for the owner's decision on OpenRouter's red-teaming terms (§103.10, owner checklist).
+- **Step 2** (active credentialed testing) is now built as the **Red team** agent, behind the ownership and offensive-model gates — see A7.
+
+### A7. Blue team and red team (the security agent's two halves)
+
+**The security agent is two agents (decisions §104).** The split is what keeps active testing safe and within our providers' terms.
+
+- **Security (blue team)** — defensive only: scan, triage, explain, fix (through the code builder, §54) and report (A6). It generates no exploit code, so it may run on any model, **our credits included**.
+- **Red team** — active, credentialed testing (IDOR/BOLA/BFLA, privilege escalation, business-logic abuse). Two gates, both through the permission layer:
+  - **Offensive-model gate (§104, §103.10):** it runs **only on a local model or the user's own key — never our credits** — until OpenRouter gives written red-teaming approval. The engine refuses otherwise (`ctx.security.offensiveReady()`), so adversarial generation never touches our proxy.
+  - **Ownership gate (§103.3):** no active test touches a host until it is proven owned — `localhost`/loopback always, else a DNS TXT record or a file served at `/.well-known/titan117-verify.txt`, a proof kept on the laptop with a 90-day expiry. One host at a time, **no bulk**; every request rate-limited and through the network policy; a probe may not jump to another host. We check **ownership and actions, never content** — so this stays consistent with §102.
+- **Findings never leave the laptop** (private + untrusted output); fixes are proposed, never pushed; the report is the customer's own self-assessment (A6). The retest loop replays a confirmed probe **free** on a later deploy, still ownership-gated (§103.7). No new Convex table (§103.9). The security-tuned offline model (DeepHat) is not shipped until its licence is clean (§4); any local model or own key works.
 
 ---
 
