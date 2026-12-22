@@ -108,6 +108,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 22 Dec 2026 | Computer use, faster and easier to follow, from our own benchmark with a real model (**the owner's go-ahead in chat**, built in stages): fewer model requests (the open apps listed before the first step, the screen shown with the plan's answer, `done` in the same reply), shorter waits in the helper, **a task goes on 1.5 s after the user lets go** (was 3 s, §99.3), choosing an item in a list or drop-down as one step, live steps in plain words, and a typed message that steers a running task; every rule of §89–§101 stays | [105](#105-computer-use-faster-and-easier-to-follow) |
 | 22 Dec 2026 | Automations from the chat run free where they can (**the owner's go-ahead in chat**; details to be confirmed): Titan can put a learned task on a schedule (`schedule_create` with `learned`), "automate" and "automation" bring the schedule tools without an extra step, and every new schedule says what a run costs (a prompt uses AI on every run; a recording, a learned task and a notification are free); Titan says when a learned task already does what a scheduled prompt asks, and never swaps one for the other by itself | [106](#106-automations-from-the-chat-run-free-where-they-can) |
 | 22 Dec 2026 | A busy provider is asked again, and a long chat is compacted, both paid like any step (**the owner's go-ahead in chat**, after a look over the agent before release): a rate limit or a short server problem is asked again after 1, 2 and 4 seconds, and **no credits never is**; a chat that fills 80% of its model's context is summarised by the chat's own model before the next step, and **Compact** on the context meter does it at any time; the messages are never changed (a compaction is a row beside them), the user's own earlier messages go back to the model word for word, and the model's notes go back as data, not instructions; **without credits the summary is refused and the task stops** with the top-up message; a real-model test dated 22 Dec 2026 follows the fixes | [107](#107-a-busy-provider-is-asked-again-and-a-long-chat-is-compacted) |
+| 22 Dec 2026 | The chat shows who wrote each reply, and what agents make gets its own visual (**a plan the owner asked for in chat; to be confirmed, nothing built**): every message keeps the agent that wrote it, so each reply has its own agent's name and face and a chat can show several; a reply is made of typed parts (text, code, table, chart, diagram, image, file, artifact card, sources, to-do list, question, tool output, thinking, a handed-out part), each drawn by our own component from checked data, with plain text when a part isn't known; a new free `ask_user` question card (feature 1.19); no agent HTML in the chat and no picture fetched from the internet; showing costs no model call; built in three stages; **a channel where several agents answer in one thread is not part of this** and needs its own decision | [108](#108-the-chat-shows-who-wrote-each-reply-and-what-agents-make-gets-its-own-visual) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2868,3 +2869,67 @@ Found on 22 Dec 2026 in a look over the agent before release, and built on the o
 **Not built:** compacting from a paired phone or a chat channel; a summary carried by sync between two laptops (the other laptop has the whole chat and compacts for itself); asking again after a reply that broke off; a backup model when a provider stays busy; a cheaper model for summaries (the owner chose the chat's own).
 
 **One new table, on the laptop only:** `compactions` in the local SQLite database (task, up to which message, the notes, the model, by itself or asked, cost, time). Nothing new in Convex, no new right, no new service.
+
+## 108. The chat shows who wrote each reply, and what agents make gets its own visual
+
+**A plan, not built.** Asked for by the owner in chat on 22 Dec 2026, after a look at another product's team chat, where several agents post in one thread, each with its own face ("in some chats they display multiple avatars from different agents, which I think we should do too"; "we should be able to display everything that agents tell us to and in different visuals"). To be confirmed: all of it, and the four choices at the end.
+
+**What is wrong today** (read in the code on 22 Dec 2026, `src/renderer/src/TaskView.tsx` and `src/shared/protocol.ts` in titan117-desktop; the app wasn't run for this):
+
+- **A message doesn't say who wrote it.** A chat can already change agent (hand-over, or the agent menu), but every reply takes its name and face from the chat's current agent, so after a switch the earlier replies change face.
+- **A reply is text plus tool calls.** Each visual is written by hand for one tool's name. An agent has no way to say "show this as a chart" or "ask this with three options".
+- **Much of what agents make isn't shown:** a tool's output (only a step line), terminal output, a to-do list, thinking, web sources (host names in the right panel only), a handed-out part (a step line), video and audio. Charts, diagrams and pages exist only as artifacts beside the chat, with no card in the chat. Code blocks have no colours and no copy button. A question with options doesn't exist.
+
+**The rules**
+
+1. **Every message keeps its agent.** The engine writes the chat's agent on each message when it is saved (a new column on the laptop's `messages` table). A reply's name and face come from its own message. A message from before this has no agent and shows the chat's current one, as today.
+2. **Several faces in one chat.** In the thread each reply shows its own agent's face. Only the reply that is working moves; the others are still pictures, so many faces cost nothing (avatars stay light 2D). The Chats list shows up to three faces for a chat, in place of "Titan +2".
+3. **A hand-over is a line in the thread**, where it happened: "Titan gave the chat to Researcher". The bar above the message box with "Switch back to Titan" stays.
+4. **A reply is made of parts.** An assistant message gets a list of typed parts beside its text. The text always stays, as what a model reads back and as the fallback. One table in the window maps a part's kind to its component, in place of checks on tool names. The first kinds:
+
+   | Part | What is shown | Where it comes from |
+   |---|---|---|
+   | Text | Markdown, as today | the model |
+   | Code | Colours by language, the language's name, Copy | a code fence |
+   | Table | As today, plus Copy | Markdown, or `show` |
+   | Chart | Bar, line, area, pie (the artifact's own SVG chart, reused) | `show` |
+   | Diagram | Mermaid, loaded only when one is on screen | a `mermaid` fence, or `show` |
+   | Image | A picture from the laptop | a tool's picture, a file the agent made |
+   | File | Name, size, Open; every file, not only the first | `write_file`, `artifact_save` |
+   | Artifact | A card with title, kind and Open (it opens beside the chat, as today) | `artifact_create`, `artifact_update` |
+   | Sources | Site, title and link for each page a search read | web search |
+   | To-do list | A live checklist while the agent works | the coding engines' to-do tools |
+   | Question | Options to choose from (item 6) | `ask_user` |
+   | Tool output | The step line opens to the output, start and end, cut at 4,000 characters; a terminal look for commands | the tool's stored answer |
+   | Thinking | Folded: "Thought for 8 s" | the provider, where it gives readable text |
+   | A handed-out part | The agent's face, its state and its last line; Open shows that part's chat | `agent_delegate` |
+   | Video, audio | A player | a file the agent made |
+
+5. **How an agent asks for a visual.** Two ways, and no third:
+   - **The engine does it** from a tool's answer (files, artifacts, sources, to-do lists, output, parts handed out). The agent does nothing, and no words are added to the prompt.
+   - **One new tool, `show`**, for a table, a chart or a diagram from data the agent has: a kind and its data. The engine checks the data against that kind's shape. Data that doesn't fit is refused with a plain reason, and the agent says it in words.
+6. **Agents can ask a question** (feature 1.19, "Agents ask too"). A new tool `ask_user`: one question, two to four options, one or several answers, and always a line to write something else. The chat waits as "Needs you". Waiting costs nothing: no model call until the answer comes, and the answer goes back as the tool's result. It reaches the web app and the chat channels like an approval does. **A question is never an approval:** choosing an option allows nothing, and an action that needs asking still shows its own card.
+7. **What an agent can never do in the chat.**
+   - **No HTML or script from an agent.** Every part is our own component, filled with data. Free HTML stays in the artifact's closed frame beside the chat, with no network.
+   - **No picture or media fetched from the internet.** Only files on the laptop and pictures a tool returned. A picture address in an answer is shown as a link. Why: a fetched picture tells a stranger's server that the chat was opened, and its address can carry the user's data out.
+   - **Links** are https only and open in the browser, as today.
+   - **A part's data is data.** What a web page or a file put into a tool's answer is drawn as text and never read as instructions (guardrails §5).
+8. **Showing costs nothing.** No part makes a model call. `show` and `ask_user` come with the tools an agent already fetches when it needs them (§72), so the prompt of a chat that never uses them doesn't grow.
+9. **Phone, web and chat channels.** The web app and the phone draw the same parts, or the text where they can't. A chat channel gets the text; a question is sent as options where the platform has buttons. Sent sealed like any message (§64). How the web app draws a chat today wasn't read for this plan.
+10. **Built in three stages**, each one usable by itself:
+    - **A. Who wrote it.** Items 1–3; a step line that opens to its output; code blocks with colours and Copy; every file made gets Open.
+    - **B. Parts.** The parts list and the table of components; `show`; table, chart, diagram, image, artifact card, sources.
+    - **C. Working together.** `ask_user`, the to-do list, thinking, a card for each handed-out part, video and audio.
+
+**Not part of this:** a **channel** where several agents answer in one thread by themselves, as in the product the owner looked at. It changes who is asked, who pays for each answer and how agents take turns, so it needs its own decision. Also not here: forms with several fields; a page in an artifact sending the user's input back to the agent; a part that stays live after the reply ends (feature 17.15).
+
+**To choose (the owner):**
+
+- **A chat's own avatar.** Today a chat's own avatar wins inside that chat. With several agents, recommended: the chat's avatar is its face in the Chats list, and in the thread each reply shows its agent's face.
+- **Thinking:** shown folded (recommended) or not at all.
+- **Code colours** need a library. Recommended: Shiki (MIT), loaded only when a code block is on screen; it goes on the sources list when built.
+- **Which stage first.** Recommended: A, then C's `ask_user`, then B.
+
+**Also open:** the chat decisions of 19 Dec 2026 (model and effort in the chat, hand-over, agent faces, usage) still aren't in this file; the code calls them "§102", which is now another decision. They need their own row and number.
+
+**Data:** one new column, `agent`, on the laptop's `messages` table, and the parts kept with the message. Nothing new in Convex, no new right, no new service. The looks of each part go into `docs/notes/design.md` when built.
