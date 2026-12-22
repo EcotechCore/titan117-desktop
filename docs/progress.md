@@ -33,6 +33,24 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use, the full test after decision 105
+
+- **The real benchmark** (`test/live/results/computer-bench-final-2026-12-22.md`; Sonnet 5.5 through OpenRouter, 3 runs a task, $0.72): 15 of 15 right, no refusals, no pauses. Middle values against the baseline of the same day:
+
+| Task | Whole task | Model requests | Cost |
+|---|---|---|---|
+| Reading a line | 5.6 s → 2.8 s | 4 → 2 | $0.022 → $0.014 |
+| Two fields and Save | 10.2 s → 6.0 s | 5 → 3 | $0.048 → $0.038 |
+| A form with a drop-down | 23.7 s → 7.6 s | 11 → 4 | $0.189 → $0.060 |
+| A second window | 15.5 s → 8.7 s | 9 → 5 | $0.112 → $0.081 |
+| An item far down a list | 49.4 s → 7.0 s | 17 → 4 | $0.350 → $0.049 |
+
+- First action after 3–5 s (was 6–8 s). The "Running" clock: 241 ms in the middle, 715 ms longest (was 482 and 3,388 ms). About 80% of the time is inside model requests now.
+- **The other checks, on the last commit:** `pnpm typecheck` and `pnpm lint` (0 errors); `pnpm test` 1,961 pass, 4 skipped; `pnpm bench:computer` passes; the helper builds and `pnpm check:helper` passes.
+- **Docs:** decision §105 as built, with items 13 and 14, and the owner checklist, copied from web.
+- **Not tested:** the panel and the chat box inside the running app with a real task; any app but the benchmark's test app (WinForms); the cheaper models (waits for the owner's yes on the spend, owner checklist); the installed build.
+- **Now / Next step:** the owner tries it on the built app and confirms §105's recommended readings; then the benchmark on a cheaper model decides the default.
+
 ### 22 Dec 2026 · Phase 13: computer use does every step it can already see in one reply (decisions §105.13)
 
 - **What:** the plan's answer now tells the model to do, in one reply, every step whose control is in the list it was shown, and to stop after a step that opens another window or changes the list. A step that is refused or fails already stops the ones after it, and the screen is shown after the reply (§105.4), so nothing is done blind.

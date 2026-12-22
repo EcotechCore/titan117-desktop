@@ -378,6 +378,8 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
   - a task goes on **1.5 s** after you let go of the mouse and keyboard (was 3 s);
   - a reply may end the task with `done` without looking at the screen once more, when every step before it worked;
   - the open apps' names and window titles go to the model at the start of a desktop task (talk key or the computer-use start), before it asks.
+  - a message you type while a computer-use task works **counts as any message of yours**: an app it names is used without a card, and a send, post, publish or submit it names is covered by your plan's yes (paying, ordering and deleting still ask);
+  - the model is told to do every step it can already see in one reply (fewer requests; a step that fails still stops the rest).
 - [ ] **Try it** on the built app: a desktop task in an app you use, watch the live steps, type a message while it runs, and choose something from a drop-down.
 - [ ] **The benchmark on cheaper models** (`pnpm bench:computer:live` with `TITAN_BENCH_MODELS`): say whether to spend a few dollars on Haiku 5.5 and GPT 6 Luna, to decide the default model.
 

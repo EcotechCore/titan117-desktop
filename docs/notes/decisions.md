@@ -2764,24 +2764,48 @@ Every rule of §89–§101 stays. In particular: every action is a call through 
 ### Fewer model requests
 
 3. **The open apps are listed before a desktop task's first step.** For a task started as a desktop task (the talk key or the computer-use start, §99.2), the engine makes the `computer_apps` call itself, through the permission layer, and its answer is in the first request, marked as data. A task that only names an app in its words is not listed for: its window titles go to a model only when the model asks.
-4. **The plan's answer comes with the screen.** After `computer_plan` is approved, the engine looks once (`computer_look`: the picture and the numbered controls) so the next reply can act. Not while "Show me first" is previewing.
+4. **The screen comes with the plan's answer, and after every reply that acted.** After `computer_plan` is approved, and after a reply whose steps did something (tool calls as well as lines), the engine looks once (`computer_look`: the picture and the numbered controls) so the next reply can act. Not after a step that was refused, not when the reply ended by looking itself, and not while "Show me first" is previewing. (The benchmark's model answers with tool calls, not lines: before this, every acting reply cost one more request only to look.)
 5. **A reply of lines may end with `done`.** A line that is refused or fails already stops the reply (§90.6), so `done` is reached only when every line before it worked. The model is told to leave it out when it needs to see the result.
 6. **Only the latest two lists of controls are sent again**, as only the latest pictures are (§89.7). An older list becomes one line saying its numbers no longer work. What is stored is not changed.
 
 ### Shorter waits
 
-7. **In the helper:** an action whose effect was already seen doesn't wait again for the screen to change; a numbered click finds its control once, not three times; a window's controls are read in one cached request, with a time limit; a helper call that doesn't answer in time fails the step instead of hanging the task.
+7. **In the helper** (as built):
+   - an action's effect counts from when the action began, so the next picture doesn't wait a second time for a change that was already seen; a field filled, a box ticked or an item chosen, read back from the control itself, takes its picture once the screen stood still;
+   - a control from the last list is kept and asked again (its kind, id, name and program) instead of searched for in the window. One that changed or went away, or two alike in a list, still go to the search and its refusals (§90.4);
+   - a press that opens a dialog is done once the window behind it is switched off (it waited 3 s);
+   - the wait for an effect is 400 ms by the clock, and a few places that clearly changed count as a change;
+   - a window's controls are read with each control's facts in the request that fetches it; a list is not walked past its rows on the screen; a reading stops after 4 s with what it has. A field's value is read separately and never from a password field;
+   - a helper command that doesn't answer in 30 s fails its step instead of hanging the task. The helper is not killed for it: that could leave the user's windows hidden.
 8. **A task goes on 1.5 s after the user lets go of the mouse and keyboard** (was 3 s, §99.3), and a single-window app is taken after 1.5 s unused (recommended; freefall's value). The user's input still pauses at once; Esc twice and Stop are unchanged.
 
 ### Choosing an item
 
-9. **`computer_select`, and the line `select #N "item"`:** chooses an item by its name in a list, drop-down, tab strip or tree, in one step, through UI Automation (scrolled into view and selected), where the app allows it. It goes through the same checks as a click on that item: the app's level, the item's own name read before acting, so an item that pays, orders or deletes asks. When the app doesn't allow it, the model is told and clicks as before.
+9. **`computer_select`, and the line `select #N "item"`** (also `choose`): chooses an item by its name in a numbered list, tree, table or drop-down, in one step, through UI Automation: found by name (also far down, or with the drop-down closed), scrolled into view, selected, and read back as selected. A name that only begins the item is taken when exactly one item begins with it. The same checks as a click on that item: through the permission layer; the control found again in a window of the task's apps; never a password field; never in a view-only app; the item's name judged before acting, so one that pays, orders or deletes asks, and the helper refuses it by its own word list when the user wasn't asked. "Show me first" draws it and does nothing. When the list has no such item the model is told its first items; when the control has no items to choose, it is told to click instead. Not yet: menus and tab strips (clicked as before), and a learned task that used it is not saved as a recording (§101).
 
 ### Easier to follow
 
-10. **Live steps in plain words.** While a reply of lines runs, each step shows as it happens ("Typing in Name", "Pressing Save"), not the raw command, with the step's number, the time so far and the cost so far.
-11. **An error in two sizes:** a few words on the companion and the bar; the reason and what to do next in the chat.
-12. **A typed message steers a running task.** A message the user sends while a computer-use task runs, which isn't an instant phrase (§90.8), is read at the next step as the user's own words. It can't add an app that isn't on the plan without the usual ask (§91.3).
+10. **Live steps in plain words.** The panel in the chat (§92.4) lists what Titan did in the apps this turn, in the activity log's words ("Typed “Ana Pop” in “Name”"): the latest three, with "All N steps" for the rest, and a step that was refused marked "Not done". Beside the state: the step's number, the time since the request and the cost so far ("Step 6 · 14 s · $0.03"). Looking and planning are not steps. It reads only what the window already has.
+11. **An error in two sizes:** the panel shows the error's first sentence (90 characters at most) and "Details" opens the whole reason; the companion and the bar keep their few words (§92.4).
+12. **A typed message steers a running task.** While a computer-use task works after its plan, a message typed in the laptop's window that isn't an instant phrase (§90.8) is taken instead of refused, written to the activity log, and told to the model before its next request, also when the model was about to end the task. Words only, 2,000 characters and three waiting at most. Not before the plan card, not in Titan chat, not from a paired device. **It counts as any message of the user's (recommended):** an app it names is used without a card and a send, post, publish or submit it names is covered (§91.3, §91.4), exactly as if it had been in the first message; paying, ordering and deleting still ask, and Never apps stay never.
+
+### Several steps in one reply
+
+13. **The model is told to do every step it can already see.** The plan's answer says: in one reply, do every step whose control is in the list you were shown, in order, and stop after a step that opens another window or changes the list. A step that is refused or fails already stops the ones after it (§89.7), and the screen is shown after the reply (item 4).
+
+### The numbers after
+
+14. **The same benchmark after all of the above** (Claude Sonnet 5.5 through OpenRouter, 22 Dec 2026, `computer-bench-final-2026-12-22.md`): all 15 runs right, $0.72 for the 15 (the first numbers cost $2.65). Middle values, before → after:
+
+| Task | Whole task | Model requests | Cost |
+|---|---|---|---|
+| Reading a line | 5.6 s → 2.8 s | 4 → 2 | $0.022 → $0.014 |
+| Two fields and Save | 10.2 s → 6.0 s | 5 → 3 | $0.048 → $0.038 |
+| A form with a drop-down | 23.7 s → 7.6 s | 11 → 4 | $0.189 → $0.060 |
+| A second window | 15.5 s → 8.7 s | 9 → 5 | $0.112 → $0.081 |
+| An item far down a list | 49.4 s → 7.0 s | 17 → 4 | $0.350 → $0.049 |
+
+   The first action comes after 3–5 s (was 6–8 s). An action runs in 241 ms in the middle (was 482 ms), 715 ms at the longest (was 3,388 ms). About 80% of the time is now inside model requests of 1–2 s each: what is left to win is in the number of requests and the model's speed, not in the helper.
 
 ### Not built now
 
