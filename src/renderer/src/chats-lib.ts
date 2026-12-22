@@ -1,6 +1,7 @@
 // Layout v3's Chats list panel (decisions §86.5): which tasks show, in which
 // card, with what last line, and what needs you. Pure, so it's tested
 // (test/chats.test.ts). The panel itself is ChatsPanel in Shell.tsx.
+import { questionOf } from '../../shared/chat-parts'
 import type { Approval, CloudModel, EngineState, Task, TaskUsage } from '../../shared/protocol'
 import { CLOUD_MODEL_PREFIX, FREE_MODEL } from '../../shared/protocol'
 import { shortModelName } from '../../shared/model-vendors'
@@ -135,6 +136,8 @@ const REVIEW_FIELDS = ['diff', 'plan', 'body', 'content', 'code', 'steps']
  * the approval card shows it; the list offers Review instead of Approve.
  */
 export function needsReview(approval: Approval): boolean {
+  // A question (decisions §108.6) is answered in its chat, where its options are.
+  if (questionOf(approval.input)) return true
   return REVIEW_FIELDS.some((k) => {
     const v = approval.input[k]
     return typeof v === 'string' && v.trim() !== ''

@@ -1845,7 +1845,8 @@ export function createRuntime(deps: {
           role: 'assistant',
           text: result.text,
           ...(result.toolCalls.length ? { toolCalls: result.toolCalls } : {}),
-          ...(result.raw ? { raw: result.raw } : {})
+          ...(result.raw ? { raw: result.raw } : {}),
+          ...(result.thinking ? { thinking: result.thinking } : {})
         })
         if (result.toolCalls.length === 0) {
           // The user typed something while this answer was written (decisions §105.12): the

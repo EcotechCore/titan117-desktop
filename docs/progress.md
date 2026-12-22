@@ -33,6 +33,45 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 18 preparation: thinking from models on OpenRouter (decisions §108)
+
+On the owner's "we are using openrouter so we need to support the most used ones".
+
+- `openrouter.ts` reads a model's thinking from the stream (`reasoning_details` items of type `reasoning.text` and `reasoning.summary`, or the plain `reasoning` string) and the answer's message keeps it as `thinking`, at most 20,000 characters. The chat's folded "Thinking" part shows it. Checked against OpenRouter's reasoning-tokens page on 22 Dec 2026: it is sent by default and costs nothing more.
+- Nothing we send changed: the thinking is never sent back to a model. Encrypted thinking shows nothing.
+- **Checks:** typecheck, lint (0 errors), 123 test files, 2,032 tests passed, 4 skipped; the app builds.
+- **Not seen:** a real OpenRouter answer (it uses credits; left to the owner). The folded part itself was seen in the app in the entry below.
+- **Open (owner checklist):** try it with a real model; whether to send thinking back between steps.
+
+### 22 Dec 2026 · Phase 18 preparation: a reply's visuals, `show` and `ask_user` (decisions §108, stages B and C)
+
+Built in the same branch as stage A, on the owner's "build it in the same branch".
+
+- **A reply's parts.** `parts-lib.ts` works out what a reply holds from its messages (nothing new is stored, so old chats get it too) and `Parts.tsx` holds one table from a part's kind to its component: thinking, table, chart, diagram, to-do list, image, video and sound, artifact card, sources, an answered question, parts handed out. The tool-name checks in the chat view are gone.
+- **`show`** (new tool, `tools/chat.ts`): table, chart, diagram, to-do list, checked by `shared/chat-parts.ts` before anything is drawn and again in the window. It reaches nothing and asks nothing. A chart and a diagram are drawn as SVG and shown as a picture.
+- **`ask_user`** (new tool): options, one or several, plus the user's own words. The permission layer waits on a card as for an approval; the answer comes with the card's reply (`POST approvals/:id` with `choice`) and is checked against the options. A bare yes and "always" are refused. Laptop only. The agent is told the answer is not permission for anything.
+- **Video and sound in the chat:** `GET tasks/:id/media?call=` gives the file a finished `video_create` or `speak` step saved, only inside the allowed folders, at most 40 MB.
+- **Fixed:** flowcharts could not be drawn anywhere, artifacts included: Mermaid 12 picks the ELK layout by default and ours is a stub (decisions §44). `drawDiagram` now asks for Mermaid's own layout.
+- **Checks:** typecheck, lint (0 errors), licences (908 packages), 123 test files, 2,030 tests passed, 4 skipped. New: `test/chat-parts.test.ts`, and denial tests for both tools.
+- **Seen in the built app** on a made-up chat, no model: every visual drew (the sound played from memory, the artifact card opened it, a part's card opened its chat), and the question card took two choices and enabled Send. **Not seen:** a real model using `show` or `ask_user`; a question answered end to end in the window (covered by tests through the same API call); a video (same route as sound). Mermaid still logs blocked inline styles to the console while it measures; the picture is right.
+- **Open (owner checklist):** try it with a real model; whether a question should be answerable from the phone, the web app and channels.
+
+### 22 Dec 2026 · Phase 18 preparation: who wrote each reply, a step's answer, code blocks (decisions §108, stage A)
+
+Built on the owner's "let's start the work", with §108's recommendations.
+
+- **Every message keeps its agent** (§108.1). New migration: `messages.agent`, written by `store.addMessage` from the chat's agent at that moment, read back on `StoredMessage.agent`, and carried by sync as a name of at most 80 characters. A message from before has none and shows the chat's agent now.
+- **Each reply shows who wrote it** (§108.2). `layout-lib.ts` splits a turn where the agent changes (`stretches`); a tool's answer stays with the step that asked for it. In a chat with one agent nothing changes, the chat's own avatar included; once a second agent has written, each reply wears its agent's own face. Only the working reply moves.
+- **A line where the chat changes agent** (§108.3): "Titan gave the chat to Researcher" (its hand-over tool ran) or "You switched this chat to Titan". Worked out from the messages; nothing stored.
+- **The Chats list** shows the faces of up to three agents in place of "Titan +2".
+- **A step opens to what its tool answered**: start and end beyond 4,000 characters (`clipOutput`), plain text.
+- **Code blocks** (`highlight.ts`, `Markdown.tsx`): the language's name, Copy, and colours for 27 languages with **Shiki 4.7 (MIT, new dependency)**, loaded when a block needs it, one file a language. Drawn as elements from pieces of text; the window's content policy is unchanged (no WebAssembly, no HTML from answers).
+- **Files made:** with several, each name opens its file.
+- **Found and fixed: Copy buttons did nothing.** The window allows the page no clipboard permission, so an artifact's "Copy to clipboard", its share link and a marketing post's copy were refused silently. `copy-lib.ts` falls back to the browser's copy command, which works on a press. The window's permissions were not changed.
+- **Checks:** `pnpm typecheck`, `pnpm lint` (no errors) and `pnpm check:licenses` pass; `pnpm test`: 2,014 pass. New: `test/who-wrote.test.ts` (the agent kept, old messages, sync, the split and the line, a clipped answer, a fence's language, colours in both themes). `test/db-recovery.test.ts` now undoes this migration, the last one.
+- **Seen in the running app** (the built app from a folder without `.env`, a scratch data folder filled through the store with a made-up chat; light and dark, no console errors): Titan's and Researcher's replies with their own names and faces, both lines, two faces in the Chats list, steps opened to short and clipped answers, TypeScript and PowerShell in colours and a plain block, Copy reaching the clipboard, each made file opening from its name, and a one-agent chat unchanged.
+- **Not seen:** a real model handing a chat over (the made-up chat was written straight into the database); a chat while it is working; a chat synced from another laptop.
+
 ### 22 Dec 2026 · Docs: decision 108 copied from web, a plan for the chat
 
 - Decision §108 (**a plan, to be confirmed, nothing built**) and the owner checklist's new section, copied from `titan117-web`: every message keeps its agent so a chat can show several faces, replies made of typed parts with their own visuals, a free `ask_user` question card, three stages. Docs only.

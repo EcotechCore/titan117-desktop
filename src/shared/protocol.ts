@@ -126,6 +126,11 @@ export type ChatMessage =
        */
       raw?: { source: 'anthropic'; content: unknown[]; prefix?: string }
       /**
+       * What the model thought before it answered, as words, when its provider sends them
+       * (decisions §108.4). Shown folded in the chat; never sent back to a model.
+       */
+      thinking?: string
+      /**
        * A free action's answer, which repeats tool results without their
        * untrusted frame: shown to the user, never sent to a model (decisions §73).
        */
@@ -147,6 +152,11 @@ export interface StoredMessage {
   seq: number
   createdAt: number
   message: ChatMessage
+  /**
+   * The chat's agent when this message was saved (decisions §108.1). A chat can change
+   * agent, so each reply keeps its own. Missing on messages from before this.
+   */
+  agent?: string
 }
 
 export type ApprovalStatus = 'pending' | 'approved' | 'denied' | 'expired'

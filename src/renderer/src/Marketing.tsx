@@ -4,6 +4,7 @@
 // platform's own post screen, and they press Post there themselves.
 import { useCallback, useEffect, useMemo, useState } from 'react'
 
+import { copyText } from './copy-lib'
 import type { EngineClient } from './engine'
 import { monthGrid, pad } from './marketing-lib'
 import { NewslettersSection, type MailView } from './Newsletters'
@@ -269,7 +270,7 @@ export function MarketingView({
   /** Copy the text, open the platform's own post screen; the user posts there. */
   async function copyAndOpen(p: PostRow): Promise<void> {
     try {
-      await navigator.clipboard.writeText(p.fullText)
+      if (!(await copyText(p.fullText))) throw new Error('The clipboard said no.')
       setCopied(p.id)
       setNotCopied(null)
     } catch {

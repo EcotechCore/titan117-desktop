@@ -86,7 +86,7 @@ export function ChatsPanel({
   onAnswer(id: string, answer: ApprovalAnswer): void
 }): React.JSX.Element {
   const taskId = view.kind === 'task' ? view.id : null
-  const { avatarOf } = useAvatars(client)
+  const { avatarOf, agentAvatar } = useAvatars(client)
   const [query, setQuery] = useState('')
   const [tab, setTab] = useState<ChatsTab>('all')
   const [closed, setClosed] = useState<Set<string>>(() => new Set())
@@ -166,11 +166,22 @@ export function ChatsPanel({
               </span>
               <span className="chat-use-cost">{use.cost}</span>
               <span className="chat-use-model">{use.model}</span>
-              <span className="chat-use-agents">
-                {use.agents.length > 1
-                  ? `${use.agents[0]} +${use.agents.length - 1}`
-                  : use.agents.join(', ')}
-              </span>
+              {use.agents.length > 1 ? (
+                // Several agents worked here (decisions §108.2): their faces, three at most.
+                <span className="chat-use-agents chat-use-faces" aria-label={use.agents.join(', ')}>
+                  {use.agents.slice(0, 3).map((name) => (
+                    <ChatAvatar
+                      key={name}
+                      avatar={agentAvatar(name)}
+                      agent={name}
+                      agentColor={colorOf(name)}
+                    />
+                  ))}
+                  {use.agents.length > 3 && <span>+{use.agents.length - 3}</span>}
+                </span>
+              ) : (
+                <span className="chat-use-agents">{use.agents.join(', ')}</span>
+              )}
             </span>
           </span>
         </button>
@@ -195,7 +206,7 @@ export function ChatsPanel({
                   </button>
                 )}
                 <button className="btn btn-small" onClick={() => onAnswer(a.id, 'deny')}>
-                  Deny
+                  {a.tool === 'ask_user' ? 'Skip' : 'Deny'}
                 </button>
               </div>
             </div>

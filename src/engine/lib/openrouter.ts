@@ -309,6 +309,47 @@ export function effortField(
   return provider === 'openrouter' ? { reasoning: { effort } } : { reasoning_effort: effort }
 }
 
+/** At most this much of a model's thinking is kept with its answer. */
+export const MAX_THINKING = 20_000
+
+/**
+ * Collects a model's thinking from a streamed answer (decisions §108.4), for the user to
+ * read. OpenRouter sends it by default when the model gives it out, at no extra cost (the
+ * model thought either way): as `reasoning_details` items, `reasoning.text` with `text`
+ * (Anthropic, Gemini, DeepSeek, Qwen, Grok…) or `reasoning.summary` with `summary` (OpenAI),
+ * and also as the plain `reasoning` string, with `reasoning_content` as its other name.
+ * `reasoning.encrypted` holds nothing readable and is left out. The items win over the
+ * plain string, which repeats them. Checked on 22 Dec 2026 against
+ * openrouter.ai/docs/use-cases/reasoning-tokens.
+ *
+ * Kept as words only and never sent back to a model: what we send is unchanged.
+ */
+export function thinkingReader(): { add(delta: unknown): void; text(): string } {
+  let items = ''
+  let plain = ''
+  const more = (now: string, piece: unknown): string =>
+    // One piece past the limit is taken, so the end knows something was left out.
+    typeof piece === 'string' && now.length <= MAX_THINKING ? now + piece : now
+  return {
+    add(delta) {
+      if (!delta || typeof delta !== 'object') return
+      const d = delta as Record<string, unknown>
+      plain = more(plain, d.reasoning ?? d.reasoning_content)
+      if (!Array.isArray(d.reasoning_details)) return
+      for (const item of d.reasoning_details as unknown[]) {
+        if (!item || typeof item !== 'object') continue
+        const it = item as Record<string, unknown>
+        if (it.type === 'reasoning.text') items = more(items, it.text)
+        else if (it.type === 'reasoning.summary') items = more(items, it.summary)
+      }
+    },
+    text() {
+      const all = (items.trim() ? items : plain).trim()
+      return all.length > MAX_THINKING ? `${all.slice(0, MAX_THINKING)}\n…` : all
+    }
+  }
+}
+
 export function createOpenRouter(deps: {
   fetch: Fetch
   access(): CloudAccess | null
@@ -393,6 +434,7 @@ export function createOpenRouter(deps: {
       let cutOff = false
       const calls = new Map<number, { id: string; name: string; args: string }>()
       const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, cachedTokens: 0 }
+      const thought = thinkingReader()
 
       const reader = body.getReader()
       const decoder = new TextDecoder()
@@ -414,6 +456,9 @@ export function createOpenRouter(deps: {
               finish_reason?: string | null
               delta?: {
                 content?: string | null
+                reasoning?: unknown
+                reasoning_content?: unknown
+                reasoning_details?: unknown
                 tool_calls?: {
                   index: number
                   id?: string
@@ -437,6 +482,7 @@ export function createOpenRouter(deps: {
             throw new ModelError(`${LABEL[provider]}: ${chunk.error.message ?? 'error'}.`)
           if (chunk.choices?.[0]?.finish_reason === 'length') cutOff = true
           const delta = chunk.choices?.[0]?.delta
+          if (delta) thought.add(delta)
           if (delta?.content) {
             request.onText(delta.content, { offset: text.length, attempt: 0 })
             text += delta.content
@@ -478,7 +524,15 @@ export function createOpenRouter(deps: {
           : access.via === 'dev'
             ? 'via the development key'
             : `via your ${LABEL[provider]} key`
-      return { text, toolCalls, usage, via, ...(cutOff ? { cutOff: true } : {}) }
+      const thinking = thought.text()
+      return {
+        text,
+        toolCalls,
+        usage,
+        via,
+        ...(thinking ? { thinking } : {}),
+        ...(cutOff ? { cutOff: true } : {})
+      }
     },
 
     /** OpenRouter's public model list with prices. Needs no key. */

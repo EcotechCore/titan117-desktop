@@ -99,9 +99,11 @@ describe('agent files (4.1-4.3)', () => {
     const groups = new Set<string>(TOOL_GROUPS.map((g) => g.id))
     for (const tool of builtInTools) {
       const group = toolGroup(tool)
-      expect(group === 'team' || (groups.has(group) && group !== 'connectors'), tool.name).toBe(
-        true
-      )
+      // 'chat' (show, ask_user; decisions §108) reaches nothing, so no definition lists it.
+      expect(
+        group === 'team' || group === 'chat' || (groups.has(group) && group !== 'connectors'),
+        tool.name
+      ).toBe(true)
     }
     expect(toolGroup({ name: 'x', permissions: {}, rawSchema: {} })).toBe('connectors')
   })

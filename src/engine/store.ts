@@ -218,7 +218,8 @@ export interface SyncedTask {
   mode: 'normal' | 'research'
   createdAt: number
   updatedAt: number
-  messages: { createdAt: number; message: ChatMessage }[]
+  /** `agent`: who wrote it (decisions §108.1); missing from a laptop that didn't keep it. */
+  messages: { createdAt: number; message: ChatMessage; agent?: string }[]
 }
 
 const SYNC_ID = /^[A-Za-z0-9_-]{1,80}$/
@@ -423,10 +424,21 @@ export function createStore(db: Db, emit: Emit): Store {
         .prepare('select coalesce(max(seq), 0) + 1 as seq from messages where task_id = ?')
         .get(taskId) as { seq: number }
       const safe = redactDeep(message)
+      // Who has the chat now (decisions §108.1): a later hand-over doesn't change this reply.
+      const owner = db.prepare('select agent from tasks where id = ?').get(taskId) as
+        { agent: string } | undefined
+      const agent = owner?.agent || null
       db.prepare(
-        'insert into messages (id, task_id, seq, message, created_at) values (?, ?, ?, ?, ?)'
-      ).run(id, taskId, seq, JSON.stringify(safe), now)
-      const stored: StoredMessage = { id, taskId, seq, createdAt: now, message: safe }
+        'insert into messages (id, task_id, seq, message, created_at, agent) values (?, ?, ?, ?, ?, ?)'
+      ).run(id, taskId, seq, JSON.stringify(safe), now, agent)
+      const stored: StoredMessage = {
+        id,
+        taskId,
+        seq,
+        createdAt: now,
+        message: safe,
+        ...(agent ? { agent } : {})
+      }
       emit({ type: 'message', message: stored })
       return stored
     },
@@ -460,7 +472,8 @@ export function createStore(db: Db, emit: Emit): Store {
         taskId: r.task_id as string,
         seq: r.seq as number,
         createdAt: r.created_at as number,
-        message: JSON.parse(r.message as string) as ChatMessage
+        message: JSON.parse(r.message as string) as ChatMessage,
+        ...(typeof r.agent === 'string' && r.agent ? { agent: r.agent } : {})
       }))
     },
 
@@ -531,9 +544,11 @@ export function createStore(db: Db, emit: Emit): Store {
           mode: t.mode === 'research' ? 'research' : 'normal',
           createdAt: t.createdAt,
           updatedAt: t.updatedAt,
-          messages: store
-            .listMessages(t.id)
-            .map((m) => ({ createdAt: m.createdAt, message: withoutLearned(m.message) }))
+          messages: store.listMessages(t.id).map((m) => ({
+            createdAt: m.createdAt,
+            message: withoutLearned(m.message),
+            ...(m.agent ? { agent: m.agent } : {})
+          }))
         }
       })
     },
@@ -586,7 +601,7 @@ export function createStore(db: Db, emit: Emit): Store {
         )
         db.prepare('delete from messages where task_id = ?').run(record.id)
         const insert = db.prepare(
-          'insert into messages (id, task_id, seq, message, created_at) values (?, ?, ?, ?, ?)'
+          'insert into messages (id, task_id, seq, message, created_at, agent) values (?, ?, ?, ?, ?, ?)'
         )
         messages.forEach((m, i) =>
           insert.run(
@@ -594,7 +609,9 @@ export function createStore(db: Db, emit: Emit): Store {
             record.id,
             i + 1,
             JSON.stringify(redactDeep(m.message)),
-            Number.isFinite(m.createdAt) ? m.createdAt : record.updatedAt
+            Number.isFinite(m.createdAt) ? m.createdAt : record.updatedAt,
+            // A name only, as the task's own agent is: never read as anything else.
+            typeof m.agent === 'string' && m.agent ? m.agent.slice(0, 80) : null
           )
         )
         db.exec('commit')

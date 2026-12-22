@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { Artifact, ArtifactDetail, ArtifactVersion } from '../../shared/protocol'
+import { copyText } from './copy-lib'
 import {
   base64,
   DOWNLOADS,
@@ -282,7 +283,7 @@ export function ArtifactPanel({
                 <button
                   role="menuitem"
                   onClick={() => {
-                    void navigator.clipboard.writeText(shown.content)
+                    void copyText(shown.content)
                     setMenu(false)
                   }}
                 >
@@ -352,7 +353,7 @@ export function ArtifactPanel({
                 <button
                   className="btn"
                   onClick={() => {
-                    void navigator.clipboard.writeText(artifact.shareUrl!)
+                    void copyText(artifact.shareUrl!)
                     setCopied(true)
                     setTimeout(() => setCopied(false), 1500)
                   }}

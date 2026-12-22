@@ -1583,10 +1583,12 @@ function App(): React.JSX.Element {
               <TaskView
                 detail={detail}
                 streaming={state.streaming[detail.task.id] ?? ''}
-                agentColor={colorOf(detail.task.agent)}
+                colorOf={colorOf}
                 onAnswer={answer}
                 onReadAloud={readAloud}
                 onOpenFile={(path) => dispatch({ type: 'tab', tab: `file:${path}` })}
+                onOpenArtifact={(id) => dispatch({ type: 'artifact', id })}
+                onOpenTask={(id) => dispatch({ type: 'view', view: { kind: 'task', id } })}
                 client={api}
               />
             )}

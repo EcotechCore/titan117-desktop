@@ -103,6 +103,7 @@ import { checkVideo } from './lib/marketing/video'
 import { AutomationError } from './lib/automation/schedule'
 import { checkRecording } from './lib/automation/recorder'
 import type { AutomationService } from './lib/automation/service'
+import { checkChoice, questionOf, type QuestionChoice } from '../shared/chat-parts'
 
 export interface CallContext {
   taskId: string
@@ -153,7 +154,9 @@ export interface PermissionLayer {
   answer(
     approvalId: string,
     answer: ApprovalAnswer,
-    from: 'window' | 'remote' | 'remote-second-factor'
+    from: 'window' | 'remote' | 'remote-second-factor',
+    /** For a question's card (decisions §108.6): what the user chose or wrote. */
+    choice?: unknown
   ): void
   /**
    * "Show me first" on the plan card of a computer-use task (decisions §92.5), chosen in
@@ -443,6 +446,8 @@ export function createPermissionLayer(deps: {
   const protections = (): Protections => deps.protections?.() ?? ALL_PROTECTIONS
   const services = deps.services ?? {}
   const waiting = new Map<string, Waiting>()
+  /** What the user chose on a question's card, by the asking call, until its tool reads it. */
+  const choices = new Map<string, QuestionChoice>()
   const states = new Map<string, TaskState>()
   /**
    * App folders whose build plan the user approved, per task (6.7): the build's file changes
@@ -1850,6 +1855,22 @@ export function createPermissionLayer(deps: {
       records,
       speech,
       ask: (summary, why) => ask(summary, undefined, undefined, why),
+      askQuestion: async (question) => {
+        // A card that is always shown, at the laptop only: it is no protection that can be
+        // switched off, and no yes to anything (decisions §108.6).
+        const answer = await waitFor(ctx, {
+          callId,
+          tool: tool.name,
+          risk: 'read',
+          summary: question.text,
+          args: { question },
+          canAlways: false,
+          laptopOnly: true
+        })
+        const choice = choices.get(callId) ?? null
+        choices.delete(callId)
+        return answer === 'approve' ? choice : null
+      },
       remembered: (key) => services.answers?.get(key) ?? null,
       remember: (key, value) => services.answers?.set(key, value),
       signal: ctx.signal
@@ -2018,7 +2039,7 @@ export function createPermissionLayer(deps: {
       }
     },
 
-    answer(approvalId, answer, from) {
+    answer(approvalId, answer, from, choice) {
       const approval = store.getApproval(approvalId)
       if (!approval) throw new ApprovalError('NOT_FOUND', 'No such approval.')
       if (approval.status !== 'pending')
@@ -2039,6 +2060,14 @@ export function createPermissionLayer(deps: {
       if (answer === 'always' && !approval.canAlways)
         throw new ApprovalError('FORBIDDEN', 'This action always asks.')
       if (!pending) throw new ApprovalError('CONFLICT', 'That task is no longer waiting.')
+      // A question (decisions §108.6): a yes carries what was chosen, checked against the
+      // question that was asked. Without a choice it is not an answer.
+      const question = questionOf(approval.input)
+      if (question && answer !== 'deny') {
+        const checked = checkChoice(question, choice)
+        if (!checked.ok) throw new ApprovalError('FORBIDDEN', checked.why)
+        choices.set(approval.callId, checked.value)
+      }
       store.answerApproval(approvalId, answer === 'deny' ? 'denied' : 'approved', from)
       pending.resolve(answer)
     },

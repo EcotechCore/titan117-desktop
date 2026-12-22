@@ -637,3 +637,417 @@ a .icon {
     display: none;
   }
 }
+
+/* ---------- who wrote each reply, and what a step answered (decisions §108) ---------- */
+.stretch {
+  display: flex;
+  flex-direction: column;
+  gap: inherit;
+}
+.hand-over-line {
+  margin: 6px 0;
+}
+.step-item {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.step-open {
+  text-align: left;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  border-radius: 6px;
+}
+.step-open:hover {
+  color: var(--ink);
+}
+.step .worked-chev {
+  flex: none;
+}
+.step-output {
+  margin: 2px 0 6px 22px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--soft);
+  font: 12px/1.5 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 260px;
+  overflow: auto;
+}
+.made-open {
+  cursor: pointer;
+  border-radius: 4px;
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 2px;
+}
+.made-open:hover {
+  text-decoration-color: currentColor;
+}
+.chat-use > .chat-use-faces {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  overflow: visible;
+}
+.chat-use-faces .eyes,
+.chat-use-faces .av-face {
+  width: 16px;
+  height: 16px;
+}
+
+/* ---------- code blocks in answers: language, Copy, colours (decisions §108.4) ---------- */
+.md-codeblock {
+  border-radius: 10px;
+  background: var(--fill);
+  overflow: hidden;
+}
+.md-codebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 4px 6px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.md-codecopy {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.md-codecopy:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.md-codecopy .icon {
+  width: 13px;
+  height: 13px;
+}
+.md-codeblock .md-pre {
+  border-radius: 0;
+  background: transparent;
+  padding-top: 6px;
+}
+/* Off screen, for the copy command (copy-lib.ts): never seen, never in the tab order. */
+.copy-scratch {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  opacity: 0;
+}
+
+/* ---------- a reply's parts: each kind's own visual (decisions §108.4) ---------- */
+.part {
+  margin: 0;
+  min-width: 0;
+}
+.part-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.part-title {
+  font-weight: 600;
+  color: var(--soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.part-count,
+.part-wait,
+.part-caption,
+.part-label {
+  color: var(--muted);
+  font-size: 12px;
+}
+.part-label,
+.part-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 6px;
+}
+.part-caption {
+  margin: 6px 0 0;
+}
+.part-label .icon,
+.part-caption .icon,
+.part-thinking summary .icon,
+.part-asked-q .icon {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.part-table .md-table-wrap {
+  max-height: 420px;
+  overflow: auto;
+}
+.part-picture {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 460px;
+  object-fit: contain;
+}
+.part-chart,
+.part-diagram {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+.part-thinking summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  cursor: pointer;
+  list-style: none;
+}
+.part-thinking summary::-webkit-details-marker {
+  display: none;
+}
+.part-thinking summary:hover {
+  color: var(--ink);
+}
+.part-thinking-text {
+  margin: 6px 0 0 3px;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--line);
+  color: var(--soft);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.part-todo {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 14px;
+}
+.part-todo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.todo-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink);
+}
+.todo-item.done .todo-text {
+  color: var(--faint);
+  text-decoration: line-through;
+}
+.todo-mark {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  margin-top: 2px;
+  border: 1.5px solid var(--line-strong, var(--muted));
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+.todo-item.done .todo-mark {
+  border-color: transparent;
+  background: var(--grad);
+  color: #fff;
+}
+.todo-mark .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.part-video {
+  display: block;
+  width: 100%;
+  max-height: 420px;
+  border-radius: 10px;
+  background: var(--fill);
+}
+.part-audio {
+  display: block;
+  width: 100%;
+}
+.part-artifact .made-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.part-artifact-title {
+  color: var(--ink);
+  font-weight: 600;
+  font-size: 13px;
+}
+.part-artifact-what {
+  color: var(--muted);
+  font-size: 12px;
+}
+.part-source-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.part-source {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  max-width: 320px;
+  padding: 4px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  font-size: 12px;
+  color: var(--soft);
+  text-decoration: none;
+}
+.part-source:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+.part-source-host {
+  font-weight: 600;
+  flex: none;
+}
+.part-source-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+}
+.part-asked {
+  border-left: 2px solid var(--line);
+  margin-left: 3px;
+  padding-left: 14px;
+  font-size: 13px;
+}
+.part-asked-q {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--soft);
+}
+.part-asked-a {
+  color: var(--ink);
+  font-weight: 500;
+}
+.part-handed {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.handed-card {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 8px 10px 8px 12px;
+}
+.handed-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.handed-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.handed-state {
+  font-weight: 400;
+  color: var(--muted);
+}
+.handed-brief {
+  font-size: 12px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A question's card (decisions §108.6): options to choose, and a line for your own words. */
+.question-options {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0;
+}
+.question-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet, transparent);
+  color: var(--ink);
+  font-size: 13px;
+}
+.question-option:hover {
+  background: var(--hover);
+}
+.question-option.on {
+  border-color: var(--accent);
+  background: var(--sel);
+  font-weight: 500;
+}
+.question-mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.5px solid var(--muted);
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+}
+.question-option[role='checkbox'] .question-mark {
+  border-radius: 4px;
+}
+.question-option.on .question-mark {
+  border-color: transparent;
+  background: var(--grad);
+  color: #fff;
+}
+.question-mark .icon {
+  width: 11px;
+  height: 11px;
+  stroke-width: 3;
+}
+.question-other {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sheet, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+  margin-bottom: 10px;
+}
+.question-other:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

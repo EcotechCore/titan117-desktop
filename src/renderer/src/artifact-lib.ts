@@ -101,12 +101,15 @@ export const TEMPLATES: { kind: ArtifactKind; title: string; content: string }[]
 ]
 
 /** Mermaid draws diagrams here in the window, strictly (no scripts in labels), then they go into the sandbox. */
-async function drawDiagram(source: string, theme: 'light' | 'dark'): Promise<string> {
+export async function drawDiagram(source: string, theme: 'light' | 'dark'): Promise<string> {
   const { default: mermaid } = await import('mermaid')
   mermaid.initialize({
     startOnLoad: false,
     securityLevel: 'strict',
     theme: theme === 'dark' ? 'dark' : 'default',
+    // Mermaid 12 lays flowcharts out with ELK unless told otherwise, and ELK isn't in
+    // Titan117 (EPL or GPL, decisions §44): its own layout is used.
+    layout: 'dagre',
     htmlLabels: false
   })
   const { svg } = await mermaid.render(`d${Math.random().toString(36).slice(2)}`, source)

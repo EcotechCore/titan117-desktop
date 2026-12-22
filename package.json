@@ -69,6 +69,7 @@
     "postal-mime": "^4.2.1",
     "pptxgenjs": "^4.0.1",
     "quickjs-emscripten-core": "0.32.0",
+    "shiki": "^4.7.0",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
