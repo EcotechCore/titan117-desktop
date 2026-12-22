@@ -1279,6 +1279,22 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(outcome.output).toMatch(/isn't available/)
   },
 
+  async agent_post() {
+    // Without the team service (no other agents here) nothing is posted.
+    const b = bench()
+    const outcome = await b.run({ name: 'agent_post', input: { text: 'I hold login.ts.' } })
+    expect(outcome.status).toBe('refused')
+    expect(outcome.output).toMatch(/isn't available/)
+  },
+
+  async agent_board() {
+    // Without the team service there is no board to read.
+    const b = bench()
+    const outcome = await b.run({ name: 'agent_board', input: {} })
+    expect(outcome.status).toBe('refused')
+    expect(outcome.output).toMatch(/isn't available/)
+  },
+
   async agent_create() {
     const b = bench()
     const input = {

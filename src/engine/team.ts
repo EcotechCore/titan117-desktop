@@ -12,6 +12,17 @@ import type { Store } from './store'
 import type { NewAgent, PartResult } from './tools/lib/define-tool'
 
 const MAX_SKILLS = 8
+const MAX_POST = 2_000
+const MAX_HELD = 30
+/** How often a running group's spending is looked at. */
+const WATCH_MS = 1_000
+
+/** Parts handed out together: they share one budget, and each codes in a folder of its own. */
+interface Group {
+  rootTaskId: string
+  parts: string[]
+  capUsd: number | null
+}
 const MAX_SKILL_BODY = 20_000
 
 /** The last thing an agent said in its task, or why it stopped. */
@@ -30,8 +41,27 @@ export function createTeamService(deps: {
   agents: AgentStore
   skills: SkillStore
   runtime: () => Runtime
-}): TeamService {
+  /** What one task may spend (the user's limit, decisions §72); null: no cost limit is known. */
+  partBudgetUsd?(): number | null
+  /** The parts are over: merge what each coded into the project (decisions §109, batch 5). */
+  collect?(ctx: CallContext, partIds: string[]): Promise<Map<string, string>>
+  watchMs?: number
+}): TeamService & {
+  /** For the coding engine: is this task one of several parts, and what may its group still spend. */
+  shares(taskId: string): boolean
+  leftUsd(taskId: string): number | null
+} {
   const { store, agents, skills } = deps
+  const groupOf = new Map<string, Group>()
+
+  const groupBudgetUsd = (parts: number): number | null => {
+    const one = deps.partBudgetUsd?.() ?? null
+    return one === null || !Number.isFinite(one) ? null : one * parts
+  }
+  const spent = (group: Group): number =>
+    group.parts.reduce((sum, id) => sum + (store.getTask(id)?.costUsd ?? 0), 0)
+  /** The piece of work a task belongs to: its own id for a manager, its parent's for a part. */
+  const rootOf = (task: Task): string => task.parentId ?? task.id
 
   return {
     async delegate(ctx: CallContext, parts): Promise<PartResult[]> {
@@ -51,6 +81,11 @@ export function createTeamService(deps: {
         return def
       })
       const runtime = deps.runtime()
+      const group: Group = {
+        rootTaskId: task.id,
+        parts: [],
+        capUsd: parts.length > 1 ? groupBudgetUsd(parts.length) : null
+      }
       const started = chosen.map((def, i) => {
         const part = runtime.startPart({
           parentId: task.id,
@@ -66,19 +101,47 @@ export function createTeamService(deps: {
           kind: 'brief',
           text: parts[i].brief
         })
+        group.parts.push(part.id)
+        // Several at once: each codes in a folder of its own and spends from one budget.
+        if (parts.length > 1) groupOf.set(part.id, group)
         return part
       })
       // Stopping the manager stops its parts.
       const stop = (): void => started.forEach((p) => runtime.cancel(p.id))
       ctx.signal.addEventListener('abort', stop, { once: true })
+      // The group's one budget (decisions §109, batch 5): when it is used up, every part stops.
+      let overBudget = false
+      const watch =
+        group.capUsd === null
+          ? null
+          : setInterval(() => {
+              if (overBudget || spent(group) < group.capUsd!) return
+              overBudget = true
+              stop()
+            }, deps.watchMs ?? WATCH_MS)
+      let merges = new Map<string, string>()
       try {
         await Promise.all(started.map((p) => runtime.settled(p.id)))
+        // What each part coded in its own folder goes into the project, one after another.
+        if (deps.collect && parts.length > 1 && !ctx.signal.aborted)
+          merges = await deps.collect(ctx, group.parts)
       } finally {
+        if (watch) clearInterval(watch)
         ctx.signal.removeEventListener('abort', stop)
+        for (const id of group.parts) groupOf.delete(id)
       }
       return started.map((p) => {
         const done = store.getTask(p.id) ?? p
-        const answer = answerOf(store, done)
+        const said = answerOf(store, done)
+        const answer = [
+          said,
+          overBudget
+            ? `(Stopped: the group used up its budget of $${group.capUsd!.toFixed(2)}.)`
+            : '',
+          merges.get(p.id) ? `Its code: ${merges.get(p.id)}` : ''
+        ]
+          .filter(Boolean)
+          .join('\n\n')
         store.addAgentMessage({
           rootTaskId: task.id,
           taskId: p.id,
@@ -116,6 +179,42 @@ export function createTeamService(deps: {
       } catch (error) {
         throw new AgentError((error as Error).message)
       }
+    },
+
+    post(ctx: CallContext, input) {
+      const task = store.getTask(ctx.taskId)
+      if (!task) throw new AgentError('No such task.')
+      const text = input.text.trim()
+      if (!text) throw new AgentError('Say what to post.')
+      if (text.length > MAX_POST)
+        throw new AgentError(`A post is at most ${MAX_POST} characters. Say it shorter.`)
+      const files = (input.files ?? []).map((f) => f.trim()).filter(Boolean)
+      if (files.length > MAX_HELD) throw new AgentError(`Name at most ${MAX_HELD} files.`)
+      const to = input.to?.trim()
+      if (to && !agents.get(to)) throw new AgentError(`There is no agent called "${to}".`)
+      store.addAgentMessage({
+        rootTaskId: rootOf(task),
+        taskId: task.id,
+        from: task.agent,
+        to: (to && agents.get(to)?.name) || 'everyone',
+        kind: 'post',
+        text: files.length ? `${text}\nFiles I hold: ${files.join(', ')}` : text
+      })
+    },
+
+    board(ctx: CallContext) {
+      const task = store.getTask(ctx.taskId)
+      if (!task) throw new AgentError('No such task.')
+      return store.listAgentMessages(rootOf(task)).filter((m) => m.kind === 'post')
+    },
+
+    groupBudgetUsd,
+
+    shares: (taskId) => groupOf.has(taskId),
+
+    leftUsd(taskId) {
+      const group = groupOf.get(taskId)
+      return !group || group.capUsd === null ? null : Math.max(0, group.capUsd - spent(group))
     },
 
     create(ctx: CallContext, input: NewAgent): AgentDef {

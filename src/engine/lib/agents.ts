@@ -674,6 +674,9 @@ export function agentMayUse(
   // Every agent may show and ask in its own chat; a part's chat isn't on screen.
   if (group === 'chat') return !options.isPart
   if (group === 'team') {
+    // The task's board (decisions §109, batch 5): every part posts and reads, and so does its manager.
+    if (tool.name === 'agent_post' || tool.name === 'agent_board')
+      return options.isPart || def.manager
     if (options.isPart || !def.manager) return false
     if (tool.name === 'agent_create') return def.builtIn && def.name === TITAN
     // Only Titan hands a whole chat to another agent (decisions §102.5).

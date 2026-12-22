@@ -235,7 +235,7 @@ export async function gitBranch(dir: string, name: string): Promise<{ created: b
 }
 
 /** Paths that must never be committed (guardrails §8). */
-function secretPath(path: string): boolean {
+export function secretPath(path: string): boolean {
   const parts = path.toLowerCase().split(/[\\/]+/)
   const name = parts[parts.length - 1] ?? ''
   if (name === '.env.example' || name === '.env.sample' || name === '.env.template') return false

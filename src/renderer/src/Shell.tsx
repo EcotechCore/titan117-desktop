@@ -2,6 +2,7 @@
 // you, each folder as a card of tasks, loose tasks in their own) and Ctrl K
 // search. What it lists is worked out in chats-lib.ts. The screens moved to the icon column
 // (Rail.tsx) and Settings (Settings.tsx); every screen stays reachable.
+import { CHAT_DRAG } from './split-lib'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
 import type {
@@ -67,8 +68,11 @@ export function ChatsPanel({
   onView,
   onNew,
   onAnswer,
+  onBeside,
   client = null
 }: {
+  /** Open a chat beside the one shown (the split view); without it, a chat just opens. */
+  onBeside?(id: string): void
   /** For the faces the user chose for chats (kept on this laptop). */
   client?: EngineClient | null
   view: View
@@ -100,6 +104,7 @@ export function ChatsPanel({
   }, [])
 
   const open = (id: string): void => onView({ kind: 'task', id })
+  const beside = (id: string): void => (onBeside ? onBeside(id) : open(id))
   const toggle = (key: string): void =>
     setClosed((was) => {
       const next = new Set(was)
@@ -116,8 +121,14 @@ export function ChatsPanel({
         <button
           className={taskId === t.id ? 'chat-row on' : 'chat-row'}
           aria-current={taskId === t.id ? 'page' : undefined}
-          onClick={() => open(t.id)}
-          title={t.title}
+          onClick={(e) => (e.ctrlKey || e.metaKey ? beside(t.id) : open(t.id))}
+          // Dragged into the middle, a chat opens beside the others (decisions §109, batch 6).
+          draggable
+          onDragStart={(e) => {
+            e.dataTransfer.setData(CHAT_DRAG, t.id)
+            e.dataTransfer.effectAllowed = 'copy'
+          }}
+          title={`${t.title}\nDrag it into the chat, or Ctrl-click, to open it beside`}
         >
           <span className="chat-face">
             <ChatAvatar

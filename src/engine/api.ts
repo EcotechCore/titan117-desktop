@@ -207,6 +207,12 @@ export function createApi(deps: {
       problem: string | null
     }>
     components(): import('./lib/code/components').ComponentStatus[]
+    /** Undo for a coding job (decisions §109, batch 4). */
+    checkpoint(filter: {
+      taskId?: string
+      folder?: string
+    }): Promise<import('./lib/code/checkpoints').CheckpointView | null>
+    undo(id: string, back: boolean): Promise<import('./lib/code/checkpoints').CheckpointView>
     /** Whether agent commits carry the Titan117 co-author line (decisions §25, §54). */
     coAuthor(): boolean
     setCoAuthor(on: boolean): void
@@ -1294,9 +1300,31 @@ export function createApi(deps: {
       }
       case 'GET code/:id':
         if (id === 'servers') return { servers: need(deps.code).servers() }
+        // `/v1/code/checkpoint?task=…` or `?folder=…`
+        if (id === 'checkpoint')
+          try {
+            return {
+              checkpoint: await need(deps.code).checkpoint({
+                taskId: query.task,
+                folder: query.folder
+              })
+            }
+          } catch (error) {
+            throw new ApiError(400, 'BAD_REQUEST', (error as Error).message)
+          }
         if (id !== 'tools') throw new ApiError(404, 'NOT_FOUND', 'Not found.')
         return need(deps.code).tools()
       case 'POST code/:id': {
+        if (id === 'undo' || id === 'redo') {
+          const checkpoint = field(body, 'id')
+          if (typeof checkpoint !== 'string')
+            throw new ApiError(400, 'BAD_REQUEST', 'Which coding job?')
+          try {
+            return { checkpoint: await need(deps.code).undo(checkpoint, id === 'redo') }
+          } catch (error) {
+            throw new ApiError(400, 'BAD_REQUEST', (error as Error).message)
+          }
+        }
         if (id !== 'servers') throw new ApiError(404, 'NOT_FOUND', 'Not found.')
         try {
           need(deps.code).addServer({

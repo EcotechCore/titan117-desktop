@@ -26,6 +26,7 @@ import { rememberedUnder } from './learning-lib'
 import type { Memory } from '../../shared/protocol'
 import { ChatAvatar } from './AvatarBuilder'
 import { useAvatars } from './avatar/avatars-client'
+import { CodeUndo } from './CodeUndo'
 import { lastCompaction } from './context-lib'
 import {
   age,
@@ -686,6 +687,11 @@ export function TaskView({
     end.current?.scrollIntoView({ block: 'end' })
   }, [messages.length, streaming, approvals.length, task.status])
 
+  const usedCodeEngine = messages.some(({ message }) =>
+    message.role === 'assistant'
+      ? (message.toolCalls ?? []).some((call) => call.name === 'code_task')
+      : false
+  )
   const results = new Map<string, { isError: boolean; output: string }>()
   for (const { message } of messages)
     if (message.role === 'tool')
@@ -821,6 +827,15 @@ export function TaskView({
       )}
 
       {active && all.length === 0 && <p className="working">Working</p>}
+
+      {/* Undo for the task's last coding job (decisions §109, batch 4), once it has stopped working. */}
+      {client && !active && usedCodeEngine && (
+        <CodeUndo
+          client={client}
+          query={`task=${encodeURIComponent(task.id)}`}
+          refresh={`${messages.length}:${task.status}`}
+        />
+      )}
 
       {task.note && (
         <p className={task.status === 'error' ? 'note note-error' : 'note'} role="status">

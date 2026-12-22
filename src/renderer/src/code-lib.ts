@@ -30,3 +30,16 @@ export function codeRequest(
     ? `In the project folder ${folder}: ${request.trim()}\n\nUse ${engine} in plan mode: read the code and propose a plan, listing the files it would change. Don't change anything yet.`
     : `In the project folder ${folder}: ${request.trim()}\n\nUse ${engine} in build mode, and run the project's tests if it has them. When it's done, tell me what changed. Don't commit, push or open a pull request unless I ask.`
 }
+
+/** What the Undo line says (decisions §109, batch 4), e.g. "The last coding job changed 3 files (1 new)". */
+export function undoLine(checkpoint: { files: { status: string }[]; undone: boolean }): string {
+  const n = checkpoint.files.length
+  const files = `${n} file${n === 1 ? '' : 's'}`
+  if (checkpoint.undone) return `The last coding job’s changes to ${files} are undone.`
+  const added = checkpoint.files.filter((f) => f.status === 'added').length
+  const deleted = checkpoint.files.filter((f) => f.status === 'deleted').length
+  const extra = [added ? `${added} new` : '', deleted ? `${deleted} deleted` : '']
+    .filter(Boolean)
+    .join(', ')
+  return `The last coding job changed ${files}${extra ? ` (${extra})` : ''}.`
+}

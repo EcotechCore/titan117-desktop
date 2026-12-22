@@ -325,6 +325,10 @@ export interface TeamAccess {
   create(input: NewAgent): import('../../../shared/protocol').AgentDef
   /** Hand the whole chat to another agent (decisions §102.5); returns that agent's name. */
   handOver(agent: string, why: string): string
+  /** Post on the task's board (decisions §109, batch 5): to everyone, or to one agent. */
+  post(input: { text: string; to?: string; files?: string[] }): void
+  /** The board of the piece of work this task belongs to, oldest first. */
+  board(): import('../../../shared/protocol').AgentMessage[]
 }
 
 /** The user's own servers (3.15): only the ones they added in the app. */
@@ -673,6 +677,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
       core?: string[]
       /** The card for an add-on that was inspected (decisions §66.5); null when it wasn't. */
       addonCard?: (key: string, summary: string | null) => string | null
+      /** What a group of this many parts may spend together (decisions §109, batch 5). */
+      groupBudgetUsd?: (parts: number) => number | null
     }
   ): Assessment
   run(input: Input, ctx: ToolContext): Promise<ToolResult>

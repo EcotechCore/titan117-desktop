@@ -15,10 +15,11 @@ import { createFileAccess } from './folders'
 
 import type { EngineEvent } from '../../shared/protocol'
 import { createApi } from '../api'
-import type { Budget } from '../budgets'
+import { DEFAULT_BUDGET, type Budget } from '../budgets'
 import {
   createPermissionLayer,
   REMOTE_CATEGORIES,
+  type CallContext,
   type PermissionLayer,
   type RemoteCategory
 } from '../permissions'
@@ -119,6 +120,8 @@ import { RecipeError } from '../learn/recipe'
 import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
 import { CREDITS_PER_USD, type Recipe, type TakeoverMode, type Task } from '../../shared/protocol'
 import { createCodeExtras } from './code/extras'
+import { CheckpointError, createCheckpointStore } from './code/checkpoints'
+import { findLanguageServers } from './code/language-servers'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -850,6 +853,24 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     return value
   }
   let runtimeRef: Runtime | null = null
+  // Agents working together (decisions §59; §109, batch 5): parts handed out at once share
+  // one budget, and each codes in a folder of its own that is merged after the user's yes.
+  let collectParts: ((ctx: CallContext, ids: string[]) => Promise<Map<string, string>>) | null =
+    null
+  const team = createTeamService({
+    store,
+    agents,
+    skills,
+    runtime: () => {
+      if (!runtimeRef) throw new Error('The runtime is not ready.')
+      return runtimeRef
+    },
+    partBudgetUsd: () => {
+      const cap = limits.budget(DEFAULT_BUDGET, 'task').maxCostUsd
+      return Number.isFinite(cap) ? cap : null
+    },
+    collect: async (ctx, ids) => (collectParts ? collectParts(ctx, ids) : new Map())
+  })
   let mediaRef: MediaService | null = null
 
   const artifacts = createArtifactStore(db, (artifact, byAgent) => {
@@ -1036,15 +1057,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         cloud: () => cloud(),
         pagespeedKey: () => ownKeys.pagespeed ?? null
       }),
-      team: createTeamService({
-        store,
-        agents,
-        skills,
-        runtime: () => {
-          if (!runtimeRef) throw new Error('The runtime is not ready.')
-          return runtimeRef
-        }
-      }),
+      team,
       browser,
       computer,
       automation,
@@ -1212,6 +1225,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     onError: (error) => void log.capture('code', error, {}),
     core
   })
+  // Undo for a coding job (decisions §109, batch 4): copies in the app's own data folder.
+  const checkpoints = options.dataDir
+    ? createCheckpointStore({ dir: join(options.dataDir, 'code-checkpoints') })
+    : undefined
   const code = createCodeService({
     engine: codeEngine,
     router,
@@ -1223,6 +1240,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     log,
     memory,
     ownTools,
+    group: team,
+    coAuthor: () => getMeta<boolean>(db, 'gitCoAuthor', true),
     // Our tools inside a coding job (decisions §109, batch 2): each call is the agent's own
     // tool, through the permission layer.
     extras: createCodeExtras({
@@ -1235,6 +1254,9 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       },
       execute: (call, ctx) => permissions.execute(call, ctx)
     }),
+    // Language servers the laptop or the project already has (decisions §109, batch 3).
+    languageServers: (folders) => findLanguageServers(folders),
+    checkpoints,
     // The formatter after a coding job (decisions §109.4), already decided on like any command.
     runCommand: (ctx, command, cwd) =>
       createShell({
@@ -1244,6 +1266,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         signal: ctx.signal
       }).run(command, { cwd })
   })
+  collectParts = (ctx, ids) => code.collectParts(ctx, ids)
   // The app builder (§6, decisions §56): Node.js and two test browsers, downloaded the first time.
   const componentsDir = join(options.dataDir ?? tmpdir(), 'components')
   const nodeComponent = createNodeComponent({ dir: join(componentsDir, 'node') })
@@ -1621,6 +1644,30 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       }
     },
     components: () => codeComponents.status(),
+    // The last coding job of a task or in a project, and its Undo: the user's own click.
+    async checkpoint(filter: { taskId?: string; folder?: string }) {
+      if (!checkpoints) return null
+      if (filter.taskId) return checkpoints.latest({ taskId: filter.taskId })
+      if (!filter.folder) return null
+      return checkpoints.latest({ repo: await resolveAllowed(policy(), filter.folder) })
+    },
+    async undo(id: string, back: boolean) {
+      if (!checkpoints) throw new CheckpointError('Undo isn’t available here.')
+      const done = back
+        ? await checkpoints.redo(id, policy())
+        : await checkpoints.undo(id, policy())
+      store.log({
+        taskId: done.taskId,
+        kind: 'tool',
+        agent: 'You',
+        summary: `${back ? 'Put back' : 'Undid'} a coding job’s changes to ${done.files.length} file(s) in ${done.folder}`,
+        tool: 'code_task',
+        model: null,
+        costUsd: 0,
+        approvedBy: 'you'
+      })
+      return done
+    },
     coAuthor: () => getMeta<boolean>(db, 'gitCoAuthor', true),
     setCoAuthor: (on: boolean) => setMeta(db, 'gitCoAuthor', on),
     tools: async () => ({ tools: await ownTools.status(), notOffered: NOT_OFFERED }),
