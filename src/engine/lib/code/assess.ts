@@ -132,7 +132,10 @@ export async function assessAsk(
       return refused(ask, 'the coding engine works only inside the project folder.')
     case 'webfetch':
     case 'websearch':
-      return refused(ask, 'the coding engine has no web access of its own; Titan does web work.')
+      return refused(
+        ask,
+        'the coding engine has no web access of its own; it reads the web with Titan117’s tools.'
+      )
     default:
       return refused(
         ask,

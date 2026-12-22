@@ -31,7 +31,20 @@ export interface BridgeTask {
     signal: AbortSignal
     onText(delta: string): void
   }): Promise<TurnResult | { refused: string }>
+  /**
+   * One of our own tools, called from inside the coding job (decisions §109, batch 2):
+   * the web, a question, a skill, a connector. It runs through the permission layer and
+   * always answers with text for the model. Left out: the job has none of them.
+   */
+  tool?(name: string, input: Record<string, unknown>, signal: AbortSignal): Promise<string>
 }
+
+/** How long one look for a tool's answer waits before it says "not yet" (the caller asks again). */
+export const TOOL_WAIT_MS = 20_000
+/** A finished answer nobody collected is dropped after this. */
+const TOOL_KEEP_MS = 10 * 60_000
+/** Our tools' answers, cut for the model. */
+export const MAX_TOOL_OUTPUT = 60_000
 
 export interface ModelBridge {
   /** The base URL OpenCode is given (`…/v1`). */
@@ -158,22 +171,35 @@ function sendError(res: ServerResponse, status: number, message: string): void {
   res.end(JSON.stringify({ error: { message, type: 'titan117', code: status } }))
 }
 
-export async function startModelBridge(): Promise<ModelBridge> {
+export async function startModelBridge(
+  options: { toolWaitMs?: number } = {}
+): Promise<ModelBridge> {
   const tasks = new Map<string, BridgeTask>()
+  const toolWaitMs = options.toolWaitMs ?? TOOL_WAIT_MS
+  /**
+   * Tool calls in progress or finished, by id. A question can wait for the user for an hour,
+   * longer than a request may stay open, so a call is started with one request and its
+   * answer is collected with others. Each belongs to the task that started it.
+   */
+  const calls = new Map<
+    string,
+    { token: string; answer: Promise<string>; done: boolean; stop: AbortController }
+  >()
 
-  function taskFor(req: IncomingMessage): BridgeTask | null {
+  function ownerOf(req: IncomingMessage): { token: string; task: BridgeTask } | null {
     const header = req.headers.authorization ?? ''
     const given = header.startsWith('Bearer ') ? header.slice(7) : ''
     if (!given) return null
-    for (const [token, task] of tasks) if (sameToken(given, token)) return task
+    for (const [token, task] of tasks) if (sameToken(given, token)) return { token, task }
     return null
   }
 
   async function handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
     // Web pages may not call the bridge: a browser always sends an Origin.
     if (req.headers.origin) return sendError(res, 403, 'Forbidden.')
-    const task = taskFor(req)
-    if (!task) return sendError(res, 401, 'Unknown token.')
+    const owner = ownerOf(req)
+    if (!owner) return sendError(res, 401, 'Unknown token.')
+    const { token, task } = owner
     const path = (req.url ?? '').split('?')[0]
     if (req.method === 'GET' && path === '/v1/models') {
       res.writeHead(200, { 'Content-Type': 'application/json' })
@@ -183,6 +209,67 @@ export async function startModelBridge(): Promise<ModelBridge> {
           data: [{ id: 'task', object: 'model', owned_by: 'titan117' }]
         })
       )
+      return
+    }
+    if (req.method === 'POST' && path === '/v1/titan/tool') {
+      if (!task.tool) return sendError(res, 404, 'This job has no tools of Titan117’s.')
+      let call: { name?: unknown; input?: unknown }
+      try {
+        call = JSON.parse(await readBody(req)) as { name?: unknown; input?: unknown }
+      } catch {
+        return sendError(res, 400, 'The request could not be read.')
+      }
+      if (typeof call.name !== 'string' || !call.name) return sendError(res, 400, 'Which tool?')
+      const input =
+        call.input && typeof call.input === 'object' && !Array.isArray(call.input)
+          ? (call.input as Record<string, unknown>)
+          : {}
+      const id = randomBytes(16).toString('hex')
+      const stop = new AbortController()
+      const onAbort = (): void => stop.abort()
+      task.signal.addEventListener('abort', onAbort, { once: true })
+      const entry = {
+        token,
+        stop,
+        done: false,
+        // Whatever goes wrong is said to the model in words; a tool call never throws at it.
+        answer: Promise.resolve()
+          .then(() => task.tool!(call.name as string, input, stop.signal))
+          .catch(
+            (error: unknown) =>
+              `That didn’t work: ${error instanceof Error ? error.message : 'unknown problem'}`
+          )
+          .then((text) => {
+            entry.done = true
+            task.signal.removeEventListener('abort', onAbort)
+            const timer = setTimeout(() => calls.delete(id), TOOL_KEEP_MS)
+            timer.unref?.()
+            return text.length > MAX_TOOL_OUTPUT
+              ? `${text.slice(0, MAX_TOOL_OUTPUT)}\n[cut: the answer is longer]`
+              : text
+          })
+      }
+      calls.set(id, entry)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify({ id }))
+      return
+    }
+    if (req.method === 'GET' && path.startsWith('/v1/titan/tool/')) {
+      const id = path.slice('/v1/titan/tool/'.length)
+      const entry = calls.get(id)
+      // Another task's call is as unknown as one that never was.
+      if (!entry || entry.token !== token) return sendError(res, 404, 'No such call.')
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const waited = await Promise.race([
+        entry.answer.then((output) => ({ done: true as const, output })),
+        new Promise<{ done: false }>((resolve) => {
+          timer = setTimeout(() => resolve({ done: false }), toolWaitMs)
+        })
+      ])
+      clearTimeout(timer)
+      if (waited.done) calls.delete(id)
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' })
+      res.end(JSON.stringify(waited))
       return
     }
     if (req.method !== 'POST' || path !== '/v1/chat/completions')
@@ -326,6 +413,12 @@ export async function startModelBridge(): Promise<ModelBridge> {
     },
     close(token) {
       tasks.delete(token)
+      // The task's server is gone: nobody will collect its calls.
+      for (const [id, entry] of calls)
+        if (entry.token === token) {
+          entry.stop.abort()
+          calls.delete(id)
+        }
     },
     stop: () =>
       new Promise<void>((resolve) => {

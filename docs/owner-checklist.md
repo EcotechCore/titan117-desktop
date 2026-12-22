@@ -403,14 +403,16 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 
 ## The coding agent, and agents working together (22 Dec 2026)
 
-- [ ] **Decisions §109** (the plan you accepted with "Record and start"). Read it and say what to change. Batch 1 is built in the desktop app; batches 2 to 7 are not.
+- [ ] **Decisions §109** (the plan you accepted with "Record and start"). Read it and say what to change. Batches 1 and 2 are built in the desktop app; batches 3 to 7 are not.
 - [ ] **Choose:**
   - language servers: may one run the project's code inside the sandbox without asking each time it starts (recommended), or ask once per project;
-  - the web while coding: on for every project (recommended), or a switch per project;
+  - the web while coding: on for every project (recommended, and how batch 2 is built: for agents that have the web tools, and a site new to the task asks first once the job has read files), or a switch per project;
   - how many agents at once: 5 (recommended), with one budget for the group;
   - panes in the split view: at most 4 (recommended);
   - the benchmark's first run: before batches 2 to 6 are merged, so each one's gain is measured (recommended), or only at the end. It spends credits.
 - [ ] **Try batch 1 on a real project** (it uses credits, so it wasn't run with a real model): put a rule in the project's `AGENTS.md` (say, "name test files `*.spec.js`"), ask for a small change with a test, and check the rule was followed; then check that the changed files were formatted after you allowed the formatter's command.
+
+- [ ] **Try batch 2 on a real project** (it uses credits, so it wasn't run with a real model): ask for a change that needs a library's current documentation and check that it searched and read a page (a new site asks you first); ask for something with two reasonable ways and check that it asks you with options; with a service connected, ask it to read an issue from it.
 
 ## Automations from the chat (22 Dec 2026)
 

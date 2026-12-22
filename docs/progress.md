@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 7, after: our tools inside a coding job (decisions §109, batch 2)
+
+On the owner's "Start batch 2". The coding engine can now read the web, ask the user, read a skill and use the connected services, each as the agent's own tool.
+
+- **How:** our plugin for OpenCode (`envPluginSource` in `lib/code/opencode.ts`) is told six tools (`titan_web_search`, `titan_web_fetch`, `titan_ask_user`, `titan_skill`, `titan_connector_tools`, `titan_connector_call`) and sends each call to the model bridge (`lib/code/bridge.ts`: start a call, collect its answer, so a question can wait for the user). `lib/code/extras.ts` runs it as `web_search`, `web_fetch`, `ask_user`, `skill_read` or the connector's tool through the permission layer, for the task's agent only where it may use that tool.
+- **OpenCode's own** web tools, question tool, skills and MCP list stay off.
+- **Safety:** a name that isn't one of the six runs nothing; a connector call reaches only a connected service's tool, never one of ours; a review runs only reading tools; the token and the address are blanked in every command's environment; a page's text is marked as data and the coding engine is given the rule. A coding job has read files, so a site new to the task asks first (security.md A3); an address from a search isn't counted as private, so it can be read next.
+- **Cost:** what a tool spends counts against the coding job's budget.
+- **Tests:** 15 new (`test/code-extras.test.ts`); 2,062 pass, 6 skipped (the contract tests, run apart). The six contract tests against the real OpenCode 1.19.6 pass, the new one calling our tool through the plugin. Typecheck and lint pass.
+- **Not done:** no run with a real model (it spends credits; on the owner's checklist). The built app wasn't opened: nothing in the window changed. Batches 3 to 7 are not built.
+- **Now / Next step:** the owner's five choices in §109; then batch 3 (language servers), with undo, agents together, the split view and the benchmark on their own tracks.
+
 ### 22 Dec 2026 · Phase 7, after: the coding agent's settings (decisions §109, batch 1)
 
 The owner asked whether we have a really good coding agent, and accepted a plan of seven batches ("Record and start"). Decision 109 is copied from web; batch 1 is built.
