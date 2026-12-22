@@ -188,6 +188,8 @@ export interface EngineOptions {
   fetch?: Fetch
   /** The wait before a busy provider is asked again (decisions §107.1); tests pass their own. */
   modelWait?: (ms: number, signal: AbortSignal) => Promise<void>
+  /** A model's context in tokens, for the checks (decisions §107.4); null: what is known. */
+  contextLimit?: (modelId: string) => number | null
   loadLlama?: Parameters<typeof createLocalModels>[0]['load']
   probeLlama?: Parameters<typeof createLocalModels>[0]['probe']
   tools?: AnyTool[]
@@ -1342,6 +1344,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const runtime = createRuntime({
     store,
     emit,
+    ...(options.contextLimit ? { contextLimit: options.contextLimit } : {}),
     taskFolders: (taskId) => environmentFoldersOf(taskId) ?? folders(),
     environmentExists: (id) => environments().some((e) => e.id === id),
     appNotes: (taskId, request, urls) => {

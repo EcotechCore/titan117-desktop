@@ -22,7 +22,7 @@ import {
 import type { Engine } from '../src/engine/lib/engine'
 import { wrapUntrusted } from '../src/engine/untrusted'
 import type { ChatMessage, Compaction, StoredMessage, TaskDetail } from '../src/shared/protocol'
-import { call, MODEL, scripted, testEngine, until, type ScriptedTurn } from './helpers'
+import { call, MODEL, scripted, tempFolder, testEngine, until, type ScriptedTurn } from './helpers'
 
 const stored = (messages: ChatMessage[], from = 1): StoredMessage[] =>
   messages.map((message, i) => ({
@@ -389,6 +389,33 @@ describe('through the engine', () => {
     const now = await detail(id)
     expect(now.compactions).toEqual([])
     expect(now.task.costUsd).toBeCloseTo(0.002 + 0.003, 6)
+  })
+
+  it('does not pay again at every step when the model writes no summary', async () => {
+    // Every step asks for a tool, so the task goes on for its four steps with a full context.
+    let n = 0
+    const or = scripted((body) =>
+      isSummary(body)
+        ? { text: '', cost: 0.003 }
+        : { cost: 0.001, toolCalls: [{ name: 'list_folder', input: { path: `d${n++}` } }] }
+    )
+    engine = await testEngine({
+      fetch: or.fetch,
+      folder: tempFolder(),
+      budget: { maxSteps: 4, maxSeconds: 600, maxCostUsd: 10, maxRepeats: 3 }
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', {
+      text: `One. ${long(16_000)}`,
+      model: MODEL
+    })
+    const id = body.task.id as string
+    await finished(id)
+    await call(engine, 'POST', `/v1/tasks/${id}/messages`, { text: `Two. ${long(16_000)}` })
+    const done = await finished(id)
+    expect(done.compactions).toEqual([])
+    // Asked for once in the second run, although every one of its steps found the chat full.
+    expect(or.requests.filter((r) => isSummary(r.body))).toHaveLength(1)
+    expect(or.requests.filter((r) => !isSummary(r.body)).length).toBeGreaterThan(4)
   })
 
   it('says no such task', async () => {

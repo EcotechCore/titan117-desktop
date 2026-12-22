@@ -578,6 +578,11 @@ export function createRuntime(deps: {
   locked?: () => string | null
   /** Whether the internet can be reached; a cloud model's step waits for it (1.22). */
   online?: () => boolean
+  /**
+   * A model's context in tokens, in place of what is known about it (decisions §107.4):
+   * the checks use it to fill a context without paying for a hundred thousand tokens.
+   */
+  contextLimit?: (modelId: string) => number | null
   /** How many tasks are running, whenever it changes (keep awake, 1.5). */
   onBusy?: (running: number) => void
   /** The task read from a local-models-only folder (7.7): cloud models may not see it. */
@@ -792,6 +797,8 @@ export function createRuntime(deps: {
 
   /** A model's context, in tokens (decisions §107.4). */
   async function limitOf(modelId: string): Promise<number> {
+    const given = deps.contextLimit?.(modelId)
+    if (given) return given
     let route
     try {
       route = router.route(modelId)
@@ -918,6 +925,8 @@ export function createRuntime(deps: {
     let lastFailed = false
     /** The tokens of this run's last model call, as its provider counted them (§107.4). */
     let lastTokens = 0
+    /** The model wrote no usable summary in this run: it isn't paid to try at every step. */
+    let summaryFailed = false
 
     /**
      * Instant phrases (decisions §90.8): what the user said while this run used the desktop,
@@ -1535,10 +1544,12 @@ export function createRuntime(deps: {
           const used = Math.max(estimate, lastTokens)
           // The model's own limit is looked up (the list of cloud models, kept for a day)
           // only once the chat is long enough to fill the smallest context there is.
-          const limit = isFull(used, route.source === 'local' ? LOCAL_LIMIT : SMALLEST_LIMIT)
-            ? await limitOf(usedModel)
-            : 0
-          if (isFull(used, limit)) {
+          const limit =
+            deps.contextLimit?.(usedModel) ||
+            isFull(used, route.source === 'local' ? LOCAL_LIMIT : SMALLEST_LIMIT)
+              ? await limitOf(usedModel)
+              : 0
+          if (!summaryFailed && isFull(used, limit)) {
             meter.pause()
             const made = await summarise(taskId, { auto: true, signal, limit }).finally(() =>
               meter.resume()
@@ -1548,6 +1559,7 @@ export function createRuntime(deps: {
               meter.addCost(made.costUsd)
               store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
               if (made.compaction) lastTokens = 0
+              else summaryFailed = true
             }
           }
         }
