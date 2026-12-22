@@ -3,18 +3,19 @@
  * 18.2; decisions §59).
  *
  * `agent_delegate` hands parts of a task to other agents: each part is its
- * own task with that agent's tools and approvals, at most three at once, one
+ * own task with that agent's tools and approvals, at most five at once, one
  * level deep. Handing work out runs at once (each part still asks for what it
  * does); the answers come back marked as data.
  *
  * `agent_create` writes a new agent's definition and its skills: a standing
  * instruction, so it asks every time, on the laptop only.
  */
-import { TOOL_GROUPS } from '../../shared/protocol'
+import { CREDITS_PER_USD, TOOL_GROUPS } from '../../shared/protocol'
 import { AgentError } from '../lib/agents'
 import { defineTool, type NewAgent } from './lib/define-tool'
 
-export const MAX_PARTS = 3
+/** How many agents work at once (decisions §109, batch 5). */
+export const MAX_PARTS = 5
 
 interface Part {
   agent: string
@@ -56,6 +57,26 @@ export const agentDelegate = defineTool<{ parts: Part[] }>({
     `Hand ${parts(input)
       .map((p) => p.agent || 'an agent')
       .join(', ')} a part of this task`,
+  assess(input, ctx) {
+    const list = parts(input)
+    const who = list.map((p) => p.agent || 'an agent').join(', ')
+    // One part runs at once, as before. Several at once is a group: its cost is shown first.
+    if (list.length < 2) return { risk: 'read', summary: `Hand ${who} a part of this task` }
+    // Nothing to ask about when it can't start.
+    if (list.length > MAX_PARTS || list.some((p) => !p.agent || p.brief.length < 10))
+      return { risk: 'read', summary: `Hand ${who} a part of this task` }
+    const budget = ctx.groupBudgetUsd?.(list.length) ?? null
+    return {
+      risk: 'write',
+      alwaysAsks: true,
+      summary:
+        `Start ${list.length} agents at the same time: ${who}. Each part spends credits like any task. ` +
+        (budget === null
+          ? 'No cost limit is set for a task, so the group has none either.'
+          : `Together they may spend at most $${budget.toFixed(2)} (${Math.ceil(budget * CREDITS_PER_USD)} credits); when that is used up they all stop.`) +
+        ' Parts that code work in folders of their own, and each one’s changes are merged only after you say yes.'
+    }
+  },
   async run(input, ctx) {
     const list = parts(input)
     if (!list.length) throw new AgentError('Give at least one part: an agent and a brief.')
@@ -198,4 +219,58 @@ export const agentHandOver = defineTool<{ agent: string; why: string }>({
   }
 })
 
-export const agentTools = [agentDelegate, agentCreate, agentHandOver]
+export const agentPost = defineTool<{ text: string; to?: string; files?: string[] }>({
+  name: 'agent_post',
+  description: [
+    'Post on the board of the task you are working on with other agents: what you did, what the others need to know, or a question.',
+    'Name the files you are changing in "files", so nobody else changes them at the same time. "to" addresses one agent; without it the post is for everyone.',
+    'Keep it short. Nothing secret goes on the board.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      text: { type: 'string', description: 'What to say, in a few sentences.' },
+      to: { type: 'string', description: 'Optional: the agent it is for.' },
+      files: { type: 'array', description: 'Optional: the files you hold, as paths.' }
+    },
+    required: ['text']
+  },
+  risk: 'read',
+  permissions: { team: 'delegate' },
+  describe: (input) => `Post on the task’s board: ${String(input.text ?? '').slice(0, 80)}`,
+  async run(input, ctx) {
+    ctx.team.post({
+      text: String(input.text ?? ''),
+      to: typeof input.to === 'string' ? input.to : undefined,
+      files: Array.isArray(input.files) ? input.files.map(String) : undefined
+    })
+    return {
+      output: 'Posted.',
+      summary: `Posted on the board: ${String(input.text).slice(0, 160)}`
+    }
+  }
+})
+
+export const agentBoard = defineTool<Record<string, never>>({
+  name: 'agent_board',
+  description:
+    'Read the board of the task you are working on with other agents: what each posted, which files they hold, and questions for you. Read it before you change files others might also be changing.',
+  params: { type: 'object', properties: {}, required: [] },
+  risk: 'read',
+  permissions: { team: 'delegate' },
+  // Written by other agents, which may have read pages and files.
+  untrustedOutput: true,
+  privateOutput: true,
+  describe: () => 'Read the task’s board',
+  async run(_input, ctx) {
+    const posts = ctx.team.board()
+    return {
+      output: posts.length
+        ? posts.map((m) => `[${m.from} → ${m.to}] ${m.text}`).join('\n\n')
+        : 'The board is empty.',
+      summary: `Read the board (${posts.length} post${posts.length === 1 ? '' : 's'})`
+    }
+  }
+})
+
+export const agentTools = [agentDelegate, agentCreate, agentHandOver, agentPost, agentBoard]

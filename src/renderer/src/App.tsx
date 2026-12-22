@@ -20,6 +20,17 @@ import type {
 import { connect, type EngineClient } from './engine'
 import { initialState, reducer } from './state'
 import { TaskView } from './TaskView'
+import { SplitView } from './SplitView'
+import {
+  closePane,
+  focus,
+  MAX_PANES,
+  openBeside,
+  prune,
+  readSplit,
+  SPLIT_KEY,
+  type Split
+} from './split-lib'
 import { folderName } from './format'
 import { stateOf } from './avatar/look'
 import { Eyes, Icon, type EyesState } from './ui'
@@ -295,6 +306,33 @@ function App(): React.JSX.Element {
     viewKind.current = view.kind
   }, [view.kind])
   const taskId = view.kind === 'task' ? view.id : null
+  // The split view (decisions §109, batch 6): the chats shown side by side, kept between launches.
+  const [splitKept, setSplitKept] = useState<Split>(() => {
+    try {
+      return readSplit(window.localStorage.getItem(SPLIT_KEY))
+    } catch {
+      return readSplit(null)
+    }
+  })
+  // The open chat is always one of the panes: the one the message box writes to.
+  const split = taskId ? focus(splitKept, taskId) : splitKept
+  const splitNow = useRef(split)
+  const splitText = JSON.stringify(split)
+  useEffect(() => {
+    splitNow.current = split
+    try {
+      window.localStorage.setItem(SPLIT_KEY, splitText)
+    } catch {
+      // Not kept this time; the layout still works.
+    }
+    // `split` changes exactly when its text does.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [splitText])
+  /** Change the layout, starting from what is on screen now. */
+  const setSplit = useCallback(
+    (change: (was: Split) => Split): void => setSplitKept(change(splitNow.current)),
+    []
+  )
   const detail: TaskDetail | null = taskId ? (state.details[taskId] ?? null) : null
   const task: Task | null = detail?.task ?? null
   const busy = task?.status === 'running' || task?.status === 'waiting'
@@ -579,6 +617,22 @@ function App(): React.JSX.Element {
       .then((d) => dispatch({ type: 'detail', detail: d }))
       .catch(fail)
   }, [taskId, state.status, fail])
+
+  // The other panes of the split view: each chat is loaded once, then follows its events.
+  const paneIds = split.panes.join('|')
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    for (const id of paneIds.split('|').filter(Boolean)) {
+      if (id === taskId || state.details[id]) continue
+      client.current
+        ?.get<TaskDetail>(`/v1/tasks/${id}`)
+        .then((d) => dispatch({ type: 'detail', detail: d }))
+        // A chat that is gone leaves the layout.
+        .catch(() => setSplit((was) => prune(was, (pane) => pane !== id)))
+    }
+    // `state.details` is read, not followed: a pane is loaded when it appears.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paneIds, taskId, state.status, setSplit])
 
   // Parts handed to other agents (4.6) come and go as task events; the team talk (4.7)
   // is read again whenever one of them, or the task itself, changes state.
@@ -1139,6 +1193,11 @@ function App(): React.JSX.Element {
           />
         ) : panel === 'chats' ? (
           <ChatsPanel
+            onBeside={(id) => {
+              // From another screen there is nothing to stand beside: the chat just opens.
+              if (view.kind === 'task') setSplit(() => openBeside(split, id, { activate: true }))
+              dispatch({ type: 'view', view: { kind: 'task', id } })
+            }}
             view={view}
             tasks={state.tasks}
             approvals={state.approvals}
@@ -1229,11 +1288,13 @@ function App(): React.JSX.Element {
           )}
           <div
             className={
-              view.kind === 'start' || view.kind === 'task'
-                ? 'work-scroll work-chat'
-                : view.kind === 'automations' || (view.kind === 'marketing' && view.video)
-                  ? 'work-scroll work-flush'
-                  : 'work-scroll'
+              view.kind === 'task'
+                ? 'work-scroll work-chat work-split'
+                : view.kind === 'start'
+                  ? 'work-scroll work-chat'
+                  : view.kind === 'automations' || (view.kind === 'marketing' && view.video)
+                    ? 'work-scroll work-flush'
+                    : 'work-scroll'
             }
           >
             {view.kind === 'approvals' && (
@@ -1579,17 +1640,50 @@ function App(): React.JSX.Element {
                 </div>
               </div>
             )}
-            {view.kind === 'task' && detail && (
-              <TaskView
-                detail={detail}
-                streaming={state.streaming[detail.task.id] ?? ''}
-                colorOf={colorOf}
-                onAnswer={answer}
-                onReadAloud={readAloud}
-                onOpenFile={(path) => dispatch({ type: 'tab', tab: `file:${path}` })}
-                onOpenArtifact={(id) => dispatch({ type: 'artifact', id })}
-                onOpenTask={(id) => dispatch({ type: 'view', view: { kind: 'task', id } })}
-                client={api}
+            {view.kind === 'task' && (
+              <SplitView
+                split={split}
+                titleOf={(id) => {
+                  const shown = state.details[id]?.task ?? state.tasks.find((t) => t.id === id)
+                  return { title: shown?.title ?? 'Chat', agent: shown?.agent ?? '' }
+                }}
+                render={(id) => {
+                  const shown = state.details[id]
+                  return shown ? (
+                    <TaskView
+                      detail={shown}
+                      streaming={state.streaming[id] ?? ''}
+                      colorOf={colorOf}
+                      onAnswer={answer}
+                      onReadAloud={readAloud}
+                      onOpenFile={(path) => dispatch({ type: 'tab', tab: `file:${path}` })}
+                      onOpenArtifact={(artifact) => dispatch({ type: 'artifact', id: artifact })}
+                      // A part handed to another agent opens beside its manager while there is room.
+                      onOpenTask={(part) =>
+                        split.panes.length < MAX_PANES && !split.panes.includes(part)
+                          ? setSplit((was) =>
+                              openBeside(focus(was, id), part, { on: was.panes.indexOf(id) })
+                            )
+                          : dispatch({ type: 'view', view: { kind: 'task', id: part } })
+                      }
+                      client={api}
+                    />
+                  ) : null
+                }}
+                onActivate={(index) =>
+                  dispatch({ type: 'view', view: { kind: 'task', id: split.panes[index] } })
+                }
+                onClose={(index) => {
+                  const next = closePane(split, index)
+                  setSplit(() => next)
+                  if (next.panes[next.active] !== taskId)
+                    dispatch({ type: 'view', view: { kind: 'task', id: next.panes[next.active] } })
+                }}
+                onDrop={(id, on) => {
+                  setSplit(() => openBeside(split, id, { on, activate: true }))
+                  dispatch({ type: 'view', view: { kind: 'task', id } })
+                }}
+                onResize={(next) => setSplit(() => next)}
               />
             )}
           </div>

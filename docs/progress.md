@@ -33,6 +33,68 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 23 Dec 2026 · The coding benchmark: tasks and checker built, not run (decisions §109, batch 7)
+
+On the owner's "proceed with batch 7". Nothing was run against a real model and no credits were spent.
+
+- **`test/bench/code/` (new):** 24 tasks (`tasks-js.ts`, 16; `tasks-py.ts`, 8): a small project with a failing test, the user's request and a reference fix; 7 have hidden tests. `check.ts` lays a task out as a git project and judges it: the visible tests are put back (changing one is a failure), hidden tests are added, the tests are run, and git says what changed.
+- **`test/code-bench.test.ts` (28 tests, with the normal suite):** every task fails as found and passes with its fix; an edited test, a fix written to the examples and a run that changes nothing are failures.
+- **`test/live/code-bench.live.ts`, `pnpm bench:code:live`:** the run with a real model. It starts only with `TITAN_BENCH_CODE=1`, stops at a spending limit ($3 unless set), gives each task 8 minutes, and writes a report per task and model to `test/live/results/`.
+- **Differs from the plan:** the tasks are ours, not issues from real repositories (those need fetching and installing for every run and can't be proved without a model). No Go or Rust: neither is on this laptop.
+- **Tests:** 2,135 pass, 7 skipped (the contract tests, run apart). Typecheck and lint pass. `pnpm bench:code:live` without its switch runs nothing (seen).
+- **Not done:** the benchmark has not been run, so there is no score. It waits for the owner's yes.
+- **Now / Next step:** the owner's yes for a first run (model and limit), a try of batches 3 to 6, and §109's open choices.
+
+### 22 Dec 2026 · The split view: one to four chats side by side (decisions §109, batch 6)
+
+On the owner's "continue with batch 6", on the same branch as batches 3 to 5. Its look was written into `docs/notes/design.md` §5 first.
+
+- **`split-lib.ts` (new):** the layout's rules with no drawing: which chats are shown, which is active, opening one beside, replacing, closing, resizing with a smallest size, and reading what was kept with care.
+- **`SplitView.tsx` (new):** the panes as a grid, the header with the title, agent and ×, the gradient line on the active pane, borders dragged with the pointer or moved with the arrow keys, and the outline while a chat is dragged over a pane.
+- **`App.tsx`, `Shell.tsx`:** the chat sheet shows the panes; a chat in the list can be dragged or Ctrl-clicked; a part opens beside its manager while there is room; other panes' chats are loaded once and follow their events; the layout is kept in the window's storage.
+- **One message box**, on the active pane. One chat alone looks as it did.
+- **Tests:** 11 new (`test/split-view.test.ts`); 2,107 pass, 7 skipped. Typecheck and lint pass.
+- **Seen in the running app** (development mode, the existing chats): three side by side, a fourth dragged in from the list, borders dragged and moved by keyboard, the active pane changed by a click, the layout back after a reload, closed down to one. No real model was used.
+- **Not done:** reordering panes by dragging; a pane showing an artifact or a file; anything for narrow windows; the dark theme wasn't looked at. Batch 7 (the benchmark) is not built: it spends credits and waits for the owner's yes.
+- **Now / Next step:** see the batch 7 entry above.
+
+### 22 Dec 2026 · Phase 7, after: agents working together (decisions §109, batch 5)
+
+On the owner's "continue with batch 5", on the same branch as batches 3 and 4. Parts already ran side by side with their briefs and answers kept (§59); this adds the rest.
+
+- **`tools/agents.ts`:** up to 5 parts at once (was 3). Two or more is a group: `agent_delegate` asks first, with what the group may spend together. Two new tools for the board, `agent_post` and `agent_board`, for every part and its manager (`lib/agents.ts`, `tool-choice.ts`).
+- **`team.ts`:** the group's one budget (one task's cost limit times the parts; all stop when it is used up), the board (posts kept as agent messages of kind `post`, shown under "Team talk"), and collecting the parts' code when all are over.
+- **`lib/code/worktrees.ts` (new):** a git worktree and branch per coding part, under `.titan117/worktrees/`; saving a part's work on its branch (saved secrets left out); merging, with a conflict undone and named; removing the folder.
+- **`lib/code/service.ts`:** a part of a group codes in its own folder and is told so; its job never spends more than the group has left; `collectParts` merges each branch after the user's yes (`code_merge_part`), refuses changes that look like a key, and logs what happened.
+- **Found while testing:** reading git's status after trimming it cut the first letter off a file name; it is read as git wrote it.
+- **Tests:** 12 new (`test/team-work.test.ts`, with real git and the running engine), two denial tests, and `test/agents.test.ts` changed for the group's card and the limit of 5; 2,096 pass, 7 skipped (the contract tests, run apart; this batch doesn't touch OpenCode). Typecheck and lint pass.
+- **Not done:** not seen in the built app, nor with real models at the same time (it spends credits; on the owner's checklist). A manager answers a board question only when its parts are done. A part's folder has no dependencies installed. Folders and branches left by a group the app stopped in are not cleaned up. Batches 6 and 7 are not built.
+- **Now / Next step:** see the batch 6 entry above.
+
+### 22 Dec 2026 · Phase 7, after: Undo for a coding job (decisions §109, batch 4)
+
+On the owner's "continue with batch 4", on the same branch as batch 3.
+
+- **`lib/code/checkpoints.ts` (new):** the project's files are kept before a build job and after it (its formatter included), in a git store of our own under the data folder (`code-checkpoints`, one per project). Nothing is written into the project's `.git`; no user git setting, hook or filter is read; files go in and out byte for byte. Ignored files, saved secrets, links and files over 5 MB are not kept, so Undo never touches them.
+- **Undo and Put back:** only the files the job changed are written, each through `checkWritable`. Only the last job in a project can be undone; 20 jobs per project are kept, for 30 days.
+- **Wired:** `lib/code/service.ts` (begin before the job, finish after; a plan and a review keep nothing), `lib/engine.ts`, and the API (`GET /v1/code/checkpoint`, `POST /v1/code/undo`, `POST /v1/code/redo`). No tool: an agent can't undo.
+- **Window:** `CodeUndo.tsx`, a line with one button under the chat a job ran in and on the Code screen.
+- **Found while testing:** tidying the store with `gc --prune=now` threw away a copy that was still being made; git's own two-week wait is kept instead.
+- **Tests:** 10 new (`test/code-checkpoints.test.ts`, with real git); 2,082 pass, 7 skipped (the contract tests, run apart; they passed for batch 3 and batch 4 doesn't touch OpenCode). Typecheck and lint pass.
+- **Not done:** the built app wasn't opened, so the Undo line hasn't been seen on screen, and no real coding job was undone (on the owner's checklist). Undo isn't refused while another job runs in the same project. Batches 5 to 7 are not built.
+- **Now / Next step:** see the batch 5 entry above.
+
+### 22 Dec 2026 · Phase 7, after: language servers for the coding engine (decisions §109, batch 3)
+
+On the owner's "Start batch 3". After a change, the coding engine now gets the problems that change caused, where the laptop or the project has a language server.
+
+- **Found in OpenCode's source (1.19.6):** a language server it starts gets its whole environment (its server password and the task's bridge token), and its TypeScript server is fetched from npm without looking at the no-downloads switch. So all 38 of its own servers are switched off by name (`OPENCODE_SERVER_IDS` in `lib/code/language-servers.ts`; check the list on every OpenCode upgrade).
+- **Ours:** `findLanguageServers` looks for TypeScript (the project's own TypeScript and `typescript-language-server`), Pyright, gopls and rust-analyzer in the project and on the laptop; nothing is downloaded. OpenCode is given each one's program and starts it with every `OPENCODE_` variable blanked (the ones we set and the ones OpenCode sets for itself).
+- **Asked first** (`lib/code/service.ts`): each server found is asked about before a task's first coding job, as `code_language_server`, with **Always** kept for that server in that folder. A no means it doesn't run. A review starts none.
+- **Tests:** 10 new (`test/code-language-servers.test.ts`); 2,072 pass, 7 skipped (the contract tests, run apart). The seven contract tests against the real OpenCode pass; the new one uses a stand-in server: OpenCode started the program we named, its problem came back to the model with the change, it was given no `OPENCODE_` value, and nothing was reached outside. Typecheck and lint pass.
+- **Not done:** not seen with a real language server on a real project, nor with a real model (on the owner's checklist). Most TypeScript projects don't have `typescript-language-server`, so they get nothing yet: downloading it ourselves is a choice for the owner. The built app wasn't opened: the approval is the usual card. Batches 4 to 7 are not built.
+- **Now / Next step:** see the batch 4 entry above.
+
 ### 22 Dec 2026 · Phase 7, after: our tools inside a coding job (decisions §109, batch 2)
 
 On the owner's "Start batch 2". The coding engine can now read the web, ask the user, read a skill and use the connected services, each as the agent's own tool.

@@ -27,6 +27,7 @@ import { cleanEnv, seatbeltProfile } from '../shell'
 import type { EngineAsk } from './assess'
 import type { BridgeTask, ModelBridge } from './bridge'
 import { OPENCODE_VERSION } from './components'
+import { lspConfig, type LanguageServer } from './language-servers'
 
 export type CodeAgent = 'build' | 'plan'
 
@@ -53,6 +54,11 @@ export interface CodeRun {
   tools?: Record<string, { description: string; args: Record<string, unknown> }>
   /** One call of one of them; it answers in words. Decided and run by our permission layer. */
   tool?: BridgeTask['tool']
+  /**
+   * The language servers the user allowed for this project (decisions §109, batch 3). Read
+   * when the task's coding session starts; none means no server runs at all.
+   */
+  languageServers?: LanguageServer[]
   signal: AbortSignal
   /** One model step through our router (the bridge calls it). */
   step: BridgeTask['step']
@@ -131,7 +137,9 @@ function modelEntries(): Record<string, unknown> {
 export function opencodeConfig(
   bridgeUrl: string,
   token: string,
-  envPlugin: string
+  envPlugin: string,
+  /** Language servers to run, and the variables each must not get (decisions §109, batch 3). */
+  lsp: { servers: LanguageServer[]; blank: string[] } = { servers: [], blank: [] }
 ): Record<string, unknown> {
   return {
     autoupdate: false,
@@ -140,7 +148,8 @@ export function opencodeConfig(
     enabled_providers: ['titan117'],
     model: 'titan117/task',
     small_model: 'titan117/task',
-    lsp: false,
+    // Off, or ours only: every server of OpenCode's own is switched off by name.
+    lsp: lspConfig(lsp.servers, lsp.blank),
     formatter: false,
     // Our one plugin (envPluginSource); no other plugin can load: project
     // and home settings are off and nothing is installed from npm.
@@ -364,6 +373,26 @@ export function createOpencodeEngine(deps: {
     mkdirSync(deps.scratch, { recursive: true })
     const base = cleanEnv(process.env, deps.scratch)
     const pathKey = Object.keys(base).find((k) => k.toUpperCase() === 'PATH') ?? 'PATH'
+    const titanTools = run.tool && run.tools && Object.keys(run.tools).length
+    // A language server gets OpenCode's environment with these laid over it, blank: every
+    // variable of OpenCode's that we set, so it holds no password and no token.
+    const blank = [
+      'OPENCODE_CONFIG_CONTENT',
+      'OPENCODE_TEST_HOME',
+      'OPENCODE_SERVER_USERNAME',
+      'OPENCODE_SERVER_PASSWORD',
+      'OPENCODE_TITAN_URL',
+      'OPENCODE_TITAN_TOKEN',
+      'OPENCODE_TITAN_TOOLS',
+      // What OpenCode 1.19.6 sets for itself while it runs (checked in its source).
+      'OPENCODE_PID',
+      'OPENCODE_PURE',
+      'OPENCODE_PRINT_LOGS',
+      'OPENCODE_LOG_LEVEL',
+      'OPENCODE_CONSOLE_TOKEN',
+      ...Object.keys(OPENCODE_FLAGS),
+      ...Object.keys(deps.testEnv ?? {}).filter((key) => /^opencode_/i.test(key))
+    ]
     const env = {
       ...base,
       [pathKey]: [ripgrepDir, base[pathKey] ?? ''].filter(Boolean).join(delimiter),
@@ -376,14 +405,17 @@ export function createOpencodeEngine(deps: {
       // runs keep the user's real home (git needs their identity).
       OPENCODE_TEST_HOME: join(deps.home, 'home'),
       OPENCODE_CONFIG_CONTENT: JSON.stringify(
-        opencodeConfig(deps.bridge.url, token, pathToFileURL(envPluginPath(deps.home)).href)
+        opencodeConfig(deps.bridge.url, token, pathToFileURL(envPluginPath(deps.home)).href, {
+          servers: run.languageServers ?? [],
+          blank
+        })
       ),
       // Our tools inside the job, for our plugin (blanked in every command's environment).
-      ...(run.tool && run.tools && Object.keys(run.tools).length
+      ...(titanTools
         ? {
             OPENCODE_TITAN_URL: deps.bridge.url,
             OPENCODE_TITAN_TOKEN: token,
-            OPENCODE_TITAN_TOOLS: JSON.stringify(run.tools)
+            OPENCODE_TITAN_TOOLS: JSON.stringify(run.tools ?? {})
           }
         : {}),
       OPENCODE_SERVER_USERNAME: 'titan117',

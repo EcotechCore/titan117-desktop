@@ -621,7 +621,10 @@ export interface AgentDef {
   updatedAt: number
 }
 
-/** One message between agents in a piece of work (4.7): a brief or an answer. */
+/**
+ * One message between agents in a piece of work (4.7): a brief, an answer, or a post on
+ * the task's board (decisions §109, batch 5).
+ */
 export interface AgentMessage {
   id: string
   /** The task the work started in. */
@@ -630,7 +633,7 @@ export interface AgentMessage {
   taskId: string
   from: string
   to: string
-  kind: 'brief' | 'answer'
+  kind: 'brief' | 'answer' | 'post'
   text: string
   at: number
 }

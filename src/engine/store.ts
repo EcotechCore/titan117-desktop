@@ -364,7 +364,7 @@ export function createStore(db: Db, emit: Emit): Store {
         taskId: r.task_id as string,
         from: r.from_agent as string,
         to: r.to_agent as string,
-        kind: r.kind === 'answer' ? 'answer' : 'brief',
+        kind: r.kind === 'answer' ? 'answer' : r.kind === 'post' ? 'post' : 'brief',
         text: r.text as string,
         at: r.at as number
       }))

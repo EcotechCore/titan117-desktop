@@ -186,6 +186,14 @@ describe('agents working together (4.6, 4.7)', () => {
       text: 'Research competitors and write an offer',
       model: MODEL
     })
+    // Several agents at once is a group: its cost is shown and approved first (§109, batch 5).
+    const ask = await until(
+      () => engine!.parts.store.listApprovals({ taskId: body.task.id, status: 'pending' })[0]
+    )
+    expect(ask.summary).toMatch(/Start 2 agents at the same time: Researcher, Writer/)
+    expect(ask.summary).toMatch(/Together they may spend at most \$\d/)
+    expect(engine.parts.store.listParts(body.task.id)).toEqual([])
+    await call(engine, 'POST', `/v1/approvals/${ask.id}`, { answer: 'approve' })
     const done = await finished(body.task.id)
     expect(done.task.status).toBe('done')
     expect(done.parts!.map((p) => p.agent).sort()).toEqual(['Researcher', 'Writer'])
@@ -241,10 +249,12 @@ describe('agents working together (4.6, 4.7)', () => {
             {
               name: 'agent_delegate',
               input: {
-                parts: ['Writer', 'Researcher', 'Builder', 'Folder agent'].map((agent) => ({
-                  agent,
-                  brief: 'A part that is long enough.'
-                }))
+                parts: ['Writer', 'Researcher', 'Builder', 'Folder agent', 'Writer', 'Writer'].map(
+                  (agent) => ({
+                    agent,
+                    brief: 'A part that is long enough.'
+                  })
+                )
               }
             }
           ]
@@ -267,7 +277,7 @@ describe('agents working together (4.6, 4.7)', () => {
       m.message.role === 'tool' ? [m.message.output] : []
     )
     expect(outputs[0]).toMatch(/no agent called "Ghost"/)
-    expect(outputs[1]).toMatch(/At most 3 parts/)
+    expect(outputs[1]).toMatch(/At most 5 parts/)
     const part = (await detail(done.parts![0].id)).activity
     expect(part.find((a) => a.kind === 'refused')?.summary).toMatch(/can't hand work on/)
   })

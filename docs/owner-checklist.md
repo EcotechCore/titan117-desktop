@@ -403,9 +403,9 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 
 ## The coding agent, and agents working together (22 Dec 2026)
 
-- [ ] **Decisions §109** (the plan you accepted with "Record and start"). Read it and say what to change. Batches 1 and 2 are built in the desktop app; batches 3 to 7 are not.
+- [ ] **Decisions §109** (the plan you accepted with "Record and start"). Read it and say what to change. All seven batches are built in the desktop app; the benchmark has not been run.
 - [ ] **Choose:**
-  - language servers: may one run the project's code inside the sandbox without asking each time it starts (recommended), or ask once per project;
+  - language servers: **built as "ask once per project"** (Always is kept for the server in that folder), because on Windows nothing fences a language server in; say if it should start unasked on macOS, where Seatbelt holds it;
   - the web while coding: on for every project (recommended, and how batch 2 is built: for agents that have the web tools, and a site new to the task asks first once the job has read files), or a switch per project;
   - how many agents at once: 5 (recommended), with one budget for the group;
   - panes in the split view: at most 4 (recommended);
@@ -413,6 +413,20 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **Try batch 1 on a real project** (it uses credits, so it wasn't run with a real model): put a rule in the project's `AGENTS.md` (say, "name test files `*.spec.js`"), ask for a small change with a test, and check the rule was followed; then check that the changed files were formatted after you allowed the formatter's command.
 
 - [ ] **Try batch 2 on a real project** (it uses credits, so it wasn't run with a real model): ask for a change that needs a library's current documentation and check that it searched and read a page (a new site asks you first); ask for something with two reasonable ways and check that it asks you with options; with a service connected, ask it to read an issue from it.
+
+- [ ] **Choose:** download `typescript-language-server` ourselves, pinned and checked, the first time it's needed (recommended). Without it a TypeScript project gets problems after each change only where you installed that server yourself; Go and Rust usually have theirs. Decisions §109, batch 3.
+- [ ] **Try batch 3 on a real project** that has a language server (a Go project with gopls, a Rust project with rust-analyzer, or a TypeScript project after `npm i -D typescript-language-server`): start a coding job, allow the server when asked, and ask for a change that breaks a type; the job should notice and fix it by itself.
+
+- [ ] **Try batch 4 (Undo) in the app:** give the coding engine a small build job in a test project; when it's done, the chat and the Code screen show "The last coding job changed N files" with **Undo**. Press it and check the files are as before; press **Put back** and check the job's work returns. Decisions §109, batch 4.
+- [ ] **Confirm:** the copies for Undo are kept in the app's data folder (last 20 jobs per project, 30 days), not in the project's own git. They are on the laptop only and are not synced or backed up.
+
+- [ ] **Try batch 5 (agents together) in the app**, in a test git project: ask Titan for something with two coding parts (for example "have the Builder add a function in one file and the QA tester write a test for it in another"). You should get one card for the group with its budget, then one card per agent to merge its files. It spends credits for each part. Decisions §109, batch 5.
+- [ ] **Confirm:** 5 agents at once, and the group's budget as one task's cost limit times the number of parts. Say if the group should get less (for example a fixed amount you set in Settings).
+- [ ] **Choose:** should a part's folder get the project's dependencies installed (slow, and it runs the project's install scripts), so parts can run tests there? Today it doesn't, and a part says so.
+
+- [ ] **Try batch 6 (the split view):** drag a chat from the list into the middle, or Ctrl-click it; drag the borders; close a pane with its ×. Say what you think of one message box for the active pane (rather than one per pane), and of four standing two by two. Decisions §109, batch 6; design §5.
+- [ ] **Run the coding benchmark (it spends credits):** say yes, with which model or models and how much it may spend (it stops at $3 unless told otherwise). The command is `TITAN_BENCH_CODE=1 pnpm bench:code:live`; add `TITAN_BENCH_MODELS=…` and `TITAN_BENCH_MAX_USD=…`. For a "before" number, run it once on `main` as it is now and once on the branch with batches 3 to 6. Decisions §109, batch 7.
+- [ ] **Confirm:** the benchmark's 24 tasks are small projects we wrote (JavaScript and Python), not issues from real repositories as first planned. Say if a second set from real repositories should be added after the first run.
 
 ## Automations from the chat (22 Dec 2026)
 

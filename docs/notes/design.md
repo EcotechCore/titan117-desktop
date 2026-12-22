@@ -148,6 +148,18 @@ Titan's eyes (ink at rest; tomato while something works or waits), the sidebar t
 ### Chat sheet
 The conversation in a centred column of 760px. The message box floats over the bottom of the sheet; the chat scrolls under it.
 
+### Split view (decisions §109, batch 6)
+The chat sheet holds **one to four chats side by side**. One chat is the sheet as it always was: no header, nothing new on screen.
+
+- **Arrangement:** two and three chats stand as columns; four stand two by two. Each pane scrolls by itself; its conversation stays a centred column of at most 760px.
+- **Opening one beside:** drag a chat from the list into the sheet, or Ctrl-click it. While it is dragged over a pane, that pane shows a dashed Azure outline (1.5px, 12px radius, a 6% Azure wash) with "Open beside this chat"; with four shown already it says "Show it here instead" and the chat takes that pane's place. A part handed to another agent opens beside its manager while there is room.
+- **Pane header** (only with two or more): 36px, the chat's title in 13px semibold cut with an ellipsis, the agent's name in 12px `--muted`, and a 24px × to close the pane. A hairline (`--line-faint`) under it; a hairline between panes. No shadow, no card: panes are parts of one sheet.
+- **The active pane** is the one the message box writes to and the right sheet describes. It carries a 2px line of the gradient across the top of its header, and its title is `--ink` (the others `--soft`). Clicking or tabbing into a pane makes it active. Never a black or filled header.
+- **Borders:** the line between two columns, and between the two rows of four, is dragged to resize (a 9px grab area, Azure at 18% on hover and focus; `col-resize` and `row-resize` cursors). Arrow keys move a focused border a twentieth at a time. No pane goes under a fifth of the sheet.
+- **The message box** stays one box floating over the bottom of the whole sheet; every pane leaves room for it.
+- **Kept:** the chats shown, the active pane and the sizes come back after a restart. Opening a chat from the list that isn't shown takes the active pane's place; closing a pane gives its room to the others at even sizes.
+- **Narrow windows:** panes get narrow fast with the right sheet open; close it (Ctrl .) for room. Nothing is hidden or stacked by itself.
+
 ### Right sheet
 Its own rounded white sheet. Tabs for each artifact and file the task made, then **Task**: status, the folder, agent and model, context used, cost so far, steps, what it made, the sites it reached, parts handed out, team talk and the activity log. A file tab shows what was written with Show in folder; an artifact tab shows the artifact with its tools. It opens on its own when an agent makes an artifact, and from a "files made" card's Open.
 

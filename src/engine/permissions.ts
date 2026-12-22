@@ -336,6 +336,10 @@ export interface TeamService {
   ): import('../shared/protocol').AgentDef
   /** Hand the whole chat to another agent (decisions §102.5); returns that agent's name. */
   handOver(ctx: CallContext, agent: string, why: string): string
+  /** The task's board, and what a group may spend together (decisions §109, batch 5). */
+  post(ctx: CallContext, input: { text: string; to?: string; files?: string[] }): void
+  board(ctx: CallContext): import('../shared/protocol').AgentMessage[]
+  groupBudgetUsd(parts: number): number | null
 }
 
 /**
@@ -975,7 +979,9 @@ export function createPermissionLayer(deps: {
           },
           handOver(agent, why) {
             return needService(services.team, 'Agents working together').handOver(ctx, agent, why)
-          }
+          },
+          post: (input) => needService(services.team, 'Agents working together').post(ctx, input),
+          board: () => needService(services.team, 'Agents working together').board(ctx)
         }
       : denied<TeamAccess>('other agents')
 
@@ -1935,7 +1941,8 @@ export function createPermissionLayer(deps: {
               addonCard: (key, summary) => {
                 const inspection = services.addons?.inspection(key)
                 return inspection ? services.addons!.card(inspection, summary) : null
-              }
+              },
+              groupBudgetUsd: (parts) => services.team?.groupBudgetUsd(parts) ?? null
             })
           : { risk: tool.risk, summary: tool.describe(call.input) }
         if (tool.loss) assessment = { ...assessment, loss: true }

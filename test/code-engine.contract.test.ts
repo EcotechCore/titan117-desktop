@@ -320,4 +320,102 @@ describe.runIf(enabled)('OpenCode contract (the real program)', () => {
     expect(JSON.parse(readFileSync(join(repo, 'env.json'), 'utf8'))).toEqual([])
     expect(outside).toEqual([])
   }, 180_000)
+
+  it('starts the language server we name, without its secrets, and gives the model the problems a change causes (§109, batch 3)', async () => {
+    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 't117-oc-repo-')))
+    writeFileSync(join(repo, 'package-lock.json'), '{}')
+    const tools = mkdtempSync(join(tmpdir(), 't117-oc-lsp-'))
+    const envFile = join(tools, 'env.json')
+    // A stand-in language server: it notes which OPENCODE_ variables it was given, and
+    // reports one problem for every file it is shown.
+    const fake = join(tools, 'server.cjs')
+    writeFileSync(
+      fake,
+      `const fs = require('fs')
+fs.writeFileSync(process.argv[2], JSON.stringify(Object.keys(process.env).filter((k) => /^opencode_/i.test(k) && process.env[k])))
+let buf = Buffer.alloc(0)
+const send = (m) => {
+  const s = JSON.stringify({ jsonrpc: '2.0', ...m })
+  process.stdout.write('Content-Length: ' + Buffer.byteLength(s) + '\\r\\n\\r\\n' + s)
+}
+const handle = (m) => {
+  if (m.method === 'initialize') send({ id: m.id, result: { capabilities: { textDocumentSync: 1 } } })
+  else if (m.method === 'textDocument/didOpen' || m.method === 'textDocument/didChange')
+    send({
+      method: 'textDocument/publishDiagnostics',
+      params: {
+        uri: m.params.textDocument.uri,
+        diagnostics: [
+          {
+            range: { start: { line: 0, character: 0 }, end: { line: 0, character: 1 } },
+            severity: 1,
+            message: 'Titan test problem',
+            source: 'fake'
+          }
+        ]
+      }
+    })
+  else if (m.method === 'exit') process.exit(0)
+  else if (m.id !== undefined && m.method) send({ id: m.id, result: null })
+}
+process.stdin.on('data', (c) => {
+  buf = Buffer.concat([buf, c])
+  for (;;) {
+    const i = buf.indexOf('\\r\\n\\r\\n')
+    if (i < 0) return
+    const len = Number(/Content-Length: (\\d+)/i.exec(buf.slice(0, i).toString())[1])
+    if (buf.length < i + 4 + len) return
+    const msg = JSON.parse(buf.slice(i + 4, i + 4 + len).toString())
+    buf = buf.slice(i + 4 + len)
+    handle(msg)
+  }
+})
+`
+    )
+    let written = ''
+    let i = 0
+    const result = await engine.run({
+      taskId: 'contract-6',
+      repo,
+      agent: 'build',
+      prompt: 'Write a.ts',
+      signal: new AbortController().signal,
+      languageServers: [
+        {
+          id: 'typescript',
+          language: 'TypeScript',
+          program: 'typescript-language-server',
+          command: [process.execPath, fake, envFile]
+        }
+      ],
+      async step({ messages, onText }) {
+        const usage = { inputTokens: 1, outputTokens: 1, costUsd: 0 }
+        if (i++ === 0)
+          return {
+            text: '',
+            toolCalls: [
+              {
+                id: 'call_1',
+                name: 'write',
+                input: { filePath: join(repo, 'a.ts'), content: 'const a: number = "x"\n' }
+              }
+            ],
+            usage
+          }
+        const answer = messages.find((m) => m.role === 'tool' && m.name === 'write')
+        written = answer?.role === 'tool' ? answer.output : ''
+        onText('Done.')
+        return { text: 'Done.', toolCalls: [], usage }
+      },
+      decide: async () => ({ allowed: true })
+    })
+    expect(result.status).toBe('done')
+    expect(existsSync(join(repo, 'a.ts'))).toBe(true)
+    // The problem the server reported came back with the change, in the same step.
+    expect(written).toContain('Titan test problem')
+    // Our server ran (not OpenCode's own), and it was given no password and no token.
+    expect(JSON.parse(readFileSync(envFile, 'utf8'))).toEqual([])
+    // OpenCode's own TypeScript server would have gone to npm for its program.
+    expect(outside).toEqual([])
+  }, 180_000)
 })

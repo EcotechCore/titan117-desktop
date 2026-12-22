@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from 'react'
 
 import type { EngineState } from '../../shared/protocol'
 import { codeRequest, diffCounts, reviewRequest } from './code-lib'
+import { CodeUndo } from './CodeUndo'
 import { Diff } from './Diff'
 import { ServersSection } from './Servers'
 import { GitHubSection } from './GitHub'
@@ -205,6 +206,15 @@ export function CodeView({
                 </button>
               )}
             </div>
+          )}
+          {folder && (
+            <CodeUndo
+              client={client}
+              query={`folder=${encodeURIComponent(folder)}`}
+              refresh={changed}
+              onDone={load}
+              onProblem={onProblem}
+            />
           )}
           {folder && (
             <div className="code-open">
