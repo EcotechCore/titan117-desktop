@@ -1687,11 +1687,19 @@ export function createRuntime(deps: {
           answerCall(call, outcome)
           if (call.name === 'computer_plan')
             planned = outcome.status === 'done' && !permissions.computerPreviewing(taskId)
-          else if (call.name.startsWith('computer_')) planned = false
+          else if (call.name.startsWith('computer_')) {
+            // Something was done on the screen and nothing after it looked (decisions §105.4).
+            planned =
+              desktopCapUsd !== null &&
+              outcome.status === 'done' &&
+              isAction(call.name) &&
+              !permissions.computerPreviewing(taskId)
+          }
         }
         if (planned && !loop && !signal.aborted && !guide) {
-          // The plan's answer comes with the screen and its numbered controls (decisions
-          // §105), so the next step can act instead of asking to look. A look like any other.
+          // The plan's answer comes with the screen and its numbered controls, and so does a
+          // reply of tool calls that acted (decisions §105.4), as a reply of lines already
+          // does: the next step can act instead of asking to look. A look like any other.
           const look: ToolCall = {
             id: `look_${randomUUID().replace(/-/g, '')}`,
             name: 'computer_look',

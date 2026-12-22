@@ -5,7 +5,7 @@
  * what the helper refuses becomes a PermissionError, like any other refusal.
  */
 import { spawn, type ChildProcess } from 'child_process'
-import { existsSync } from 'fs'
+import { appendFileSync, existsSync } from 'fs'
 import { createInterface } from 'readline'
 import { PermissionError } from '../folders'
 
@@ -61,14 +61,33 @@ export function startProblem(error: NodeJS.ErrnoException): Error {
   )
 }
 
-export function startHelper(path: string): ComputerHelper {
+/**
+ * How long one command may take before the step fails (decisions §105.7). The longest a
+ * command waits by itself is 20 seconds (an app opening); an app that hangs inside UI
+ * Automation would otherwise hang the task with it.
+ */
+export const HELPER_TIMEOUT_MS = 30_000
+export const HELPER_TIMED_OUT =
+  "The app didn't answer in time, so this step wasn't finished. Look at the screen before going on."
+
+export function startHelper(path: string, options: { timeoutMs?: number } = {}): ComputerHelper {
+  const timeoutMs = options.timeoutMs ?? HELPER_TIMEOUT_MS
+  // For timing on a developer's machine, into the file this names: each command's name and
+  // milliseconds, nothing it was given.
+  const timed = process.env['TITAN117_HELPER_TIMES'] || null
   let child: ChildProcess | null = null
   let next = 0
-  const waiting = new Map<number, { resolve(v: unknown): void; reject(e: Error): void }>()
+  const waiting = new Map<
+    number,
+    { resolve(v: unknown): void; reject(e: Error): void; timer: ReturnType<typeof setTimeout> }
+  >()
   const listeners: ((event: HelperEvent) => void)[] = []
 
   function fail(error: Error): void {
-    for (const w of waiting.values()) w.reject(error)
+    for (const w of waiting.values()) {
+      clearTimeout(w.timer)
+      w.reject(error)
+    }
     waiting.clear()
     child = null
   }
@@ -106,6 +125,7 @@ export function startHelper(path: string): ComputerHelper {
       const pending = waiting.get(Number(message['id']))
       if (!pending) return
       waiting.delete(Number(message['id']))
+      clearTimeout(pending.timer)
       if (message['ok'] === true) pending.resolve(message)
       else if (message['refused'] === true)
         pending.reject(new PermissionError(String(message['error'] ?? 'Refused.')))
@@ -124,9 +144,25 @@ export function startHelper(path: string): ComputerHelper {
           return reject(error as Error)
         }
         const id = ++next
-        waiting.set(id, { resolve: resolve as (v: unknown) => void, reject })
+        const sent = Date.now()
+        // The answer of a command that timed out is dropped when it comes: it has no one waiting.
+        const timer = setTimeout(() => {
+          if (waiting.delete(id)) reject(new Error(HELPER_TIMED_OUT))
+        }, timeoutMs)
+        timer.unref?.()
+        waiting.set(id, {
+          resolve: (value) => {
+            if (timed) appendFileSync(timed, `${cmd} ${Date.now() - sent}\n`)
+            ;(resolve as (v: unknown) => void)(value)
+          },
+          reject,
+          timer
+        })
         process.stdin!.write(`${JSON.stringify({ id, cmd, ...args })}\n`, (error) => {
-          if (error && waiting.delete(id)) reject(error)
+          if (error && waiting.delete(id)) {
+            clearTimeout(timer)
+            reject(error)
+          }
         })
       })
     },

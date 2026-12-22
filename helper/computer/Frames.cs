@@ -54,6 +54,8 @@ namespace Titan117.Computer
         static int generation;
         static long seq;
         static long acted = -1, lastChange = -1, lastSeen = -1;
+        /** The last action's effect was read back from the control itself: by when its frame is taken at the latest. */
+        static long readBack = -1;
         /** When the screen was seen to change lately, for the timing log (decisions §100.9). Times only. */
         static readonly List<long> changes = new List<long>();
         const int KeepChanges = 32;
@@ -105,7 +107,40 @@ namespace Titan117.Computer
         /** An action was just done: the next step's frame must show the screen after it. */
         public static void Acted()
         {
-            lock (gate) { acted = clock.ElapsedMilliseconds; }
+            lock (gate) { acted = clock.ElapsedMilliseconds; readBack = -1; }
+        }
+
+        /**
+         * As `Acted(began)`, for an action whose effect the helper read back from the control
+         * itself (a field's value, a box's tick): the screen need not be seen to change, so the
+         * next frame is taken once the screen stood still for the quiet time.
+         */
+        public static void ActedReadBack(long began)
+        {
+            Acted(began);
+            lock (gate) { readBack = clock.ElapsedMilliseconds + QuietMs; }
+        }
+
+        /** The watcher's clock, to remember when an action began. */
+        public static long Now()
+        {
+            return clock.ElapsedMilliseconds;
+        }
+
+        /**
+         * An action that began at `began` was done and its effect was already waited for
+         * (decisions §105.7): the screen's change counts from when it began, so the next
+         * step's frame doesn't wait a second time for a change that was already seen. A frame
+         * from before the action began is still never handed over.
+         */
+        public static void Acted(long began)
+        {
+            lock (gate)
+            {
+                long now = clock.ElapsedMilliseconds;
+                acted = began >= 0 && began <= now && now - began <= 5000 ? began : now;
+                readBack = -1;
+            }
         }
 
         static void Work()
@@ -210,6 +245,7 @@ namespace Titan117.Computer
                     long now = clock.ElapsedMilliseconds;
                     Frame newest = ring.Count > 0 ? ring[ring.Count - 1] : null;
                     long deadline = acted + settleMs;
+                    if (readBack >= 0 && readBack < deadline) deadline = readBack;
                     if (acted < 0 || now >= deadline)
                     {
                         // Nothing was done lately: the newest frame is the screen, unless a small change was seen since.

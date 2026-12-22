@@ -33,6 +33,21 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use, shorter waits in the helper (decisions §105.4, §105.7)
+
+- **What the probe showed:** Sonnet answers with tool calls, not lines, so every acting reply was followed by a request only to look. And in the helper: finding a numbered control again took about 200 ms, twice an action; a press whose effect was too small to see waited 1.3 s; a button that opens a dialog waited 3 s; after a field was filled the next frame waited for a change that had already been seen.
+- **The screen after every reply that acted (§105.4):** a reply of tool calls that did something is followed by one `computer_look`, as a reply of lines already was. Not after a refusal, a reply that ended by looking, or while "Show me first" previews.
+- **The helper (§105.7):**
+  - a listed control is kept and asked again (kind, id, name, program) instead of searched for; two alike in one list, or one that changed, still go to the search and its refusals (`Numbered.cs`);
+  - an action's effect counts from when the action began, so the next frame doesn't wait a second time; a fill, tick or choice read back from the control takes its frame after the quiet time (`Frames.cs`);
+  - a press that opens a dialog is done once the window behind it is switched off (`Recorder.cs`, `Soon`);
+  - the wait for an effect is by the clock (400 ms), and a few places that clearly changed count as a change (`Direct.cs`);
+  - a window's controls are read with each control's facts in the request that fetches it, a list is no longer walked past the rows on the screen, and a reading stops after 4 s with what it has (`Actions.cs`). A field's value is still read separately and never from a password field.
+- **A helper command that doesn't answer in 30 s fails its step** instead of hanging the task (`helper.ts`).
+- **Measured on single real runs while building** (Sonnet 5.5): the second-window task 15.5 s → 9.6 s and 9 → 5 requests; a fill 300 → 115 ms; a press 1.3 s → 0.25–0.65 s; the press that opens a dialog 3 s → 0.2 s; finding a control again about 200 ms → not measurable. Reading a window's controls still takes 250–430 ms. The full benchmark comes after the last stage.
+- **Checks:** typecheck and lint pass; `pnpm test` 1,951 pass; `pnpm bench:computer` and `check-computer-helper.mjs` pass with the rebuilt helper. New tests: the look after acting (3, in `test/computer-fewer-requests.test.ts`) and `test/computer-helper-timeout.test.ts`.
+- **Not tested by a test:** the helper's C# changes run only in the real benchmark and the helper's own checks, as its C# always has.
+
 ### 22 Dec 2026 · Phase 13: computer use, fewer model requests (decisions §105, items 3–6)
 
 - **The open apps before the first step (§105.3):** a desktop task (the talk key or the computer-use start) begins with the `computer_apps` call already made by the engine, through the permission layer, its answer marked as data. Not for a task that only names an app in its words, and left out when the list can't be read.

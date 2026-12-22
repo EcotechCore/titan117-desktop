@@ -123,6 +123,51 @@ describe('fewer model requests in a computer-use task (decisions §105)', () => 
     expect(t.tools.filter((n) => n === 'computer_look')).toHaveLength(1)
   })
 
+  it('shows the screen after a reply of tool calls that acted, once, and the model need not ask', async () => {
+    const type = { name: 'computer_type', input: { text: 'Hello', control: 1 } }
+    const click = { name: 'computer_click', input: { control: 2 } }
+    const t = await run([{ toolCalls: [plan] }, { toolCalls: [type, click] }, { text: 'Saved.' }], {
+      text: 'write Hello in Notes and save it',
+      computer: true
+    })
+    expect(t.computer!.actions).toEqual(['fill Text Hello', 'press Save'])
+    expect(t.tools).toEqual([
+      'computer_apps',
+      'computer_plan',
+      'computer_look',
+      'computer_type',
+      'computer_click',
+      'computer_look'
+    ])
+    // Three requests: the plan, the two steps, the answer.
+    expect(t.sent).toHaveLength(3)
+    expect(calls(t.sent[2]!).at(-1)).toBe('computer_look')
+  })
+
+  it('does not look again after a reply that ended by looking, or one that only read', async () => {
+    const click = { name: 'computer_click', input: { control: 2 } }
+    const t = await run(
+      [
+        { toolCalls: [plan] },
+        { toolCalls: [click, look] },
+        { toolCalls: [{ name: 'computer_controls', input: {} }] },
+        { text: 'Saved.' }
+      ],
+      { text: 'save the note', computer: true }
+    )
+    // After the plan, and the model's own: no third.
+    expect(t.tools.filter((n) => n === 'computer_look')).toHaveLength(2)
+  })
+
+  it('does not show the screen after a step that was refused', async () => {
+    const t = await run(
+      [{ toolCalls: [plan] }, { toolCalls: [{ name: 'computer_click', input: { control: 99 } }] }],
+      { text: 'save the note', computer: true }
+    )
+    expect(t.computer!.actions).toEqual([])
+    expect(t.tools.filter((n) => n === 'computer_look')).toHaveLength(1)
+  })
+
   it('lists no apps for a task that isn’t a desktop task', async () => {
     const t = await run([{ text: 'Hello.' }], { text: 'say hello' })
     expect(t.tools).toEqual([])

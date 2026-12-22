@@ -103,25 +103,56 @@ namespace Titan117.Computer
             return list;
         }
 
-        /**
-         * The control the list remembered, as it is now. Refused when its window is gone or no
-         * longer one of the task's, when the control can't be found, or when it isn't the same
-         * any more: another name, a password field now, switched off, or off the screen.
-         */
-        static AutomationElement Find(IntPtr hwnd, Dictionary<string, object> target, string what, out WindowInfo w, params string[] levels)
+        /** The controls of the last list read in a window, as UI Automation handed them over. */
+        static readonly Dictionary<string, AutomationElement> kept = new Dictionary<string, AutomationElement>();
+        static IntPtr keptIn = IntPtr.Zero;
+
+        static string Key(string kind, string id, string name, int index)
         {
-            Watch.RequireRunning();
-            if (target == null) throw new Refused("No control was named.");
-            if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
-            w = Windows.Describe(hwnd);
-            Windows.Require(w, what, levels);
-            // A control the task uses is in the window it works in (decisions §90.14): the
-            // point at its middle is that window's, also under another of the task's apps.
-            if (Windows.Background) Front.Remember(w);
-            string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
-            int index = Int(target, "index", -1);
-            ControlType type = Replay.TypeOf(kind);
-            if (type == null) throw new Refused("That control can't be found again by its kind." + Again);
+            return kind + "\n" + id + "\n" + name + "\n" + index;
+        }
+
+        /** A new list is being read in this window: what the last one kept is forgotten. */
+        public static void Forget(IntPtr hwnd)
+        {
+            kept.Clear();
+            keptIn = hwnd;
+        }
+
+        /** Keeps a listed control, to find it again without searching the window (decisions §105.7). */
+        public static void Keep(Dictionary<string, object> d, AutomationElement e)
+        {
+            string key = Key(Str(d, "type"), Str(d, "automationId"), Str(d, "name"), Int(d, "index", -1));
+            // Two alike in one list: neither is kept, and the search decides as before.
+            if (kept.ContainsKey(key)) kept[key] = null;
+            else kept[key] = e;
+        }
+
+        /**
+         * The listed control itself, when it is still there and still what the list said: the
+         * same kind, id and name, in the same program. It is asked again now, so a control
+         * that changed or went away is never used from memory; null sends the caller to search.
+         */
+        static AutomationElement Recall(IntPtr hwnd, WindowInfo w, ControlType type, string kind, string id, string name, int index)
+        {
+            if (hwnd != keptIn || (id.Length == 0 && name.Length == 0)) return null;
+            AutomationElement e;
+            if (!kept.TryGetValue(Key(kind, id, name, index), out e) || e == null) return null;
+            try
+            {
+                AutomationElement.AutomationElementInformation c = e.Current;
+                if (c.ControlType != type || (uint)c.ProcessId != w.App.Pid) return null;
+                if (Windows.Short(c.AutomationId) != id || Windows.Short(c.Name) != name) return null;
+                System.Windows.Rect r = c.BoundingRectangle;
+                if (r.IsEmpty || double.IsInfinity(r.Width)) return null;
+                return e;
+            }
+            catch { return null; }
+        }
+
+        /** Looks for the control in the window by what the list remembered. Refused when it isn't there or isn't the same. */
+        static AutomationElement Search(IntPtr hwnd, Dictionary<string, object> target, ControlType type, string id, string name, int index)
+        {
             AutomationElement root;
             try { root = AutomationElement.FromHandle(hwnd); }
             catch { throw new Refused("That control is gone: its window can't be read." + Again); }
@@ -174,6 +205,30 @@ namespace Titan117.Computer
                 if (found == null)
                     throw new Refused("That control has changed since the controls were read: several are called that now." + Again);
             }
+            return found;
+        }
+
+        /**
+         * The control the list remembered, as it is now. Refused when its window is gone or no
+         * longer one of the task's, when the control can't be found, or when it isn't the same
+         * any more: another name, a password field now, switched off, or off the screen.
+         */
+        static AutomationElement Find(IntPtr hwnd, Dictionary<string, object> target, string what, out WindowInfo w, params string[] levels)
+        {
+            Watch.RequireRunning();
+            if (target == null) throw new Refused("No control was named.");
+            if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
+            w = Windows.Describe(hwnd);
+            Windows.Require(w, what, levels);
+            // A control the task uses is in the window it works in (decisions §90.14): the
+            // point at its middle is that window's, also under another of the task's apps.
+            if (Windows.Background) Front.Remember(w);
+            string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
+            int index = Int(target, "index", -1);
+            ControlType type = Replay.TypeOf(kind);
+            if (type == null) throw new Refused("That control can't be found again by its kind." + Again);
+            AutomationElement found = Recall(hwnd, w, type, kind, id, name, index);
+            if (found == null) found = Search(hwnd, target, type, id, name, index);
             AutomationElement.AutomationElementInformation c = found.Current;
             if (Replay.IsPassword(found) != Flag(target, "password"))
                 throw new Refused("That control has changed since the controls were read: it is " + (Replay.IsPassword(found) ? "a password field now" : "no longer a password field") + "." + Again);
@@ -221,15 +276,23 @@ namespace Titan117.Computer
             object pattern;
             bool done = false;
             string effect = null;
+            long began = Frames.Now();
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
             {
                 InvokePattern p = (InvokePattern)pattern;
                 byte[] before = Direct.Look(w);
-                done = Replay.Soon(delegate () { p.Invoke(); });
+                // A press that opens a dialog holds the window back until the dialog is closed:
+                // the window switched off is that press's effect, and nothing more is waited for.
+                bool held = false;
+                done = Replay.Soon(delegate () { p.Invoke(); }, delegate ()
+                {
+                    held = Native.IsWindow(w.Hwnd) && !Native.IsWindowEnabled(w.Hwnd);
+                    return held;
+                });
                 d["how"] = "invoke";
                 // A press has no state to read back. It is never pressed a second time with the
                 // mouse when nothing was seen: "unseen" tells the engine to look before going on.
-                if (done) effect = Direct.SawChange(w, before) ? "frame" : "unseen";
+                if (done) effect = held ? "state" : Direct.SawChange(w, before) ? "frame" : "unseen";
             }
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
             {
@@ -259,7 +322,10 @@ namespace Titan117.Computer
             }
             d["done"] = done;
             if (effect != null) d["effect"] = effect;
-            if (done) Frames.Acted();
+            // A tick or a choice read back from the control needs no change on the screen to
+            // be believed; a press does, and a dialog or an opened list takes a moment to be drawn.
+            if (done && effect == "state" && ((string)d["how"] == "toggle" || (string)d["how"] == "select")) Frames.ActedReadBack(began);
+            else if (done) Frames.Acted(began);
             return d;
         }
 
@@ -277,6 +343,7 @@ namespace Titan117.Computer
             if (Replay.IsPassword(e))
                 throw new Refused("That is a password field. Titan117 never puts the keyboard in one: the user types it.");
             bool done = false;
+            long began = Frames.Now();
             try
             {
                 if (e.Current.IsKeyboardFocusable)
@@ -287,7 +354,7 @@ namespace Titan117.Computer
             }
             catch { done = false; }
             d["done"] = done;
-            if (done) Frames.Acted();
+            if (done) Frames.Acted(began);
             return d;
         }
 
@@ -302,6 +369,7 @@ namespace Titan117.Computer
                 if (ch < 32 && ch != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
             object pattern;
             bool done = false;
+            long began = Frames.Now();
             if (e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
             {
                 ValuePattern p = (ValuePattern)pattern;
@@ -313,7 +381,7 @@ namespace Titan117.Computer
                 }
             }
             d["done"] = done;
-            if (done) Frames.Acted();
+            if (done) Frames.ActedReadBack(began);
             return d;
         }
     }

@@ -297,7 +297,7 @@ export const computerClick = defineTool<{
     const covered = ctx.computer.takeCovered()
     const control = ctx.computer.takeNamed()
     return {
-      output: `${done.text}. Look again to see what changed.`,
+      output: `${done.text}. The screen as it is now is shown to you after this reply.`,
       summary: done.text,
       ...(covered ? { coveredFinal: covered } : {}),
       // For the task's step record only (decisions §101.2): the model never gets it.
@@ -364,7 +364,7 @@ export const computerKey = defineTool<{ keys: string; repeat?: number }>({
     }
     const said = times > 1 ? `${done}, ${times} times` : done
     return {
-      output: `${said}. Look again to see what changed.`,
+      output: `${said}. The screen as it is now is shown to you after this reply.`,
       summary: said,
       ...(covered ? { coveredFinal: covered } : {})
     }
@@ -479,7 +479,10 @@ export const computerMove = defineTool<{ x?: number; y?: number; control?: numbe
   describe: (input) => `Move the pointer to ${where(input)}`,
   async run(input, ctx) {
     const done = await ctx.computer.move(target(input))
-    return { output: `${done}. Look again to see what changed.`, summary: done }
+    return {
+      output: `${done}. The screen as it is now is shown to you after this reply.`,
+      summary: done
+    }
   }
 })
 
@@ -597,7 +600,10 @@ export const computerWait = defineTool<{ seconds?: number }>({
   describe: (input) => `Wait ${input.seconds ?? 1} seconds`,
   async run(input, ctx) {
     const done = await ctx.computer.wait(input.seconds ?? 1)
-    return { output: `${done}. Look again to see what changed.`, summary: done }
+    return {
+      output: `${done}. The screen as it is now is shown to you after this reply.`,
+      summary: done
+    }
   }
 })
 
