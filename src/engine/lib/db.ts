@@ -634,6 +634,21 @@ const MIGRATIONS: string[] = [
   -- (null: every allowed folder). An environment only ever narrows where a task may work.
   alter table tasks add column effort text;
   alter table tasks add column environment text;
+  `,
+  `
+  -- Compacting a long chat (decisions §107.2): from a compaction on, a model is given its
+  -- summary in place of every message up to up_to_seq. Messages are never changed or removed.
+  create table compactions (
+    id text primary key,
+    task_id text not null references tasks(id) on delete cascade,
+    up_to_seq integer not null,
+    summary text not null,
+    model text not null,
+    auto integer not null default 0,
+    cost_usd real not null default 0,
+    created_at integer not null
+  );
+  create index compactions_task on compactions(task_id, up_to_seq);
   `
 ]
 

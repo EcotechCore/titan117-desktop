@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 18 preparation: a long chat is compacted, by itself and when asked (decisions §107.2–§107.4)
+
+- **Why:** nothing shortened a long chat. The context meter only measured, so a long chat would in the end fail at the model's limit.
+- **What a compaction is:** a row beside the chat's messages (new local table `compactions`) that says up to which message a summary stands in. **No message is changed or removed**: the whole chat stays in the database and on the screen. From then on a model is given, in place of the older messages, (1) the user's own earlier messages copied by the engine word for word, and (2) notes written by a model, inside the untrusted-data frame, so text a page or a file planted can't come back out of a summary as if the user had said it (guardrails §5). The latest messages stay word for word (24,000 characters, or a quarter of a small model's context), and the cut never falls between a tool call and its answer.
+- **By itself:** before a step, when the chat fills 80% of its model's context (the provider's own token count of the last step, or four characters a token, whichever is more). The limit is OpenRouter's for the model, 200,000 for the user's Anthropic key, 8,192 for a local model, 128,000 when unknown.
+- **When asked:** `POST /v1/tasks/:id/compact` (the window's button comes in the next commit). Refused while the chat works, and when there is nothing to summarise.
+- **Who writes it:** the chat's own model. What it reads is the conversation as plain text with tool answers shortened, so it costs much less than a step.
+- **Credits:** the summary is a model call like any other, through the same provider, so the day's limit and the credits check apply. Without credits it is refused: by itself the task stops there with the top-up message and the step it was for is never asked; when asked, nothing is changed. Its cost is in the chat's cost and in the activity log.
+- **Checks:** `pnpm typecheck`; `pnpm lint` 0 errors; `test/compact.test.ts` (20 tests: what is summarised and kept, what the model is given, the record, and through the engine: by itself, when asked, refused without credits, a model that writes nothing); `test/db-recovery.test.ts` follows the new table.
+- **Not tested:** with a real model (the test at the end of this work does); a compaction in the middle of a computer-use task; a local model.
+- **Not built:** compacting from a paired phone or a chat channel (no remote command reaches it); a summary in sync between two laptops (the other laptop has the whole chat and compacts for itself).
+
 ### 22 Dec 2026 · Phase 18 preparation: a busy provider is asked again (decisions §107.1)
 
 - **Why:** a look over the agent before release found that one rate limit or short server problem from the provider ended the whole task with "Try again shortly", on the path our credits use. Only the user's own Anthropic key was asked again (twice, by Anthropic's SDK).

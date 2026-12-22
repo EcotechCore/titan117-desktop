@@ -19,7 +19,7 @@ import {
   type Value,
   type Values
 } from './learn/recipe'
-import type { ContextParts, PictureRef, Recipe, ToolCall } from '../shared/protocol'
+import type { Compaction, ContextParts, PictureRef, Recipe, ToolCall } from '../shared/protocol'
 import {
   CREDITS_PER_USD,
   FREE_MODEL,
@@ -31,6 +31,26 @@ import {
   type Task
 } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
+import {
+  ANTHROPIC_LIMIT,
+  charsOf,
+  COMPACT_EMPTY,
+  COMPACT_WHILE_RUNNING,
+  compacted,
+  compactionNote,
+  isFull,
+  keepFor,
+  LOCAL_LIMIT,
+  NOTHING_TO_COMPACT,
+  planCompaction,
+  recordWithin,
+  SMALLEST_LIMIT,
+  SUMMARY_ASK,
+  SUMMARY_SYSTEM,
+  tidyNotes,
+  tokensOf,
+  UNKNOWN_LIMIT
+} from './compact'
 import {
   COMPUTER_SECONDS,
   COMPUTER_STEPS,
@@ -417,6 +437,11 @@ export interface Runtime {
   isRunning(taskId: string): boolean
   /** The sizes of what the task's last model call carried besides messages (the context meter). */
   contextParts(taskId: string): ContextParts | null
+  /**
+   * "Compact" (decisions §107.3): the chat's own model summarises its older messages now.
+   * Paid like any step. Refused while the chat works, and when there is nothing to summarise.
+   */
+  compact(taskId: string): Promise<Compaction>
   /** The running task's stop signal (scripts' tool calls stop with it). */
   signal(taskId: string): AbortSignal | null
   /** Resolves when a task's current run is over. For tests. */
@@ -484,6 +509,9 @@ export function withLatestLists(messages: ChatMessage[], keep = KEPT_LISTS): Cha
   }
   return out
 }
+
+/** How long "Compact" waits for the model's summary. */
+const COMPACT_TIMEOUT_MS = 120_000
 
 /** The activity log's line when a busy provider is asked again (decisions §107.1). */
 export function busyNote(attempt: number, status: number, waitMs: number): string {
@@ -762,6 +790,104 @@ export function createRuntime(deps: {
     return title.startsWith(SCHEDULED_TITLE) || title.endsWith(SCHEDULED_SUFFIX)
   }
 
+  /** A model's context, in tokens (decisions §107.4). */
+  async function limitOf(modelId: string): Promise<number> {
+    let route
+    try {
+      route = router.route(modelId)
+    } catch {
+      return UNKNOWN_LIMIT
+    }
+    if (route.source === 'local') return LOCAL_LIMIT
+    if (route.source === 'anthropic') return ANTHROPIC_LIMIT
+    if (route.source === 'openrouter') {
+      const model = route.model
+      const known = await router.cloudModels().then(
+        (list) => list.find((m) => m.id === model)?.contextLength ?? 0,
+        () => 0
+      )
+      if (known > 0) return known
+    }
+    return UNKNOWN_LIMIT
+  }
+
+  /**
+   * Summarises the older part of a chat with the chat's own model (decisions §107.2), and
+   * keeps the summary beside the messages. It is a model call like any other: through the
+   * same provider, so the day's limit and the credits check apply, and without credits it
+   * is refused (a ModelError) and nothing is changed. Null: nothing to summarise.
+   * `compaction` null: the call was paid but the model wrote nothing usable.
+   */
+  async function summarise(
+    taskId: string,
+    how: { auto: boolean; signal: AbortSignal; limit: number }
+  ): Promise<{ compaction: Compaction | null; costUsd: number } | null> {
+    const task = store.getTask(taskId)
+    if (!task) return null
+    const stored = store.listMessages(taskId)
+    const last = store.lastCompaction(taskId)
+    const plan = planCompaction(stored, last, keepFor(how.limit), !how.auto)
+    if (!plan) return null
+    const route = router.route(task.model)
+    if (route.source !== 'local' && deps.localOnly?.(taskId)) throw new ModelError(LOCAL_ONLY_NOTE)
+    if (route.source !== 'local' && deps.online && !deps.online())
+      throw new ModelError(OFFLINE_NOTE)
+    const record = recordWithin(
+      forModel(plan.summarise.map((m) => m.message)),
+      last?.summary ?? null,
+      // What the model reads must itself fit: a little over half its context.
+      Math.floor(how.limit * 4 * 0.6)
+    )
+    const result = await route.provider.turn({
+      model: route.model,
+      system: SUMMARY_SYSTEM,
+      messages: [{ role: 'user', text: `${record}\n\n${SUMMARY_ASK}` }],
+      tools: [],
+      signal: how.signal,
+      onText: () => undefined,
+      onRetry: ({ attempt, status, waitMs }) =>
+        store.log({
+          taskId,
+          kind: 'model',
+          agent: task.agent,
+          model: task.model,
+          tool: null,
+          summary: busyNote(attempt, status, waitMs),
+          costUsd: 0,
+          approvedBy: null
+        })
+    })
+    const notes = tidyNotes(result.text)
+    const compaction = notes
+      ? store.addCompaction({
+          taskId,
+          upToSeq: plan.upToSeq,
+          summary: notes,
+          model: task.model,
+          auto: how.auto,
+          costUsd: result.usage.costUsd
+        })
+      : null
+    store.log({
+      taskId,
+      kind: 'model',
+      agent: task.agent,
+      model: task.model,
+      tool: null,
+      summary:
+        (compaction
+          ? compactionNote(plan.summarise.length, how.auto, result.usage)
+          : `${COMPACT_EMPTY} ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out`) +
+        (result.via ? `, ${result.via}` : ''),
+      costUsd: result.usage.costUsd,
+      approvedBy: null
+    })
+    return { compaction, costUsd: result.usage.costUsd }
+  }
+
+  /** Chats being compacted at the user's request: one at a time each. */
+  const compacting = new Set<string>()
+
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
     // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
@@ -790,6 +916,8 @@ export function createRuntime(deps: {
     // Smart routing (2.4): the main model plans each turn and steps after a failure; the fast one the rest.
     let firstStep = true
     let lastFailed = false
+    /** The tokens of this run's last model call, as its provider counted them (§107.4). */
+    let lastTokens = 0
 
     /**
      * Instant phrases (decisions §90.8): what the user said while this run used the desktop,
@@ -1393,8 +1521,38 @@ export function createRuntime(deps: {
             }
           }
         }
+        // A chat that fills its model's context is compacted by itself before the step
+        // (decisions §107.4): the chat's own model summarises the older messages, paid like
+        // any step. Without credits that call is refused, and the task stops there with the
+        // same words as any step that can't be paid.
+        {
+          const carried = contextSizes.get(taskId)
+          const view = compacted(store.listMessages(taskId), store.lastCompaction(taskId))
+          const estimate = tokensOf(
+            charsOf(view) +
+              (carried ? carried.system + carried.memory + carried.skills + carried.tools : 0)
+          )
+          const used = Math.max(estimate, lastTokens)
+          // The model's own limit is looked up (the list of cloud models, kept for a day)
+          // only once the chat is long enough to fill the smallest context there is.
+          const limit = isFull(used, route.source === 'local' ? LOCAL_LIMIT : SMALLEST_LIMIT)
+            ? await limitOf(usedModel)
+            : 0
+          if (isFull(used, limit)) {
+            meter.pause()
+            const made = await summarise(taskId, { auto: true, signal, limit }).finally(() =>
+              meter.resume()
+            )
+            if (signal.aborted) return finish('stopped', 'You stopped this task.')
+            if (made) {
+              meter.addCost(made.costUsd)
+              store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
+              if (made.compaction) lastTokens = 0
+            }
+          }
+        }
         const messages: ChatMessage[] = withLatestLists(
-          forModel(store.listMessages(taskId).map((m) => m.message))
+          forModel(compacted(store.listMessages(taskId), store.lastCompaction(taskId)))
         )
 
         const off = deps.protections?.()
@@ -1512,6 +1670,8 @@ export function createRuntime(deps: {
         }
         const report = lines ? await lines.end(result.text, result.cutOff === true) : null
         meter.addCost(result.usage.costUsd)
+        // What the provider itself counted: the truest measure of how full the context is.
+        lastTokens = result.usage.inputTokens + result.usage.outputTokens
         firstStep = false
         // Steps and cost show while the task runs, not only at the end.
         store.updateTask(taskId, {
@@ -2551,6 +2711,34 @@ export function createRuntime(deps: {
     isRunning: (taskId) => running.has(taskId),
 
     contextParts: (taskId) => contextSizes.get(taskId) ?? null,
+
+    async compact(taskId) {
+      const lock = deps.locked?.()
+      if (lock) throw new RuntimeError('LOCKED', lock)
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      if (running.has(taskId) || compacting.has(taskId))
+        throw new RuntimeError('CONFLICT', COMPACT_WHILE_RUNNING)
+      if (task.model === NO_MODEL)
+        throw new RuntimeError('BAD_REQUEST', 'This ran without AI: there is nothing to compact.')
+      compacting.add(taskId)
+      try {
+        const made = await summarise(taskId, {
+          auto: false,
+          signal: AbortSignal.timeout(COMPACT_TIMEOUT_MS),
+          limit: await limitOf(task.model)
+        })
+        if (!made) throw new RuntimeError('BAD_REQUEST', NOTHING_TO_COMPACT)
+        // Paid, so counted in the chat's cost, whatever the model wrote.
+        store.updateTask(taskId, {
+          costUsd: (store.getTask(taskId)?.costUsd ?? 0) + made.costUsd
+        })
+        if (!made.compaction) throw new RuntimeError('CONFLICT', COMPACT_EMPTY)
+        return made.compaction
+      } finally {
+        compacting.delete(taskId)
+      }
+    },
 
     signal: (taskId) => running.get(taskId)?.abort.signal ?? null,
 

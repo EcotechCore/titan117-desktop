@@ -1832,6 +1832,7 @@ export function createApi(deps: {
         const detail: TaskDetail = {
           task,
           messages: store.listMessages(id),
+          compactions: store.listCompactions(id),
           approvals: store.listApprovals({ taskId: id }),
           activity: store.listActivity(id),
           // Parts handed to other agents and the messages between them (4.6, 4.7).
@@ -1857,6 +1858,14 @@ export function createApi(deps: {
         // Only a task started at the laptop: a paired device's or a chat's words aren't kept.
         const remembered = task.startedFrom ? null : rememberStated(task, field(body, 'text'))
         return remembered ? { task, remembered } : { task }
+      }
+
+      // "Compact" on the context meter (decisions §107.3): the chat's own model summarises
+      // the older messages. Paid like any step, so it is refused without credits. No remote
+      // command reaches it (remote-commands.ts): a paired device or a chat doesn't spend on it.
+      case 'POST tasks/:id/compact': {
+        if (!store.getTask(id)) throw new ApiError(404, 'NOT_FOUND', 'No such task.')
+        return { compaction: await runtime.compact(id) }
       }
 
       // The context meter (decisions §98): what the task's last model call carried, measured.
