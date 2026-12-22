@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use does every step it can already see in one reply (decisions §105.13)
+
+- **What:** the plan's answer now tells the model to do, in one reply, every step whose control is in the list it was shown, and to stop after a step that opens another window or changes the list. A step that is refused or fails already stops the ones after it, and the screen is shown after the reply (§105.4), so nothing is done blind.
+- **Measured on two real runs each** (Sonnet 5.5): the second-window task 5 → 4 requests (8.6 and 7.6 s); filling two fields and saving 4 requests, and 3 in one of the two runs (6.2 s).
+- **The other larger bets stay not built** (§105, "Not built now"): another default model waits for the final benchmark's numbers on a cheaper model; lines for Claude on the user's own key and planning while the talk key is held are not started.
+
 ### 22 Dec 2026 · Phase 13: computer use is easier to follow, and a typed message changes its course (decisions §105.10–§105.12)
 
 - **Live steps (§105.10):** the panel in the chat lists what Titan did in the apps this turn, in the activity log's own plain words ("Typed “Ana Pop” in “Name”"), the latest three with "All N steps" for the rest, a step that was refused marked "Not done". Beside the state it says the step number, the time since the request (counting while it runs) and the cost so far: "Step 6 · 14 s · $0.03". Looking and planning are not steps. Read only from what the window already has (`computer-panel-lib.ts`).
