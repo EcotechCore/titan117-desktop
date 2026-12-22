@@ -401,6 +401,17 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **Send the second example again**, as a screenshot: what arrived was the same page twice, then an empty loading box.
 - [ ] **The chat decisions of 19 Dec 2026** (model and effort in the chat, hand-over, agent faces, usage) still have no row in the decisions file; the code calls them "§102", which is now another decision. Say if they should be written as they were built.
 
+## The coding agent, and agents working together (22 Dec 2026)
+
+- [ ] **Decisions §109** (the plan you accepted with "Record and start"). Read it and say what to change. Batch 1 is built in the desktop app; batches 2 to 7 are not.
+- [ ] **Choose:**
+  - language servers: may one run the project's code inside the sandbox without asking each time it starts (recommended), or ask once per project;
+  - the web while coding: on for every project (recommended), or a switch per project;
+  - how many agents at once: 5 (recommended), with one budget for the group;
+  - panes in the split view: at most 4 (recommended);
+  - the benchmark's first run: before batches 2 to 6 are merged, so each one's gain is measured (recommended), or only at the end. It spends credits.
+- [ ] **Try batch 1 on a real project** (it uses credits, so it wasn't run with a real model): put a rule in the project's `AGENTS.md` (say, "name test files `*.spec.js`"), ask for a small change with a test, and check the rule was followed; then check that the changed files were formatted after you allowed the formatter's command.
+
 ## Automations from the chat (22 Dec 2026)
 
 - [ ] **Decisions §106** (your go-ahead in chat, 22 Dec 2026). Confirm:

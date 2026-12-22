@@ -134,7 +134,7 @@ import { PublishError } from './apps/cloudflare'
 import { cleanBrand, STARTERS, type BrandKit } from './apps/starters'
 import { assess, probeDevice, type DeviceCheck } from './apps/devices'
 import { AndroidError, createAndroidComponent } from './apps/android'
-import { cleanEnv } from './shell'
+import { cleanEnv, createShell } from './shell'
 import { createAutomation, RECORDER, type SiteLogin } from './automation/service'
 import { AutomationError } from './automation/schedule'
 import {
@@ -1221,7 +1221,15 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     limits,
     log,
     memory,
-    ownTools
+    ownTools,
+    // The formatter after a coding job (decisions §109.4), already decided on like any command.
+    runCommand: (ctx, command, cwd) =>
+      createShell({
+        policy,
+        scratchRoot,
+        taskId: ctx.taskId,
+        signal: ctx.signal
+      }).run(command, { cwd })
   })
   // The app builder (§6, decisions §56): Node.js and two test browsers, downloaded the first time.
   const componentsDir = join(options.dataDir ?? tmpdir(), 'components')

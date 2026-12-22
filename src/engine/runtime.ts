@@ -32,7 +32,6 @@ import {
 } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
 import {
-  ANTHROPIC_LIMIT,
   charsOf,
   COMPACT_EMPTY,
   COMPACT_WHILE_RUNNING,
@@ -48,9 +47,9 @@ import {
   SUMMARY_ASK,
   SUMMARY_SYSTEM,
   tidyNotes,
-  tokensOf,
-  UNKNOWN_LIMIT
+  tokensOf
 } from './compact'
+import { contextLimitOf } from './context-limit'
 import {
   COMPUTER_SECONDS,
   COMPUTER_STEPS,
@@ -797,25 +796,7 @@ export function createRuntime(deps: {
 
   /** A model's context, in tokens (decisions §107.4). */
   async function limitOf(modelId: string): Promise<number> {
-    const given = deps.contextLimit?.(modelId)
-    if (given) return given
-    let route
-    try {
-      route = router.route(modelId)
-    } catch {
-      return UNKNOWN_LIMIT
-    }
-    if (route.source === 'local') return LOCAL_LIMIT
-    if (route.source === 'anthropic') return ANTHROPIC_LIMIT
-    if (route.source === 'openrouter') {
-      const model = route.model
-      const known = await router.cloudModels().then(
-        (list) => list.find((m) => m.id === model)?.contextLength ?? 0,
-        () => 0
-      )
-      if (known > 0) return known
-    }
-    return UNKNOWN_LIMIT
+    return deps.contextLimit?.(modelId) || contextLimitOf(router, modelId)
   }
 
   /**

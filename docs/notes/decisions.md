@@ -109,6 +109,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 22 Dec 2026 | Automations from the chat run free where they can (**the owner's go-ahead in chat**; details to be confirmed): Titan can put a learned task on a schedule (`schedule_create` with `learned`), "automate" and "automation" bring the schedule tools without an extra step, and every new schedule says what a run costs (a prompt uses AI on every run; a recording, a learned task and a notification are free); Titan says when a learned task already does what a scheduled prompt asks, and never swaps one for the other by itself | [106](#106-automations-from-the-chat-run-free-where-they-can) |
 | 22 Dec 2026 | A busy provider is asked again, and a long chat is compacted, both paid like any step (**the owner's go-ahead in chat**, after a look over the agent before release): a rate limit or a short server problem is asked again after 1, 2 and 4 seconds, and **no credits never is**; a chat that fills 80% of its model's context is summarised by the chat's own model before the next step, and **Compact** on the context meter does it at any time; the messages are never changed (a compaction is a row beside them), the user's own earlier messages go back to the model word for word, and the model's notes go back as data, not instructions; **without credits the summary is refused and the task stops** with the top-up message; a real-model test dated 22 Dec 2026 follows the fixes | [107](#107-a-busy-provider-is-asked-again-and-a-long-chat-is-compacted) |
 | 22 Dec 2026 | The chat shows who wrote each reply, and what agents make gets its own visual (**a plan the owner asked for in chat; to be confirmed, nothing built**): every message keeps the agent that wrote it, so each reply has its own agent's name and face and a chat can show several; a reply is made of typed parts (text, code, table, chart, diagram, image, file, artifact card, sources, to-do list, question, tool output, thinking, a handed-out part), each drawn by our own component from checked data, with plain text when a part isn't known; a new free `ask_user` question card (feature 1.19); no agent HTML in the chat and no picture fetched from the internet; showing costs no model call; built in three stages; **a channel where several agents answer in one thread is not part of this** and needs its own decision | [108](#108-the-chat-shows-who-wrote-each-reply-and-what-agents-make-gets-its-own-visual) |
+| 22 Dec 2026 | The coding agent catches up, and agents work together (**a plan the owner accepted in chat; five choices to be confirmed; batch 1 built**): what the coding engine lacks beside Claude Code and the like is added in seven batches, each through our own permission layer: the model's real context size, effort, `AGENTS.md` and `CLAUDE.md`, and formatting (batch 1); the web, questions, MCP servers and skills inside a coding job (2); language servers (3); undo for a coding job (4); agents that message each other and code at the same time in their own worktrees, with one budget shown first (5); several chats side by side in the window (6); a benchmark of 20 to 30 real issues (7) | [109](#109-the-coding-agent-catches-up-and-agents-work-together) |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -2962,3 +2963,97 @@ Found on 22 Dec 2026 in a look over the agent before release, and built on the o
 **Also open:** the chat decisions of 19 Dec 2026 (model and effort in the chat, hand-over, agent faces, usage) still aren't in this file; the code calls them "§102", which is now another decision. They need their own row and number.
 
 **Data:** one new column, `agent`, on the laptop's `messages` table, and the parts kept with the message. Nothing new in Convex, no new right, no new service. The looks of each part go into `docs/notes/design.md` when built.
+
+## 109. The coding agent catches up, and agents work together
+
+**A plan the owner accepted in chat on 22 Dec 2026** ("Record and start"), after asking whether we have a really good coding agent and what it lacks beside Claude Code and the like. Built in batches; batch 1 is built (see the end). To be confirmed: the five choices at the end.
+
+**What is wrong today** (read in the code on 22 Dec 2026, `src/engine/lib/code/` in titan117-desktop; no new run was made for this). The coding engine is OpenCode 1.19.6, unchanged, behind our approvals (§53). The approvals, the scrubbed environment and the budget are strong. What it lacks:
+
+| Gap | Today |
+|---|---|
+| Proof of quality | Two real-model checks: one file with three bugs, and one sample repository with a pull request, both on Claude Haiku 5.5 |
+| Code intelligence | Language servers off (`lsp: false`): no type errors after an edit |
+| The web while coding | `webfetch` and `websearch` refused |
+| Undo | OpenCode takes snapshots, but nothing calls its revert, and its server ends with the task |
+| Context size | 128,000 tokens in and 16,000 out for every model |
+| Effort | The chat's effort (§102.1 in the code) doesn't reach a coding job |
+| Asking the user | `question` refused, so it guesses |
+| Tools inside the job | No MCP server and no skill reaches it |
+| Project instructions | Only our project memory; `AGENTS.md` and `CLAUDE.md` in the repository are not read |
+| Work at the same time | One job per task in the working folder; two agents coding there would overwrite each other |
+| Formatting | Off (`formatter: false`) |
+| Agents together | `agent_delegate` hands out at most 3 parts; an agent returns one final answer and can't talk to another |
+| Windows | One chat in the middle of the window |
+
+**The rule that doesn't change:** everything the coding engine does still goes through our permission layer (§53). Nothing below lets OpenCode read a repository's own settings, load a plugin from a repository, or reach the network by itself. Each thing switched on is switched on through our own layer.
+
+**Seven batches on five tracks.** Tracks touch different files and can be built at the same time; batches in one track are built in order.
+
+| Track | Batch | What it adds |
+|---|---|---|
+| 1 Engine | 1. Settings | The model's real context size, effort, project instructions, formatting |
+| 1 Engine | 2. Our tools inside the job | The web, asking the user, MCP servers, skills |
+| 1 Engine | 3. Code intelligence | Language servers: problems come back after each edit |
+| 2 Undo | 4. Checkpoints | Undo and redo for a coding job |
+| 3 Team | 5. Agents working together | Messages between agents, work spread over several, coding at the same time |
+| 4 Windows | 6. Split view | Several chats side by side, dragged and arranged |
+| 5 Proof | 7. Benchmark | 20 to 30 real issues, checked by tests |
+
+### Batch 1 · Settings
+
+1. **Context size comes from the model.** The coding engine is told the real window of the model the job runs on, from the same source the chat uses (§107.4): the provider's list for OpenRouter, a fixed number for Claude direct and for local models, and a careful number when unknown. The room kept for the answer is a share of the window, with a floor and a ceiling.
+2. **Effort reaches a coding job.** The effort chosen in the chat (low, medium, high) is sent with each of the job's model steps, in each provider's own words. A model that can't take an effort is asked again without it, as in the chat. **Effort does not change the window:** the window is the model's; effort is how hard it thinks.
+3. **Project instructions are read by us, not by OpenCode.** `AGENTS.md` and `CLAUDE.md` at the project's root are read by the engine, cut at a fixed size, and given to the coding engine as the project's own instructions, after our project memory. They are text for the model: they can't change a permission, and every command and change still asks. A project in a local-models-only folder is only read by a local model, as before. OpenCode's own project config stays off.
+4. **Formatting runs as a command of ours.** OpenCode's formatter would run a project's programs without asking, so it stays off. After a job that changed files, the engine runs the project's own formatter on those files only, as a command through the shell rules (it asks like any command, and "always" works as for any command). Only a formatter the project already has and has set up is used; nothing is installed. A formatter that fails changes nothing and is said in the job's answer.
+
+### Batch 2 · Our tools inside the job
+
+One bridge on 127.0.0.1 with a token per task, like the model bridge. Our plugin gives OpenCode a few tools of ours; each call runs through our permission layer.
+
+1. **The web:** our own fetch and search (our network rules), not OpenCode's.
+2. **Asking the user:** OpenCode's `question` is allowed and shown on the `ask_user` card (§108.6). An answer is never an approval.
+3. **MCP servers and skills:** the ones the user connected and the agent has, through the bridge. OpenCode's own `mcp` list stays empty.
+4. **What a page says is data.** A page read during a job is untrusted text beside a shell: it is marked like any untrusted output (guardrails §5), with a denial test.
+
+### Batch 3 · Code intelligence
+
+Language servers on, TypeScript and Python first, only ones already on the laptop or in the project; nothing downloaded. A language server runs the project's code, so it starts in the same scrubbed environment and sandbox as a command.
+
+### Batch 4 · Checkpoints
+
+Before each coding job the engine keeps the project's state on a hidden git ref of our own (OpenCode's server ends with the task, so its revert can't be used later). The job's card gets **Undo changes**, and Redo until the next job. Undo touches only what the job changed.
+
+### Batch 5 · Agents working together
+
+1. **A folder of its own for each coding part:** a git worktree and a branch per agent, so agents code at the same time without overwriting each other. The manager merges; a conflict is shown, not hidden.
+2. **A board for the task:** agents post what they did, say which files they hold, and ask each other or the manager a question. Two tools, through approvals; what is posted is data, not instructions.
+3. **Spreading the work:** the manager decides the split and may add agents when a part turns out bigger.
+4. **Cost is shown first:** every part spends credits like any task. The group has one budget, shown and approved before it starts.
+5. This is not §108's "channel" (several agents answering the user in one thread by themselves), which still needs its own decision.
+
+### Batch 6 · Split view
+
+The middle of the window holds one to four panes, each showing one chat. A chat is dragged from the list into a pane, the borders are dragged to resize, and the layout is kept. A part handed to another agent can open in its own pane. Its look goes into `docs/notes/design.md` before it is built.
+
+### Batch 7 · Benchmark
+
+20 to 30 real issues in a few repositories and languages, each checked by running tests and looking at git, never by what the model says. Run before and after, as for computer use (§105). A run spends credits, so each run waits for the owner's yes.
+
+**To choose (the owner):**
+
+- **Language servers:** may one run the project's code inside the sandbox without asking each time it starts (recommended), or ask once per project.
+- **The web while coding:** on for every project (recommended), or a switch per project.
+- **How many agents at once:** 5 (recommended), with one budget for the group.
+- **Panes:** at most 4 (recommended).
+- **The benchmark's first run:** before batches 2 to 6 are merged, so each one's gain is measured (recommended), or only at the end.
+
+**Data:** nothing new in Convex and no new service. On the laptop: a hidden git ref per coding job (batch 4), a board per task (batch 5), the window's layout (batch 6). Each gets its place when built.
+
+**Batch 1 is built** (22 Dec 2026, titan117-desktop, on the owner's "Record and start"). Where the build is more exact than the plan above, this is what holds:
+
+- **Context size.** OpenCode reads its settings once, when a task's coding session starts, and a chat can change model after that. So it is given one model entry for each of ten sizes (8,192, 16,000, 32,000, 64,000, 128,000, 200,000, 256,000, 400,000, 1,000,000 and 2,000,000 tokens), all of them our bridge, and each job names **the largest size that fits in its model's real context**; never more than the model has. The room kept for the answer is an eighth of the size, between 2,000 and 32,000 tokens. A model whose context isn't known keeps 128,000 in and 16,000 out, as before. A local model is told 8,192 (what the laptop gives it today), so a coding job on a local model compacts early; that is true to the model, and a larger local context is its own change. One function now answers "how big is this model's context" for the chat and for coding (`src/engine/context-limit.ts`).
+- **Effort.** The chat's effort goes with every model step of a coding job; a part handed to another agent uses its task's. No effort chosen: none is sent.
+- **Project instructions.** `AGENTS.md` and `CLAUDE.md` are read at the project's root and, when the job works in a folder below it, there too. At most 16,000 characters a file and 24,000 together, the same text sent once, keys hidden. A file is read only inside the allowed folders, and a link that leads out of the project is skipped. They are sent with every step of the job, so a long file costs input on every step. They are given to our engine and to a review; the user's own coding tools (§20) read these files themselves. They sit under a heading that says they are the project's text, not the user's words, and can allow nothing.
+- **Formatting.** After a job that changed files and ended well, the engine looks for the project's own formatter: **Biome** (a `biome.json`, listed in `package.json` and installed), **Prettier** (listed in `package.json` and installed), **Ruff** (`ruff.toml` or `[tool.ruff]`), **Black** (`[tool.black]`) and **gofmt** (`go.mod`). It builds one command for the changed files only (at most 60), each file's name between quotes, and the command is asked through the shell rules as `code_command`. Not allowed: nothing runs and the job's answer says so. The coding session is told with its next request which files were rewritten. A review and a plan format nothing. Not covered yet: Rust, and formatters a project runs only through its own script.
+- **Checked by** `test/code-settings.test.ts` (15 tests) and a fifth contract test against the real OpenCode 1.19.6: a session takes a job at 1,048,576 tokens, then one at 8,192, and the instructions reach the model. **Not seen with a real model:** that spends credits, so it waits for the owner.

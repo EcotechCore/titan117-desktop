@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 7, after: the coding agent's settings (decisions §109, batch 1)
+
+The owner asked whether we have a really good coding agent, and accepted a plan of seven batches ("Record and start"). Decision 109 is copied from web; batch 1 is built.
+
+- **Context size (§109.1):** a coding job is told its model's real context, from the same source as the chat's compaction (`src/engine/context-limit.ts`, used by `runtime.ts` and `lib/code/service.ts`). OpenCode gets one model entry per size (ten, 8,192 to 2,000,000) and each job names the largest that fits; before, every model was 128,000 in and 16,000 out.
+- **Effort (§109.2):** the chat's effort goes with every model step of a coding job.
+- **Project instructions (§109.3):** `AGENTS.md` and `CLAUDE.md` at the project's root and in the folder worked on, read by us (`lib/code/instructions.ts`): cut at 16,000 characters a file and 24,000 together, keys hidden, only inside the allowed folders, a link out of the project skipped. OpenCode's own project config stays off.
+- **Formatting (§109.4):** after a job that changed files, the project's own Biome, Prettier, Ruff, Black or gofmt on those files only (`lib/code/format.ts`), as one command asked through the shell rules; the coding session is told what was rewritten. OpenCode's formatter stays off.
+- **Tests:** 15 new (`test/code-settings.test.ts`); 2,047 pass, 5 skipped (the contract tests, run apart). The contract tests against the real OpenCode 1.19.6 pass with a fifth: a session at 1,048,576 tokens, then at 8,192, with the instructions reaching the model. Typecheck and lint pass.
+- **Not done:** no run with a real model (it spends credits; on the owner's checklist). The built app wasn't opened: nothing in the window changed. Batches 2 to 7 are not built.
+- **Now / Next step:** the owner's five choices in §109; then batch 2 (the web, questions, MCP servers and skills inside a coding job), with undo, agents together, the split view and the benchmark on their own tracks.
+
 ### 22 Dec 2026 · CI: a fixed `domutils` for a new high advisory (guardrails §11)
 
 - CI's audit failed on GHSA-42h4-gpjh-8xhf (high, very large pages make `domutils` use too much CPU), new since the last merge and not from this branch's changes. `domutils` comes in through linkedom, which reads web pages, so it is fixed rather than accepted: an override to 4.1.2 in `pnpm-workspace.yaml`.
