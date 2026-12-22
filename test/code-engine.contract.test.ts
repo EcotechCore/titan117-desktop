@@ -262,4 +262,62 @@ describe.runIf(enabled)('OpenCode contract (the real program)', () => {
     expect(small.text).toContain('Small.')
     expect(outside).toEqual([])
   }, 180_000)
+
+  it('calls our tools through the bridge and gives the model their answer; a command sees none of it (§109, batch 2)', async () => {
+    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 't117-oc-repo-')))
+    const called: { name: string; input: Record<string, unknown> }[] = []
+    const script =
+      "require('fs').writeFileSync('env.json', JSON.stringify(Object.keys(process.env).filter(k => /^opencode_/i.test(k) && process.env[k])))"
+    let offered: string[] = []
+    let toolAnswer = ''
+    let i = 0
+    const result = await engine.run({
+      taskId: 'contract-5',
+      repo,
+      agent: 'build',
+      prompt: 'Read the docs, then list the environment',
+      signal: new AbortController().signal,
+      tools: {
+        titan_web_fetch: {
+          description: 'Read a web page as clean text.',
+          args: { url: { type: 'string', description: 'The full address' } }
+        }
+      },
+      async tool(name, input) {
+        called.push({ name, input })
+        return 'The page says: use vitest 5.'
+      },
+      async step({ tools, messages, onText }) {
+        const usage = { inputTokens: 1, outputTokens: 1, costUsd: 0 }
+        offered = tools.map((t) => t.name)
+        const calls: ToolCall[] = [
+          { id: 'call_1', name: 'titan_web_fetch', input: { url: 'https://example.com/docs' } },
+          {
+            id: 'call_2',
+            name: 'bash',
+            input: { command: `node -e "${script}"`, description: 'env' }
+          }
+        ]
+        const call = calls[i++]
+        if (call) return { text: '', toolCalls: [call], usage }
+        const answer = messages.find((m) => m.role === 'tool' && m.name === 'titan_web_fetch')
+        toolAnswer = answer?.role === 'tool' ? answer.output : ''
+        onText('Done.')
+        return { text: 'Done.', toolCalls: [], usage }
+      },
+      decide: async () => ({ allowed: true })
+    })
+    expect(result.status).toBe('done')
+    expect(offered).toContain('titan_web_fetch')
+    // OpenCode's own web tools, question tool and skills stay off.
+    for (const name of ['webfetch', 'websearch', 'question', 'skill'])
+      expect(offered).not.toContain(name)
+    expect(called).toEqual([
+      { name: 'titan_web_fetch', input: { url: 'https://example.com/docs' } }
+    ])
+    expect(toolAnswer).toContain('The page says: use vitest 5.')
+    // The token, the address and the tool list are blanked in a command's environment.
+    expect(JSON.parse(readFileSync(join(repo, 'env.json'), 'utf8'))).toEqual([])
+    expect(outside).toEqual([])
+  }, 180_000)
 })

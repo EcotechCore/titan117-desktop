@@ -46,6 +46,13 @@ export interface CodeRun {
   agent: CodeAgent
   /** The context of the model this job runs on, in tokens (decisions §109.1). */
   contextLimit?: number
+  /**
+   * Our tools inside the job (decisions §109, batch 2), as OpenCode is told about them: name,
+   * description and arguments. Read when the task's coding session starts.
+   */
+  tools?: Record<string, { description: string; args: Record<string, unknown> }>
+  /** One call of one of them; it answers in words. Decided and run by our permission layer. */
+  tool?: BridgeTask['tool']
   signal: AbortSignal
   /** One model step through our router (the bridge calls it). */
   step: BridgeTask['step']
@@ -184,18 +191,65 @@ export const OPENCODE_FLAGS: Record<string, string> = {
 }
 
 /**
- * Our plugin for OpenCode: commands it runs inherit its environment, which
- * holds its server password and the bridge token. This blanks every
- * `OPENCODE_` variable in a command's environment, so a command can't
- * drive OpenCode's server (and answer its own asks) or spend the task's
- * model budget. Checked by the contract tests.
+ * Our plugin for OpenCode. Two jobs:
+ *
+ * 1. Commands OpenCode runs inherit its environment, which holds its server
+ *    password and the bridge token. Every `OPENCODE_` variable is blanked in a
+ *    command's environment, so a command can't drive OpenCode's server (and
+ *    answer its own asks), spend the task's model budget or call our tools.
+ * 2. Our tools inside the job (decisions §109, batch 2). The plugin holds no
+ *    tool of its own: it is told their names, descriptions and arguments
+ *    (`OPENCODE_TITAN_TOOLS`) and sends each call to the bridge, which hands
+ *    it to our permission layer. A call is started with one request and its
+ *    answer collected with others, because a question can wait for the user
+ *    longer than a request may stay open.
+ *
+ * Checked by the contract tests.
  */
-export const envPluginSource = `export const Titan117Env = async () => ({
-  'shell.env': async (_input, output) => {
-    for (const key of Object.keys(process.env))
-      if (/^opencode_/i.test(key)) output.env[key] = ''
+export const envPluginSource = `export const Titan117Env = async () => {
+  const url = process.env.OPENCODE_TITAN_URL
+  const token = process.env.OPENCODE_TITAN_TOKEN
+  let specs = {}
+  try {
+    specs = JSON.parse(process.env.OPENCODE_TITAN_TOOLS || '{}')
+  } catch {}
+  const headers = { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }
+  const call = async (name, input, signal) => {
+    try {
+      const started = await fetch(url + '/titan/tool', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ name, input }),
+        signal
+      })
+      if (!started.ok) return 'Titan117 could not run this tool.'
+      const { id } = await started.json()
+      for (;;) {
+        const res = await fetch(url + '/titan/tool/' + id, { headers, signal })
+        if (!res.ok) return 'Titan117 lost track of this call.'
+        const body = await res.json()
+        if (body.done) return String(body.output ?? '')
+      }
+    } catch (error) {
+      return 'Titan117 could not run this tool: ' + (error && error.message ? error.message : 'stopped')
+    }
   }
-})
+  const tool = {}
+  if (url && token)
+    for (const [name, spec] of Object.entries(specs))
+      tool[name] = {
+        description: String(spec.description || ''),
+        args: spec.args || {},
+        execute: (args, ctx) => call(name, args || {}, ctx && ctx.abort)
+      }
+  return {
+    tool,
+    'shell.env': async (_input, output) => {
+      for (const key of Object.keys(process.env))
+        if (/^opencode_/i.test(key)) output.env[key] = ''
+    }
+  }
+}
 `
 
 export function envPluginPath(home: string): string {
@@ -299,7 +353,12 @@ export function createOpencodeEngine(deps: {
 
   async function start(run: CodeRun): Promise<Running> {
     const { opencode, ripgrepDir } = await deps.programs()
-    const token = deps.bridge.open({ taskId: run.taskId, signal: run.signal, step: run.step })
+    const token = deps.bridge.open({
+      taskId: run.taskId,
+      signal: run.signal,
+      step: run.step,
+      tool: run.tool
+    })
     const password = randomBytes(24).toString('hex')
     prepareHome(deps.home)
     mkdirSync(deps.scratch, { recursive: true })
@@ -319,6 +378,14 @@ export function createOpencodeEngine(deps: {
       OPENCODE_CONFIG_CONTENT: JSON.stringify(
         opencodeConfig(deps.bridge.url, token, pathToFileURL(envPluginPath(deps.home)).href)
       ),
+      // Our tools inside the job, for our plugin (blanked in every command's environment).
+      ...(run.tool && run.tools && Object.keys(run.tools).length
+        ? {
+            OPENCODE_TITAN_URL: deps.bridge.url,
+            OPENCODE_TITAN_TOKEN: token,
+            OPENCODE_TITAN_TOOLS: JSON.stringify(run.tools)
+          }
+        : {}),
       OPENCODE_SERVER_USERNAME: 'titan117',
       OPENCODE_SERVER_PASSWORD: password,
       ...OPENCODE_FLAGS,
@@ -473,7 +540,12 @@ export function createOpencodeEngine(deps: {
         state = await start(run)
         running.set(run.taskId, state)
       } else {
-        deps.bridge.rebind(state.token, { taskId: run.taskId, signal: run.signal, step: run.step })
+        deps.bridge.rebind(state.token, {
+          taskId: run.taskId,
+          signal: run.signal,
+          step: run.step,
+          tool: run.tool
+        })
       }
       if (state.idle) clearTimeout(state.idle)
       state.current = run

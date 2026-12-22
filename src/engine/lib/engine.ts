@@ -118,6 +118,7 @@ import { createStepRecords } from '../learn/step-record'
 import { RecipeError } from '../learn/recipe'
 import { DEFAULT_AWAKE, isAwakeMode, type AwakeMode } from '../../shared/awake'
 import { CREDITS_PER_USD, type Recipe, type TakeoverMode, type Task } from '../../shared/protocol'
+import { createCodeExtras } from './code/extras'
 import { createCodeService } from './code/service'
 import { GitError, gitChangedFiles, gitDiff, gitStatus } from './git'
 import { startApprovalServer } from './code/approval-mcp'
@@ -1222,6 +1223,18 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     log,
     memory,
     ownTools,
+    // Our tools inside a coding job (decisions §109, batch 2): each call is the agent's own
+    // tool, through the permission layer.
+    extras: createCodeExtras({
+      tools,
+      skills,
+      agentOf(taskId) {
+        const task = store.getTask(taskId)
+        const def = task ? agents.get(task.agent) : null
+        return task && def ? { def, isPart: !!task.parentId } : null
+      },
+      execute: (call, ctx) => permissions.execute(call, ctx)
+    }),
     // The formatter after a coding job (decisions §109.4), already decided on like any command.
     runCommand: (ctx, command, cwd) =>
       createShell({

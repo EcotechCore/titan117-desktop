@@ -26,6 +26,7 @@ import { projectScope, type MemoryStore } from '../../memory'
 import { projectRootOf } from '../git'
 import type { ShellResult } from '../shell'
 import { assessAsk, type EngineAsk } from './assess'
+import { CODE_TOOLS, type CodeExtras } from './extras'
 import { planFormat } from './format'
 import { projectInstructions } from './instructions'
 import { OWN_TOOLS, type OwnToolId, type OwnTools } from './own-tools'
@@ -87,6 +88,8 @@ export function createCodeService(deps: {
    * Called only after the command was decided on like any other. Without it, nothing is formatted.
    */
   runCommand?(ctx: CallContext, command: string, cwd: string): Promise<ShellResult>
+  /** Our tools inside a coding job (decisions §109, batch 2). Without it, the job has none. */
+  extras?: CodeExtras
 }): CodeService {
   const { store, permissions } = deps
   /** What the formatter rewrote after a task's last job: told to the coding session with its next request. */
@@ -131,7 +134,12 @@ export function createCodeService(deps: {
       // own coding tools read these files themselves.
       const own = await projectInstructions(policy, [...new Set([root, repo])])
       if (own) permissions.sawPrivate(ctx.taskId, own.text, 'the project’s instructions', true)
-      const system = [memoryText, own?.text].filter(Boolean).join('\n\n') || undefined
+      // Our tools inside the job (decisions §109, batch 2): the ones this task's agent may use.
+      const offered = deps.extras?.offered(ctx.taskId) ?? []
+      const system =
+        [memoryText, own?.text, deps.extras?.system(ctx.taskId, offered)]
+          .filter(Boolean)
+          .join('\n\n') || undefined
       let seenToolMessages = 0
 
       // Every ask, from our engine or the user's own tool, is decided by the same rules.
@@ -231,6 +239,19 @@ export function createCodeService(deps: {
         agent: job.mode,
         // The real context of the model the job runs on (decisions §109.1).
         contextLimit: await contextLimitOf(deps.router, modelOf()),
+        ...(deps.extras && offered.length
+          ? {
+              tools: Object.fromEntries(offered.map((id) => [id, CODE_TOOLS[id]])),
+              async tool(name, input, signal) {
+                const answer = await deps.extras!.call({ ...ctx, signal }, name, input, {
+                  readOnly: job.readOnly
+                })
+                // What the tool itself spent (a web search) counts against the job's budget.
+                meter.addCost(answer.costUsd)
+                return answer.text
+              }
+            }
+          : {}),
         signal: ctx.signal,
         onEvent,
         async step({ system, messages, tools, signal, onText }) {
@@ -246,9 +267,12 @@ export function createCodeService(deps: {
           if (daily) return { refused: daily }
 
           // What the engine read (files, command output) is private: it may not leave in a web request.
+          // Our own tools' answers were judged by the permission layer when they ran: a web page
+          // isn't private (an address from a search must stay usable), a connector's answer is.
           const toolMessages = messages.filter((m) => m.role === 'tool')
           for (const m of toolMessages.slice(seenToolMessages))
-            if (m.role === 'tool') permissions.sawPrivate(ctx.taskId, m.output, 'the coding engine')
+            if (m.role === 'tool' && !(m.name in CODE_TOOLS))
+              permissions.sawPrivate(ctx.taskId, m.output, 'the coding engine')
           seenToolMessages = toolMessages.length
 
           const effort = effortOf()
