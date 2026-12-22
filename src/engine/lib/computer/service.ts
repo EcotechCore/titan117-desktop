@@ -131,16 +131,19 @@ export interface TaskSays {
   heard?(): string | undefined
 }
 
-/** A task goes on by itself this long after the user's own mouse and keyboard went quiet (decisions §99). */
-export const RESUME_AFTER_MS = 3000
+/**
+ * A task goes on by itself this long after the user's own mouse and keyboard went quiet
+ * (decisions §99; 1.5 seconds since §105.8, it was 3). The words below say the same number.
+ */
+export const RESUME_AFTER_MS = 1500
 /** How often the helper is asked whether they are quiet yet. */
 const IDLE_POLL_MS = 250
 /** In the activity log, each time. */
 export const TOOK_OVER_LOG =
-  'You used the mouse or keyboard in a window Titan was using, so it paused. It went on by itself after 3 seconds without them'
+  'You used the mouse or keyboard in a window Titan was using, so it paused. It went on by itself after 1.5 seconds without them'
 /** On the bar while the task waits for a one-window app the user is using. */
 export const waitingFor = (app: string): string =>
-  `Waiting for ${app}: Titan takes it when you haven’t used it for 3 s`
+  `Waiting for ${app}: Titan takes it when you haven’t used it for 1.5 s`
 
 /** What the plan card says after the steps and the apps (decisions §91.3). */
 export const PLAN_COVERS =
@@ -152,10 +155,10 @@ export const PLAN_WORKS_BESIDE =
   'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
 /** Said instead when the mouse and keyboard are taken without asking (decisions §99). */
 export const PLAN_WORKS_BESIDE_FREE =
-  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and goes on by itself 3 seconds after you stop. It takes your mouse and keyboard when a step needs them. Press Esc twice to stop it.'
+  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and goes on by itself 1.5 seconds after you stop. It takes your mouse and keyboard when a step needs them. Press Esc twice to stop it.'
 /** Said instead of WAITS_FOR_YOU_LINE then. */
 export const WAITS_FOR_QUIET_LINE =
-  'You are using it and it has one window only, so Titan waits until you have left it alone for 3 seconds.'
+  'You are using it and it has one window only, so Titan waits until you have left it alone for 1.5 seconds.'
 /** On the plan card, of an app the user is using that can open a second window (decisions §92.2). */
 export const OWN_WINDOW_LINE =
   'You are using it, so Titan opens a window of its own and leaves yours alone.'
@@ -1920,11 +1923,11 @@ export function createComputerHost(deps: {
         app.shared = 'wait'
         if (handsFree() && idleKnown) {
           // No card (decisions §99): Titan waits until the user has left the app alone for
-          // 3 seconds, saying so on the bar and on the screen, then uses it.
+          // 1.5 seconds, saying so on the bar and on the screen, then uses it.
           const quietFor = deps.resumeAfterMs ?? RESUME_AFTER_MS
           const words = waitingFor(app.name)
           says?.log?.(
-            `You are using ${app.name}, which has one window only: Titan waits until you haven’t used it for 3 seconds`
+            `You are using ${app.name}, which has one window only: Titan waits until you haven’t used it for 1.5 seconds`
           )
           await h.call('bar', { text: words }).catch(() => undefined)
           companion.paused(true, words)
@@ -1951,7 +1954,7 @@ export function createComputerHost(deps: {
               await h.call('bar', { text: barText(session) }).catch(() => undefined)
           }
           await h.call('own-window', { path, on: false })
-          says?.log?.(`You left ${app.name} alone for 3 seconds, so Titan took it for this task`)
+          says?.log?.(`You left ${app.name} alone for 1.5 seconds, so Titan took it for this task`)
           return
         }
         const yes = await card(

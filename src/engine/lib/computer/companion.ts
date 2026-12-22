@@ -22,7 +22,7 @@ export const ERROR_SHOWS_MS = 6000
 export const PAUSED_FOR_CARD = 'Waiting for your answer in Titan117'
 export const PAUSED_TOOK_OVER = 'Paused: you took over. Answer on the bar or in Titan117'
 /** Said instead while the task goes on by itself once the user's hands are off (decisions §99). */
-export const PAUSED_CONTINUING = 'Paused, continuing in 3 s… (Esc twice to stop)'
+export const PAUSED_CONTINUING = 'Paused, continuing in 1.5 s… (Esc twice to stop)'
 export const ENDED_IN_ERROR = 'Something went wrong, so Titan stopped. The task says what.'
 
 export interface CompanionShow {

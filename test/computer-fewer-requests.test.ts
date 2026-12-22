@@ -7,7 +7,15 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ChatMessage } from '../src/shared/protocol'
 import { DEFAULT_PROTECTIONS } from '../src/shared/protections'
+import { PAUSED_CONTINUING } from '../src/engine/lib/computer/companion'
 import { LINES_RULES } from '../src/engine/lib/computer/lines'
+import {
+  PLAN_WORKS_BESIDE_FREE,
+  RESUME_AFTER_MS,
+  TOOK_OVER_LOG,
+  waitingFor,
+  WAITS_FOR_QUIET_LINE
+} from '../src/engine/lib/computer/service'
 import { KEPT_LISTS, OLD_LIST_NOTE, withLatestLists } from '../src/engine/runtime'
 import { wrapUntrusted } from '../src/engine/untrusted'
 import { fakeBrowser, fakeComputer, someWindows, type FakeComputer } from './fakes'
@@ -196,6 +204,22 @@ describe('fewer model requests in a computer-use task (decisions §105)', () => 
   it('tells the model when a reply of lines may end with done', () => {
     expect(LINES_RULES).toMatch(/end the same reply with done/)
     expect(LINES_RULES).toMatch(/a line that fails stops the reply before done/)
+  })
+})
+
+describe('a task goes on 1.5 seconds after the user lets go (decisions §105.8)', () => {
+  it('waits 1.5 seconds, and says that number wherever it says one', () => {
+    expect(RESUME_AFTER_MS).toBe(1500)
+    for (const words of [
+      TOOK_OVER_LOG,
+      waitingFor('Notes'),
+      PLAN_WORKS_BESIDE_FREE,
+      WAITS_FOR_QUIET_LINE,
+      PAUSED_CONTINUING
+    ]) {
+      expect(words).toMatch(/1\.5 s/)
+      expect(words).not.toMatch(/\b3 s/)
+    }
   })
 })
 

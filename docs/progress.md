@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use goes on 1.5 seconds after the user lets go (decisions §105.8)
+
+- `RESUME_AFTER_MS` is 1,500 (was 3,000): a paused task goes on, and a one-window app the user was using is taken, after 1.5 s without their mouse and keyboard. The bar, the companion, the plan card, the activity log and Settings → Protections say 1.5. Input still pauses at once; Esc twice and Stop are unchanged.
+- **The refused click of the 19 Dec run** ("the user took over") did not happen again: two real runs with the test app in front (`TITAN_BENCH_FRONT=1`) had no refusal and ended right in 7.3 and 8.9 s. Left as not reproduced.
+- Checks: typecheck, lint; `pnpm test` 1,952 pass (one new test: the number and every sentence that states it).
+
 ### 22 Dec 2026 · Phase 13: computer use, shorter waits in the helper (decisions §105.4, §105.7)
 
 - **What the probe showed:** Sonnet answers with tool calls, not lines, so every acting reply was followed by a request only to look. And in the helper: finding a numbered control again took about 200 ms, twice an action; a press whose effect was too small to see waited 1.3 s; a button that opens a dialog waited 3 s; after a field was filled the next frame waited for a change that had already been seen.
