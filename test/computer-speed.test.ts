@@ -687,6 +687,8 @@ describe('lines through the whole engine (decisions §90.6)', () => {
     }[]
     expect(activity.filter((a) => a.kind === 'tool').map((a) => a.tool)).toEqual([
       'computer_plan',
+      // The screen right after the plan (decisions §105), then the model's own `screenshot`.
+      'computer_look',
       'computer_look',
       'computer_click',
       'computer_type',
@@ -747,12 +749,12 @@ describe('lines through the whole engine (decisions §90.6)', () => {
     expect(last).toMatch(/key delete.*not run/)
   })
 
-  it('refuses #N when no list was read, and runs nothing after it', async () => {
-    const t = await run(['click #2\nkey ctrl+s\n', 'Stopped.'])
+  it('refuses #N that isn’t in the last list, and runs nothing after it', async () => {
+    const t = await run(['click #99\nkey ctrl+s\n', 'Stopped.'])
     expect(t.computer.actions).toEqual([])
     const click = toolMessages(t.taskId).find((m) => m.name === 'computer_click')!
     expect(click.isError).toBe(true)
-    expect(click.output).toMatch(/no control #2 in the last list/)
+    expect(click.output).toMatch(/no control #99 in the last list/)
   })
 
   it('runs no line before the plan is approved, and none of a reply that mixes words and lines', async () => {

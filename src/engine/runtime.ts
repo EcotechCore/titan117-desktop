@@ -228,7 +228,7 @@ export function systemParts(
     )
   if (context.desktop)
     lines.push(
-      'The user spoke this task with the talk key, at their laptop: it is about their own desktop apps. Do it with computer use (computer_apps, then computer_plan, then the steps). “The browser” here means the browser installed on their laptop, never browser_open. A plain question that needs no app is simply answered.'
+      'The user spoke this task with the talk key, at their laptop: it is about their own desktop apps. Do it with computer use: the open apps are listed for you before your first step, so begin with computer_plan, then do the steps. “The browser” here means the browser installed on their laptop, never browser_open. A plain question that needs no app is simply answered.'
     )
   if (context.research) lines.push('', RESEARCH_RULES)
   if (context.team?.length)
@@ -452,6 +452,36 @@ export function forModel(messages: ChatMessage[]): ChatMessage[] {
       ? { role: 'assistant', text: '(The user was shown the results above.)' }
       : m
   )
+}
+
+/** The tools whose answer is a numbered list of a window's controls. */
+const LIST_TOOLS: ReadonlySet<string> = new Set([
+  'computer_look',
+  'computer_controls',
+  'computer_find'
+])
+/** How many of the latest lists of controls a model is still given. */
+export const KEPT_LISTS = 2
+export const OLD_LIST_NOTE =
+  "[An older list of the window's controls was here. Its numbers no longer work: use the latest list.]"
+
+/**
+ * Only the latest lists of controls go to the model (as only the latest pictures do,
+ * decisions §89.7): an older list is up to 250 lines whose numbers no longer work. What the
+ * engine itself said before the list (which lines ran) is kept.
+ */
+export function withLatestLists(messages: ChatMessage[], keep = KEPT_LISTS): ChatMessage[] {
+  let seen = 0
+  const out = [...messages]
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i]
+    if (m.role !== 'tool' || m.isError || !LIST_TOOLS.has(m.name)) continue
+    if (++seen <= keep) continue
+    const at = m.output.indexOf('<<UNTRUSTED-DATA ')
+    if (at < 0 || m.output.length - at < 400) continue
+    out[i] = { ...m, output: `${m.output.slice(0, at)}${OLD_LIST_NOTE}` }
+  }
+  return out
 }
 
 /** The "model" of a task that ran without one (a scheduled replay). */
@@ -722,6 +752,8 @@ export function createRuntime(deps: {
     // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
     const guide = store.getTask(taskId)?.mode === 'guide'
     let guideLooked = false
+    /** The open apps were listed for this run before its first step (decisions §105). */
+    let appsListed = false
     let guideTurns = 0
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const kind = rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
@@ -1293,9 +1325,35 @@ export function createRuntime(deps: {
           store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
           answerCall(look, seen)
         }
-        const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
-
         const choice = choiceFor(route.source === 'local')
+        if (desktop && !appsListed) {
+          // A desktop task starts with the open apps already listed (decisions §105): the
+          // model's first step is the plan, not a call to ask what is open. The same call,
+          // through the permission layer, with its answer marked as data like any other.
+          appsListed = true
+          const sofar = store.listMessages(taskId).map((m) => m.message)
+          if (
+            sofar[sofar.length - 1]?.role === 'user' &&
+            choice.specs(forModel(sofar)).some((t) => t.name === 'computer_apps')
+          ) {
+            const apps: ToolCall = {
+              id: `apps_${randomUUID().replace(/-/g, '')}`,
+              name: 'computer_apps',
+              input: {}
+            }
+            const listed = await executeCall(apps, usedModel)
+            if (signal.aborted) return finish('stopped', 'You stopped this task.')
+            // A list that couldn't be read is left out: the model asks, and is told why.
+            if (listed.status === 'done') {
+              store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [apps] })
+              answerCall(apps, listed)
+            }
+          }
+        }
+        const messages: ChatMessage[] = withLatestLists(
+          forModel(store.listMessages(taskId).map((m) => m.message))
+        )
+
         const off = deps.protections?.()
         const system = systemParts(foldersOf(taskId), {
           ...context,
@@ -1568,6 +1626,8 @@ export function createRuntime(deps: {
         const repliedAt = Date.now()
         /** The desktop helper can't be used at all: the one sentence that says so (decisions §99). */
         let noDesktop: string | null = null
+        /** The plan was approved in this reply and nothing after it looked at the screen. */
+        let planned = false
         for (const call of result.toolCalls) {
           loop ??= meter.onToolCall(call)
           if (loop) {
@@ -1625,6 +1685,23 @@ export function createRuntime(deps: {
             noDesktop ??= cantUseDesktop(outcome.output)
           }
           answerCall(call, outcome)
+          if (call.name === 'computer_plan')
+            planned = outcome.status === 'done' && !permissions.computerPreviewing(taskId)
+          else if (call.name.startsWith('computer_')) planned = false
+        }
+        if (planned && !loop && !signal.aborted && !guide) {
+          // The plan's answer comes with the screen and its numbered controls (decisions
+          // §105), so the next step can act instead of asking to look. A look like any other.
+          const look: ToolCall = {
+            id: `look_${randomUUID().replace(/-/g, '')}`,
+            name: 'computer_look',
+            input: {}
+          }
+          const seen = await executeCall(look, usedModel)
+          if (seen.status === 'done') {
+            store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
+            answerCall(look, seen)
+          }
         }
         // The reply is over: nothing it held stays held (decisions §100.11).
         if (computerOutcomes.length) await permissions.computerLetGo(taskId)

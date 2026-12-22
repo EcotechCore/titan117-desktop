@@ -568,7 +568,8 @@ export const LINES_RULES = [
   '  done "what you did"          (the task is finished)',
   'Prefer #N over points: it is exact. A control that changed since the list was read is refused; read the new list and try again. When the control you want has no number, find "its name" first; when find finds nothing, inspect the area, then use a point.',
   'If a line is refused or fails, or the user is asked something, the lines after it are not run and you are told which ran. A line that is not exactly one of the commands stops the turn.',
-  'To say something to the user, or when you are finished, write a plain answer with no command lines (or done "…").'
+  'To say something to the user, or when you are finished, write a plain answer with no command lines (or done "…").',
+  'When your lines finish the task and each one says by itself that it worked (a field filled, a button pressed), end the same reply with done "what you did": a line that fails stops the reply before done, so done is reached only when every line before it worked. When you need to see the result to answer, leave done out and you are shown the screen.'
 ].join('\n')
 
 /** How a task's model is told to work in desktop apps: by lines, or by tool calls only. */

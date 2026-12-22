@@ -377,7 +377,9 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     t.go()
     await idle(t.taskId)
     expect(t.computer.actions).toEqual([])
-    const outputs = toolOutputs(t.taskId).filter((m) => m.name !== 'computer_plan')
+    const outputs = toolOutputs(t.taskId).filter(
+      (m) => m.name !== 'computer_plan' && m.name !== 'computer_look'
+    )
     expect(outputs).toHaveLength(4)
     expect(outputs.every((m) => m.isError)).toBe(true)
   })

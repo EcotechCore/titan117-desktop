@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use, fewer model requests (decisions §105, items 3–6)
+
+- **The open apps before the first step (§105.3):** a desktop task (the talk key or the computer-use start) begins with the `computer_apps` call already made by the engine, through the permission layer, its answer marked as data. Not for a task that only names an app in its words, and left out when the list can't be read.
+- **The screen with the plan's answer (§105.4):** after an approved `computer_plan` the engine looks once (`computer_look`), unless the model looked in the same reply or "Show me first" is previewing.
+- **`done` in the same reply (§105.5):** the lines' rules now say when a reply may end with `done`. Nothing changed in how lines run: a failed line already stopped the reply before it.
+- **Only the latest two lists of controls are sent again (§105.6):** `withLatestLists` in `runtime.ts`; an older list becomes one line. What is stored is unchanged.
+- **Checks:** typecheck and lint pass; `pnpm test` 1,946 pass; `pnpm bench:computer` passes. New tests in `test/computer-fewer-requests.test.ts` (12); four older tests now expect the look after the plan.
+- **Measured** (Sonnet 5.5, `test/live/results/computer-bench-stage1-2026-12-22.md`; the run was stopped before the list task, so four tasks of five, all 12 runs right): reading 5.6 s → 3.3 s and 4 → 2 requests; the first action 1–1.5 s sooner on every task; filling two fields 10.2 s → 10.5 s (4 requests where 2 were expected: the model doesn't write `done` yet and one request isn't explained); the form task 23.7 s → 38.4 s, its three runs spread from 27 to 48 s as the model works the drop-down by trial, which is item 9's ground, not this change's.
+
 ### 22 Dec 2026 · Phase 13: a benchmark of computer use with a real model
 
 - **`pnpm bench:computer:live`** (`test/live/computer-bench.live.ts`): five fixed tasks in a test app built from `test/live/fixtures/BenchDesk.cs` (read the status line; fill two fields and save; a form with a drop-down and a tick box; a second window; an item far down a list), each run three times with a real model, the real helper and the app's default protections, and checked by what the app wrote. Per task it reports the whole time, the time to the first action, the model requests and the time inside them, tokens, cost, actions against the fewest needed, refusals, pauses and the timing log's six clocks. It stops at a spend limit (`TITAN_BENCH_MAX_USD`, checked before each run).

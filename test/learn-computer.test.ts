@@ -112,13 +112,15 @@ describe('the step record (decisions §101.2)', () => {
     const steps = JSON.parse(String(row.steps_json)) as RecordedStep[]
     expect(steps.map((s) => s.tool)).toEqual([
       'computer_plan',
+      // The screen shown with the plan's answer (decisions §105).
+      'computer_look',
       'computer_controls',
       'computer_type',
       'computer_click'
     ])
     // A desktop step names its app and its control: the name and the kind, never the value.
-    expect(steps[2].control).toMatchObject({ app: NOTES, name: 'Text', kind: 'Edit' })
-    expect(steps[3].control).toMatchObject({ app: NOTES, name: 'Save', kind: 'Button' })
+    expect(steps[3].control).toMatchObject({ app: NOTES, name: 'Text', kind: 'Edit' })
+    expect(steps[4].control).toMatchObject({ app: NOTES, name: 'Save', kind: 'Button' })
     expect(JSON.parse(String(row.end_json))).toEqual([{ path: NOTES.path, title: 'Notes' }])
     // The notes taken while it ran are gone once the record is written.
     const notes = engine!.parts.db.prepare('select count(*) as n from step_notes').get()
