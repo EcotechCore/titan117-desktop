@@ -193,11 +193,36 @@ describe('the record the notes are written from', () => {
     expect(record).toMatch(/USER:\nread it/)
     expect(record).toMatch(/\[called read_file \{"path":"a\.txt"\}\]/)
     expect(record).toMatch(/TOOL ANSWER \(read_file\):/)
-    expect(record).toMatch(/characters left out/)
+    // Said so the writer doesn't take a shortened answer for one the assistant never saw.
+    expect(record).toMatch(/characters left out of this record.*the assistant saw all of it/)
     expect(record.length).toBeLessThan(5000)
     // What came from outside is still marked as data, start and end.
     expect(record.match(/<<UNTRUSTED-DATA [0-9a-f]{12}>> \(from big\.txt\)/g)).toHaveLength(1)
     expect(record.match(/<<END-UNTRUSTED-DATA [0-9a-f]{12}>>/g)).toHaveLength(2)
+  })
+
+  it('shows what the assistant made of the last tool answer, without summarising it', () => {
+    const chat = stored([
+      user('read it'),
+      called('a'),
+      answer('a', long(9000)),
+      said('The code word is LAVENDER.'),
+      user('thanks')
+    ])
+    // The cut falls after the tool answer: the assistant's reply to it is kept, and shown.
+    const plan = planCompaction(chat, null, 100, true)!
+    expect(plan.upToSeq).toBe(3)
+    expect(plan.next).toEqual(said('The code word is LAVENDER.'))
+    const record = recordWithin(
+      plan.summarise.map((m) => m.message),
+      null,
+      100_000,
+      plan.next
+    )
+    expect(record).toMatch(/The record ends here[\s\S]*ASSISTANT:\nThe code word is LAVENDER\./)
+    // A part that ends on the assistant's own words needs nothing after it.
+    const whole = stored([user('one'), said(long(9000)), user('two'), said('2')])
+    expect(planCompaction(whole, null, 100, true)!.next).toBeNull()
   })
 
   it('leaves out a free answer and fits in what the model can read', () => {
@@ -209,12 +234,13 @@ describe('the record the notes are written from', () => {
     ]).flat()
     expect(recordWithin(big, null, 1_000_000).length).toBeGreaterThan(60_000)
     expect(recordWithin(big, null, 40_000).length).toBeLessThanOrEqual(40_000)
-    expect(recordWithin(big, null, 2000).length).toBeLessThanOrEqual(2100)
+    expect(recordWithin(big, null, 2000).length).toBeLessThanOrEqual(2200)
   })
 
   it('tells the writer that outside text is data', () => {
     expect(SUMMARY_SYSTEM).toMatch(/UNTRUSTED-DATA/)
     expect(SUMMARY_SYSTEM).toMatch(/not a request of the user/)
+    expect(SUMMARY_SYSTEM).toMatch(/never call it unverified/)
   })
 
   it('refuses empty notes and cuts endless ones', () => {

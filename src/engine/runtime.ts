@@ -843,7 +843,8 @@ export function createRuntime(deps: {
       forModel(plan.summarise.map((m) => m.message)),
       last?.summary ?? null,
       // What the model reads must itself fit: a little over half its context.
-      Math.floor(how.limit * 4 * 0.6)
+      Math.floor(how.limit * 4 * 0.6),
+      plan.next
     )
     const result = await route.provider.turn({
       model: route.model,
