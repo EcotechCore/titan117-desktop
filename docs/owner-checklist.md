@@ -384,6 +384,18 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **Say if you want the real-model test on GPT 6 Luna too** (about $0.05; the run of 15 Nov 2026 had it). Today's is Claude Haiku 5.5 only: `test/live/results/2026-12-22-claude-haiku-5.5.md`, 18 of 18.
 - [ ] **Before release, still open from the look over the agent:** signing the installer, and the production API and update addresses (both empty in `src/main/index.ts`).
 
+## The chat: who wrote each reply, and visuals (22 Dec 2026)
+
+- [ ] **Decisions §108** (a plan you asked for; nothing built). Read it and say go, or what to change.
+- [ ] **Choose:**
+  - a chat's own avatar: its face in the Chats list only, with each reply showing its agent's face (recommended), or it keeps winning inside the chat;
+  - thinking: shown folded (recommended) or not at all;
+  - code colours with Shiki (MIT), loaded only when needed (recommended), or none;
+  - which stage first: A (who wrote it), then `ask_user`, then the parts (recommended).
+- [ ] **Say if you want channels** (several agents answering in one thread by themselves). It isn't in §108 and needs its own decision: who is asked, who pays for each answer, how agents take turns.
+- [ ] **Send the second example again**, as a screenshot: what arrived was the same page twice, then an empty loading box.
+- [ ] **The chat decisions of 19 Dec 2026** (model and effort in the chat, hand-over, agent faces, usage) still have no row in the decisions file; the code calls them "§102", which is now another decision. Say if they should be written as they were built.
+
 ## Automations from the chat (22 Dec 2026)
 
 - [ ] **Decisions §106** (your go-ahead in chat, 22 Dec 2026). Confirm:
