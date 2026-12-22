@@ -602,7 +602,7 @@ describe('the mouse and keyboard, in the desktop service', () => {
   })
 
   describe('the user takes over (was: "Let Titan continue?")', () => {
-    it('pauses at once, and goes on by itself once their hands were off for 3 seconds', async () => {
+    it('pauses at once, and goes on by itself once their hands were off for 1.5 seconds', async () => {
       const t = await beside(true)
       // Their hands are still on it: nothing goes on.
       t.computer.taskIdleMs = 0
@@ -689,12 +689,12 @@ describe('the mouse and keyboard, in the desktop service', () => {
       const computer = fakeComputer(desk())
       computer.background = true
       computer.ownWindows = true
-      // Used a moment ago: within the fake's short "3 seconds".
+      // Used a moment ago: within the fake's short "1.5 seconds".
       computer.usage = [{ hwnd: NOTES, front: true, ago: 5 }]
       return task(computer, handsFree, ['Write a note in Notes'])
     }
 
-    it('waits without a card until they left it alone for 3 seconds, then takes it', async () => {
+    it('waits without a card until they left it alone for 1.5 seconds, then takes it', async () => {
       const t = typing(true)
       t.answers.push(true)
       const planning = t.access.plan('Write a note', ['Notes'])
@@ -707,7 +707,7 @@ describe('the mouse and keyboard, in the desktop service', () => {
       await planning
       expect(t.asked).toHaveLength(1)
       expect(t.computer.theirs.size).toBe(0)
-      expect(t.logged.join('\n')).toMatch(/You left Notes alone for 3 seconds, so Titan took it/)
+      expect(t.logged.join('\n')).toMatch(/You left Notes alone for 1.5 seconds, so Titan took it/)
       // The bar says what it is using again.
       expect(t.computer.bars.at(-1)).not.toBe(waitingFor('Notes'))
     })

@@ -372,6 +372,25 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
 - [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
 
+## Automations from the chat (22 Dec 2026)
+
+- [ ] **Decisions §106** (your go-ahead in chat, 22 Dec 2026). Confirm:
+  - every new schedule's card says what a run costs ("It uses AI, and credits, on every run", or "Free, no AI");
+  - Titan offers a learned task or a recording instead of a paid prompt when one already does it, and **never swaps a schedule by itself**: the free one is a new schedule you approve.
+- [ ] **Try it** on the built app: write "automate …" to Titan and read the card; then schedule a learned task you called right ("run … every Monday at 9") and check its run uses no credits.
+- [ ] **Say if you want the button** on the Automations screen that offers the switch to the learned task once a scheduled run was learned and called right (not built).
+
+## Computer use, faster and easier to follow (22 Dec 2026)
+
+- [ ] **Decisions §105** (your go-ahead in chat, 22 Dec 2026). Confirm the recommended readings:
+  - a task goes on **1.5 s** after you let go of the mouse and keyboard (was 3 s);
+  - a reply may end the task with `done` without looking at the screen once more, when every step before it worked;
+  - the open apps' names and window titles go to the model at the start of a desktop task (talk key or the computer-use start), before it asks.
+  - a message you type while a computer-use task works **counts as any message of yours**: an app it names is used without a card, and a send, post, publish or submit it names is covered by your plan's yes (paying, ordering and deleting still ask);
+  - the model is told to do every step it can already see in one reply (fewer requests; a step that fails still stops the rest).
+- [ ] **Try it** on the built app: a desktop task in an app you use, watch the live steps, type a message while it runs, and choose something from a drop-down.
+- [ ] **The benchmark on cheaper models** (`pnpm bench:computer:live` with `TITAN_BENCH_MODELS`): say whether to spend a few dollars on Haiku 5.5 and GPT 6 Luna, to decide the default model.
+
 ## We don't judge, scan or lock user content (21 Dec 2026)
 
 Decision §102. A policy decision; the draft acceptable-use wording is in the decision section.

@@ -131,16 +131,19 @@ export interface TaskSays {
   heard?(): string | undefined
 }
 
-/** A task goes on by itself this long after the user's own mouse and keyboard went quiet (decisions §99). */
-export const RESUME_AFTER_MS = 3000
+/**
+ * A task goes on by itself this long after the user's own mouse and keyboard went quiet
+ * (decisions §99; 1.5 seconds since §105.8, it was 3). The words below say the same number.
+ */
+export const RESUME_AFTER_MS = 1500
 /** How often the helper is asked whether they are quiet yet. */
 const IDLE_POLL_MS = 250
 /** In the activity log, each time. */
 export const TOOK_OVER_LOG =
-  'You used the mouse or keyboard in a window Titan was using, so it paused. It went on by itself after 3 seconds without them'
+  'You used the mouse or keyboard in a window Titan was using, so it paused. It went on by itself after 1.5 seconds without them'
 /** On the bar while the task waits for a one-window app the user is using. */
 export const waitingFor = (app: string): string =>
-  `Waiting for ${app}: Titan takes it when you haven’t used it for 3 s`
+  `Waiting for ${app}: Titan takes it when you haven’t used it for 1.5 s`
 
 /** What the plan card says after the steps and the apps (decisions §91.3). */
 export const PLAN_COVERS =
@@ -152,10 +155,10 @@ export const PLAN_WORKS_BESIDE =
   'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and asks before it takes your mouse or keyboard. Press Esc twice to stop it.'
 /** Said instead when the mouse and keyboard are taken without asking (decisions §99). */
 export const PLAN_WORKS_BESIDE_FREE =
-  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and goes on by itself 3 seconds after you stop. It takes your mouse and keyboard when a step needs them. Press Esc twice to stop it.'
+  'You can keep working in other apps meanwhile. Titan pauses when you click or type in a window it is using, and goes on by itself 1.5 seconds after you stop. It takes your mouse and keyboard when a step needs them. Press Esc twice to stop it.'
 /** Said instead of WAITS_FOR_YOU_LINE then. */
 export const WAITS_FOR_QUIET_LINE =
-  'You are using it and it has one window only, so Titan waits until you have left it alone for 3 seconds.'
+  'You are using it and it has one window only, so Titan waits until you have left it alone for 1.5 seconds.'
 /** On the plan card, of an app the user is using that can open a second window (decisions §92.2). */
 export const OWN_WINDOW_LINE =
   'You are using it, so Titan opens a window of its own and leaves yours alone.'
@@ -319,6 +322,11 @@ export interface ComputerAccess {
   }): Promise<{ picture: ComputerPicture; note: string }>
   /** Puts the keyboard in a numbered control; never a password field (decisions §100.11). */
   focus(control: number): Promise<string>
+  /**
+   * Chooses an item by its name in a numbered list, tree, table or drop-down (decisions
+   * §105.9). Judged as a click on that item: a name that pays, orders or deletes asks.
+   */
+  select(control: number, item: string): Promise<string>
   /** Controls found by their name in the task's windows, numbered (decisions §100.13). */
   find(what: string): Promise<string>
   /**
@@ -515,6 +523,8 @@ interface Found extends Control {
    * a change in the window's `frame`, or `unseen`: a press that showed nothing.
    */
   effect?: 'state' | 'frame' | 'unseen'
+  /** The item that was chosen, by the name it has (`control-select`). */
+  item?: string
 }
 
 /** What the helper answers to input sent straight to a window (decisions §90.10). */
@@ -1659,7 +1669,7 @@ export function createComputerHost(deps: {
       async function numbered(
         session: Session,
         n: number,
-        cmd: 'control-peek' | 'control-press' | 'control-fill' | 'control-focus',
+        cmd: 'control-peek' | 'control-press' | 'control-fill' | 'control-focus' | 'control-select',
         more: Record<string, unknown> = {}
       ): Promise<Found> {
         const control = Number.isInteger(n) ? session.controls[n - 1] : undefined
@@ -1920,11 +1930,11 @@ export function createComputerHost(deps: {
         app.shared = 'wait'
         if (handsFree() && idleKnown) {
           // No card (decisions §99): Titan waits until the user has left the app alone for
-          // 3 seconds, saying so on the bar and on the screen, then uses it.
+          // 1.5 seconds, saying so on the bar and on the screen, then uses it.
           const quietFor = deps.resumeAfterMs ?? RESUME_AFTER_MS
           const words = waitingFor(app.name)
           says?.log?.(
-            `You are using ${app.name}, which has one window only: Titan waits until you haven’t used it for 3 seconds`
+            `You are using ${app.name}, which has one window only: Titan waits until you haven’t used it for 1.5 seconds`
           )
           await h.call('bar', { text: words }).catch(() => undefined)
           companion.paused(true, words)
@@ -1951,7 +1961,7 @@ export function createComputerHost(deps: {
               await h.call('bar', { text: barText(session) }).catch(() => undefined)
           }
           await h.call('own-window', { path, on: false })
-          says?.log?.(`You left ${app.name} alone for 3 seconds, so Titan took it for this task`)
+          says?.log?.(`You left ${app.name} alone for 1.5 seconds, so Titan took it for this task`)
           return
         }
         const yes = await card(
@@ -2461,6 +2471,14 @@ export function createComputerHost(deps: {
             if (where?.password) throw new PermissionError('A password field is never used.')
             at = where?.at ?? null
             words = `Put the keyboard in ${where?.name || 'that control'}`
+            p.last = at ?? p.last
+            break
+          }
+          case 'select': {
+            const where = spot({ control: args[0] })
+            if (where?.password) throw new PermissionError('A password field is never used.')
+            at = where?.at ?? null
+            words = `Choose ${quote(few(String(args[1] ?? '')))} in ${where?.name || 'that control'}`
             p.last = at ?? p.last
             break
           }
@@ -3317,6 +3335,39 @@ export function createComputerHost(deps: {
           return `Put the keyboard in ${label} in ${app.name}${backNote(session)}`
         },
 
+        async select(n, item) {
+          const session = await ready()
+          const wanted = String(item ?? '').trim()
+          if (!wanted || wanted.length > 200 || /[\r\n]/.test(wanted))
+            throw new PermissionError('Name the item to choose, as the list shows it.')
+          const seen = await numbered(session, n, 'control-peek')
+          const app = await appOf(session, seen.window)
+          if (seen.password)
+            throw new PermissionError('That is a password field. Titan117 never uses one.')
+          session.wentCovered = null
+          // The item is what is judged, as a click on it would be (decisions §105.9): a name
+          // that sends, pays, orders or deletes asks unless the plan's yes covers it.
+          const { final, covered: free } = await judge(
+            { ...seen, name: wanted, type: 'ListItem' },
+            middle(seen, n),
+            app,
+            'Choose',
+            session
+          )
+          const label = seen.name ? quote(seen.name.trim()) : `a ${seen.type.toLowerCase()}`
+          noteControl(session, { ...session.controls[n - 1], ...seen }, app, seen.window)
+          const done = await numbered(session, n, 'control-select', {
+            item: wanted,
+            asked: final && !free,
+            ...(free ? { covered: true } : {})
+          })
+          if (!done.done)
+            throw new PermissionError(
+              `${quote(wanted)} can't be chosen in ${label} that way. Click the control (click #${n}), look, and click the item.`
+            )
+          return `Chose ${quote(String(done.item ?? wanted))} in ${label} in ${app.name}`
+        },
+
         async find(what) {
           const session = await ready()
           const said = await afterPreview(session)
@@ -3675,6 +3726,7 @@ export function createComputerHost(deps: {
         'move',
         'hold',
         'focus',
+        'select',
         'openAddress',
         'openFolder'
       ] as const) {

@@ -75,6 +75,76 @@
   color: var(--muted);
 }
 
+/* The step number, the time and the cost so far (decisions §105.10). */
+.cu-meter {
+  margin-left: auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+/* What Titan did so far, the latest steps first in view (decisions §105.10). */
+.cu-steps {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 2px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.cu-steps li {
+  display: flex;
+  gap: 8px;
+  min-width: 0;
+}
+
+.cu-step-n {
+  flex: none;
+  min-width: 1.4em;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.7;
+}
+
+.cu-step-words {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cu-steps li.is-failed .cu-step-words {
+  color: var(--bad-ink);
+}
+
+/* "All steps" and an error's "Details": quiet text buttons, never black (design.md). */
+.cu-more {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 12px;
+  color: var(--muted);
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.cu-more:hover,
+.cu-more:focus-visible {
+  color: inherit;
+}
+
+.cu-detail p {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--muted);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* What the talk key heard (decisions §99): stays while the task runs. */
 .cu-heard {
   margin-top: 2px;

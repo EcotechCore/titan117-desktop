@@ -334,6 +334,16 @@ namespace Titan117.Computer
         /** Runs something that may open a dialog and not come back until it closes: it isn't waited for. */
         public static bool Soon(ThreadStart work)
         {
+            return Soon(work, null);
+        }
+
+        /**
+         * As `Soon`, and it stops waiting once `shown` holds (decisions §105.7): a press that
+         * opens a dialog doesn't come back until the dialog is closed, and the dialog on the
+         * screen is the press's effect. Asked every 50 ms, after the first 100.
+         */
+        public static bool Soon(ThreadStart work, Func<bool> shown)
+        {
             Exception failed = null;
             ManualResetEvent done = new ManualResetEvent(false);
             Thread t = new Thread(delegate ()
@@ -345,7 +355,20 @@ namespace Titan117.Computer
             t.IsBackground = true;
             t.SetApartmentState(ApartmentState.MTA);
             t.Start();
-            if (done.WaitOne(3000) && failed != null) return false;
+            if (shown == null)
+            {
+                if (done.WaitOne(3000) && failed != null) return false;
+                return true;
+            }
+            if (done.WaitOne(100)) return failed == null;
+            for (int waited = 100; waited < 3000; waited += 50)
+            {
+                bool there = false;
+                try { there = shown(); }
+                catch { }
+                if (there) return true;
+                if (done.WaitOne(50)) return failed == null;
+            }
             return true;
         }
 

@@ -155,6 +155,10 @@ describe('a line of the model’s reply (decisions §90.6)', () => {
       'inspect 1 2 0 5',
       'focus 3',
       'focus #2 now',
+      'select #2',
+      'select #2 March',
+      'select 10 20 "March"',
+      'select #2 "March" "April"',
       '{"name":"computer_click","input":{"control":2}}'
     ])
       expect(parseLine(line).kind, line).toBe('unreadable')
@@ -182,6 +186,14 @@ describe('a line of the model’s reply (decisions §90.6)', () => {
       input: { x: 10, y: 20, w: 300, h: 200 }
     })
     expect(callOf('focus #3')).toEqual({ name: 'computer_focus', input: { control: 3 } })
+    expect(callOf('select #4 "March"')).toEqual({
+      name: 'computer_select',
+      input: { control: 4, item: 'March' }
+    })
+    expect(callOf('choose #4 "Customer 087"')).toEqual({
+      name: 'computer_select',
+      input: { control: 4, item: 'Customer 087' }
+    })
     expect(callOf('open "Notes"')).toEqual({ name: 'computer_open_app', input: { app: 'Notes' } })
     expect(callOf('open "example.com"')).toEqual({
       name: 'computer_open_app',
@@ -687,6 +699,8 @@ describe('lines through the whole engine (decisions §90.6)', () => {
     }[]
     expect(activity.filter((a) => a.kind === 'tool').map((a) => a.tool)).toEqual([
       'computer_plan',
+      // The screen right after the plan (decisions §105), then the model's own `screenshot`.
+      'computer_look',
       'computer_look',
       'computer_click',
       'computer_type',
@@ -747,12 +761,12 @@ describe('lines through the whole engine (decisions §90.6)', () => {
     expect(last).toMatch(/key delete.*not run/)
   })
 
-  it('refuses #N when no list was read, and runs nothing after it', async () => {
-    const t = await run(['click #2\nkey ctrl+s\n', 'Stopped.'])
+  it('refuses #N that isn’t in the last list, and runs nothing after it', async () => {
+    const t = await run(['click #99\nkey ctrl+s\n', 'Stopped.'])
     expect(t.computer.actions).toEqual([])
     const click = toolMessages(t.taskId).find((m) => m.name === 'computer_click')!
     expect(click.isError).toBe(true)
-    expect(click.output).toMatch(/no control #2 in the last list/)
+    expect(click.output).toMatch(/no control #99 in the last list/)
   })
 
   it('runs no line before the plan is approved, and none of a reply that mixes words and lines', async () => {

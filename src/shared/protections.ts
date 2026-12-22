@@ -38,7 +38,7 @@ export interface Protections {
    * Computer use: ask before taking the mouse and keyboard (decisions §99). On: a card
    * before Titan takes them from an app the user is in, a card to go on after the user
    * took over, and a card before a one-window app the user is using. Off: Titan takes them
-   * at once, goes on by itself 3 seconds after the user stops, and waits for that app
+   * at once, goes on by itself 1.5 seconds after the user stops, and waits for that app
    * without a card. A task started from a paired device always asks.
    */
   mouseKeyboard: boolean

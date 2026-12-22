@@ -88,6 +88,7 @@ export const ACT_VERBS = new Set([
   'move',
   'hover',
   'focus',
+  'choose',
   'activate',
   'open',
   'launch',

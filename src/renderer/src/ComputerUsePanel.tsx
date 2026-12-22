@@ -10,6 +10,7 @@ import { Eyes, Icon } from './ui'
 import type { EngineClient } from './engine'
 import {
   computerPanel,
+  STEPS_SHOWN,
   TIMING_COLUMNS,
   timingTable,
   type ComputerPanelView,
@@ -49,6 +50,17 @@ export function ComputerUsePanel({
   // The timing table (§100.9): fetched when opened; while it is open the panel stays.
   const [times, setTimes] = useState<{ taskId: string; table: TimingTable | null } | null>(null)
   const timesOpen = times?.taskId === taskId
+  // All of this turn's steps, or the latest few; and an error's whole text (decisions §105.10, §105.11).
+  const [allSteps, setAllSteps] = useState(false)
+  const [detailOpen, setDetailOpen] = useState(false)
+  const running = !!view?.stoppable
+
+  // The time since the request counts up while the task runs.
+  useEffect(() => {
+    if (!running) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [running])
 
   useEffect(() => {
     if (until === null || timesOpen) return
@@ -96,11 +108,50 @@ export function ComputerUsePanel({
             {view.words}
           </span>
           <span className="cu-tag">Using your computer</span>
+          {view.meter && <span className="cu-meter">{view.meter}</span>}
         </div>
         {view.doing && (
           <div className="cu-doing" title={view.doing}>
             {view.doing}
           </div>
+        )}
+        {view.detail && (
+          <div className="cu-detail">
+            <button
+              type="button"
+              className="cu-more"
+              onClick={() => setDetailOpen(!detailOpen)}
+              aria-expanded={detailOpen}
+            >
+              {detailOpen ? 'Hide details' : 'Details'}
+            </button>
+            {detailOpen && <p>{view.detail}</p>}
+          </div>
+        )}
+        {view.steps.length > 0 && (
+          <ol className="cu-steps" aria-label="What Titan did so far">
+            {(allSteps ? view.steps : view.steps.slice(-STEPS_SHOWN)).map((step) => (
+              <li key={step.n} className={step.failed ? 'is-failed' : undefined} title={step.words}>
+                <span className="cu-step-n">{step.n}</span>
+                <span className="cu-step-words">
+                  {step.failed ? 'Not done: ' : ''}
+                  {step.words}
+                </span>
+              </li>
+            ))}
+            {view.steps.length > STEPS_SHOWN && (
+              <li className="cu-steps-all">
+                <button
+                  type="button"
+                  className="cu-more"
+                  onClick={() => setAllSteps(!allSteps)}
+                  aria-expanded={allSteps}
+                >
+                  {allSteps ? 'Latest steps only' : `All ${view.steps.length} steps`}
+                </button>
+              </li>
+            )}
+          </ol>
         )}
         {view.heard && (
           <div className="cu-heard" title={view.heard}>

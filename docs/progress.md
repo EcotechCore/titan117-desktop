@@ -33,6 +33,96 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: automations from the chat run free where they can (decisions §106)
+
+- **Asked by the owner:** let users create and schedule automations from the chat, and make them cheaper. Making a schedule by talking to Titan was already built (§61.4, §76); three gaps kept chat-made schedules on the paid kind.
+- **Titan can schedule a learned task:** `schedule_create` takes `learned`. The scheduler's own rules decide (only one the user called right, §74.5).
+- **"Automate", "automation", "recurring", "whenever", "when a new…"** (and the Romanian forms) show Titan the schedule tools from the first step; "automatically" alone does not.
+- **What a run costs is said:** the approval card of a scheduled prompt ends with "It uses AI, and credits, on every run"; `schedule_list` gives each schedule's cost and names the learned tasks a schedule can run; Titan is told to schedule a recording or a learned task when one already does it. When a scheduled prompt is the sentence of a learned task, the tool's answer names it. Nothing is swapped by itself.
+- **Checks:** `pnpm typecheck:node`; `pnpm test` 1,963 pass, 4 skipped (two new tests in `test/automation.test.ts`, new cases in `test/cost.test.ts`); `pnpm lint` 0 errors.
+- **Not tested:** with a real model (whether Titan really picks the learned task over a prompt), and in the running app. **Not built:** a button on the Automations screen for the switch; what a schedule saved; a learned task with values on a schedule.
+- **Docs:** decision §106 and the owner checklist, written in web and copied here. `titan117-pop` was not synced: it is on an older branch with docs behind web.
+- **Now / Next step:** the owner tries "automate …" on the built app and confirms §106; then the switch button on the Automations screen, if wanted.
+
+### 22 Dec 2026 · Phase 13: computer use, the full test after decision 105
+
+- **The real benchmark** (`test/live/results/computer-bench-final-2026-12-22.md`; Sonnet 5.5 through OpenRouter, 3 runs a task, $0.72): 15 of 15 right, no refusals, no pauses. Middle values against the baseline of the same day:
+
+| Task | Whole task | Model requests | Cost |
+|---|---|---|---|
+| Reading a line | 5.6 s → 2.8 s | 4 → 2 | $0.022 → $0.014 |
+| Two fields and Save | 10.2 s → 6.0 s | 5 → 3 | $0.048 → $0.038 |
+| A form with a drop-down | 23.7 s → 7.6 s | 11 → 4 | $0.189 → $0.060 |
+| A second window | 15.5 s → 8.7 s | 9 → 5 | $0.112 → $0.081 |
+| An item far down a list | 49.4 s → 7.0 s | 17 → 4 | $0.350 → $0.049 |
+
+- First action after 3–5 s (was 6–8 s). The "Running" clock: 241 ms in the middle, 715 ms longest (was 482 and 3,388 ms). About 80% of the time is inside model requests now.
+- **The other checks, on the last commit:** `pnpm typecheck` and `pnpm lint` (0 errors); `pnpm test` 1,961 pass, 4 skipped; `pnpm bench:computer` passes; the helper builds and `pnpm check:helper` passes.
+- **Docs:** decision §105 as built, with items 13 and 14, and the owner checklist, copied from web.
+- **Not tested:** the panel and the chat box inside the running app with a real task; any app but the benchmark's test app (WinForms); the cheaper models (waits for the owner's yes on the spend, owner checklist); the installed build.
+- **Now / Next step:** the owner tries it on the built app and confirms §105's recommended readings; then the benchmark on a cheaper model decides the default.
+
+### 22 Dec 2026 · Phase 13: computer use does every step it can already see in one reply (decisions §105.13)
+
+- **What:** the plan's answer now tells the model to do, in one reply, every step whose control is in the list it was shown, and to stop after a step that opens another window or changes the list. A step that is refused or fails already stops the ones after it, and the screen is shown after the reply (§105.4), so nothing is done blind.
+- **Measured on two real runs each** (Sonnet 5.5): the second-window task 5 → 4 requests (8.6 and 7.6 s); filling two fields and saving 4 requests, and 3 in one of the two runs (6.2 s).
+- **The other larger bets stay not built** (§105, "Not built now"): another default model waits for the final benchmark's numbers on a cheaper model; lines for Claude on the user's own key and planning while the talk key is held are not started.
+
+### 22 Dec 2026 · Phase 13: computer use is easier to follow, and a typed message changes its course (decisions §105.10–§105.12)
+
+- **Live steps (§105.10):** the panel in the chat lists what Titan did in the apps this turn, in the activity log's own plain words ("Typed “Ana Pop” in “Name”"), the latest three with "All N steps" for the rest, a step that was refused marked "Not done". Beside the state it says the step number, the time since the request (counting while it runs) and the cost so far: "Step 6 · 14 s · $0.03". Looking and planning are not steps. Read only from what the window already has (`computer-panel-lib.ts`).
+- **Errors in two sizes (§105.11):** the panel shows an error's first sentence, 90 characters at most, and "Details" opens the whole reason. The companion on the screen keeps its few words.
+- **A typed message steers a running task (§105.12):** while a computer-use task works after its plan, a message that isn't an instant phrase is taken (was "This task is still working"), logged ("You added while it worked: …") and told to the model before its next request, also when the model was about to end the task. Words only, 2,000 characters and three waiting at most; not before the plan card, not in Titan chat, not from a paired device. It counts as any message of the user's (§91.3, §91.4): the chat box says "Tell Titan what to change" while it can be used, and Enter sends it.
+- **Looked at:** the panel rendered in its working and error states (steps, meter, Details) before the commit.
+- **Checks:** typecheck, lint; `pnpm test` 1,961 pass (new: steps, meter, error sizes and when steering is offered in `test/computer-panel.test.ts`; steering through the engine in `test/computer-phrases.test.ts`, where five words that were refused are now three taken and two refused for the limit).
+- **Not checked:** the panel inside the running app with a real task (the final benchmark runs the engine, not the window).
+
+### 22 Dec 2026 · Phase 13: computer use chooses an item in a list or drop-down in one step (decisions §105.9)
+
+- **Why:** in the baseline the long list took 49 s and 17 requests (scrolling and looking, 8 actions where 2 were needed) and the drop-down was found by trial.
+- **New tool `computer_select`** and line `select #N "item"` (also `choose`): the item is named, the helper finds it in the numbered list, tree, table or drop-down (also far down, or with the drop-down closed), scrolls it into view and selects it through UI Automation, then reads back that it is selected. A name that only begins the item is taken when one item begins with it.
+- **The same checks as a click:** through the permission layer; the control is found again in a window of the task's apps; never a password field; never in a view-only app; the item's name is judged as a click on it would be, so one that pays, orders or deletes asks first, and the helper refuses it by its own word list when the user wasn't asked. "Show me first" draws it and does nothing. It counts as an action for the checking model.
+- **When it can't:** no such item names the list's first items; a control with no items says to click it instead.
+- **Not covered:** a learned task that used it isn't saved as a recording (it "can't be replayed" yet); menus are still clicked.
+- **Measured on single real runs** (Sonnet 5.5): the list task 49.4 s → 7.6 s and 17 → 4 requests; the form with the drop-down 23.7 s → 11.3 s and 11 → 4 requests. Both ended right.
+- **Checks:** typecheck, lint; `pnpm test` 1,953 pass (new: its denial test in `test/tool-denials.test.ts`, its lines in `test/computer-speed.test.ts`); the helper's checks pass, with one new refusal (choosing in a window outside the task's apps).
+
+### 22 Dec 2026 · Phase 13: computer use goes on 1.5 seconds after the user lets go (decisions §105.8)
+
+- `RESUME_AFTER_MS` is 1,500 (was 3,000): a paused task goes on, and a one-window app the user was using is taken, after 1.5 s without their mouse and keyboard. The bar, the companion, the plan card, the activity log and Settings → Protections say 1.5. Input still pauses at once; Esc twice and Stop are unchanged.
+- **The refused click of the 19 Dec run** ("the user took over") did not happen again: two real runs with the test app in front (`TITAN_BENCH_FRONT=1`) had no refusal and ended right in 7.3 and 8.9 s. Left as not reproduced.
+- Checks: typecheck, lint; `pnpm test` 1,952 pass (one new test: the number and every sentence that states it).
+
+### 22 Dec 2026 · Phase 13: computer use, shorter waits in the helper (decisions §105.4, §105.7)
+
+- **What the probe showed:** Sonnet answers with tool calls, not lines, so every acting reply was followed by a request only to look. And in the helper: finding a numbered control again took about 200 ms, twice an action; a press whose effect was too small to see waited 1.3 s; a button that opens a dialog waited 3 s; after a field was filled the next frame waited for a change that had already been seen.
+- **The screen after every reply that acted (§105.4):** a reply of tool calls that did something is followed by one `computer_look`, as a reply of lines already was. Not after a refusal, a reply that ended by looking, or while "Show me first" previews.
+- **The helper (§105.7):**
+  - a listed control is kept and asked again (kind, id, name, program) instead of searched for; two alike in one list, or one that changed, still go to the search and its refusals (`Numbered.cs`);
+  - an action's effect counts from when the action began, so the next frame doesn't wait a second time; a fill, tick or choice read back from the control takes its frame after the quiet time (`Frames.cs`);
+  - a press that opens a dialog is done once the window behind it is switched off (`Recorder.cs`, `Soon`);
+  - the wait for an effect is by the clock (400 ms), and a few places that clearly changed count as a change (`Direct.cs`);
+  - a window's controls are read with each control's facts in the request that fetches it, a list is no longer walked past the rows on the screen, and a reading stops after 4 s with what it has (`Actions.cs`). A field's value is still read separately and never from a password field.
+- **A helper command that doesn't answer in 30 s fails its step** instead of hanging the task (`helper.ts`).
+- **Measured on single real runs while building** (Sonnet 5.5): the second-window task 15.5 s → 9.6 s and 9 → 5 requests; a fill 300 → 115 ms; a press 1.3 s → 0.25–0.65 s; the press that opens a dialog 3 s → 0.2 s; finding a control again about 200 ms → not measurable. Reading a window's controls still takes 250–430 ms. The full benchmark comes after the last stage.
+- **Checks:** typecheck and lint pass; `pnpm test` 1,951 pass; `pnpm bench:computer` and `check-computer-helper.mjs` pass with the rebuilt helper. New tests: the look after acting (3, in `test/computer-fewer-requests.test.ts`) and `test/computer-helper-timeout.test.ts`.
+- **Not tested by a test:** the helper's C# changes run only in the real benchmark and the helper's own checks, as its C# always has.
+
+### 22 Dec 2026 · Phase 13: computer use, fewer model requests (decisions §105, items 3–6)
+
+- **The open apps before the first step (§105.3):** a desktop task (the talk key or the computer-use start) begins with the `computer_apps` call already made by the engine, through the permission layer, its answer marked as data. Not for a task that only names an app in its words, and left out when the list can't be read.
+- **The screen with the plan's answer (§105.4):** after an approved `computer_plan` the engine looks once (`computer_look`), unless the model looked in the same reply or "Show me first" is previewing.
+- **`done` in the same reply (§105.5):** the lines' rules now say when a reply may end with `done`. Nothing changed in how lines run: a failed line already stopped the reply before it.
+- **Only the latest two lists of controls are sent again (§105.6):** `withLatestLists` in `runtime.ts`; an older list becomes one line. What is stored is unchanged.
+- **Checks:** typecheck and lint pass; `pnpm test` 1,946 pass; `pnpm bench:computer` passes. New tests in `test/computer-fewer-requests.test.ts` (12); four older tests now expect the look after the plan.
+- **Measured** (Sonnet 5.5, `test/live/results/computer-bench-stage1-2026-12-22.md`; the run was stopped before the list task, so four tasks of five, all 12 runs right): reading 5.6 s → 3.3 s and 4 → 2 requests; the first action 1–1.5 s sooner on every task; filling two fields 10.2 s → 10.5 s (4 requests where 2 were expected: the model doesn't write `done` yet and one request isn't explained); the form task 23.7 s → 38.4 s, its three runs spread from 27 to 48 s as the model works the drop-down by trial, which is item 9's ground, not this change's.
+
+### 22 Dec 2026 · Phase 13: a benchmark of computer use with a real model
+
+- **`pnpm bench:computer:live`** (`test/live/computer-bench.live.ts`): five fixed tasks in a test app built from `test/live/fixtures/BenchDesk.cs` (read the status line; fill two fields and save; a form with a drop-down and a tick box; a second window; an item far down a list), each run three times with a real model, the real helper and the app's default protections, and checked by what the app wrote. Per task it reports the whole time, the time to the first action, the model requests and the time inside them, tokens, cost, actions against the fewest needed, refusals, pauses and the timing log's six clocks. It stops at a spend limit (`TITAN_BENCH_MAX_USD`, checked before each run).
+- **First numbers** (Claude Sonnet 5.5 through OpenRouter, this laptop, the app not in front; `test/live/results/computer-bench-baseline-2026-12-22.md`): all 15 runs right. Middle values: read 5.6 s with 4 model requests; fill 10.2 s with 5 (3 actions); form 23.7 s with 11; second window 15.5 s with 9; list 49.4 s with 17 and $0.35 (8 actions where 2 are enough). A model request takes about 1–1.5 s; the first action comes after 6–8 s; between 20% and 40% of a task's time is outside model requests.
+- **Left open:** Haiku 5.5 was not run (the Sonnet runs used the limit: $2.65 spent, $0.15 over the $2.50 set, since the limit is checked before a run). One `find` was refused in a list run; why isn't looked at yet. Nothing in the engine or helper was changed.
+
 ### 21 Dec 2026 · CI: documented audit exception for the plist advisory (guardrails §11)
 
 `pnpm audit --audit-level high` on `main` started failing on a newly-published **HIGH** advisory, **GHSA-rwwr-mcmf-whxp** (`plist <5.0.1`, uncontrolled recursion in its binary-plist parser). It is **build-time only** and transitive — `electron-builder › app-builder-lib › plist` (macOS packaging) — not shipped to users and fed only trusted inputs; there is no fix below plist 5, and forcing plist 5 risks the macOS build (untestable off a Mac). So the advisory is a documented, named exception: it is listed under `auditConfig.ignoreGhsas` in `pnpm-workspace.yaml`, beside the existing `overrides` for other advisories, with a comment giving the reason (mirroring the named licence-exception rule, §11) — `pnpm audit` is left unchanged and honours it. Chosen over an `overrides: { plist }` bump because the fix is a major version jump of a macOS-packaging dep that can't be verified without a Mac (owner checklist). To revisit when electron-builder ships a fixed plist. Unrelated to the §104 work; it surfaced on `main` the same day.

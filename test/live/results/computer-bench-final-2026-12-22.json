@@ -1,0 +1,1125 @@
+{
+  "label": "final",
+  "front": false,
+  "runs": [
+    {
+      "task": "read",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 1,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 2797,
+      "firstActionMs": null,
+      "modelCalls": 2,
+      "modelMs": 2251,
+      "modelCallMs": [
+        1202,
+        1049
+      ],
+      "firstPieceMs": [
+        828,
+        923
+      ],
+      "inputTokens": 37934,
+      "cachedTokens": 34654,
+      "outputTokens": 125,
+      "costUsd": 0.0114474,
+      "steps": 2,
+      "actions": 0,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "Ready: 42 invoices waiting"
+      ],
+      "clocks": {
+        "picture_ms": [],
+        "sending_ms": [],
+        "first_word_ms": [],
+        "running_ms": [],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": null,
+      "answer": "Ready: 42 invoices waiting"
+    },
+    {
+      "task": "read",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 2,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 2784,
+      "firstActionMs": null,
+      "modelCalls": 2,
+      "modelMs": 2497,
+      "modelCallMs": [
+        1469,
+        1028
+      ],
+      "firstPieceMs": [
+        1062,
+        984
+      ],
+      "inputTokens": 38317,
+      "cachedTokens": 33812,
+      "outputTokens": 122,
+      "costUsd": 0.0143912,
+      "steps": 2,
+      "actions": 0,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "Ready: 42 invoices waiting"
+      ],
+      "clocks": {
+        "picture_ms": [],
+        "sending_ms": [],
+        "first_word_ms": [],
+        "running_ms": [],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": null,
+      "answer": "Ready: 42 invoices waiting"
+    },
+    {
+      "task": "read",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 3,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 2197,
+      "firstActionMs": null,
+      "modelCalls": 2,
+      "modelMs": 1951,
+      "modelCallMs": [
+        1057,
+        894
+      ],
+      "firstPieceMs": [
+        660,
+        791
+      ],
+      "inputTokens": 38637,
+      "cachedTokens": 33812,
+      "outputTokens": 122,
+      "costUsd": 0.0151992,
+      "steps": 2,
+      "actions": 0,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "Ready: 42 invoices waiting"
+      ],
+      "clocks": {
+        "picture_ms": [],
+        "sending_ms": [],
+        "first_word_ms": [],
+        "running_ms": [],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": null,
+      "answer": "Ready: 42 invoices waiting"
+    },
+    {
+      "task": "fill",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 1,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7092,
+      "firstActionMs": 2908,
+      "modelCalls": 4,
+      "modelMs": 5672,
+      "modelCallMs": [
+        1215,
+        1356,
+        1347,
+        1754
+      ],
+      "firstPieceMs": [
+        708,
+        756,
+        1019,
+        880
+      ],
+      "inputTokens": 87686,
+      "cachedTokens": 67624,
+      "outputTokens": 437,
+      "costUsd": 0.053751900000000005,
+      "steps": 4,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_type, computer_type]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I typed \"Ana Pop\" in the Name field and \"Rent is paid\" in the Notes field in Titan Bench Desk, then pressed Save. The status line now reads \"Last: save|Ana Pop|"
+      ],
+      "clocks": {
+        "picture_ms": [
+          123,
+          123,
+          162
+        ],
+        "sending_ms": [
+          348,
+          348,
+          683
+        ],
+        "first_word_ms": [
+          1019,
+          1019,
+          684
+        ],
+        "running_ms": [
+          101,
+          189,
+          243
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "save|Ana Pop||no|Rent is paid",
+      "answer": "I typed \"Ana Pop\" in the Name field and \"Rent is paid\" in the Notes field in Titan Bench Desk, then pressed Save. The status line now reads \"Last: save|Ana Pop||no|Rent is paid\", which shows the save went through. I left Month empty and Paid unticked, since you didn't mention them."
+    },
+    {
+      "task": "fill",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 2,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 5240,
+      "firstActionMs": 2949,
+      "modelCalls": 3,
+      "modelMs": 4094,
+      "modelCallMs": [
+        1320,
+        1334,
+        1440
+      ],
+      "firstPieceMs": [
+        826,
+        910,
+        805
+      ],
+      "inputTokens": 63663,
+      "cachedTokens": 50718,
+      "outputTokens": 239,
+      "costUsd": 0.0354733,
+      "steps": 3,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "type #2 \"Ana Pop\" type #8 \"Rent is paid\" click #9 [computer_type, computer_type, computer_click, computer_look]",
+        "Typed Ana Pop in Name and Rent is paid in Notes, then pressed Save. The status line now reads 'Last: save|Ana Pop||no|Rent is paid'. I left Month empty and Paid"
+      ],
+      "clocks": {
+        "picture_ms": [
+          118,
+          118,
+          118
+        ],
+        "sending_ms": [
+          527,
+          527,
+          527
+        ],
+        "first_word_ms": [
+          755,
+          759,
+          760
+        ],
+        "running_ms": [
+          117,
+          199,
+          375
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "save|Ana Pop||no|Rent is paid",
+      "answer": "Typed Ana Pop in Name and Rent is paid in Notes, then pressed Save. The status line now reads 'Last: save|Ana Pop||no|Rent is paid'. I left Month empty and Paid unticked."
+    },
+    {
+      "task": "fill",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 3,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 6026,
+      "firstActionMs": 3349,
+      "modelCalls": 3,
+      "modelMs": 4756,
+      "modelCallMs": [
+        1301,
+        1657,
+        1798
+      ],
+      "firstPieceMs": [
+        865,
+        813,
+        1165
+      ],
+      "inputTokens": 64048,
+      "cachedTokens": 50718,
+      "outputTokens": 427,
+      "costUsd": 0.038366800000000006,
+      "steps": 3,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_type, computer_type, computer_click]",
+        "[computer_look]",
+        "I typed \"Ana Pop\" in the Name field and \"Rent is paid\" in the Notes field in Titan Bench Desk, then pressed Save. The status line now reads \"Last: save|Ana Pop|"
+      ],
+      "clocks": {
+        "picture_ms": [
+          122,
+          122,
+          122
+        ],
+        "sending_ms": [
+          407,
+          407,
+          407
+        ],
+        "first_word_ms": [
+          1275,
+          1275,
+          1275
+        ],
+        "running_ms": [
+          93,
+          192,
+          424
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "save|Ana Pop||no|Rent is paid",
+      "answer": "I typed \"Ana Pop\" in the Name field and \"Rent is paid\" in the Notes field in Titan Bench Desk, then pressed Save. The status line now reads \"Last: save|Ana Pop||no|Rent is paid\", so the save went through. I left Month empty and Paid unticked, since you didn't mention them."
+    },
+    {
+      "task": "form",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 1,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7794,
+      "firstActionMs": 3425,
+      "modelCalls": 4,
+      "modelMs": 6200,
+      "modelCallMs": [
+        1229,
+        1861,
+        1354,
+        1756
+      ],
+      "firstPieceMs": [
+        753,
+        1022,
+        1138,
+        1041
+      ],
+      "inputTokens": 90088,
+      "cachedTokens": 67624,
+      "outputTokens": 443,
+      "costUsd": 0.05972040000000001,
+      "steps": 4,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_select",
+        "computer_click",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_type, computer_select, computer_click]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I put \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|yes|\""
+      ],
+      "clocks": {
+        "picture_ms": [
+          109,
+          109,
+          109,
+          127
+        ],
+        "sending_ms": [
+          638,
+          638,
+          638,
+          757
+        ],
+        "first_word_ms": [
+          1238,
+          1238,
+          1238,
+          618
+        ],
+        "running_ms": [
+          95,
+          352,
+          392,
+          454
+        ],
+        "app_ms": [
+          199,
+          138,
+          98
+        ],
+        "next_picture_ms": [
+          323,
+          127,
+          127
+        ]
+      },
+      "saved": "save|Ion|March|yes|",
+      "answer": "I put \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|yes|\", so the save went through. I left Notes empty because you didn't mention it."
+    },
+    {
+      "task": "form",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 2,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7583,
+      "firstActionMs": 3377,
+      "modelCalls": 4,
+      "modelMs": 5879,
+      "modelCallMs": [
+        1374,
+        1585,
+        1432,
+        1488
+      ],
+      "firstPieceMs": [
+        817,
+        886,
+        1043,
+        826
+      ],
+      "inputTokens": 90304,
+      "cachedTokens": 67624,
+      "outputTokens": 470,
+      "costUsd": 0.0605034,
+      "steps": 4,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_select",
+        "computer_click",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_type, computer_select, computer_click]",
+        "[computer_look]",
+        "[computer_click, computer_look]",
+        "I entered \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|y"
+      ],
+      "clocks": {
+        "picture_ms": [
+          99,
+          99,
+          99,
+          108,
+          108
+        ],
+        "sending_ms": [
+          664,
+          664,
+          664,
+          659,
+          659
+        ],
+        "first_word_ms": [
+          939,
+          939,
+          939,
+          807,
+          807
+        ],
+        "running_ms": [
+          127,
+          377,
+          418,
+          515,
+          665
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "save|Ion|March|yes|",
+      "answer": "I entered \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|yes|\", so the save went through. I left Notes empty because you didn't mention it."
+    },
+    {
+      "task": "form",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 3,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7267,
+      "firstActionMs": 3196,
+      "modelCalls": 4,
+      "modelMs": 5642,
+      "modelCallMs": [
+        1245,
+        1541,
+        1418,
+        1438
+      ],
+      "firstPieceMs": [
+        754,
+        750,
+        940,
+        961
+      ],
+      "inputTokens": 90379,
+      "cachedTokens": 67624,
+      "outputTokens": 445,
+      "costUsd": 0.0604654,
+      "steps": 4,
+      "actions": 3,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_type",
+        "computer_select",
+        "computer_click",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_type, computer_select, computer_click]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I put \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|yes|\""
+      ],
+      "clocks": {
+        "picture_ms": [
+          122,
+          122,
+          122,
+          98
+        ],
+        "sending_ms": [
+          345,
+          345,
+          345,
+          540
+        ],
+        "first_word_ms": [
+          1218,
+          1218,
+          1218,
+          916
+        ],
+        "running_ms": [
+          115,
+          360,
+          395,
+          488
+        ],
+        "app_ms": [
+          94,
+          133,
+          98
+        ],
+        "next_picture_ms": [
+          437,
+          153,
+          153
+        ]
+      },
+      "saved": "save|Ion|March|yes|",
+      "answer": "I put \"Ion\" in the Name field, chose March as the month, ticked Paid and pressed Save in Titan Bench Desk. The status line now reads \"Last: save|Ion|March|yes|\", so the save went through. I left Notes empty because you didn't mention it."
+    },
+    {
+      "task": "dialog",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 1,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7018,
+      "firstActionMs": 3074,
+      "modelCalls": 4,
+      "modelMs": 5341,
+      "modelCallMs": [
+        1342,
+        1175,
+        1512,
+        1312
+      ],
+      "firstPieceMs": [
+        735,
+        840,
+        1242,
+        791
+      ],
+      "inputTokens": 89363,
+      "cachedTokens": 67624,
+      "outputTokens": 274,
+      "costUsd": 0.0558849,
+      "steps": 4,
+      "actions": 4,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_click",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "type #2 \"Printer paper\" type #4 \"120\" click #5 [computer_type, computer_type, computer_click, computer_look]",
+        "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The status line now reads \"Last: entry|Printer paper|120\","
+      ],
+      "clocks": {
+        "picture_ms": [
+          146,
+          297,
+          297,
+          297
+        ],
+        "sending_ms": [
+          449,
+          938,
+          938,
+          938
+        ],
+        "first_word_ms": [
+          750,
+          543,
+          545,
+          547
+        ],
+        "running_ms": [
+          241,
+          91,
+          187,
+          715
+        ],
+        "app_ms": [
+          268,
+          170
+        ],
+        "next_picture_ms": [
+          530,
+          530
+        ]
+      },
+      "saved": "entry|Printer paper|120",
+      "answer": "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The status line now reads \"Last: entry|Printer paper|120\", so the app took the entry."
+    },
+    {
+      "task": "dialog",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 2,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 9100,
+      "firstActionMs": 3187,
+      "modelCalls": 5,
+      "modelMs": 7036,
+      "modelCallMs": [
+        1511,
+        1113,
+        1784,
+        1358,
+        1270
+      ],
+      "firstPieceMs": [
+        891,
+        843,
+        858,
+        1122,
+        801
+      ],
+      "inputTokens": 116304,
+      "cachedTokens": 84530,
+      "outputTokens": 440,
+      "costUsd": 0.08063100000000001,
+      "steps": 5,
+      "actions": 4,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_click",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "[computer_type, computer_type]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The window closed, and the status line now reads \"Last: en"
+      ],
+      "clocks": {
+        "picture_ms": [
+          146,
+          322,
+          322,
+          148
+        ],
+        "sending_ms": [
+          447,
+          450,
+          450,
+          713
+        ],
+        "first_word_ms": [
+          691,
+          1360,
+          1360,
+          672
+        ],
+        "running_ms": [
+          232,
+          89,
+          182,
+          604
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "entry|Printer paper|120",
+      "answer": "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The window closed, and the status line now reads \"Last: entry|Printer paper|120\", so the app took the entry."
+    },
+    {
+      "task": "dialog",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 3,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 8738,
+      "firstActionMs": 2927,
+      "modelCalls": 5,
+      "modelMs": 6810,
+      "modelCallMs": [
+        1279,
+        1168,
+        1808,
+        1218,
+        1337
+      ],
+      "firstPieceMs": [
+        759,
+        809,
+        1130,
+        928,
+        832
+      ],
+      "inputTokens": 117458,
+      "cachedTokens": 84530,
+      "outputTokens": 439,
+      "costUsd": 0.083507,
+      "steps": 5,
+      "actions": 4,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_click",
+        "computer_look",
+        "computer_type",
+        "computer_type",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "[computer_type, computer_type]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The window closed. The status line now reads \"Last: entry|"
+      ],
+      "clocks": {
+        "picture_ms": [
+          117,
+          279,
+          279,
+          180
+        ],
+        "sending_ms": [
+          410,
+          739,
+          739,
+          538
+        ],
+        "first_word_ms": [
+          782,
+          1094,
+          1094,
+          707
+        ],
+        "running_ms": [
+          202,
+          120,
+          212,
+          568
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "entry|Printer paper|120",
+      "answer": "I pressed \"New entry...\", typed \"Printer paper\" as the title and \"120\" as the amount, and pressed OK. The window closed. The status line now reads \"Last: entry|Printer paper|120\", so the app took the entry."
+    },
+    {
+      "task": "list",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 1,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 6964,
+      "firstActionMs": 5192,
+      "modelCalls": 4,
+      "modelMs": 5674,
+      "modelCallMs": [
+        1201,
+        1504,
+        1319,
+        1650
+      ],
+      "firstPieceMs": [
+        746,
+        967,
+        1008,
+        1103
+      ],
+      "inputTokens": 85137,
+      "cachedTokens": 67624,
+      "outputTokens": 323,
+      "costUsd": 0.047507900000000006,
+      "steps": 4,
+      "actions": 1,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_select",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "Customer 087 isn't in the visible items, so I'll use select on the list. [computer_select]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", which shows the "
+      ],
+      "clocks": {
+        "picture_ms": [
+          116,
+          96
+        ],
+        "sending_ms": [
+          595,
+          608
+        ],
+        "first_word_ms": [
+          931,
+          735
+        ],
+        "running_ms": [
+          70,
+          572
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "open|Customer 087",
+      "answer": "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", which shows the app registered it."
+    },
+    {
+      "task": "list",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 2,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 6993,
+      "firstActionMs": 5069,
+      "modelCalls": 4,
+      "modelMs": 5623,
+      "modelCallMs": [
+        1148,
+        1556,
+        1148,
+        1771
+      ],
+      "firstPieceMs": [
+        714,
+        867,
+        760,
+        1036
+      ],
+      "inputTokens": 85624,
+      "cachedTokens": 67624,
+      "outputTokens": 365,
+      "costUsd": 0.049186900000000006,
+      "steps": 4,
+      "actions": 1,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_select",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "[computer_select]",
+        "[computer_look]",
+        "[computer_click]",
+        "[computer_look]",
+        "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", so the app regis"
+      ],
+      "clocks": {
+        "picture_ms": [
+          94,
+          115
+        ],
+        "sending_ms": [
+          470,
+          352
+        ],
+        "first_word_ms": [
+          1100,
+          822
+        ],
+        "running_ms": [
+          64,
+          582
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "open|Customer 087",
+      "answer": "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", so the app registered it. The list display looks a bit off after the click (it stops at Customer 100), but the selection is still on Customer 087."
+    },
+    {
+      "task": "list",
+      "model": "anthropic/claude-sonnet-5.5",
+      "run": 3,
+      "right": true,
+      "status": "done",
+      "note": null,
+      "wallMs": 7329,
+      "firstActionMs": 5900,
+      "modelCalls": 4,
+      "modelMs": 6056,
+      "modelCallMs": [
+        1554,
+        1696,
+        1544,
+        1262
+      ],
+      "firstPieceMs": [
+        813,
+        1043,
+        842,
+        779
+      ],
+      "inputTokens": 86722,
+      "cachedTokens": 67624,
+      "outputTokens": 309,
+      "costUsd": 0.0511499,
+      "steps": 4,
+      "actions": 1,
+      "refusals": 0,
+      "pauses": 0,
+      "tools": [
+        "computer_apps",
+        "computer_plan",
+        "computer_look",
+        "computer_select",
+        "computer_look",
+        "computer_click",
+        "computer_look"
+      ],
+      "replies": [
+        "[computer_apps]",
+        "[computer_plan]",
+        "[computer_look]",
+        "select #12 \"Customer 087\" [computer_select, computer_look]",
+        "click #17 [computer_click, computer_look, computer_click, computer_look]",
+        "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", so the app regis"
+      ],
+      "clocks": {
+        "picture_ms": [
+          98,
+          244
+        ],
+        "sending_ms": [
+          629,
+          437
+        ],
+        "first_word_ms": [
+          1061,
+          864
+        ],
+        "running_ms": [
+          67,
+          533
+        ],
+        "app_ms": [],
+        "next_picture_ms": []
+      },
+      "saved": "open|Customer 087",
+      "answer": "I selected \"Customer 087\" in the Customers list and pressed \"Open customer\". The status line at the bottom now reads \"Last: open|Customer 087\", so the app registered it. \"Customer 087\" is still highlighted in the list."
+    }
+  ]
+}

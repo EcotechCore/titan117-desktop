@@ -283,9 +283,11 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     expect(t.computer.actions.some((a) => /press|click|enter|space|delete|type/.test(a))).toBe(
       false
     )
-    // Words that name a final step aren't phrases: they wait for the model, as before.
-    for (const said of ['send', 'click Delete note', 'delete', 'submit', 'yes'])
-      expect((await say(t.taskId, said)).status, said).toBe(409)
+    // Words that name a final step aren't phrases: nothing runs for them. They are told to
+    // the model before its next step (decisions §105.12), three at most at a time.
+    for (const said of ['send', 'click Delete note', 'delete'])
+      expect((await say(t.taskId, said)).status, said).toBe(200)
+    for (const said of ['submit', 'yes']) expect((await say(t.taskId, said)).status, said).toBe(409)
     expect(t.computer.actions).toHaveLength(6)
     expect(engine!.parts.store.listApprovals({ taskId: t.taskId, status: 'pending' })).toEqual([])
     t.go()
@@ -377,7 +379,9 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     t.go()
     await idle(t.taskId)
     expect(t.computer.actions).toEqual([])
-    const outputs = toolOutputs(t.taskId).filter((m) => m.name !== 'computer_plan')
+    const outputs = toolOutputs(t.taskId).filter(
+      (m) => m.name !== 'computer_plan' && m.name !== 'computer_look'
+    )
     expect(outputs).toHaveLength(4)
     expect(outputs.every((m) => m.isError)).toBe(true)
   })
@@ -403,6 +407,55 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     t.go()
   })
 
+  it('a typed message that isn’t a phrase is told to the model before its next step (decisions §105.12)', async () => {
+    // The model would have ended the task; what the user typed meanwhile is answered first.
+    const t = await working([{ text: 'The notes are tidy.' }, { text: 'Done in Mail instead.' }])
+    const asked = t.model.requests.length
+    expect((await say(t.taskId, 'Use the Mail window instead')).status).toBe(200)
+    // No model call and no action by itself.
+    expect(t.model.requests.length).toBe(asked)
+    expect(t.computer.actions).toEqual([])
+    // Too long, or a fourth while three wait: refused as before.
+    expect((await say(t.taskId, 'x'.repeat(2001))).status).toBe(409)
+    t.go()
+    await idle(t.taskId)
+    expect(engine!.parts.store.getTask(t.taskId)!.status).toBe('done')
+    const messages = engine!.parts.store.listMessages(t.taskId).map((m) => m.message)
+    expect(
+      messages
+        .filter((m) => m.role === 'user' || (m.role === 'assistant' && !m.toolCalls?.length))
+        .map((m) => (m as { text: string }).text)
+    ).toEqual([
+      'Tidy',
+      'The notes are tidy.',
+      'Use the Mail window instead',
+      'Done in Mail instead.'
+    ])
+    // The request that was waiting, and one more with the user's words as a message of theirs.
+    expect(t.model.requests.length).toBe(asked + 2)
+    expect(JSON.stringify(t.model.requests.at(-1))).toContain('Use the Mail window instead')
+    const activity = (await call(engine!, 'GET', `/v1/tasks/${t.taskId}`)).body.activity as {
+      summary: string
+    }[]
+    expect(
+      activity.some((a) =>
+        /You added while it worked: “Use the Mail window instead”/.test(a.summary)
+      )
+    ).toBe(true)
+  })
+
+  it('a typed message is not taken before the plan card, in Titan chat, or from a paired device', async () => {
+    const t = await working()
+    const remote = await call(engine!, 'POST', `/v1/remote-messages/${t.taskId}`, {
+      text: 'Use the Mail window instead'
+    })
+    expect(remote.status).toBe(409)
+    t.go()
+    await idle(t.taskId)
+    const messages = engine!.parts.store.listMessages(t.taskId).map((m) => m.message)
+    expect(JSON.stringify(messages)).not.toContain('Use the Mail window instead')
+  })
+
   it('is only taken after the plan card', async () => {
     // The plan card is waiting: a phrase is refused like any message to a working task.
     const computer = fakeComputer(someWindows())
@@ -416,6 +469,7 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     const card = await until(pendingOf(taskId), 10_000)
     expect((await say(taskId, 'scroll down')).status).toBe(409)
     expect((await say(taskId, 'open Notes')).status).toBe(409)
+    expect((await say(taskId, 'Use the Mail window instead')).status).toBe(409)
     await call(engine, 'POST', `/v1/approvals/${card.id}`, { answer: 'deny' })
     await idle(taskId)
     expect(computer.actions).toEqual([])
@@ -434,7 +488,7 @@ describe('an instant phrase in a running computer-use task (decisions §90.8)', 
     engine = await testEngine({ fetch, folder: tempFolder(), computer: computer.host })
     const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Hi', model: MODEL })
     const chat = body.task.id as string
-    for (const said of ['scroll down', 'next tab', 'again', 'open Notes'])
+    for (const said of ['scroll down', 'next tab', 'again', 'open Notes', 'Use Mail instead'])
       expect((await say(chat, said)).status, said).toBe(409)
     go()
     await idle(chat)

@@ -395,12 +395,154 @@ namespace Titan117.Computer
             AutomationElement root = AutomationElement.FromHandle(hwnd);
             List<object> list = new List<object>();
             bool more = false;
-            Walk(root, 0, list, max, ref more);
+            // In one request a control (decisions §105.7): its kind, name, id and place come
+            // with it, where asking for each took most of the time. An app whose controls can't
+            // be read that way is read as before. Either way the reading has a time limit.
+            walkClock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                Numbered.Forget(hwnd);
+                WalkCached(root, 0, list, max, ref more);
+            }
+            catch (Refused) { throw; }
+            catch
+            {
+                list.Clear();
+                more = false;
+                Numbered.Forget(hwnd);
+                Walk(root, 0, list, max, ref more);
+            }
             Dictionary<string, object> result = new Dictionary<string, object>();
             result["title"] = Windows.Short(w.Title);
             result["controls"] = list;
             result["more"] = more;
             return result;
+        }
+
+        /** How long reading one window's controls may take; what was read by then is the list. */
+        const int WalkMs = 4000;
+        static System.Diagnostics.Stopwatch walkClock = System.Diagnostics.Stopwatch.StartNew();
+
+        static CacheRequest listRequest;
+
+        /** What the list needs of a control, asked for together with the control itself. */
+        static CacheRequest ListRequest()
+        {
+            if (listRequest != null) return listRequest;
+            CacheRequest r = new CacheRequest();
+            r.TreeFilter = Automation.ControlViewCondition;
+            r.TreeScope = TreeScope.Element;
+            r.AutomationElementMode = AutomationElementMode.Full;
+            r.Add(AutomationElement.ControlTypeProperty);
+            r.Add(AutomationElement.NameProperty);
+            r.Add(AutomationElement.AutomationIdProperty);
+            r.Add(AutomationElement.IsEnabledProperty);
+            r.Add(AutomationElement.IsOffscreenProperty);
+            r.Add(AutomationElement.BoundingRectangleProperty);
+            r.Add(AutomationElement.IsPasswordProperty);
+            r.Add(AutomationElement.IsValuePatternAvailableProperty);
+            listRequest = r;
+            return r;
+        }
+
+        /**
+         * As `Element`, from what came with the control. A field's value is not among it: it is
+         * read afterwards, and only from a field that isn't a password field, as before.
+         */
+        static Dictionary<string, object> ElementCached(AutomationElement e)
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>();
+            AutomationElement.AutomationElementInformation c = e.Cached;
+            bool password = false;
+            try { password = (bool)e.GetCachedPropertyValue(AutomationElement.IsPasswordProperty); }
+            catch { password = IsPassword(e); }
+            d["type"] = TypeName(c.ControlType);
+            d["name"] = Windows.Short(c.Name);
+            d["automationId"] = Windows.Short(c.AutomationId);
+            d["password"] = password;
+            d["enabled"] = c.IsEnabled;
+            System.Windows.Rect r = c.BoundingRectangle;
+            if (!r.IsEmpty && !double.IsInfinity(r.Width))
+            {
+                d["x"] = (int)(r.Left + r.Width / 2);
+                d["y"] = (int)(r.Top + r.Height / 2);
+                d["w"] = (int)r.Width;
+                d["h"] = (int)r.Height;
+            }
+            if (!password)
+            {
+                bool valued = false;
+                try { valued = (bool)e.GetCachedPropertyValue(AutomationElement.IsValuePatternAvailableProperty); }
+                catch { valued = true; }
+                object pattern;
+                if (valued && e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
+                {
+                    try { d["value"] = Windows.Short(((ValuePattern)pattern).Current.Value); }
+                    catch { }
+                }
+            }
+            return d;
+        }
+
+        /** `Walk`, with each control's facts fetched in the request that fetches the control. */
+        static readonly HashSet<string> Rows = new HashSet<string> { "List", "Tree", "DataGrid", "Table", "ComboBox" };
+        /** In a list, this many rows off the screen in a row end the reading of that list. */
+        const int RowsOff = 8;
+
+        static void WalkCached(AutomationElement parent, int depth, List<object> list, int max, ref bool more)
+        {
+            WalkCached(parent, "", depth, list, max, ref more);
+        }
+
+        static void WalkCached(AutomationElement parent, string parentType, int depth, List<object> list, int max, ref bool more)
+        {
+            if (depth > 28) return;
+            CacheRequest request = ListRequest();
+            AutomationElement child = TreeWalker.ControlViewWalker.GetFirstChild(parent, request);
+            int siblings = 0;
+            // A list's rows follow each other: past the ones on the screen there are only more
+            // rows off it, and walking them all cost most of the reading's time (decisions §105.7).
+            bool rows = Rows.Contains(parentType);
+            int shownRows = 0, offRows = 0;
+            Dictionary<int, int> places = new Dictionary<int, int>();
+            while (child != null)
+            {
+                if (list.Count >= max) { more = true; return; }
+                if (++siblings > 60) { more = true; return; }
+                if (walkClock.ElapsedMilliseconds > WalkMs) { more = true; return; }
+                try
+                {
+                    AutomationElement.AutomationElementInformation c = child.Cached;
+                    int place;
+                    places.TryGetValue(c.ControlType.Id, out place);
+                    places[c.ControlType.Id] = place + 1;
+                    if (c.IsOffscreen)
+                    {
+                        if (rows && shownRows > 0 && ++offRows >= RowsOff) { more = true; return; }
+                    }
+                    else
+                    {
+                        shownRows++;
+                        offRows = 0;
+                        string type = TypeName(c.ControlType);
+                        bool named = !string.IsNullOrEmpty(c.Name);
+                        if (!Skipped.Contains(type) || (named && type == "Custom"))
+                        {
+                            Dictionary<string, object> d = ElementCached(child);
+                            d["index"] = place;
+                            if (d.ContainsKey("x") && (named || type != "Text"))
+                            {
+                                list.Add(d);
+                                Numbered.Keep(d, child);
+                            }
+                        }
+                        WalkCached(child, type, depth + 1, list, max, ref more);
+                    }
+                }
+                catch (ElementNotAvailableException) { }
+                try { child = TreeWalker.ControlViewWalker.GetNextSibling(child, request); }
+                catch (ElementNotAvailableException) { return; }
+            }
         }
 
         static void Walk(AutomationElement parent, int depth, List<object> list, int max, ref bool more)
@@ -417,6 +559,7 @@ namespace Titan117.Computer
                 if (list.Count >= max) { more = true; return; }
                 // A long list or table: the first rows say what it holds.
                 if (++siblings > 60) { more = true; return; }
+                if (walkClock.ElapsedMilliseconds > WalkMs) { more = true; return; }
                 try
                 {
                     AutomationElement.AutomationElementInformation c = child.Current;
@@ -431,7 +574,11 @@ namespace Titan117.Computer
                         {
                             Dictionary<string, object> d = Element(child);
                             d["index"] = place;
-                            if (d.ContainsKey("x") && (named || type != "Text")) list.Add(d);
+                            if (d.ContainsKey("x") && (named || type != "Text"))
+                            {
+                                list.Add(d);
+                                Numbered.Keep(d, child);
+                            }
                         }
                         Walk(child, depth + 1, list, max, ref more);
                     }

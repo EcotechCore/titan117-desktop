@@ -70,6 +70,12 @@ describe('fewer tools on each step', () => {
     expect(has('Amintește-mi în fiecare luni', 'schedule_create')).toBe(true)
     expect(has('Deschide aplicațiile mele', 'app_preview')).toBe(true)
     expect(has('How many invoices are in my folder?', 'schedule_create')).toBe(false)
+    // "Automate" and its forms bring the schedule tools too (decisions §106.2).
+    expect(has('Automate my monthly invoice report', 'schedule_create')).toBe(true)
+    expect(has('Create an automation for new invoices', 'schedule_create')).toBe(true)
+    expect(has('Automatizează raportul de facturi', 'schedule_create')).toBe(true)
+    expect(has('Whenever a new invoice arrives, tell me', 'schedule_create')).toBe(true)
+    expect(has('Is this done automatically?', 'schedule_create')).toBe(false)
   })
 
   it('finds by name, by group and by description, and only grows at the end', () => {

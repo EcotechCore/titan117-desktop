@@ -213,7 +213,7 @@ export function systemParts(
     `If computer use is refused with “${NO_DESKTOP}…”, tell the user that one sentence and stop: do not do the task another way.`,
     'In the browser, never solve CAPTCHAs or hide that you are automated; stop before the final publish, send or pay step and let the user approve it. When a page needs the user themself (to sign in, type a name, a password or a code, or complete a CAPTCHA), call browser_wait_for_user and carry on when they are done; never ask for a password or a code in the chat.',
     'Save to memory what the user tells you about themselves, their company and their preferences (memory_save). Never save keys or passwords.',
-    'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check).',
+    'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), or asks for an automation, make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check). A scheduled prompt uses AI on every run, so schedule a recording or a learned task when one already does it.',
     'Before a kind of task you may have done before, check past_tasks. After finishing a task the user is likely to repeat, offer to save it as a skill (skill_save).',
     UNTRUSTED_RULE
   ]
@@ -228,7 +228,7 @@ export function systemParts(
     )
   if (context.desktop)
     lines.push(
-      'The user spoke this task with the talk key, at their laptop: it is about their own desktop apps. Do it with computer use (computer_apps, then computer_plan, then the steps). “The browser” here means the browser installed on their laptop, never browser_open. A plain question that needs no app is simply answered.'
+      'The user spoke this task with the talk key, at their laptop: it is about their own desktop apps. Do it with computer use: the open apps are listed for you before your first step, so begin with computer_plan, then do the steps. “The browser” here means the browser installed on their laptop, never browser_open. A plain question that needs no app is simply answered.'
     )
   if (context.research) lines.push('', RESEARCH_RULES)
   if (context.team?.length)
@@ -454,6 +454,36 @@ export function forModel(messages: ChatMessage[]): ChatMessage[] {
   )
 }
 
+/** The tools whose answer is a numbered list of a window's controls. */
+const LIST_TOOLS: ReadonlySet<string> = new Set([
+  'computer_look',
+  'computer_controls',
+  'computer_find'
+])
+/** How many of the latest lists of controls a model is still given. */
+export const KEPT_LISTS = 2
+export const OLD_LIST_NOTE =
+  "[An older list of the window's controls was here. Its numbers no longer work: use the latest list.]"
+
+/**
+ * Only the latest lists of controls go to the model (as only the latest pictures do,
+ * decisions §89.7): an older list is up to 250 lines whose numbers no longer work. What the
+ * engine itself said before the list (which lines ran) is kept.
+ */
+export function withLatestLists(messages: ChatMessage[], keep = KEPT_LISTS): ChatMessage[] {
+  let seen = 0
+  const out = [...messages]
+  for (let i = out.length - 1; i >= 0; i--) {
+    const m = out[i]
+    if (m.role !== 'tool' || m.isError || !LIST_TOOLS.has(m.name)) continue
+    if (++seen <= keep) continue
+    const at = m.output.indexOf('<<UNTRUSTED-DATA ')
+    if (at < 0 || m.output.length - at < 400) continue
+    out[i] = { ...m, output: `${m.output.slice(0, at)}${OLD_LIST_NOTE}` }
+  }
+  return out
+}
+
 /** The "model" of a task that ran without one (a scheduled replay). */
 export const NO_MODEL = FREE_MODEL
 
@@ -554,7 +584,15 @@ export function createRuntime(deps: {
    * Running computer-use tasks whose plan was approved (decisions §90.8): each takes the
    * user's instant phrases, and says whether it took this one.
    */
+  /** The longest message taken while a task works, and how many may wait for the next step. */
+  const STEER_MAX = 2000
+  const STEERS_WAITING = 3
   const instants = new Map<string, (text: string, phrase: Phrase) => boolean>()
+  /**
+   * The same tasks take a typed message that isn't a phrase (decisions §105.12): it is told
+   * to the model before its next step, so the user changes course without stopping the task.
+   */
+  const steers = new Map<string, (text: string) => boolean>()
   /** How long the small model has for a quick check before the task goes on without it. */
   const CHECK_TIMEOUT_MS = 8_000
   /** How a call that came from an instant phrase is told apart (decisions §90.8). */
@@ -722,6 +760,8 @@ export function createRuntime(deps: {
     // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
     const guide = store.getTask(taskId)?.mode === 'guide'
     let guideLooked = false
+    /** The open apps were listed for this run before its first step (decisions §105). */
+    let appsListed = false
     let guideTurns = 0
     const base = deps.budget ?? (research ? RESEARCH_BUDGET : DEFAULT_BUDGET)
     const kind = rescued.delete(taskId) ? 'takeover' : isScheduled(taskId) ? 'scheduled' : 'task'
@@ -749,7 +789,31 @@ export function createRuntime(deps: {
      * and the call each became. They are written into the conversation between steps, so the
      * model reads them in order and no call of its own is left without its answer.
      */
-    const said: { text: string; call?: ToolCall; outcome?: CallOutcome }[] = []
+    const said: { text: string; call?: ToolCall; outcome?: CallOutcome; steer?: boolean }[] = []
+    /** A message the user typed while this run worked waits to be told to the model. */
+    const steered = (): boolean => said.some((each) => each.steer)
+
+    /** Takes a typed message for the model's next step. False: not now, or too many wait. */
+    function steer(text: string): boolean {
+      if (closed || signal.aborted) return false
+      if (text.length > STEER_MAX || said.filter((each) => each.steer).length >= STEERS_WAITING)
+        return false
+      said.push({ text, steer: true })
+      // The user's own words, typed in the laptop's window: they count as any message of theirs.
+      permissions.userSaid(taskId, text)
+      permissions.userWrote(taskId, text)
+      store.log({
+        taskId,
+        kind: 'task',
+        agent: agentName,
+        model: null,
+        tool: null,
+        summary: `You added while it worked: “${text.length > 200 ? `${text.slice(0, 199)}…` : text}”`,
+        costUsd: 0,
+        approvedBy: 'you'
+      })
+      return true
+    }
     let lastPhrase: PhraseCall | null = null
     /** The last scroll that ran, for "a little more" (decisions §100.10). */
     let lastScroll: { input: Record<string, unknown>; at: number } | null = null
@@ -835,6 +899,7 @@ export function createRuntime(deps: {
       writeTimes(turnClock, null)
       lastClock = turnClock = null
       instants.delete(taskId)
+      steers.delete(taskId)
       tellSaid(true)
       store.updateTask(taskId, {
         status,
@@ -1070,6 +1135,7 @@ export function createRuntime(deps: {
         desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
         // From here the user's instant phrases are taken (decisions §90.8).
         instants.set(taskId, instant)
+        steers.set(taskId, steer)
         meter.widen({
           maxSteps: COMPUTER_STEPS,
           maxSeconds: COMPUTER_SECONDS,
@@ -1293,9 +1359,35 @@ export function createRuntime(deps: {
           store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
           answerCall(look, seen)
         }
-        const messages: ChatMessage[] = forModel(store.listMessages(taskId).map((m) => m.message))
-
         const choice = choiceFor(route.source === 'local')
+        if (desktop && !appsListed) {
+          // A desktop task starts with the open apps already listed (decisions §105): the
+          // model's first step is the plan, not a call to ask what is open. The same call,
+          // through the permission layer, with its answer marked as data like any other.
+          appsListed = true
+          const sofar = store.listMessages(taskId).map((m) => m.message)
+          if (
+            sofar[sofar.length - 1]?.role === 'user' &&
+            choice.specs(forModel(sofar)).some((t) => t.name === 'computer_apps')
+          ) {
+            const apps: ToolCall = {
+              id: `apps_${randomUUID().replace(/-/g, '')}`,
+              name: 'computer_apps',
+              input: {}
+            }
+            const listed = await executeCall(apps, usedModel)
+            if (signal.aborted) return finish('stopped', 'You stopped this task.')
+            // A list that couldn't be read is left out: the model asks, and is told why.
+            if (listed.status === 'done') {
+              store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [apps] })
+              answerCall(apps, listed)
+            }
+          }
+        }
+        const messages: ChatMessage[] = withLatestLists(
+          forModel(store.listMessages(taskId).map((m) => m.message))
+        )
+
         const off = deps.protections?.()
         const system = systemParts(foldersOf(taskId), {
           ...context,
@@ -1502,6 +1594,8 @@ export function createRuntime(deps: {
           if (ran.length + unrun.length === 0) {
             // Only "done": the task's answer is what the model said it did.
             store.addMessage(taskId, { role: 'assistant', text: report.done || 'Done.' })
+            // The user typed something meanwhile (decisions §105.12): it is answered first.
+            if (steered()) continue
             return finish('done', null)
           }
           store.addMessage(taskId, {
@@ -1537,6 +1631,7 @@ export function createRuntime(deps: {
           }
           if (finished) {
             if (report.done) store.addMessage(taskId, { role: 'assistant', text: report.done })
+            if (steered()) continue
             return finish('done', null)
           }
           lastClock = turnClock
@@ -1557,7 +1652,12 @@ export function createRuntime(deps: {
           ...(result.toolCalls.length ? { toolCalls: result.toolCalls } : {}),
           ...(result.raw ? { raw: result.raw } : {})
         })
-        if (result.toolCalls.length === 0) return finish('done', null)
+        if (result.toolCalls.length === 0) {
+          // The user typed something while this answer was written (decisions §105.12): the
+          // task isn't over, it goes on with what they said.
+          if (steered()) continue
+          return finish('done', null)
+        }
 
         let loop: string | null = null
         let stepFailed = false
@@ -1568,6 +1668,8 @@ export function createRuntime(deps: {
         const repliedAt = Date.now()
         /** The desktop helper can't be used at all: the one sentence that says so (decisions §99). */
         let noDesktop: string | null = null
+        /** The plan was approved in this reply and nothing after it looked at the screen. */
+        let planned = false
         for (const call of result.toolCalls) {
           loop ??= meter.onToolCall(call)
           if (loop) {
@@ -1625,6 +1727,31 @@ export function createRuntime(deps: {
             noDesktop ??= cantUseDesktop(outcome.output)
           }
           answerCall(call, outcome)
+          if (call.name === 'computer_plan')
+            planned = outcome.status === 'done' && !permissions.computerPreviewing(taskId)
+          else if (call.name.startsWith('computer_')) {
+            // Something was done on the screen and nothing after it looked (decisions §105.4).
+            planned =
+              desktopCapUsd !== null &&
+              outcome.status === 'done' &&
+              isAction(call.name) &&
+              !permissions.computerPreviewing(taskId)
+          }
+        }
+        if (planned && !loop && !signal.aborted && !guide) {
+          // The plan's answer comes with the screen and its numbered controls, and so does a
+          // reply of tool calls that acted (decisions §105.4), as a reply of lines already
+          // does: the next step can act instead of asking to look. A look like any other.
+          const look: ToolCall = {
+            id: `look_${randomUUID().replace(/-/g, '')}`,
+            name: 'computer_look',
+            input: {}
+          }
+          const seen = await executeCall(look, usedModel)
+          if (seen.status === 'done') {
+            store.addMessage(taskId, { role: 'assistant', text: '', toolCalls: [look] })
+            answerCall(look, seen)
+          }
         }
         // The reply is over: nothing it held stays held (decisions §100.11).
         if (computerOutcomes.length) await permissions.computerLetGo(taskId)
@@ -1653,6 +1780,7 @@ export function createRuntime(deps: {
           writeTimes(lastClock, null)
           lastClock = turnClock = null
           instants.delete(taskId)
+          steers.delete(taskId)
           tellSaid(true)
           frames.delete(taskId)
           return run(taskId, signal)
@@ -2048,6 +2176,10 @@ export function createRuntime(deps: {
         // a computer call through the permission layer. Nowhere else: not in Titan chat.
         const phrase = pictures.length ? null : matchPhrase(message)
         if (phrase && instants.get(taskId)?.(message, phrase)) return task
+        // Anything else typed there (decisions §105.12) is told to the model before its next
+        // step. Only words, only in such a task, and only from the laptop's own window: a
+        // paired device's message to a working task is refused before it gets here.
+        if (!phrase && !pictures.length && steers.get(taskId)?.(message)) return task
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
       }
       if (model) router.route(model)

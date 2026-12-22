@@ -230,6 +230,21 @@ export function parseLine(raw: string): ParsedLine {
       if (!where || !('control' in where.at) || where.rest.length) return no('focus needs #N')
       return command('computer_focus', where.at)
     }
+    case 'select':
+    case 'choose': {
+      const where = target(rest)
+      const said = where?.rest[0]
+      if (
+        !where ||
+        !('control' in where.at) ||
+        where.rest.length !== 1 ||
+        said === undefined ||
+        typeof said === 'string' ||
+        !said.text.trim()
+      )
+        return no('select needs #N and one "quoted" item')
+      return command('computer_select', { control: where.at.control, item: said.text })
+    }
     case 'open':
     case 'find': {
       const said = rest[0]
@@ -562,13 +577,15 @@ export const LINES_RULES = [
   '  hold shift                   (or ctrl, alt; hold mouse [left|right]; then release shift, release mouse. Everything held is let go when your reply ends)',
   '  inspect X Y W H              (a close-up of that part of the latest picture, at full size)',
   '  focus #N                     (puts the keyboard in control N; never a password field)',
+  '  select #N "item"             (chooses that item in list or drop-down N, also far down or closed: use it instead of scrolling or opening)',
   '  open "name"                  (one of the task\'s apps, a folder, a web address, or a mailto: draft)',
   '  find "words"                 (finds controls by their name in the task\'s windows and numbers them)',
   '  screenshot                   (look again now)',
   '  done "what you did"          (the task is finished)',
   'Prefer #N over points: it is exact. A control that changed since the list was read is refused; read the new list and try again. When the control you want has no number, find "its name" first; when find finds nothing, inspect the area, then use a point.',
   'If a line is refused or fails, or the user is asked something, the lines after it are not run and you are told which ran. A line that is not exactly one of the commands stops the turn.',
-  'To say something to the user, or when you are finished, write a plain answer with no command lines (or done "…").'
+  'To say something to the user, or when you are finished, write a plain answer with no command lines (or done "…").',
+  'When your lines finish the task and each one says by itself that it worked (a field filled, a button pressed), end the same reply with done "what you did": a line that fails stops the reply before done, so done is reached only when every line before it worked. When you need to see the result to answer, leave done out and you are shown the screen.'
 ].join('\n')
 
 /** How a task's model is told to work in desktop apps: by lines, or by tool calls only. */

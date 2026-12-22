@@ -84,20 +84,31 @@ namespace Titan117.Computer
         static bool Differs(byte[] a, byte[] b)
         {
             if (a == null || b == null || a.Length != b.Length) return false;
+            // The whole picture on average, or a few places clearly: a line of text that changed
+            // in a large window moves the average by almost nothing (decisions §105.7).
             long sum = 0;
-            for (int i = 0; i < a.Length; i++) sum += Math.Abs(a[i] - b[i]);
-            return (double)sum / a.Length >= Changed;
+            int clearly = 0;
+            for (int i = 0; i < a.Length; i++)
+            {
+                int d = Math.Abs(a[i] - b[i]);
+                sum += d;
+                if (d >= 24) clearly++;
+            }
+            return (double)sum / a.Length >= Changed || clearly >= 3;
         }
 
         /** Whether the window came to look different from `before` within the time an app gets. */
         public static bool SawChange(WindowInfo w, byte[] before)
         {
             if (before == null) return false;
-            for (int waited = 0; waited <= EffectMs; waited += 50)
+            // By the clock (decisions §105.7): a look at the window takes time itself, and
+            // counting sleeps made an effect that wasn't seen cost a second and more.
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            do
             {
                 Thread.Sleep(50);
                 if (Differs(before, Look(w))) return true;
-            }
+            } while (waited.ElapsedMilliseconds < EffectMs);
             return false;
         }
 
@@ -146,9 +157,10 @@ namespace Titan117.Computer
                             ScrollAmount v = !vertical ? ScrollAmount.NoAmount : dy > 0 ? ScrollAmount.SmallIncrement : ScrollAmount.SmallDecrement;
                             ScrollAmount h = !horizontal ? ScrollAmount.NoAmount : dx > 0 ? ScrollAmount.SmallIncrement : ScrollAmount.SmallDecrement;
                             int lines = Math.Min(60, Math.Max(Math.Abs(dx), Math.Abs(dy)) * LinesPerNotch);
+                            long began = Frames.Now();
                             Replay.Soon(delegate () { for (int i = 0; i < lines; i++) p.Scroll(h, v); });
                             bool moved = Until(delegate () { return p.Current.VerticalScrollPercent != v0 || p.Current.HorizontalScrollPercent != h0; });
-                            if (moved) { Frames.Acted(); return "pattern"; }
+                            if (moved) { Frames.Acted(began); return "pattern"; }
                             // It says it scrolls and didn't move: the next way is tried.
                             break;
                         }
@@ -168,9 +180,10 @@ namespace Titan117.Computer
                 byte[] before = Look(w);
                 if (before == null) return null;
                 IntPtr where = PointParam(x, y);
+                long began = Frames.Now();
                 if (dy != 0) Native.PostMessage(there, WM_MOUSEWHEEL, new IntPtr((-dy * 120) << 16), where);
                 if (dx != 0) Native.PostMessage(there, WM_MOUSEHWHEEL, new IntPtr((dx * 120) << 16), where);
-                if (SawChange(w, before)) { Frames.Acted(); return "message"; }
+                if (SawChange(w, before)) { Frames.Acted(began); return "message"; }
             }
             catch (Refused) { throw; }
             catch { }
@@ -237,6 +250,7 @@ namespace Titan117.Computer
                     return null;
 
                 int sent = 0;
+                long began = Frames.Now();
                 foreach (char ch in text)
                 {
                     IntPtr answer;
@@ -252,7 +266,7 @@ namespace Titan117.Computer
                     return after != before;
                 });
                 if (!took) return null;
-                Frames.Acted();
+                Frames.Acted(began);
                 return after.Length == before.Length + text.Length && after.Contains(text) ? "typed" : "changed";
             }
             catch (Refused) { throw; }
@@ -375,6 +389,7 @@ namespace Titan117.Computer
             catch { value = null; }
             byte[] looked = Look(w);
             if (value == null && looked == null) return null;
+            long began = Frames.Now();
             foreach (char ch in text)
             {
                 IntPtr answer;
@@ -393,11 +408,11 @@ namespace Titan117.Computer
                 });
                 if (took)
                 {
-                    Frames.Acted();
+                    Frames.Acted(began);
                     return after.Length == before.Length + text.Length && after.Contains(text) ? "typed" : "changed";
                 }
             }
-            if (SawChange(w, looked)) { Frames.Acted(); return "seen"; }
+            if (SawChange(w, looked)) { Frames.Acted(began); return "seen"; }
             return null;
         }
 
@@ -434,21 +449,28 @@ namespace Titan117.Computer
         /** Whether the window was seen to take what was just posted to it: in its picture, or in the field's own state. */
         static bool Took(WindowInfo w, byte[] before, IntPtr field, string state)
         {
-            for (int waited = 0; waited <= EffectMs; waited += 50)
+            System.Diagnostics.Stopwatch waited = System.Diagnostics.Stopwatch.StartNew();
+            do
             {
                 Thread.Sleep(50);
                 if (State(w, field) != state) return true;
                 if (before != null && Differs(before, Look(w))) return true;
-            }
+            } while (waited.ElapsedMilliseconds < EffectMs);
             return false;
         }
+
+        /** When the input now being posted to a window began to go out (one command at a time). */
+        static long postedAt = -1;
 
         static Dictionary<string, object> Posted(bool seen)
         {
             Dictionary<string, object> d = new Dictionary<string, object>();
             d["done"] = true;
             d["effect"] = seen ? "frame" : "unseen";
-            Frames.Acted();
+            // Seen: the change was already waited for, and counts from when the input went out
+            // (decisions §105.7). Unseen: the next frame waits for the screen as before.
+            if (seen) Frames.Acted(postedAt);
+            else Frames.Acted();
             return d;
         }
 
@@ -491,6 +513,7 @@ namespace Titan117.Computer
             Watch.RequireRunning();
             if (!Windows.IsTask(w.Hwnd)) throw new Refused("That window is no longer one of this task's. Nothing was clicked.");
             Front.Remember(w);
+            postedAt = Frames.Now();
             Native.PostMessage(there, WM_MOUSEMOVE, IntPtr.Zero, where);
             for (int i = 0; i < Math.Max(1, Math.Min(3, count)); i++)
             {
@@ -533,6 +556,7 @@ namespace Titan117.Computer
             bool down = false;
             try
             {
+                postedAt = Frames.Now();
                 Native.PostMessage(there, WM_MOUSEMOVE, IntPtr.Zero, PointParam(x1 + origin.X, y1 + origin.Y));
                 Native.PostMessage(there, WM_LBUTTONDOWN, new IntPtr(MK_LBUTTON), PointParam(x1 + origin.X, y1 + origin.Y));
                 down = true;
@@ -576,6 +600,7 @@ namespace Titan117.Computer
             Front.Remember(w);
             uint scan = Native.MapVirtualKey(code, Native.MAPVK_VK_TO_VSC) & 0xFF;
             uint param = 1u | (scan << 16) | (Actions.IsExtended(code) ? 1u << 24 : 0u);
+            postedAt = Frames.Now();
             Native.PostMessage(field, WM_KEYDOWN, new IntPtr(code), new IntPtr((int)param));
             Native.PostMessage(field, WM_KEYUP, new IntPtr(code), new IntPtr(unchecked((int)(param | (1u << 30) | (1u << 31)))));
             return Posted(Took(w, before, field, state) || FocusChild(w) != field);

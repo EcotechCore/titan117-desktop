@@ -51,7 +51,7 @@ const WORDS: Partial<Record<Group, RegExp>> = {
     /\b(images?|pictures?|photos?|logo|illustration|video|imagin\w*|poz[ae]|pozele|fotografi\w*)\b/i,
   sites: /\b(seo|qa|accessibility|audit|site check|broken links?|page ?speed)\b/i,
   automation:
-    /\b(every (day|week|month|morning|evening|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday)|each (day|week|month|monday|morning)|daily|weekly|monthly|schedule\w*|remind\w*|watch|monitor|record(ing)?|zilnic|saptamanal|lunar|in fiecare|urmareste|programeaza)\b/i
+    /\b(every (day|week|month|morning|evening|hour|monday|tuesday|wednesday|thursday|friday|saturday|sunday|weekday)|each (day|week|month|monday|morning)|daily|weekly|monthly|schedule\w*|remind\w*|watch|monitor|record(ing)?|automat(e[ds]?|ing|ions?|izat\w*|izeaz\w*|izar\w*)|recurring|every \d+ (minutes|hours|days)|whenever|when (a|an|the) new|zilnic|saptamanal|lunar|in fiecare|urmareste|programeaza)\b/i
 }
 
 /**

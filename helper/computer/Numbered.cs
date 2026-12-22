@@ -103,25 +103,56 @@ namespace Titan117.Computer
             return list;
         }
 
-        /**
-         * The control the list remembered, as it is now. Refused when its window is gone or no
-         * longer one of the task's, when the control can't be found, or when it isn't the same
-         * any more: another name, a password field now, switched off, or off the screen.
-         */
-        static AutomationElement Find(IntPtr hwnd, Dictionary<string, object> target, string what, out WindowInfo w, params string[] levels)
+        /** The controls of the last list read in a window, as UI Automation handed them over. */
+        static readonly Dictionary<string, AutomationElement> kept = new Dictionary<string, AutomationElement>();
+        static IntPtr keptIn = IntPtr.Zero;
+
+        static string Key(string kind, string id, string name, int index)
         {
-            Watch.RequireRunning();
-            if (target == null) throw new Refused("No control was named.");
-            if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
-            w = Windows.Describe(hwnd);
-            Windows.Require(w, what, levels);
-            // A control the task uses is in the window it works in (decisions §90.14): the
-            // point at its middle is that window's, also under another of the task's apps.
-            if (Windows.Background) Front.Remember(w);
-            string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
-            int index = Int(target, "index", -1);
-            ControlType type = Replay.TypeOf(kind);
-            if (type == null) throw new Refused("That control can't be found again by its kind." + Again);
+            return kind + "\n" + id + "\n" + name + "\n" + index;
+        }
+
+        /** A new list is being read in this window: what the last one kept is forgotten. */
+        public static void Forget(IntPtr hwnd)
+        {
+            kept.Clear();
+            keptIn = hwnd;
+        }
+
+        /** Keeps a listed control, to find it again without searching the window (decisions §105.7). */
+        public static void Keep(Dictionary<string, object> d, AutomationElement e)
+        {
+            string key = Key(Str(d, "type"), Str(d, "automationId"), Str(d, "name"), Int(d, "index", -1));
+            // Two alike in one list: neither is kept, and the search decides as before.
+            if (kept.ContainsKey(key)) kept[key] = null;
+            else kept[key] = e;
+        }
+
+        /**
+         * The listed control itself, when it is still there and still what the list said: the
+         * same kind, id and name, in the same program. It is asked again now, so a control
+         * that changed or went away is never used from memory; null sends the caller to search.
+         */
+        static AutomationElement Recall(IntPtr hwnd, WindowInfo w, ControlType type, string kind, string id, string name, int index)
+        {
+            if (hwnd != keptIn || (id.Length == 0 && name.Length == 0)) return null;
+            AutomationElement e;
+            if (!kept.TryGetValue(Key(kind, id, name, index), out e) || e == null) return null;
+            try
+            {
+                AutomationElement.AutomationElementInformation c = e.Current;
+                if (c.ControlType != type || (uint)c.ProcessId != w.App.Pid) return null;
+                if (Windows.Short(c.AutomationId) != id || Windows.Short(c.Name) != name) return null;
+                System.Windows.Rect r = c.BoundingRectangle;
+                if (r.IsEmpty || double.IsInfinity(r.Width)) return null;
+                return e;
+            }
+            catch { return null; }
+        }
+
+        /** Looks for the control in the window by what the list remembered. Refused when it isn't there or isn't the same. */
+        static AutomationElement Search(IntPtr hwnd, Dictionary<string, object> target, ControlType type, string id, string name, int index)
+        {
             AutomationElement root;
             try { root = AutomationElement.FromHandle(hwnd); }
             catch { throw new Refused("That control is gone: its window can't be read." + Again); }
@@ -174,6 +205,30 @@ namespace Titan117.Computer
                 if (found == null)
                     throw new Refused("That control has changed since the controls were read: several are called that now." + Again);
             }
+            return found;
+        }
+
+        /**
+         * The control the list remembered, as it is now. Refused when its window is gone or no
+         * longer one of the task's, when the control can't be found, or when it isn't the same
+         * any more: another name, a password field now, switched off, or off the screen.
+         */
+        static AutomationElement Find(IntPtr hwnd, Dictionary<string, object> target, string what, out WindowInfo w, params string[] levels)
+        {
+            Watch.RequireRunning();
+            if (target == null) throw new Refused("No control was named.");
+            if (!Native.IsWindow(hwnd)) throw new Refused("That control is gone: its window was closed." + Again);
+            w = Windows.Describe(hwnd);
+            Windows.Require(w, what, levels);
+            // A control the task uses is in the window it works in (decisions §90.14): the
+            // point at its middle is that window's, also under another of the task's apps.
+            if (Windows.Background) Front.Remember(w);
+            string id = Str(target, "id"), name = Str(target, "name"), kind = Str(target, "kind");
+            int index = Int(target, "index", -1);
+            ControlType type = Replay.TypeOf(kind);
+            if (type == null) throw new Refused("That control can't be found again by its kind." + Again);
+            AutomationElement found = Recall(hwnd, w, type, kind, id, name, index);
+            if (found == null) found = Search(hwnd, target, type, id, name, index);
             AutomationElement.AutomationElementInformation c = found.Current;
             if (Replay.IsPassword(found) != Flag(target, "password"))
                 throw new Refused("That control has changed since the controls were read: it is " + (Replay.IsPassword(found) ? "a password field now" : "no longer a password field") + "." + Again);
@@ -221,15 +276,23 @@ namespace Titan117.Computer
             object pattern;
             bool done = false;
             string effect = null;
+            long began = Frames.Now();
             if (e.TryGetCurrentPattern(InvokePattern.Pattern, out pattern))
             {
                 InvokePattern p = (InvokePattern)pattern;
                 byte[] before = Direct.Look(w);
-                done = Replay.Soon(delegate () { p.Invoke(); });
+                // A press that opens a dialog holds the window back until the dialog is closed:
+                // the window switched off is that press's effect, and nothing more is waited for.
+                bool held = false;
+                done = Replay.Soon(delegate () { p.Invoke(); }, delegate ()
+                {
+                    held = Native.IsWindow(w.Hwnd) && !Native.IsWindowEnabled(w.Hwnd);
+                    return held;
+                });
                 d["how"] = "invoke";
                 // A press has no state to read back. It is never pressed a second time with the
                 // mouse when nothing was seen: "unseen" tells the engine to look before going on.
-                if (done) effect = Direct.SawChange(w, before) ? "frame" : "unseen";
+                if (done) effect = held ? "state" : Direct.SawChange(w, before) ? "frame" : "unseen";
             }
             else if (e.TryGetCurrentPattern(TogglePattern.Pattern, out pattern))
             {
@@ -259,11 +322,152 @@ namespace Titan117.Computer
             }
             d["done"] = done;
             if (effect != null) d["effect"] = effect;
-            if (done) Frames.Acted();
+            // A tick or a choice read back from the control needs no change on the screen to
+            // be believed; a press does, and a dialog or an opened list takes a moment to be drawn.
+            if (done && effect == "state" && ((string)d["how"] == "toggle" || (string)d["how"] == "select")) Frames.ActedReadBack(began);
+            else if (done) Frames.Acted(began);
             return d;
         }
 
-        /** Sets a field's text. Never a password field. `done` false: click it and type instead. */
+        static readonly Condition itemKinds = new OrCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem));
+
+        /** The item of that name in a list, a tree, a table or a drop-down; null when it has none. `names`: a few it does have. */
+        static AutomationElement ItemOf(AutomationElement list, string wanted, List<string> names)
+        {
+            AutomationElement found = null;
+            try
+            {
+                found = list.FindFirst(TreeScope.Descendants, new AndCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, wanted, PropertyConditionFlags.IgnoreCase), itemKinds));
+            }
+            catch { }
+            if (found != null) return found;
+            // A list that makes its rows only when they are shown: asked for the row itself.
+            object pattern;
+            try
+            {
+                if (list.TryGetCurrentPattern(ItemContainerPattern.Pattern, out pattern))
+                {
+                    AutomationElement e = ((ItemContainerPattern)pattern).FindItemByProperty(null, AutomationElement.NameProperty, wanted);
+                    if (e != null)
+                    {
+                        object made;
+                        if (e.TryGetCurrentPattern(VirtualizedItemPattern.Pattern, out made)) ((VirtualizedItemPattern)made).Realize();
+                        return e;
+                    }
+                }
+            }
+            catch { }
+            // Not by its whole name: the one item that begins with it, among the first few hundred.
+            AutomationElement begins = null;
+            int beginning = 0, seen = 0;
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                CacheRequest request = new CacheRequest();
+                request.Add(AutomationElement.NameProperty);
+                request.AutomationElementMode = AutomationElementMode.Full;
+                AutomationElementCollection all;
+                using (request.Activate()) all = list.FindAll(TreeScope.Descendants, itemKinds);
+                foreach (AutomationElement e in all)
+                {
+                    if (++seen > 400 || clock.ElapsedMilliseconds > 2000) break;
+                    string name = Windows.Short(e.Cached.Name ?? "").Trim();
+                    if (name.Length == 0) continue;
+                    if (names.Count < 6) names.Add(name);
+                    if (name.StartsWith(wanted, StringComparison.OrdinalIgnoreCase)) { beginning++; begins = e; }
+                }
+            }
+            catch { }
+            return beginning == 1 ? begins : null;
+        }
+
+        /**
+         * Chooses an item by its name in a numbered list, tree, table or drop-down (decisions
+         * §105.9), without scrolling to it by hand. The same checks as a press: the control is
+         * found again in a window of the task's apps, never a password field, and an item whose
+         * name pays, orders or deletes is chosen only when the user was asked. `done` false:
+         * the control has no items that can be chosen this way.
+         */
+        public static Dictionary<string, object> Select(IntPtr hwnd, Dictionary<string, object> target, string item, bool asked, bool covered)
+        {
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "choosing an item", out w, "full", "click");
+            Dictionary<string, object> d = Describe(e, w);
+            string wanted = (item ?? "").Trim();
+            if (wanted.Length == 0) throw new Refused("No item was named. Nothing was chosen.");
+            if (Replay.IsPassword(e)) throw new Refused("That is a password field. Titan117 never uses one: the user types it.");
+            if (!asked && FinalStep.Is(wanted) && !(covered && FinalStep.Covered(wanted)))
+                throw new Refused("\"" + Windows.Short(wanted) + "\" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was chosen.");
+            Front.Remember(w);
+            long began = Frames.Now();
+            List<string> names = new List<string>();
+            AutomationElement found = ItemOf(e, wanted, names);
+            // A drop-down that has its items only while it is open: opened, and closed again after.
+            ExpandCollapsePattern opened = null;
+            object pattern;
+            if (found == null && names.Count == 0 && e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
+            {
+                ExpandCollapsePattern p = (ExpandCollapsePattern)pattern;
+                if (p.Current.ExpandCollapseState == ExpandCollapseState.Collapsed)
+                {
+                    bool open = Replay.Soon(delegate () { p.Expand(); }) && Direct.Until(delegate ()
+                    {
+                        return p.Current.ExpandCollapseState != ExpandCollapseState.Collapsed;
+                    });
+                    if (open)
+                    {
+                        opened = p;
+                        found = ItemOf(e, wanted, names);
+                    }
+                }
+            }
+            bool done = false;
+            try
+            {
+                if (found == null)
+                {
+                    if (names.Count == 0) { d["done"] = false; return d; }
+                    throw new Refused("It has no item called \"" + Windows.Short(wanted) + "\". Its first items: " + string.Join(", ", names.ToArray()) + ". Nothing was chosen.");
+                }
+                string name = Windows.Short(found.Current.Name ?? "").Trim();
+                // The name it has, not only the one asked for: an item found by how it begins.
+                if (!asked && FinalStep.Is(name) && !(covered && FinalStep.Covered(name)))
+                    throw new Refused("\"" + name + "\" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was chosen.");
+                if (!found.Current.IsEnabled) throw new Refused("\"" + name + "\" is switched off in the app right now. Nothing was chosen.");
+                d["item"] = name;
+                try
+                {
+                    if (found.TryGetCurrentPattern(ScrollItemPattern.Pattern, out pattern)) ((ScrollItemPattern)pattern).ScrollIntoView();
+                }
+                catch { }
+                if (found.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern))
+                {
+                    SelectionItemPattern p = (SelectionItemPattern)pattern;
+                    done = Replay.Soon(delegate () { p.Select(); }) && Direct.Until(delegate () { return p.Current.IsSelected; });
+                }
+            }
+            finally
+            {
+                if (opened != null)
+                {
+                    try { Replay.Soon(delegate () { opened.Collapse(); }); }
+                    catch { }
+                }
+            }
+            d["done"] = done;
+            d["how"] = "select";
+            if (done)
+            {
+                d["effect"] = "state";
+                Frames.ActedReadBack(began);
+            }
+            return d;
+        }
+
         /**
          * Puts the keyboard in a numbered control (decisions §100.11): only in an app with full
          * use, never in a password field. `done` false: it doesn't take the keyboard this way.
@@ -277,6 +481,7 @@ namespace Titan117.Computer
             if (Replay.IsPassword(e))
                 throw new Refused("That is a password field. Titan117 never puts the keyboard in one: the user types it.");
             bool done = false;
+            long began = Frames.Now();
             try
             {
                 if (e.Current.IsKeyboardFocusable)
@@ -287,7 +492,7 @@ namespace Titan117.Computer
             }
             catch { done = false; }
             d["done"] = done;
-            if (done) Frames.Acted();
+            if (done) Frames.Acted(began);
             return d;
         }
 
@@ -302,6 +507,7 @@ namespace Titan117.Computer
                 if (ch < 32 && ch != '\t') throw new Refused("Only plain text can be typed; use a key for Enter.");
             object pattern;
             bool done = false;
+            long began = Frames.Now();
             if (e.TryGetCurrentPattern(ValuePattern.Pattern, out pattern))
             {
                 ValuePattern p = (ValuePattern)pattern;
@@ -313,7 +519,7 @@ namespace Titan117.Computer
                 }
             }
             d["done"] = done;
-            if (done) Frames.Acted();
+            if (done) Frames.ActedReadBack(began);
             return d;
         }
     }
