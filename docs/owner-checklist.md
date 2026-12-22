@@ -372,6 +372,15 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
 - [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
 
+## Computer use, faster and easier to follow (22 Dec 2026)
+
+- [ ] **Decisions §105** (your go-ahead in chat, 22 Dec 2026). Confirm the recommended readings:
+  - a task goes on **1.5 s** after you let go of the mouse and keyboard (was 3 s);
+  - a reply may end the task with `done` without looking at the screen once more, when every step before it worked;
+  - the open apps' names and window titles go to the model at the start of a desktop task (talk key or the computer-use start), before it asks.
+- [ ] **Try it** on the built app: a desktop task in an app you use, watch the live steps, type a message while it runs, and choose something from a drop-down.
+- [ ] **The benchmark on cheaper models** (`pnpm bench:computer:live` with `TITAN_BENCH_MODELS`): say whether to spend a few dollars on Haiku 5.5 and GPT 6 Luna, to decide the default model.
+
 ## We don't judge, scan or lock user content (21 Dec 2026)
 
 Decision §102. A policy decision; the draft acceptable-use wording is in the decision section.
