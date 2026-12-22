@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use is easier to follow, and a typed message changes its course (decisions §105.10–§105.12)
+
+- **Live steps (§105.10):** the panel in the chat lists what Titan did in the apps this turn, in the activity log's own plain words ("Typed “Ana Pop” in “Name”"), the latest three with "All N steps" for the rest, a step that was refused marked "Not done". Beside the state it says the step number, the time since the request (counting while it runs) and the cost so far: "Step 6 · 14 s · $0.03". Looking and planning are not steps. Read only from what the window already has (`computer-panel-lib.ts`).
+- **Errors in two sizes (§105.11):** the panel shows an error's first sentence, 90 characters at most, and "Details" opens the whole reason. The companion on the screen keeps its few words.
+- **A typed message steers a running task (§105.12):** while a computer-use task works after its plan, a message that isn't an instant phrase is taken (was "This task is still working"), logged ("You added while it worked: …") and told to the model before its next request, also when the model was about to end the task. Words only, 2,000 characters and three waiting at most; not before the plan card, not in Titan chat, not from a paired device. It counts as any message of the user's (§91.3, §91.4): the chat box says "Tell Titan what to change" while it can be used, and Enter sends it.
+- **Looked at:** the panel rendered in its working and error states (steps, meter, Details) before the commit.
+- **Checks:** typecheck, lint; `pnpm test` 1,961 pass (new: steps, meter, error sizes and when steering is offered in `test/computer-panel.test.ts`; steering through the engine in `test/computer-phrases.test.ts`, where five words that were refused are now three taken and two refused for the limit).
+- **Not checked:** the panel inside the running app with a real task (the final benchmark runs the engine, not the window).
+
 ### 22 Dec 2026 · Phase 13: computer use chooses an item in a list or drop-down in one step (decisions §105.9)
 
 - **Why:** in the baseline the long list took 49 s and 17 requests (scrolling and looking, 8 actions where 2 were needed) and the drop-down was found by trial.

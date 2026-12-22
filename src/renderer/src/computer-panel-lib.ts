@@ -83,6 +83,69 @@ export const ERROR_SHOWS_MS = 20_000
 /** The longest line the panel shows. */
 const MAX_DOING = 160
 
+/** One thing Titan did in an app this turn, in plain words (decisions §105.10). */
+export interface PanelStep {
+  n: number
+  words: string
+  /** It was refused or failed: nothing was done by it. */
+  failed: boolean
+}
+
+/** The tools whose activity lines are steps: what is done in an app, not looking or planning. */
+const STEP_TOOLS = new Set([
+  'computer_click',
+  'computer_type',
+  'computer_key',
+  'computer_scroll',
+  'computer_drag',
+  'computer_select',
+  'computer_focus',
+  'computer_hold',
+  'computer_open_app'
+])
+
+/** How many steps the panel shows before "All steps" is pressed: the latest ones. */
+export const STEPS_SHOWN = 3
+/** The short size of an error (decisions §105.11): one sentence, this long at most. */
+const SHORT_ERROR = 90
+const MAX_DETAIL = 2000
+
+/** A time for the panel: seconds, then minutes and seconds. */
+export function elapsedWords(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000))
+  return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`
+}
+
+/** "Step 3 · 12 s · $0.04": where the task is, how long it has run and what it cost so far. */
+export function meterWords(step: number, elapsedMs: number, costUsd: number): string {
+  return [
+    ...(step > 0 ? [`Step ${step}`] : []),
+    elapsedWords(elapsedMs),
+    ...(costUsd >= 0.005 ? [`$${costUsd.toFixed(2)}`] : [])
+  ].join(' · ')
+}
+
+/**
+ * An error in two sizes (decisions §105.11): `short` is its first sentence, for the line
+ * everyone reads; `detail` is all of it, shown when asked for, and null when the short
+ * size already says everything.
+ */
+export function errorSizes(note: string | null | undefined): {
+  short: string | null
+  detail: string | null
+} {
+  const all = (note ?? '').replace(/\s+/g, ' ').trim()
+  if (!all) return { short: null, detail: null }
+  const end = /[.!?](?=\s|$)/.exec(all)
+  let short = end ? all.slice(0, end.index + 1) : all
+  if (short.length > SHORT_ERROR) short = `${short.slice(0, SHORT_ERROR - 1)}…`
+  return {
+    short,
+    detail:
+      short === all ? null : all.length > MAX_DETAIL ? `${all.slice(0, MAX_DETAIL - 1)}…` : all
+  }
+}
+
 export interface ComputerPanelView {
   /** Never `idle`: with nothing to say there is no panel. */
   state: Exclude<CompanionState, 'idle'>
@@ -99,13 +162,19 @@ export interface ComputerPanelView {
    * when it was typed, and once it ended.
    */
   heard: string | null
+  /** What Titan did in the apps this turn, in order (decisions §105.10). */
+  steps: PanelStep[]
+  /** The step number, the time since the request and the cost so far; null with nothing to say. */
+  meter: string | null
+  /** The whole of an error whose `doing` is only its first sentence (decisions §105.11). */
+  detail: string | null
 }
 
 export interface ComputerPanelInput {
   task: Pick<Task, 'status' | 'note' | 'updatedAt'>
   messages: StoredMessage[]
   approvals: Pick<Approval, 'status' | 'tool' | 'summary' | 'createdAt'>[]
-  activity: Pick<Activity, 'at' | 'kind' | 'tool' | 'summary'>[]
+  activity: (Pick<Activity, 'at' | 'kind' | 'tool' | 'summary'> & { costUsd?: number })[]
 }
 
 function line(text: string | null | undefined): string | null {
@@ -125,7 +194,49 @@ function view(
     doing: line(doing),
     stoppable: canStop(state),
     until,
-    heard: null
+    heard: null,
+    steps: [],
+    meter: null,
+    detail: null
+  }
+}
+
+/** When the current turn began: the user's latest message. */
+function turnStart(messages: StoredMessage[]): number {
+  for (let i = messages.length - 1; i >= 0; i--)
+    if (messages[i]!.message.role === 'user') return messages[i]!.createdAt
+  return 0
+}
+
+/** This turn's steps, with the time and the cost since the request. */
+function progress(
+  detail: ComputerPanelInput,
+  panel: ComputerPanelView,
+  now: number
+): Pick<ComputerPanelView, 'steps' | 'meter'> {
+  const start = turnStart(detail.messages)
+  const since = detail.activity.filter((a) => a.at >= start)
+  const steps: PanelStep[] = since
+    .filter(
+      (a) =>
+        !!a.tool &&
+        STEP_TOOLS.has(a.tool) &&
+        (a.kind === 'tool' || a.kind === 'refused' || a.kind === 'error')
+    )
+    .sort((a, b) => a.at - b.at)
+    .map((a, i) => ({
+      n: i + 1,
+      words: line(a.summary) ?? toolWords(a.tool!),
+      failed: a.kind !== 'tool'
+    }))
+  const cost = since.reduce((sum, a) => sum + (a.costUsd ?? 0), 0)
+  // While it runs the clock is now; once it ended, when it ended.
+  const until = panel.stoppable ? now : detail.task.updatedAt
+  // The step being done now is the next one, when its line isn't in the log yet.
+  const doingNow = panel.state === 'working' && panel.doing !== steps.at(-1)?.words ? 1 : 0
+  return {
+    steps,
+    meter: start ? meterWords(steps.length + doingNow, until - start, cost) : null
   }
 }
 
@@ -148,8 +259,21 @@ export function computerPanel(
   now: number = Date.now()
 ): ComputerPanelView | null {
   const panel = panelOf(detail, now)
+  if (!panel) return null
+  const shown = { ...panel, ...progress(detail, panel, now) }
   // What Titan heard stays for as long as the task runs, whatever it is doing.
-  return panel && panel.stoppable ? { ...panel, heard: heardIn(detail.activity) } : panel
+  return panel.stoppable ? { ...shown, heard: heardIn(detail.activity) } : shown
+}
+
+/**
+ * A message typed now changes what this task does next instead of waiting for it to end
+ * (decisions §105.12): the task is running, uses the computer in this turn, and no card
+ * waits. The engine decides; this only says when the box offers it.
+ */
+export function canSteer(detail: ComputerPanelInput, now: number = Date.now()): boolean {
+  if (detail.task.status !== 'running') return false
+  const panel = panelOf(detail, now)
+  return !!panel && (panel.state === 'working' || panel.state === 'thinking')
 }
 
 function panelOf(detail: ComputerPanelInput, now: number): ComputerPanelView | null {
@@ -189,7 +313,10 @@ function panelOf(detail: ComputerPanelInput, now: number): ComputerPanelView | n
   }
   if (task.status === 'error') {
     const until = task.updatedAt + ERROR_SHOWS_MS
-    return now < until ? view('error', task.note, until) : null
+    if (now >= until) return null
+    // Two sizes (decisions §105.11): the first sentence here, all of it behind "Details".
+    const sizes = errorSizes(task.note)
+    return { ...view('error', sizes.short, until), detail: sizes.detail }
   }
 
   // A card of this task waits: the newest one says what for.

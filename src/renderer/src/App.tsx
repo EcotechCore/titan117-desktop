@@ -72,6 +72,7 @@ import { contextUse, folderOf, handOverOf } from './layout-lib'
 import { ContextMeter } from './ContextMeter'
 import { compactBrief } from './context-lib'
 import { ComputerUsePanel } from './ComputerUsePanel'
+import { canSteer } from './computer-panel-lib'
 import { AvatarPickerButton, ChatAvatar } from './AvatarBuilder'
 import { useAvatars } from './avatar/avatars-client'
 import { AgentMenu, AskMenu, EffortMenu, EnvironmentMenu, ModelMenu } from './ChatControls'
@@ -297,6 +298,8 @@ function App(): React.JSX.Element {
   const detail: TaskDetail | null = taskId ? (state.details[taskId] ?? null) : null
   const task: Task | null = detail?.task ?? null
   const busy = task?.status === 'running' || task?.status === 'waiting'
+  // A running computer-use task takes a typed message without being stopped (decisions §105.12).
+  const steerable = !!detail && detail.task.id === task?.id && canSteer(detail)
 
   const fail = useCallback((error: unknown) => {
     dispatch({
@@ -661,9 +664,10 @@ function App(): React.JSX.Element {
     const shots = message === text ? pictures.map((p) => p.dataUrl) : []
     if (!api || (!message.trim() && !shots.length)) return
     if (busy) {
-      // A working task takes only an instant phrase (decisions §90.8): "scroll down", "stop".
-      // The engine runs it only in a task that is using desktop apps, and says so otherwise.
-      if (!task || shots.length || !matchPhrase(message)) return
+      // A working task takes an instant phrase (decisions §90.8): "scroll down", "stop"; and,
+      // while it uses desktop apps, words that change what it does next (decisions §105.12).
+      // The engine decides either way, and says so when it takes neither.
+      if (!task || shots.length || !(matchPhrase(message) || steerable)) return
       try {
         await api.send('POST', `/v1/tasks/${task.id}/messages`, { text: message })
         if (message === text) setText('')
@@ -882,7 +886,7 @@ function App(): React.JSX.Element {
   const working = state.tasks.some((t) => t.status === 'running')
   const titan: EyesState = waiting ? 'needs-you' : working ? 'working' : 'idle'
   const ready: LocalModel[] = engine.localModels.filter((m) => m.state === 'ready')
-  const canSend = !!text.trim() && (!busy || !!matchPhrase(text))
+  const canSend = !!text.trim() && (!busy || !!matchPhrase(text) || steerable)
   const colorOf = (name: string): string =>
     agents.find((a) => a.name === name)?.color ?? (name === 'Titan' ? TITAN_COLOR : '#80868b')
   const openFolder = task ? folderOf(task, engine.folders) : null
@@ -1749,9 +1753,11 @@ function App(): React.JSX.Element {
                   ref={input}
                   rows={2}
                   placeholder={
-                    task
-                      ? `Reply to ${task.agent}`
-                      : `Ask ${agentName} anything. It reads only the folders you allow.`
+                    steerable
+                      ? 'Tell Titan what to change. It reads this before its next step.'
+                      : task
+                        ? `Reply to ${task.agent}`
+                        : `Ask ${agentName} anything. It reads only the folders you allow.`
                   }
                   aria-label="Message"
                   value={text}

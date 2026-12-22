@@ -584,7 +584,15 @@ export function createRuntime(deps: {
    * Running computer-use tasks whose plan was approved (decisions §90.8): each takes the
    * user's instant phrases, and says whether it took this one.
    */
+  /** The longest message taken while a task works, and how many may wait for the next step. */
+  const STEER_MAX = 2000
+  const STEERS_WAITING = 3
   const instants = new Map<string, (text: string, phrase: Phrase) => boolean>()
+  /**
+   * The same tasks take a typed message that isn't a phrase (decisions §105.12): it is told
+   * to the model before its next step, so the user changes course without stopping the task.
+   */
+  const steers = new Map<string, (text: string) => boolean>()
   /** How long the small model has for a quick check before the task goes on without it. */
   const CHECK_TIMEOUT_MS = 8_000
   /** How a call that came from an instant phrase is told apart (decisions §90.8). */
@@ -781,7 +789,31 @@ export function createRuntime(deps: {
      * and the call each became. They are written into the conversation between steps, so the
      * model reads them in order and no call of its own is left without its answer.
      */
-    const said: { text: string; call?: ToolCall; outcome?: CallOutcome }[] = []
+    const said: { text: string; call?: ToolCall; outcome?: CallOutcome; steer?: boolean }[] = []
+    /** A message the user typed while this run worked waits to be told to the model. */
+    const steered = (): boolean => said.some((each) => each.steer)
+
+    /** Takes a typed message for the model's next step. False: not now, or too many wait. */
+    function steer(text: string): boolean {
+      if (closed || signal.aborted) return false
+      if (text.length > STEER_MAX || said.filter((each) => each.steer).length >= STEERS_WAITING)
+        return false
+      said.push({ text, steer: true })
+      // The user's own words, typed in the laptop's window: they count as any message of theirs.
+      permissions.userSaid(taskId, text)
+      permissions.userWrote(taskId, text)
+      store.log({
+        taskId,
+        kind: 'task',
+        agent: agentName,
+        model: null,
+        tool: null,
+        summary: `You added while it worked: “${text.length > 200 ? `${text.slice(0, 199)}…` : text}”`,
+        costUsd: 0,
+        approvedBy: 'you'
+      })
+      return true
+    }
     let lastPhrase: PhraseCall | null = null
     /** The last scroll that ran, for "a little more" (decisions §100.10). */
     let lastScroll: { input: Record<string, unknown>; at: number } | null = null
@@ -867,6 +899,7 @@ export function createRuntime(deps: {
       writeTimes(turnClock, null)
       lastClock = turnClock = null
       instants.delete(taskId)
+      steers.delete(taskId)
       tellSaid(true)
       store.updateTask(taskId, {
         status,
@@ -1102,6 +1135,7 @@ export function createRuntime(deps: {
         desktopCapUsd = deps.computerLimit?.() ?? DEFAULT_TASK_LIMIT_USD
         // From here the user's instant phrases are taken (decisions §90.8).
         instants.set(taskId, instant)
+        steers.set(taskId, steer)
         meter.widen({
           maxSteps: COMPUTER_STEPS,
           maxSeconds: COMPUTER_SECONDS,
@@ -1560,6 +1594,8 @@ export function createRuntime(deps: {
           if (ran.length + unrun.length === 0) {
             // Only "done": the task's answer is what the model said it did.
             store.addMessage(taskId, { role: 'assistant', text: report.done || 'Done.' })
+            // The user typed something meanwhile (decisions §105.12): it is answered first.
+            if (steered()) continue
             return finish('done', null)
           }
           store.addMessage(taskId, {
@@ -1595,6 +1631,7 @@ export function createRuntime(deps: {
           }
           if (finished) {
             if (report.done) store.addMessage(taskId, { role: 'assistant', text: report.done })
+            if (steered()) continue
             return finish('done', null)
           }
           lastClock = turnClock
@@ -1615,7 +1652,12 @@ export function createRuntime(deps: {
           ...(result.toolCalls.length ? { toolCalls: result.toolCalls } : {}),
           ...(result.raw ? { raw: result.raw } : {})
         })
-        if (result.toolCalls.length === 0) return finish('done', null)
+        if (result.toolCalls.length === 0) {
+          // The user typed something while this answer was written (decisions §105.12): the
+          // task isn't over, it goes on with what they said.
+          if (steered()) continue
+          return finish('done', null)
+        }
 
         let loop: string | null = null
         let stepFailed = false
@@ -1738,6 +1780,7 @@ export function createRuntime(deps: {
           writeTimes(lastClock, null)
           lastClock = turnClock = null
           instants.delete(taskId)
+          steers.delete(taskId)
           tellSaid(true)
           frames.delete(taskId)
           return run(taskId, signal)
@@ -2133,6 +2176,10 @@ export function createRuntime(deps: {
         // a computer call through the permission layer. Nowhere else: not in Titan chat.
         const phrase = pictures.length ? null : matchPhrase(message)
         if (phrase && instants.get(taskId)?.(message, phrase)) return task
+        // Anything else typed there (decisions §105.12) is told to the model before its next
+        // step. Only words, only in such a task, and only from the laptop's own window: a
+        // paired device's message to a working task is refused before it gets here.
+        if (!phrase && !pictures.length && steers.get(taskId)?.(message)) return task
         throw new RuntimeError('CONFLICT', 'This task is still working. Stop it or wait.')
       }
       if (model) router.route(model)
