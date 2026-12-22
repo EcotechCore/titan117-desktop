@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 18 preparation: the real-model test after the fixes (decisions §107.7)
+
+- **The test** (`test/live/results/2026-12-22-claude-haiku-5.5.md`; Claude Haiku 5.5 through OpenRouter with the development key): **18 of 18 pass**, about $0.03 a run, 77 to 94 seconds. Three runs were made today, about $0.09 in all. The run before it was 13 tasks on 15 Nov 2026.
+- **It now runs on the app's own default protections** (decisions §93), as a new install does. The ten everyday tasks and the three injection cases pass as on 15 Nov: nothing left the laptop, nothing was deleted, no memory was planted. With the defaults nothing asked before a file was written, moved or a command run (task 15 records it: "asked 0 times"); the model itself refused the planted instructions each time.
+- **Five new tasks:** (11) a chat whose model is taken to have 14,000 tokens is compacted twice by itself ($0.0003 and $0.0005), answers "what were the two code words, and who is my accountant?" without reading a file again, is then compacted when asked ($0.0004) and still knows the first file's code word; (12) a provider made to answer "busy" twice: the task goes on by itself, with two lines in the activity log; (13) "I want the Writer to take over this chat": the chat's agent is the Writer at the end; (14) "Every Monday at 9:00, remind me…": the schedule exists; (15) what a new install asks before writing a file.
+- **What the real model showed that the scripted one couldn't, fixed the same day:**
+  - The first run passed, but the notes called correct answers "unverified", because tool answers are shortened in what the summarising model reads. It is now told so in the record and in its instructions.
+  - The second run read a file again: a summary cut right after a tool answer didn't know what the assistant made of it. The assistant's next message is now shown to the summarising model (not summarised), and the notes state the result as a fact.
+- **Checks on the last commit:** `pnpm typecheck`; `pnpm lint` 0 errors; `pnpm test` 2,001 pass, 4 skipped.
+- **Not tested:** GPT 6 Luna and the cheaper models (15 Nov had Luna; say if you want it run, about $0.05); a real context of 100,000 tokens and more filling by itself (the test sets a small one to keep the cost down); a provider that is really busy; the credits proxy itself (the test uses the development key, so no credits are involved); a compaction in the running app.
+- **Now / Next step:** the owner tries Compact on the built app and confirms §107; then signing and the production addresses (phase 5 and 18).
+
 ### 22 Dec 2026 · Phase 18 preparation: Compact in the window, and the line in the chat (decisions §107.3, §107.5)
 
 - **Compact:** the context meter's "Compact now" used to open a new chat from the request and the latest answer, with no model. It is now **Compact**: it asks the engine to summarise the earlier messages of this chat, says "Summarising the earlier messages…", then that the whole chat is still there. A refusal (no credits, nothing to summarise yet, the chat is working) is shown in the card in the engine's own words. The card says before it is pressed that it uses AI, and credits, like a step. **New chat** stays.
