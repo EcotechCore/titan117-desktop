@@ -17,7 +17,7 @@ import type {
 } from '../../shared/protocol'
 import type { EngineClient } from './engine'
 import { useContextParts } from './useContextParts'
-import { contextView } from './context-lib'
+import { contextView, lastCompaction } from './context-lib'
 import { clock, folderName, modelName, usd } from './format'
 import {
   contextUse,
@@ -345,7 +345,12 @@ function TaskInfo({
   const folder = folderOf(task, engine.folders)
   // The same count as the meter beside Send (decisions §98).
   const measured = useContextParts(client, task.id, task.updatedAt)
-  const view = contextView(detail.messages, measured, contextUse([], task.model, cloud).limit)
+  const view = contextView(
+    detail.messages,
+    measured,
+    contextUse([], task.model, cloud).limit,
+    lastCompaction(detail.compactions)
+  )
   const context = { tokens: view.used, limit: view.limit }
   const share = view.percent
   const files = filesMade(detail.messages)

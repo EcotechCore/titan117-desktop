@@ -6,6 +6,7 @@ import {
   FREE_MODEL,
   type Approval,
   type ApprovalAnswer,
+  type Compaction,
   type PictureRef,
   type TaskDetail,
   type ToolCall
@@ -22,9 +23,11 @@ import { rememberedUnder } from './learning-lib'
 import type { Memory } from '../../shared/protocol'
 import { ChatAvatar } from './AvatarBuilder'
 import { useAvatars } from './avatar/avatars-client'
+import { lastCompaction } from './context-lib'
 import {
   age,
   callsOf,
+  compactedBefore,
   duration,
   filesMade,
   smallUsd,
@@ -593,6 +596,9 @@ export function TaskView({
   client?: EngineClient | null
 }): React.JSX.Element {
   const { task, messages, approvals } = detail
+  // Where the model's reading starts (decisions §107.2): above the first turn it still
+  // reads word for word. The chat above the line stays as it was.
+  const compaction = lastCompaction(detail.compactions)
   const end = useRef<HTMLDivElement>(null)
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' })
@@ -623,6 +629,9 @@ export function TaskView({
     <div className="thread">
       {all.map((turn, i) => (
         <div key={turn.ask?.id ?? turn.replies[0]?.id ?? i} className="turn">
+          {compaction && i === compactedBefore(all, compaction.upToSeq) && (
+            <CompactedLine compaction={compaction} />
+          )}
           {turn.ask?.message.role === 'user' && (
             <div className="bubble">
               {client && turn.ask.message.pictures?.length ? (
@@ -670,6 +679,10 @@ export function TaskView({
           <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
         ))}
 
+      {compaction && compactedBefore(all, compaction.upToSeq) === all.length && (
+        <CompactedLine compaction={compaction} />
+      )}
+
       {active && all.length === 0 && <p className="working">Working</p>}
 
       {task.note && (
@@ -678,6 +691,36 @@ export function TaskView({
         </p>
       )}
       <div ref={end} />
+    </div>
+  )
+}
+
+/**
+ * The line in the chat where a compaction's summary ends (decisions §107.2): everything
+ * above it is still there to read, and the model reads the summary in its place.
+ */
+function CompactedLine({ compaction }: { compaction: Compaction }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="compacted" role="note">
+      <div className="compacted-line">
+        <span className="compacted-rule" />
+        <span className="compacted-text">
+          <Icon name="sparkles" />
+          {compaction.auto
+            ? 'The chat got long, so the messages above were summarised for the model'
+            : 'You compacted the chat: the messages above were summarised for the model'}
+        </span>
+        <button className="compacted-more" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide summary' : 'Show summary'}
+        </button>
+        <span className="compacted-rule" />
+      </div>
+      {open && (
+        <div className="compacted-summary">
+          <Markdown text={compaction.summary} />
+        </div>
+      )}
     </div>
   )
 }

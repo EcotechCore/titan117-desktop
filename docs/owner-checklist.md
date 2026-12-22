@@ -372,6 +372,18 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
 - [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
 
+## A busy provider and long chats (22 Dec 2026)
+
+- [ ] **Decisions §107** (your go-ahead in chat, 22 Dec 2026). Confirm the numbers, which are recommendations:
+  - a busy provider is asked again after **1, 2 and 4 seconds** (four tries at most), and never when there are no credits;
+  - a chat is compacted by itself at **80%** of its model's context, and the latest **24,000 characters** stay word for word;
+  - the summary is written by **the chat's own model** (your choice) and paid like a step; **without credits it is refused and the task stops** with the top-up message;
+  - a user on their **own key or a local model** is not stopped when they have no credits, since that costs us nothing. Say if you want that blocked too.
+- [ ] **Try it** on the built app: in a chat with a few messages, open the ring beside Send and press **Compact**; read the line it leaves in the chat and **Show summary**; then ask about something from the start of the chat.
+- [ ] **Try it without credits** (a test account at 0): Compact must refuse with the top-up message, and a long chat must stop, not go on.
+- [ ] **Say if you want the real-model test on GPT 6 Luna too** (about $0.05; the run of 15 Nov 2026 had it). Today's is Claude Haiku 5.5 only: `test/live/results/2026-12-22-claude-haiku-5.5.md`, 18 of 18.
+- [ ] **Before release, still open from the look over the agent:** signing the installer, and the production API and update addresses (both empty in `src/main/index.ts`).
+
 ## Automations from the chat (22 Dec 2026)
 
 - [ ] **Decisions §106** (your go-ahead in chat, 22 Dec 2026). Confirm:

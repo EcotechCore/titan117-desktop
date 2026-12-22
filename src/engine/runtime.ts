@@ -19,7 +19,7 @@ import {
   type Value,
   type Values
 } from './learn/recipe'
-import type { ContextParts, PictureRef, Recipe, ToolCall } from '../shared/protocol'
+import type { Compaction, ContextParts, PictureRef, Recipe, ToolCall } from '../shared/protocol'
 import {
   CREDITS_PER_USD,
   FREE_MODEL,
@@ -31,6 +31,26 @@ import {
   type Task
 } from '../shared/protocol'
 import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
+import {
+  ANTHROPIC_LIMIT,
+  charsOf,
+  COMPACT_EMPTY,
+  COMPACT_WHILE_RUNNING,
+  compacted,
+  compactionNote,
+  isFull,
+  keepFor,
+  LOCAL_LIMIT,
+  NOTHING_TO_COMPACT,
+  planCompaction,
+  recordWithin,
+  SMALLEST_LIMIT,
+  SUMMARY_ASK,
+  SUMMARY_SYSTEM,
+  tidyNotes,
+  tokensOf,
+  UNKNOWN_LIMIT
+} from './compact'
 import {
   COMPUTER_SECONDS,
   COMPUTER_STEPS,
@@ -66,6 +86,7 @@ import type { Logger } from './lib/log'
 import { latestPictures, type Picture } from './lib/pictures'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
+import { RETRY_WAITS_MS } from './lib/openrouter'
 import { ModelError } from './models/types'
 import { isNetworkFailure, OFFLINE_NOTE } from './lib/online'
 import type { CallOutcome, PermissionLayer } from './permissions'
@@ -416,6 +437,11 @@ export interface Runtime {
   isRunning(taskId: string): boolean
   /** The sizes of what the task's last model call carried besides messages (the context meter). */
   contextParts(taskId: string): ContextParts | null
+  /**
+   * "Compact" (decisions §107.3): the chat's own model summarises its older messages now.
+   * Paid like any step. Refused while the chat works, and when there is nothing to summarise.
+   */
+  compact(taskId: string): Promise<Compaction>
   /** The running task's stop signal (scripts' tool calls stop with it). */
   signal(taskId: string): AbortSignal | null
   /** Resolves when a task's current run is over. For tests. */
@@ -484,6 +510,15 @@ export function withLatestLists(messages: ChatMessage[], keep = KEPT_LISTS): Cha
   return out
 }
 
+/** How long "Compact" waits for the model's summary. */
+const COMPACT_TIMEOUT_MS = 120_000
+
+/** The activity log's line when a busy provider is asked again (decisions §107.1). */
+export function busyNote(attempt: number, status: number, waitMs: number): string {
+  const seconds = Math.round(waitMs / 100) / 10
+  return `The model's provider was busy (it answered ${status}). Asking again in ${seconds} s (try ${attempt + 1} of ${RETRY_WAITS_MS.length + 1}). Nothing was charged for the try that failed.`
+}
+
 /** The "model" of a task that ran without one (a scheduled replay). */
 export const NO_MODEL = FREE_MODEL
 
@@ -543,6 +578,11 @@ export function createRuntime(deps: {
   locked?: () => string | null
   /** Whether the internet can be reached; a cloud model's step waits for it (1.22). */
   online?: () => boolean
+  /**
+   * A model's context in tokens, in place of what is known about it (decisions §107.4):
+   * the checks use it to fill a context without paying for a hundred thousand tokens.
+   */
+  contextLimit?: (modelId: string) => number | null
   /** How many tasks are running, whenever it changes (keep awake, 1.5). */
   onBusy?: (running: number) => void
   /** The task read from a local-models-only folder (7.7): cloud models may not see it. */
@@ -755,6 +795,107 @@ export function createRuntime(deps: {
     return title.startsWith(SCHEDULED_TITLE) || title.endsWith(SCHEDULED_SUFFIX)
   }
 
+  /** A model's context, in tokens (decisions §107.4). */
+  async function limitOf(modelId: string): Promise<number> {
+    const given = deps.contextLimit?.(modelId)
+    if (given) return given
+    let route
+    try {
+      route = router.route(modelId)
+    } catch {
+      return UNKNOWN_LIMIT
+    }
+    if (route.source === 'local') return LOCAL_LIMIT
+    if (route.source === 'anthropic') return ANTHROPIC_LIMIT
+    if (route.source === 'openrouter') {
+      const model = route.model
+      const known = await router.cloudModels().then(
+        (list) => list.find((m) => m.id === model)?.contextLength ?? 0,
+        () => 0
+      )
+      if (known > 0) return known
+    }
+    return UNKNOWN_LIMIT
+  }
+
+  /**
+   * Summarises the older part of a chat with the chat's own model (decisions §107.2), and
+   * keeps the summary beside the messages. It is a model call like any other: through the
+   * same provider, so the day's limit and the credits check apply, and without credits it
+   * is refused (a ModelError) and nothing is changed. Null: nothing to summarise.
+   * `compaction` null: the call was paid but the model wrote nothing usable.
+   */
+  async function summarise(
+    taskId: string,
+    how: { auto: boolean; signal: AbortSignal; limit: number }
+  ): Promise<{ compaction: Compaction | null; costUsd: number } | null> {
+    const task = store.getTask(taskId)
+    if (!task) return null
+    const stored = store.listMessages(taskId)
+    const last = store.lastCompaction(taskId)
+    const plan = planCompaction(stored, last, keepFor(how.limit), !how.auto)
+    if (!plan) return null
+    const route = router.route(task.model)
+    if (route.source !== 'local' && deps.localOnly?.(taskId)) throw new ModelError(LOCAL_ONLY_NOTE)
+    if (route.source !== 'local' && deps.online && !deps.online())
+      throw new ModelError(OFFLINE_NOTE)
+    const record = recordWithin(
+      forModel(plan.summarise.map((m) => m.message)),
+      last?.summary ?? null,
+      // What the model reads must itself fit: a little over half its context.
+      Math.floor(how.limit * 4 * 0.6),
+      plan.next
+    )
+    const result = await route.provider.turn({
+      model: route.model,
+      system: SUMMARY_SYSTEM,
+      messages: [{ role: 'user', text: `${record}\n\n${SUMMARY_ASK}` }],
+      tools: [],
+      signal: how.signal,
+      onText: () => undefined,
+      onRetry: ({ attempt, status, waitMs }) =>
+        store.log({
+          taskId,
+          kind: 'model',
+          agent: task.agent,
+          model: task.model,
+          tool: null,
+          summary: busyNote(attempt, status, waitMs),
+          costUsd: 0,
+          approvedBy: null
+        })
+    })
+    const notes = tidyNotes(result.text)
+    const compaction = notes
+      ? store.addCompaction({
+          taskId,
+          upToSeq: plan.upToSeq,
+          summary: notes,
+          model: task.model,
+          auto: how.auto,
+          costUsd: result.usage.costUsd
+        })
+      : null
+    store.log({
+      taskId,
+      kind: 'model',
+      agent: task.agent,
+      model: task.model,
+      tool: null,
+      summary:
+        (compaction
+          ? compactionNote(plan.summarise.length, how.auto, result.usage)
+          : `${COMPACT_EMPTY} ${result.usage.inputTokens} tokens in, ${result.usage.outputTokens} out`) +
+        (result.via ? `, ${result.via}` : ''),
+      costUsd: result.usage.costUsd,
+      approvedBy: null
+    })
+    return { compaction, costUsd: result.usage.costUsd }
+  }
+
+  /** Chats being compacted at the user's request: one at a time each. */
+  const compacting = new Set<string>()
+
   async function run(taskId: string, signal: AbortSignal): Promise<void> {
     const research = store.getTask(taskId)?.mode === 'research'
     // Show me how (decisions §92.6): Titan looks at the screen and draws on it, and never acts.
@@ -783,6 +924,10 @@ export function createRuntime(deps: {
     // Smart routing (2.4): the main model plans each turn and steps after a failure; the fast one the rest.
     let firstStep = true
     let lastFailed = false
+    /** The tokens of this run's last model call, as its provider counted them (§107.4). */
+    let lastTokens = 0
+    /** The model wrote no usable summary in this run: it isn't paid to try at every step. */
+    let summaryFailed = false
 
     /**
      * Instant phrases (decisions §90.8): what the user said while this run used the desktop,
@@ -977,6 +1122,8 @@ export function createRuntime(deps: {
           messages: [{ role: 'user', text: question }],
           tools: [],
           signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
+          // The task goes on without a check that fails: it isn't waited for.
+          retries: false,
           onText: () => undefined
         })
         // Counted in the task's cost, and so in its limit (decisions §89.8).
@@ -1384,8 +1531,41 @@ export function createRuntime(deps: {
             }
           }
         }
+        // A chat that fills its model's context is compacted by itself before the step
+        // (decisions §107.4): the chat's own model summarises the older messages, paid like
+        // any step. Without credits that call is refused, and the task stops there with the
+        // same words as any step that can't be paid.
+        {
+          const carried = contextSizes.get(taskId)
+          const view = compacted(store.listMessages(taskId), store.lastCompaction(taskId))
+          const estimate = tokensOf(
+            charsOf(view) +
+              (carried ? carried.system + carried.memory + carried.skills + carried.tools : 0)
+          )
+          const used = Math.max(estimate, lastTokens)
+          // The model's own limit is looked up (the list of cloud models, kept for a day)
+          // only once the chat is long enough to fill the smallest context there is.
+          const limit =
+            deps.contextLimit?.(usedModel) ||
+            isFull(used, route.source === 'local' ? LOCAL_LIMIT : SMALLEST_LIMIT)
+              ? await limitOf(usedModel)
+              : 0
+          if (!summaryFailed && isFull(used, limit)) {
+            meter.pause()
+            const made = await summarise(taskId, { auto: true, signal, limit }).finally(() =>
+              meter.resume()
+            )
+            if (signal.aborted) return finish('stopped', 'You stopped this task.')
+            if (made) {
+              meter.addCost(made.costUsd)
+              store.updateTask(taskId, { costUsd: startCost + meter.costUsd })
+              if (made.compaction) lastTokens = 0
+              else summaryFailed = true
+            }
+          }
+        }
         const messages: ChatMessage[] = withLatestLists(
-          forModel(store.listMessages(taskId).map((m) => m.message))
+          forModel(compacted(store.listMessages(taskId), store.lastCompaction(taskId)))
         )
 
         const off = deps.protections?.()
@@ -1464,6 +1644,19 @@ export function createRuntime(deps: {
             ...(effortOf(taskId) ? { effort: effortOf(taskId)! } : {}),
             signal,
             onHeaders: () => clock?.headers(Date.now()),
+            // A busy provider is asked again by itself (decisions §107.1): said in the
+            // activity log only, so the chat stays quiet.
+            onRetry: ({ attempt, status, waitMs }) =>
+              store.log({
+                taskId,
+                kind: 'model',
+                agent: agentName,
+                model: usedModel,
+                tool: null,
+                summary: busyNote(attempt, status, waitMs),
+                costUsd: 0,
+                approvedBy: null
+              }),
             onText: (text, at) => {
               emit({ type: 'delta', taskId, text })
               streamed += text
@@ -1490,6 +1683,8 @@ export function createRuntime(deps: {
         }
         const report = lines ? await lines.end(result.text, result.cutOff === true) : null
         meter.addCost(result.usage.costUsd)
+        // What the provider itself counted: the truest measure of how full the context is.
+        lastTokens = result.usage.inputTokens + result.usage.outputTokens
         firstStep = false
         // Steps and cost show while the task runs, not only at the end.
         store.updateTask(taskId, {
@@ -2529,6 +2724,34 @@ export function createRuntime(deps: {
     isRunning: (taskId) => running.has(taskId),
 
     contextParts: (taskId) => contextSizes.get(taskId) ?? null,
+
+    async compact(taskId) {
+      const lock = deps.locked?.()
+      if (lock) throw new RuntimeError('LOCKED', lock)
+      const task = store.getTask(taskId)
+      if (!task) throw new RuntimeError('NOT_FOUND', 'No such task.')
+      if (running.has(taskId) || compacting.has(taskId))
+        throw new RuntimeError('CONFLICT', COMPACT_WHILE_RUNNING)
+      if (task.model === NO_MODEL)
+        throw new RuntimeError('BAD_REQUEST', 'This ran without AI: there is nothing to compact.')
+      compacting.add(taskId)
+      try {
+        const made = await summarise(taskId, {
+          auto: false,
+          signal: AbortSignal.timeout(COMPACT_TIMEOUT_MS),
+          limit: await limitOf(task.model)
+        })
+        if (!made) throw new RuntimeError('BAD_REQUEST', NOTHING_TO_COMPACT)
+        // Paid, so counted in the chat's cost, whatever the model wrote.
+        store.updateTask(taskId, {
+          costUsd: (store.getTask(taskId)?.costUsd ?? 0) + made.costUsd
+        })
+        if (!made.compaction) throw new RuntimeError('CONFLICT', COMPACT_EMPTY)
+        return made.compaction
+      } finally {
+        compacting.delete(taskId)
+      }
+    },
 
     signal: (taskId) => running.get(taskId)?.abort.signal ?? null,
 

@@ -70,7 +70,7 @@ import type { KeyProvider, ReportMode } from '../../shared/protocol'
 import { OwnKeys } from './Keys'
 import { contextUse, folderOf, handOverOf } from './layout-lib'
 import { ContextMeter } from './ContextMeter'
-import { compactBrief } from './context-lib'
+import { lastCompaction } from './context-lib'
 import { ComputerUsePanel } from './ComputerUsePanel'
 import { canSteer } from './computer-panel-lib'
 import { AvatarPickerButton, ChatAvatar } from './AvatarBuilder'
@@ -1858,12 +1858,13 @@ function App(): React.JSX.Element {
                     taskId={task?.id ?? null}
                     changed={task?.updatedAt ?? 0}
                     messages={detail?.messages ?? []}
+                    compaction={lastCompaction(detail?.compactions)}
+                    busy={busy}
                     limit={contextUse([], task?.model ?? model ?? '', state.cloud).limit}
-                    onCompact={() => {
-                      if (!task || !detail) return
-                      const brief = compactBrief(task.title, detail.messages)
-                      startWith(task.agent)
-                      setText(brief)
+                    onCompact={async () => {
+                      if (!task || !api) return
+                      // The engine's own event adds it to the chat; this only waits for it.
+                      await api.send('POST', `/v1/tasks/${task.id}/compact`)
                     }}
                     onNewChat={() => startWith(task?.agent ?? agentName)}
                   />

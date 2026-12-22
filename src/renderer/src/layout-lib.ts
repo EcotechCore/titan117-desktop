@@ -63,6 +63,19 @@ export function turns(messages: StoredMessage[]): Turn[] {
   return out
 }
 
+/**
+ * Where a compaction's line goes in the chat (decisions §107.2): before the turn of this
+ * index, the first with a message after the cut; `turns.length` when there is none yet.
+ * A turn the cut runs through counts as after it: its ask is above the line it is under.
+ */
+export function compactedBefore(turns: Turn[], upToSeq: number): number {
+  for (let i = 0; i < turns.length; i++) {
+    const last = turns[i].replies.at(-1) ?? turns[i].ask
+    if (last && last.seq > upToSeq) return i
+  }
+  return turns.length
+}
+
 export function callsOf(turn: Turn): ToolCall[] {
   return turn.replies.flatMap((m) =>
     m.message.role === 'assistant' ? (m.message.toolCalls ?? []) : []

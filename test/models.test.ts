@@ -8,7 +8,15 @@ import type { ChatMessage } from '../src/shared/protocol'
 import { createBudgetMeter } from '../src/engine/budgets'
 import { fitFor, LOCAL_CATALOGUE, toHistory } from '../src/engine/lib/llama'
 import { engineFetch, NetworkError } from '../src/engine/lib/net'
-import { createOpenRouter, OPENROUTER_BASE, toWire } from '../src/engine/lib/openrouter'
+import {
+  createOpenRouter,
+  OPENROUTER_BASE,
+  RETRY_AFTER_MAX_MS,
+  RETRY_QUICK_MS,
+  RETRY_WAITS_MS,
+  retryWait,
+  toWire
+} from '../src/engine/lib/openrouter'
 import { ModelError } from '../src/engine/models/types'
 import { createRouter } from '../src/engine/router'
 import { UNTRUSTED_RULE, wrapUntrusted } from '../src/engine/untrusted'
@@ -85,7 +93,8 @@ describe('OpenRouter', () => {
   ])('explains a %i without leaking the key', async (status, message) => {
     const provider = createOpenRouter({
       fetch: scripted([{ status }]).fetch,
-      access: () => ({ base: OPENROUTER_BASE, key: FAKE_KEY, via: 'dev' as const })
+      access: () => ({ base: OPENROUTER_BASE, key: FAKE_KEY, via: 'dev' as const }),
+      wait: async () => undefined
     })
     const failure = await provider
       .turn({
@@ -137,6 +146,142 @@ describe('OpenRouter', () => {
       Response.json({ error: { code: 'NO_PRICE', message: 'No fixed price.' } }, { status: 400 })
     )
     expect((error as Error).message).toMatch(/No fixed price\. Choose another model/)
+  })
+
+  // Decisions §107.1: a busy provider is asked again; no credits never is.
+  const busy = (
+    answers: (() => Response)[],
+    via: 'credits' | 'dev' = 'credits',
+    extra: { retries?: false; signal?: AbortSignal; now?: () => number } = {}
+  ): {
+    asked: () => number
+    waits: number[]
+    retries: { attempt: number; status: number; waitMs: number }[]
+    run: Promise<unknown>
+  } => {
+    let n = 0
+    const waits: number[] = []
+    const retries: { attempt: number; status: number; waitMs: number }[] = []
+    const run = createOpenRouter({
+      fetch: (async () => answers[Math.min(n++, answers.length - 1)]()) as typeof fetch,
+      access: () => ({ base: 'https://titan117.test/api/v1', key: 'd', via }),
+      wait: async (ms) => {
+        waits.push(ms)
+      },
+      ...(extra.now ? { now: extra.now } : {})
+    })
+      .turn({
+        model: 'm',
+        system: '',
+        messages: [],
+        tools: [],
+        signal: extra.signal ?? new AbortController().signal,
+        onText: () => undefined,
+        onRetry: (at) => retries.push(at),
+        ...(extra.retries === false ? { retries: false as const } : {})
+      })
+      .catch((e: unknown) => e)
+    return { asked: () => n, waits, retries, run }
+  }
+  const refused = (status: number, code?: string, headers?: Record<string, string>) => () =>
+    Response.json({ error: { code, message: 'nope' } }, { status, ...(headers ? { headers } : {}) })
+  const answered = (): Response =>
+    new Response(
+      `data: ${JSON.stringify({ choices: [{ delta: { content: 'Hello' } }], usage: { prompt_tokens: 3, completion_tokens: 1, cost: 0.002 } })}\n\n`
+    )
+
+  it('asks a busy provider again and answers once it does', async () => {
+    const t = busy([refused(429), refused(503), answered])
+    const result = (await t.run) as { text: string; usage: { costUsd: number } }
+    expect(result.text).toBe('Hello')
+    // One answer, one cost: the tries that were refused carry none.
+    expect(result.usage.costUsd).toBe(0.002)
+    expect(t.asked()).toBe(3)
+    expect(t.waits).toEqual([1000, 2000])
+    expect(t.retries).toEqual([
+      { attempt: 1, status: 429, waitMs: 1000 },
+      { attempt: 2, status: 503, waitMs: 2000 }
+    ])
+  })
+
+  it('gives up after three more tries and says why', async () => {
+    const t = busy([refused(429)], 'dev')
+    const error = await t.run
+    expect(error).toBeInstanceOf(ModelError)
+    expect((error as Error).message).toMatch(/rate limiting/)
+    expect(t.asked()).toBe(1 + RETRY_WAITS_MS.length)
+    expect(t.waits).toEqual([...RETRY_WAITS_MS])
+  })
+
+  it.each([
+    ['no credits', 402, 'INSUFFICIENT_CREDITS'],
+    ['a sign-in that ended', 401, 'UNAUTHENTICATED'],
+    ['a model without a price', 400, 'NO_PRICE'],
+    ['a proxy that is not set up', 503, 'NOT_CONFIGURED']
+  ])('never asks again after %s', async (_what, status, code) => {
+    const t = busy([refused(status, code), answered])
+    expect(await t.run).toBeInstanceOf(ModelError)
+    expect(t.asked()).toBe(1)
+    expect(t.waits).toEqual([])
+  })
+
+  it('stops asking the moment the credits run out', async () => {
+    const t = busy([refused(429), refused(402, 'INSUFFICIENT_CREDITS'), answered])
+    const error = await t.run
+    expect((error as Error).message).toMatch(/Top up/)
+    expect(t.asked()).toBe(2)
+  })
+
+  it('does not ask again when the step said it can do without', async () => {
+    const t = busy([refused(500), answered], 'credits', { retries: false })
+    expect(await t.run).toBeInstanceOf(ModelError)
+    expect(t.asked()).toBe(1)
+  })
+
+  it('does not run a call again that took minutes to fail', async () => {
+    let clock = 0
+    const t = busy([refused(502, 'UPSTREAM'), answered], 'credits', {
+      now: () => (clock += RETRY_QUICK_MS + 1)
+    })
+    expect(await t.run).toBeInstanceOf(ModelError)
+    expect(t.asked()).toBe(1)
+  })
+
+  it('waits as long as the provider asks, within reason', () => {
+    const r = { status: 429, code: '' }
+    expect(retryWait(r, 0, 10, null)).toBe(1000)
+    expect(retryWait(r, 0, 10, '3')).toBe(3000)
+    expect(retryWait(r, 1, 10, '1')).toBe(2000)
+    expect(retryWait(r, 0, 10, String(RETRY_AFTER_MAX_MS / 1000 + 1))).toBeNull()
+    expect(retryWait(r, 0, 10, 'Wed, 21 Oct 2026 07:28:00 GMT')).toBe(1000)
+    expect(retryWait(r, RETRY_WAITS_MS.length, 10, null)).toBeNull()
+    expect(retryWait({ status: 400, code: '' }, 0, 10, null)).toBeNull()
+    expect(retryWait({ status: 404, code: '' }, 0, 10, null)).toBeNull()
+  })
+
+  it('stops waiting when the task is stopped', async () => {
+    const stop = new AbortController()
+    let n = 0
+    const run = createOpenRouter({
+      fetch: (async () => {
+        n++
+        return refused(429)()
+      }) as typeof fetch,
+      access: () => ({ base: OPENROUTER_BASE, key: FAKE_KEY, via: 'dev' as const })
+    })
+      .turn({
+        model: 'm',
+        system: '',
+        messages: [],
+        tools: [],
+        signal: stop.signal,
+        onText: () => undefined,
+        onRetry: () => stop.abort()
+      })
+      .catch((e: unknown) => e)
+    const error = await run
+    expect(error).not.toBeInstanceOf(ModelError)
+    expect(n).toBe(1)
   })
 
   it('never runs a tool call that was cut off', async () => {

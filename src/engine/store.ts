@@ -16,6 +16,7 @@ import type {
   PictureRef,
   Risk,
   StoredMessage,
+  Compaction,
   Task,
   TaskOrigin,
   TaskStatus,
@@ -155,6 +156,11 @@ export interface Store {
   ): Task
   addMessage(taskId: string, message: ChatMessage): StoredMessage
   listMessages(taskId: string): StoredMessage[]
+  /** Keeps a compaction of a chat (decisions §107.2); its messages stay as they are. */
+  addCompaction(input: Omit<Compaction, 'id' | 'createdAt'>): Compaction
+  listCompactions(taskId: string): Compaction[]
+  /** The one a model reads from, or null when the chat was never compacted. */
+  lastCompaction(taskId: string): Compaction | null
   /** Keeps a picture the user put in a message (decisions §80); the message holds its id. */
   addPicture(taskId: string, picture: Picture): PictureRef
   /** A task's picture, or null when it isn't on this laptop (a conversation carried by sync). */
@@ -456,6 +462,51 @@ export function createStore(db: Db, emit: Emit): Store {
         createdAt: r.created_at as number,
         message: JSON.parse(r.message as string) as ChatMessage
       }))
+    },
+
+    addCompaction(input) {
+      const compaction: Compaction = {
+        ...input,
+        summary: redactDeep(input.summary),
+        id: randomUUID(),
+        createdAt: Date.now()
+      }
+      db.prepare(
+        `insert into compactions (id, task_id, up_to_seq, summary, model, auto, cost_usd, created_at)
+         values (?, ?, ?, ?, ?, ?, ?, ?)`
+      ).run(
+        compaction.id,
+        compaction.taskId,
+        compaction.upToSeq,
+        compaction.summary,
+        compaction.model,
+        compaction.auto ? 1 : 0,
+        compaction.costUsd,
+        compaction.createdAt
+      )
+      emit({ type: 'compaction', compaction })
+      return compaction
+    },
+
+    listCompactions(taskId) {
+      return (
+        db
+          .prepare('select * from compactions where task_id = ? order by up_to_seq, created_at')
+          .all(taskId) as Row[]
+      ).map((r) => ({
+        id: r.id as string,
+        taskId: r.task_id as string,
+        upToSeq: r.up_to_seq as number,
+        summary: r.summary as string,
+        model: r.model as string,
+        auto: r.auto === 1,
+        costUsd: r.cost_usd as number,
+        createdAt: r.created_at as number
+      }))
+    },
+
+    lastCompaction(taskId) {
+      return store.listCompactions(taskId).at(-1) ?? null
     },
 
     syncedTasksSince(since, limit = 20) {

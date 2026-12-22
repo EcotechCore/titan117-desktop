@@ -269,9 +269,30 @@ export interface ContextParts {
   at: number
 }
 
+/**
+ * A compaction of a chat (decisions §107.2): from here on a model is given `summary` in
+ * place of every message up to `upToSeq`. The messages themselves are never changed.
+ */
+export interface Compaction {
+  id: string
+  taskId: string
+  /** The last message the summary stands in for. */
+  upToSeq: number
+  /** The notes a model wrote on that part. */
+  summary: string
+  /** The model that wrote them. */
+  model: string
+  /** By itself, because the chat was getting too long; false: the user asked. */
+  auto: boolean
+  costUsd: number
+  createdAt: number
+}
+
 export interface TaskDetail {
   task: Task
   messages: StoredMessage[]
+  /** The chat's compactions, oldest first; a model reads from the latest one on (§107.2). */
+  compactions?: Compaction[]
   approvals: Approval[]
   activity: Activity[]
   /** Parts handed to other agents (4.6). */
@@ -283,6 +304,7 @@ export interface TaskDetail {
 export type EngineEvent =
   | { type: 'task'; task: Task }
   | { type: 'message'; message: StoredMessage }
+  | { type: 'compaction'; compaction: Compaction }
   | { type: 'delta'; taskId: string; text: string }
   | { type: 'approval'; approval: Approval }
   | { type: 'activity'; activity: Activity }

@@ -1,10 +1,11 @@
 // The context meter beside Send (decisions §98): a small ring; it opens a card with how full
-// the model's context is, what fills it, and two ways to start lighter. Read-only: it asks the
-// engine for sizes it measured, and never calls a model.
+// the model's context is, what fills it, and two ways to make room: Compact (decisions
+// §107.3: the chat's model summarises the older messages, and the chat stays as it is) and
+// a new chat. The sizes are measured by the engine; only Compact asks a model.
 import { useEffect, useRef, useState } from 'react'
 
-import type { StoredMessage } from '../../shared/protocol'
-import { contextView, tokenCount, type ContextPart } from './context-lib'
+import type { Compaction, StoredMessage } from '../../shared/protocol'
+import { canCompact, contextView, tokenCount, type ContextPart } from './context-lib'
 import { useContextParts } from './useContextParts'
 import type { EngineClient } from './engine'
 import { Icon } from './ui'
@@ -15,6 +16,7 @@ const PART_COLOR: Record<ContextPart, string> = {
   memory: '#8b5cf6',
   tools: '#f6a825',
   skills: '#14a37f',
+  summary: '#e0559b',
   calls: '#0db5ed',
   messages: 'var(--grad-solid)'
 }
@@ -24,6 +26,8 @@ export function ContextMeter({
   taskId,
   changed,
   messages,
+  compaction,
+  busy,
   limit,
   onCompact,
   onNewChat
@@ -34,11 +38,23 @@ export function ContextMeter({
   /** Changes when the task changes, to measure again. */
   changed: number
   messages: StoredMessage[]
+  /** The compaction the model reads from, if the chat was compacted. */
+  compaction: Compaction | null
+  /** The chat is working: it compacts by itself when it must. */
+  busy: boolean
   limit: number | null
-  onCompact(): void
+  /** Asks the engine to compact the chat; rejects with the reason when it can't. */
+  onCompact(): Promise<void>
   onNewChat(): void
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
+  // Kept with the chat it is for: another chat never shows this one's state.
+  const [work, setWork] = useState<{
+    taskId: string
+    state: 'working' | 'done' | 'failed'
+    note?: string
+  } | null>(null)
+  const mine = work && work.taskId === taskId ? work : null
   const parts = useContextParts(client, taskId, changed)
   const wrap = useRef<HTMLDivElement>(null)
 
@@ -58,7 +74,22 @@ export function ContextMeter({
     }
   }, [open])
 
-  const view = contextView(messages, parts, limit)
+  const view = contextView(messages, parts, limit, compaction)
+  const ready = !!taskId && !busy && canCompact(messages, compaction)
+  const compact = (): void => {
+    if (!taskId || mine?.state === 'working') return
+    const id = taskId
+    setWork({ taskId: id, state: 'working' })
+    onCompact().then(
+      () => setWork({ taskId: id, state: 'done' }),
+      (error: unknown) =>
+        setWork({
+          taskId: id,
+          state: 'failed',
+          note: error instanceof Error ? error.message : 'The chat could not be compacted.'
+        })
+    )
+  }
   const share = view.percent ?? 0
   const r = 7
   const round = 2 * Math.PI * r
@@ -139,17 +170,42 @@ export function ContextMeter({
               System prompt, memory, tools and skills are measured on the next step.
             </p>
           )}
+          {mine?.state === 'working' && (
+            <p className="ctx-note" role="status">
+              Summarising the earlier messages…
+            </p>
+          )}
+          {mine?.state === 'done' && (
+            <p className="ctx-note" role="status">
+              Done. The whole chat is still here; the model now reads a summary of the earlier part.
+            </p>
+          )}
+          {mine?.state === 'failed' && (
+            <p className="ctx-note ctx-note-bad" role="alert">
+              {mine.note}
+            </p>
+          )}
+          {!mine && taskId && (
+            <p className="ctx-note">
+              {busy
+                ? 'This chat is working. It is compacted by itself when it gets too long.'
+                : 'A long chat is compacted by itself. Compact does it now: the model summarises the earlier messages, which uses AI, and credits, like a step. The chat stays as it is.'}
+            </p>
+          )}
           <div className="ctx-actions">
             <button
               className="btn"
-              disabled={!taskId}
-              title="A new chat that starts from your request and the latest answer only"
-              onClick={() => {
-                setOpen(false)
-                onCompact()
-              }}
+              disabled={!ready || mine?.state === 'working'}
+              title={
+                ready
+                  ? 'The model summarises the earlier messages. The chat stays as it is.'
+                  : busy
+                    ? 'This chat is working'
+                    : 'There is nothing to summarise yet'
+              }
+              onClick={compact}
             >
-              <Icon name="sparkles" /> Compact now
+              <Icon name="sparkles" /> {mine?.state === 'working' ? 'Compacting…' : 'Compact'}
             </button>
             <button
               className="btn"

@@ -219,6 +219,13 @@ function onEvent(state: AppState, event: EngineEvent): AppState {
         messages: upsert<StoredMessage>(d.messages, event.message)
       }))
     }
+    // The chat was compacted (decisions §107.2): its messages stay; the meter and the line
+    // in the chat read from this.
+    case 'compaction':
+      return withDetail(state, event.compaction.taskId, (d) => ({
+        ...d,
+        compactions: upsert(d.compactions ?? [], event.compaction)
+      }))
     case 'delta':
       return {
         ...state,

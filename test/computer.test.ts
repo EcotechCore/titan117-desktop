@@ -759,6 +759,13 @@ describe('what a computer-use task may spend (decisions §89.8)', () => {
     let n = 0
     const fetchCostly: typeof fetch = (input, init) => {
       if (String(input).endsWith('/models')) return scripted([]).fetch(input, init)
+      // A task this long fills the test model's small context and is compacted on the way
+      // (decisions §107.4): the summary is not one of its steps.
+      if (String(init?.body).includes('You write the notes'))
+        return scripted([{ text: '## Goal\nRead the note that is open in Notes.', cost: 0 }]).fetch(
+          input,
+          init
+        )
       n += 1
       // The same call again and again would be a loop: each step reads something else.
       return scripted([
