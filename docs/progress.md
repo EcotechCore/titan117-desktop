@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · CI: a fixed `domutils` for a new high advisory (guardrails §11)
+
+- CI's audit failed on GHSA-42h4-gpjh-8xhf (high, very large pages make `domutils` use too much CPU), new since the last merge and not from this branch's changes. `domutils` comes in through linkedom, which reads web pages, so it is fixed rather than accepted: an override to 4.1.2 in `pnpm-workspace.yaml`.
+- linkedom's parser asked for `domutils` 3 and now gets 4. Checked in the app's own runtime (Electron's Node 24): parsing, selectors and feeds work, loaded both ways. Audit passes (no high left), licences OK, 2,032 tests passed, 4 skipped, the app builds.
+
 ### 22 Dec 2026 · Phase 18 preparation: thinking from models on OpenRouter (decisions §108)
 
 On the owner's "we are using openrouter so we need to support the most used ones".
