@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Docs: decision 108 copied from web, a plan for the chat
+
+- Decision §108 (**a plan, to be confirmed, nothing built**) and the owner checklist's new section, copied from `titan117-web`: every message keeps its agent so a chat can show several faces, replies made of typed parts with their own visuals, a free `ask_user` question card, three stages. Docs only.
+- What it found in this repo: `StoredMessage` has no agent, so replies take the chat's current agent's face (`TaskView.tsx`); visuals are tied to tool names; a tool's output isn't shown in the chat.
+
 ### 22 Dec 2026 · Phase 18 preparation: the real-model test after the fixes (decisions §107.7)
 
 - **The test** (`test/live/results/2026-12-22-claude-haiku-5.5.md`; Claude Haiku 5.5 through OpenRouter with the development key): **18 of 18 pass**, about $0.03 a run, 77 to 94 seconds. Three runs were made today, about $0.09 in all. The run before it was 13 tasks on 15 Nov 2026.
