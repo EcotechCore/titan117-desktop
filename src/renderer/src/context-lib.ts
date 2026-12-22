@@ -2,9 +2,13 @@
 // and with what. Messages and tool calls are counted from the chat; the rest is what the
 // runtime measured on the task's last model call (GET /v1/tasks/:id/context). About four
 // characters make a token, as the Task tab has always counted. No model is asked.
-import type { ContextParts, StoredMessage } from '../../shared/protocol'
+//
+// After a compaction (decisions §107.2) a model reads a summary in place of the older
+// messages, so only the summary and the messages after it are counted.
+import type { Compaction, ContextParts, StoredMessage } from '../../shared/protocol'
 
-export type ContextPart = 'system' | 'memory' | 'tools' | 'skills' | 'calls' | 'messages'
+export type ContextPart =
+  'system' | 'memory' | 'tools' | 'skills' | 'summary' | 'calls' | 'messages'
 
 export interface ContextView {
   /** Tokens in use, all parts together. */
@@ -25,20 +29,42 @@ export const PART_LABELS: Record<ContextPart, string> = {
   memory: 'Memory',
   tools: 'Tools',
   skills: 'Skills and agents',
+  summary: 'Summary of earlier messages',
   calls: 'Tool calls and results',
   messages: 'Messages'
 }
 
 const tokens = (chars: number): number => Math.ceil(chars / 4)
 
+/** The compaction a model reads from: the one that covers the most. */
+export function lastCompaction(compactions: Compaction[] | undefined): Compaction | null {
+  let last: Compaction | null = null
+  for (const c of compactions ?? [])
+    if (
+      !last ||
+      c.upToSeq > last.upToSeq ||
+      (c.upToSeq === last.upToSeq && c.createdAt >= last.createdAt)
+    )
+      last = c
+  return last
+}
+
 export function contextView(
   messages: StoredMessage[],
   measured: ContextParts | null,
-  limit: number | null
+  limit: number | null,
+  compaction: Compaction | null = null
 ): ContextView {
   let said = 0
   let calls = 0
-  for (const { message } of messages) {
+  // What stands in for the older part: the user's own words (shortened, as the engine
+  // copies them) and the notes.
+  let asked = 0
+  for (const { message, seq } of messages) {
+    if (compaction && seq <= compaction.upToSeq) {
+      if (message.role === 'user') asked += Math.min(message.text.length, 1200)
+      continue
+    }
     if (message.role === 'user') said += message.text.length
     else if (message.role === 'tool') calls += message.output.length
     else if (!message.free) {
@@ -52,6 +78,7 @@ export function contextView(
     memory: tokens(measured?.memory ?? 0),
     tools: tokens(measured?.tools ?? 0),
     skills: tokens(measured?.skills ?? 0),
+    summary: compaction ? tokens(compaction.summary.length + Math.min(asked, 10_000) + 600) : 0,
     calls: tokens(calls),
     messages: tokens(said)
   }
@@ -79,22 +106,19 @@ export function tokenCount(n: number): string {
 }
 
 /**
- * "Compact now" without a model (decisions §98): a new chat that starts from the request and
- * the latest answer only, so the next step carries a small context. The words are put in the
- * message box for the user to read, change and send; nothing is sent by itself.
+ * Whether "Compact" may have something to do (decisions §107.3): at least a request, its
+ * answer and one more message since the last compaction. The engine has the last word.
  */
-export function compactBrief(title: string, messages: StoredMessage[], max = 2400): string {
-  const first = messages.find((m) => m.message.role === 'user')?.message
-  const last = [...messages]
-    .reverse()
-    .find((m) => m.message.role === 'assistant' && m.message.text.trim())?.message
-  const cut = (text: string, n: number): string =>
-    text.length > n ? `${text.slice(0, n).trimEnd()}…` : text
-  const parts = [`Carrying on from the chat “${title}”.`]
-  if (first && first.role === 'user')
-    parts.push(`What I asked:\n${cut(first.text.trim(), max / 3)}`)
-  if (last && last.role === 'assistant')
-    parts.push(`Where it got to:\n${cut(last.text.trim(), (max * 2) / 3)}`)
-  parts.push('Next: ')
-  return parts.join('\n\n')
+export function canCompact(messages: StoredMessage[], compaction: Compaction | null): boolean {
+  return messages.filter((m) => m.seq > (compaction?.upToSeq ?? 0)).length >= 3
+}
+
+/** How many messages a compaction stands in for, counting from the one before it. */
+export function compactedCount(
+  messages: StoredMessage[],
+  compaction: Compaction,
+  before: Compaction | null
+): number {
+  return messages.filter((m) => m.seq <= compaction.upToSeq && m.seq > (before?.upToSeq ?? 0))
+    .length
 }

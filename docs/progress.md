@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 18 preparation: Compact in the window, and the line in the chat (decisions §107.3, §107.5)
+
+- **Compact:** the context meter's "Compact now" used to open a new chat from the request and the latest answer, with no model. It is now **Compact**: it asks the engine to summarise the earlier messages of this chat, says "Summarising the earlier messages…", then that the whole chat is still there. A refusal (no credits, nothing to summarise yet, the chat is working) is shown in the card in the engine's own words. The card says before it is pressed that it uses AI, and credits, like a step. **New chat** stays.
+- **The line in the chat:** above the first turn the model still reads word for word, a thin line says "The chat got long, so the messages above were summarised for the model" (or "You compacted the chat: …"), with **Show summary** to read the notes. Everything above the line stays as it was.
+- **The meter counts what the model reads:** after a compaction, "Summary of earlier messages" is its own part, and the older messages are no longer counted. The Task tab's number follows.
+- **Looked at:** the line (closed and open), the card and its "not enough credits" refusal, in light and in dark, on a preview page built from the real components with made-up data.
+- **Checks:** `pnpm typecheck`; `pnpm lint` 0 errors; `test/context-meter.test.ts` (new: the count after a compaction, which compaction is read, when Compact is offered, where the line goes).
+- **Not checked:** in the running app with a real chat (the owner tries it).
+
 ### 22 Dec 2026 · Phase 18 preparation: a long chat is compacted, by itself and when asked (decisions §107.2–§107.4)
 
 - **Why:** nothing shortened a long chat. The context meter only measured, so a long chat would in the end fail at the model's limit.

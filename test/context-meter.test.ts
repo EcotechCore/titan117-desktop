@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest'
 
 import { measureContext } from '../src/engine/runtime'
-import { compactBrief, contextView, tokenCount } from '../src/renderer/src/context-lib'
+import {
+  canCompact,
+  contextView,
+  lastCompaction,
+  tokenCount
+} from '../src/renderer/src/context-lib'
+import { compactedBefore, turns } from '../src/renderer/src/layout-lib'
+import type { Compaction } from '../src/shared/protocol'
 import type { ChatMessage, StoredMessage } from '../src/shared/protocol'
 
 const at = (message: ChatMessage, seq: number): StoredMessage => ({
@@ -70,14 +77,61 @@ describe('the context meter (decisions §98)', () => {
     )
   })
 
-  it('compacts without a model: the request and the latest answer, for the user to send', () => {
-    const brief = compactBrief('Invoices', chat)
-    expect(brief).toContain('“Invoices”')
-    expect(brief).toContain('Done: the total is 42.')
-    expect(brief.endsWith('Next: ')).toBe(true)
-    expect(
-      compactBrief('Long', [at({ role: 'user', text: 'a'.repeat(9000) }, 1)]).length
-    ).toBeLessThan(1200)
+  // Decisions §107.2: after a compaction a model reads the summary, not the older messages.
+  const made = (upToSeq: number, createdAt = 1): Compaction => ({
+    id: `c${upToSeq}-${createdAt}`,
+    taskId: 't',
+    upToSeq,
+    summary: 's'.repeat(400),
+    model: 'm',
+    auto: true,
+    costUsd: 0,
+    createdAt
+  })
+
+  it('counts only the summary and the messages after it once a chat is compacted', () => {
+    const long = [
+      at({ role: 'user', text: 'u'.repeat(4000) }, 1),
+      at({ role: 'assistant', text: 'a'.repeat(40_000) }, 2),
+      at({ role: 'user', text: 'next' }, 3),
+      at({ role: 'assistant', text: 'b'.repeat(400) }, 4)
+    ]
+    const before = contextView(long, null, 100_000)
+    const after = contextView(long, null, 100_000, made(2))
+    expect(before.parts.find((p) => p.id === 'summary')!.tokens).toBe(0)
+    expect(before.used).toBe(11_101)
+    // The notes, the user's own words (shortened) and a few lines around them.
+    expect(after.parts.find((p) => p.id === 'summary')!.tokens).toBe((400 + 1200 + 600) / 4)
+    expect(after.parts.find((p) => p.id === 'messages')!.tokens).toBe(101)
+    expect(after.used).toBe(651)
+    expect(after.percent).toBe(1)
+  })
+
+  it('reads from the compaction that covers the most', () => {
+    expect(lastCompaction(undefined)).toBeNull()
+    expect(lastCompaction([])).toBeNull()
+    expect(lastCompaction([made(6), made(2)])!.upToSeq).toBe(6)
+    expect(lastCompaction([made(4, 1), made(4, 9)])!.createdAt).toBe(9)
+  })
+
+  it('offers Compact once there is more than one exchange since the last one', () => {
+    expect(canCompact(chat.slice(0, 2), null)).toBe(false)
+    expect(canCompact(chat, null)).toBe(chat.length >= 3)
+    expect(canCompact(chat, made(chat.at(-1)!.seq))).toBe(false)
+  })
+
+  it('puts the line above the first turn the model still reads word for word', () => {
+    const all = turns([
+      at({ role: 'user', text: 'one' }, 1),
+      at({ role: 'assistant', text: '1' }, 2),
+      at({ role: 'user', text: 'two' }, 3),
+      at({ role: 'assistant', text: '2' }, 4)
+    ])
+    expect(compactedBefore(all, 2)).toBe(1)
+    // A cut inside a turn: the line goes above that turn.
+    expect(compactedBefore(all, 3)).toBe(1)
+    expect(compactedBefore(all, 4)).toBe(2)
+    expect(compactedBefore(all, 0)).toBe(0)
   })
 
   it('writes token counts short', () => {
