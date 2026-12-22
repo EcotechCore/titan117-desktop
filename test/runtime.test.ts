@@ -57,6 +57,47 @@ describe('a chat', () => {
     expect(done.messages).toHaveLength(4)
     expect((or.requests[1].body.messages as unknown[]).length).toBe(4) // system + 3
   })
+
+  // Decisions §107.1.
+  it('goes on by itself when the provider is busy, and says so in the log only', async () => {
+    const or = scripted([{ status: 429 }, { status: 503 }, { text: 'Here now.', cost: 0.002 }])
+    const waits: number[] = []
+    engine = await testEngine({
+      fetch: or.fetch,
+      modelWait: async (ms) => {
+        waits.push(ms)
+      }
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Hi', model: MODEL })
+    const done = await finished(body.task.id)
+    // One step, paid once: the tries that were refused cost nothing.
+    expect(done.task).toMatchObject({ status: 'done', steps: 1, costUsd: 0.002 })
+    expect(done.messages.map((m) => m.message.role)).toEqual(['user', 'assistant'])
+    expect(waits).toEqual([1000, 2000])
+    const notes = done.activity.filter((a) => /provider was busy/.test(a.summary))
+    expect(notes.map((a) => a.summary)).toEqual([
+      expect.stringMatching(/answered 429.*in 1 s \(try 2 of 4\).*Nothing was charged/),
+      expect.stringMatching(/answered 503.*in 2 s \(try 3 of 4\)/)
+    ])
+    expect(notes.every((a) => a.costUsd === 0)).toBe(true)
+  })
+
+  it('stops at once with no credit left: nothing is asked again', async () => {
+    const or = scripted([{ status: 402 }, { text: 'Never.' }])
+    const waits: number[] = []
+    engine = await testEngine({
+      fetch: or.fetch,
+      modelWait: async (ms) => {
+        waits.push(ms)
+      }
+    })
+    const { body } = await call(engine, 'POST', '/v1/tasks', { text: 'Hi', model: MODEL })
+    const done = await finished(body.task.id)
+    expect(done.task).toMatchObject({ status: 'error', costUsd: 0 })
+    expect(or.requests).toHaveLength(1)
+    expect(waits).toEqual([])
+    expect(done.activity.some((a) => /no credit left/.test(a.summary))).toBe(true)
+  })
 })
 
 describe('a tool call', () => {

@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 18 preparation: a busy provider is asked again (decisions §107.1)
+
+- **Why:** a look over the agent before release found that one rate limit or short server problem from the provider ended the whole task with "Try again shortly", on the path our credits use. Only the user's own Anthropic key was asked again (twice, by Anthropic's SDK).
+- **What:** on OpenRouter, our credits proxy, and the user's own OpenAI or Google key, an answer of 408, 429, 500, 502, 503, 504 or 529 that refuses the whole request is asked again after 1, 2 and 4 seconds (the provider's `Retry-After` when it is longer, up to 10 s). Each try is a line in the activity log; the chat stays quiet. Stopping the task ends the wait at once.
+- **Never asked again:** no credits (402), a sign-in or key that was refused, a request the provider calls wrong (400), a model without a price, a proxy that isn't set up, a refusal that took more than 30 s to come (a call that timed out may have cost something), a reply that broke off after it began, and a computer-use quick check.
+- **Credits:** read in `titan117-web` (`apps/web/app/api/v1/chat/completions/route.ts`): the proxy sets credits aside before each call and settles a refused call at 0, so a step that needed three tries is charged once. No credits ends the step at the first answer, as before.
+- **Checks:** `pnpm typecheck:node`; `test/models.test.ts` and `test/runtime.test.ts` (new: asked again and answered, gives up after three more tries, never after 402/401/NO_PRICE/NOT_CONFIGURED, stops when credits run out between tries, the stop button, through the engine with the log lines).
+- **Not tested:** against the real proxy or a real provider that is busy.
+
 ### 22 Dec 2026 · Phase 13: automations from the chat run free where they can (decisions §106)
 
 - **Asked by the owner:** let users create and schedule automations from the chat, and make them cheaper. Making a schedule by talking to Titan was already built (§61.4, §76); three gaps kept chat-made schedules on the paid kind.

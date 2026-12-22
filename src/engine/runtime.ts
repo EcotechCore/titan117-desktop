@@ -66,6 +66,7 @@ import type { Logger } from './lib/log'
 import { latestPictures, type Picture } from './lib/pictures'
 import type { SkillStore } from './lib/skills'
 import type { MemoryStore } from './memory'
+import { RETRY_WAITS_MS } from './lib/openrouter'
 import { ModelError } from './models/types'
 import { isNetworkFailure, OFFLINE_NOTE } from './lib/online'
 import type { CallOutcome, PermissionLayer } from './permissions'
@@ -482,6 +483,12 @@ export function withLatestLists(messages: ChatMessage[], keep = KEPT_LISTS): Cha
     out[i] = { ...m, output: `${m.output.slice(0, at)}${OLD_LIST_NOTE}` }
   }
   return out
+}
+
+/** The activity log's line when a busy provider is asked again (decisions §107.1). */
+export function busyNote(attempt: number, status: number, waitMs: number): string {
+  const seconds = Math.round(waitMs / 100) / 10
+  return `The model's provider was busy (it answered ${status}). Asking again in ${seconds} s (try ${attempt + 1} of ${RETRY_WAITS_MS.length + 1}). Nothing was charged for the try that failed.`
 }
 
 /** The "model" of a task that ran without one (a scheduled replay). */
@@ -977,6 +984,8 @@ export function createRuntime(deps: {
           messages: [{ role: 'user', text: question }],
           tools: [],
           signal: AbortSignal.any([signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]),
+          // The task goes on without a check that fails: it isn't waited for.
+          retries: false,
           onText: () => undefined
         })
         // Counted in the task's cost, and so in its limit (decisions §89.8).
@@ -1464,6 +1473,19 @@ export function createRuntime(deps: {
             ...(effortOf(taskId) ? { effort: effortOf(taskId)! } : {}),
             signal,
             onHeaders: () => clock?.headers(Date.now()),
+            // A busy provider is asked again by itself (decisions §107.1): said in the
+            // activity log only, so the chat stays quiet.
+            onRetry: ({ attempt, status, waitMs }) =>
+              store.log({
+                taskId,
+                kind: 'model',
+                agent: agentName,
+                model: usedModel,
+                tool: null,
+                summary: busyNote(attempt, status, waitMs),
+                costUsd: 0,
+                approvedBy: null
+              }),
             onText: (text, at) => {
               emit({ type: 'delta', taskId, text })
               streamed += text

@@ -181,12 +181,14 @@ export function creditsMessage(code: string, detail: string): string {
     : 'No credits left, or no active plan. Top up on your account page, or use a local model.'
 }
 
-async function problem(
-  response: Response,
-  via: CloudAccess['via'] = 'dev',
-  provider: Label = 'openrouter'
-): Promise<ModelError> {
-  const name = LABEL[provider]
+/** A refusal's own words and code, read once (the body can't be read twice). */
+interface Refusal {
+  status: number
+  detail: string
+  code: string
+}
+
+async function readRefusal(response: Response): Promise<Refusal> {
   let detail = ''
   let code = ''
   try {
@@ -196,20 +198,98 @@ async function problem(
   } catch {
     // No readable body.
   }
+  return { status: response.status, detail, code }
+}
+
+function problemOf(
+  { status, detail, code }: Refusal,
+  via: CloudAccess['via'] = 'dev',
+  provider: Label = 'openrouter'
+): ModelError {
+  const name = LABEL[provider]
   if (via === 'credits') {
-    if (response.status === 401)
+    if (status === 401)
       return new ModelError('Your sign-in has ended. Sign in again to use cloud models.')
-    if (response.status === 402) return new ModelError(creditsMessage(code, detail))
+    if (status === 402) return new ModelError(creditsMessage(code, detail))
     // A model without a known price, or something our proxy can't price (decisions §71).
     if (code === 'NO_PRICE')
       return new ModelError(`${detail} Choose another model, or use your own key.`)
-    if (response.status === 429)
+    if (status === 429)
       return new ModelError('Too many cloud calls at once. Wait for one to finish, then try again.')
   }
-  if (response.status === 401) return new ModelError(`${name} refused the key.`)
-  if (response.status === 402) return new ModelError(`The ${name} account has no credit left.`)
-  if (response.status === 429) return new ModelError(`${name} is rate limiting. Try again shortly.`)
-  return new ModelError(`${name} answered ${response.status}${detail ? `: ${detail}` : ''}.`)
+  if (status === 401) return new ModelError(`${name} refused the key.`)
+  if (status === 402) return new ModelError(`The ${name} account has no credit left.`)
+  if (status === 429) return new ModelError(`${name} is rate limiting. Try again shortly.`)
+  return new ModelError(`${name} answered ${status}${detail ? `: ${detail}` : ''}.`)
+}
+
+async function problem(
+  response: Response,
+  via: CloudAccess['via'] = 'dev',
+  provider: Label = 'openrouter'
+): Promise<ModelError> {
+  return problemOf(await readRefusal(response), via, provider)
+}
+
+/**
+ * A busy provider is asked again (decisions §107.1): a rate limit or a short server problem
+ * usually clears in seconds, and ending a task on step 12 of 15 for it wastes what was done.
+ *
+ * Only an answer that refuses the whole request, before any of the reply was written: that
+ * call ran nothing, so OpenRouter charges nothing for it, and our credits proxy sets its
+ * credits free again (it settles a refused call at 0; `apps/web/app/api/v1/chat/completions`,
+ * read on 22 Dec 2026). Never asked again: no credits (402), a sign-in or key that was
+ * refused (401, 403), a request the provider calls wrong (400), a model without a price,
+ * and a proxy that isn't set up. Those can't get better by waiting.
+ */
+export const RETRY_WAITS_MS = [1000, 2000, 4000] as const
+/** A `Retry-After` longer than this isn't waited for: the task says why instead. */
+export const RETRY_AFTER_MAX_MS = 10_000
+/**
+ * A refusal that took longer than this isn't asked again. Our proxy answers 502 both when
+ * it couldn't reach the provider and when a call ran for minutes and timed out; the second
+ * may have cost something, and running it again would cost it twice.
+ */
+export const RETRY_QUICK_MS = 30_000
+
+const RETRY_STATUS: ReadonlySet<number> = new Set([408, 429, 500, 502, 503, 504, 529])
+const NEVER_RETRY: ReadonlySet<string> = new Set([
+  'INSUFFICIENT_CREDITS',
+  'NO_PRICE',
+  'NOT_CONFIGURED',
+  'UNAUTHENTICATED'
+])
+
+/** How long to wait before asking again, or null when this refusal ends the step. */
+export function retryWait(
+  refusal: { status: number; code: string },
+  attempt: number,
+  tookMs: number,
+  retryAfter: string | null
+): number | null {
+  if (attempt >= RETRY_WAITS_MS.length) return null
+  if (!RETRY_STATUS.has(refusal.status) || NEVER_RETRY.has(refusal.code)) return null
+  if (tookMs > RETRY_QUICK_MS) return null
+  const base = RETRY_WAITS_MS[attempt]
+  const asked = retryAfter === null ? NaN : Number(retryAfter) * 1000
+  if (!Number.isFinite(asked) || asked <= base) return base
+  return asked > RETRY_AFTER_MAX_MS ? null : asked
+}
+
+/** Waits, and ends at once (rejecting as a stopped request does) when the task is stopped. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const stopped = (): void => {
+      clearTimeout(timer)
+      reject(signal.reason ?? new DOMException('This operation was aborted', 'AbortError'))
+    }
+    if (signal.aborted) return stopped()
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stopped)
+      resolve()
+    }, ms)
+    signal.addEventListener('abort', stopped, { once: true })
+  })
 }
 
 /**
@@ -234,8 +314,13 @@ export function createOpenRouter(deps: {
   access(): CloudAccess | null
   /** Who answers (for messages); OpenRouter unless this is the user's own OpenAI or Google key. */
   provider?: Label
+  /** The wait before asking a busy provider again; tests pass their own. */
+  wait?(ms: number, signal: AbortSignal): Promise<void>
+  now?(): number
 }): ModelProvider & { listModels(): Promise<CloudModel[]> } {
   const provider = deps.provider ?? 'openrouter'
+  const wait = deps.wait ?? pause
+  const now = deps.now ?? Date.now
   return {
     async turn(request: TurnRequest): Promise<TurnResult> {
       const access = deps.access()
@@ -276,11 +361,32 @@ export function createOpenRouter(deps: {
               : {})
           })
         })
-      let response = await post(request.effort)
-      // A model that can't take an effort says so with a 400 before it writes anything: the
-      // step is asked again without it, so choosing an effort never breaks a task (§102.1).
-      if (request.effort && response.status === 400) response = await post(undefined)
-      if (!response.ok || !response.body) throw await problem(response, access.via, provider)
+      let effort = request.effort
+      let body: ReadableStream<Uint8Array>
+      for (let attempt = 0; ; attempt++) {
+        const asked = now()
+        let response = await post(effort)
+        // A model that can't take an effort says so with a 400 before it writes anything: the
+        // step is asked again without it, so choosing an effort never breaks a task (§102.1).
+        if (effort && response.status === 400) {
+          effort = undefined
+          response = await post(undefined)
+        }
+        if (response.ok && response.body) {
+          body = response.body
+          break
+        }
+        const refusal = await readRefusal(response)
+        // A busy provider is asked again after a short wait (decisions §107.1). No credits,
+        // a refused key and a wrong request end the step at once.
+        const ms =
+          request.retries === false
+            ? null
+            : retryWait(refusal, attempt, now() - asked, response.headers.get('retry-after'))
+        if (ms === null) throw problemOf(refusal, access.via, provider)
+        request.onRetry?.({ attempt: attempt + 1, status: refusal.status, waitMs: ms })
+        await wait(ms, request.signal)
+      }
       request.onHeaders?.()
 
       let text = ''
@@ -288,7 +394,7 @@ export function createOpenRouter(deps: {
       const calls = new Map<number, { id: string; name: string; args: string }>()
       const usage = { inputTokens: 0, outputTokens: 0, costUsd: 0, cachedTokens: 0 }
 
-      const reader = response.body.getReader()
+      const reader = body.getReader()
       const decoder = new TextDecoder()
       let buffer = ''
       for (;;) {

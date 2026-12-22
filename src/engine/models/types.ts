@@ -40,6 +40,13 @@ export interface TurnRequest {
   onText(delta: string, at?: { offset: number; attempt: number }): void
   /** The provider answered the request (its headers arrived): the timing log (§100.9). */
   onHeaders?(): void
+  /**
+   * The provider was busy and the same request is about to be asked again after `waitMs`
+   * (decisions §107.1). Nothing of the reply had been written, and nothing was charged.
+   */
+  onRetry?(at: { attempt: number; status: number; waitMs: number }): void
+  /** False: a busy provider isn't asked again (a quick check that the task can do without). */
+  retries?: false
 }
 
 export interface TurnResult {

@@ -186,6 +186,8 @@ export interface EngineOptions {
   /** Starts locked until the shell says otherwise (tests pass false). */
   locked?: boolean
   fetch?: Fetch
+  /** The wait before a busy provider is asked again (decisions §107.1); tests pass their own. */
+  modelWait?: (ms: number, signal: AbortSignal) => Promise<void>
   loadLlama?: Parameters<typeof createLocalModels>[0]['load']
   probeLlama?: Parameters<typeof createLocalModels>[0]['probe']
   tools?: AnyTool[]
@@ -1092,7 +1094,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const fetchOut = connectivity.track(
     engineFetch(options.fetch, () => (account.proxyUrl ? [new URL(account.proxyUrl).origin] : []))
   )
-  const rawOpenrouter = createOpenRouter({ fetch: fetchOut, access: cloud })
+  const rawOpenrouter = createOpenRouter({
+    fetch: fetchOut,
+    access: cloud,
+    ...(options.modelWait ? { wait: options.modelWait } : {})
+  })
   // Every paid model call on this laptop goes through here (tasks, coding, sidebar apps,
   // comparing models): counted, and stopped at the day's limit (decisions §72).
   const openrouter: typeof rawOpenrouter = {
@@ -1113,6 +1119,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     const client = createOpenRouter({
       fetch: fetchOut,
       provider,
+      ...(options.modelWait ? { wait: options.modelWait } : {}),
       access: () => {
         const key = ownKeys[provider]
         return key ? { base: DIRECT_BASES[provider], key, via: 'own' } : null
