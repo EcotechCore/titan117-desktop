@@ -84,7 +84,9 @@ const ACTIONS = new Set([
   'computer_drag',
   // Decisions §100.11: holding a key or button, and moving with one held, change things too.
   'computer_hold',
-  'computer_move'
+  'computer_move',
+  // Decisions §105.9: choosing an item changes what is chosen.
+  'computer_select'
 ])
 export const isAction = (tool: string): boolean => ACTIONS.has(tool)
 

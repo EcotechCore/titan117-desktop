@@ -180,6 +180,8 @@ export interface FakeControl {
   noPattern?: boolean
   /** UI Automation presses it, and nothing is seen to change on the screen (decisions §90.10). */
   unseen?: boolean
+  /** A list or drop-down: the items that can be chosen in it (decisions §105.9). */
+  items?: string[]
 }
 
 export interface FakeWindow {
@@ -1035,6 +1037,28 @@ export function fakeComputer(windows: FakeWindow[] = []): FakeComputer {
               width: Number(args['w']),
               height: Number(args['h'])
             }
+          case 'control-select': {
+            const { w, c } = again(args)
+            const wanted = String(args['item'] ?? '').trim()
+            const found = { ...control(c, w.controls), hwnd: w.hwnd, window: describe(w) }
+            if (c.password)
+              throw new PermissionError(
+                'That is a password field. Titan117 never uses one: the user types it.'
+              )
+            const covered = args['covered'] === true && coveredByYes(wanted)
+            if (FINAL_STEP.test(wanted) && args['asked'] !== true && !covered)
+              throw new PermissionError(
+                `"${wanted}" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was chosen.`
+              )
+            if (!c.items) return { ...found, done: false }
+            const item = c.items.find((each) => each.toLowerCase() === wanted.toLowerCase())
+            if (!item)
+              throw new PermissionError(
+                `It has no item called "${wanted}". Its first items: ${c.items.slice(0, 6).join(', ')}. Nothing was chosen.`
+              )
+            state.actions.push(`select ${c.name} ${item}`)
+            return { ...found, item, done: true, how: 'select', effect: 'state' }
+          }
           case 'control-focus': {
             const { w, c } = again(args)
             if (c.password)

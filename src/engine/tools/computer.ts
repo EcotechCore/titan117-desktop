@@ -565,6 +565,32 @@ export const computerFocus = defineTool<{ control: number }>({
   }
 })
 
+export const computerSelect = defineTool<{ control: number; item: string }>({
+  name: 'computer_select',
+  description:
+    'Choose an item by its name in a list, a tree, a table or a drop-down, by the control’s number from the latest list: one step, also when the item is far down or the drop-down is closed. Use it instead of scrolling a list or opening a drop-down and clicking. The name as the list shows it. An item whose name may pay, order or delete is confirmed by the user first.',
+  params: {
+    type: 'object',
+    properties: {
+      control: { type: 'number', description: 'The number of the list or drop-down.' },
+      item: { type: 'string', description: 'The item’s name, e.g. "March".' }
+    },
+    required: ['control', 'item']
+  },
+  risk: 'read',
+  permissions: computer,
+  describe: (input) => `Choose "${input.item}" in control #${input.control}`,
+  async run(input, ctx) {
+    const done = await ctx.computer.select(Number(input.control), String(input.item ?? ''))
+    const control = ctx.computer.takeNamed()
+    return {
+      output: `${done}. The screen as it is now is shown to you after this reply.`,
+      summary: done,
+      ...(control ? { control } : {})
+    }
+  }
+})
+
 export const computerFind = defineTool<{ what: string }>({
   name: 'computer_find',
   description:
@@ -768,6 +794,7 @@ export const computerTools = [
   computerHold,
   computerInspect,
   computerFocus,
+  computerSelect,
   computerFind,
   computerWait,
   computerVmStart,

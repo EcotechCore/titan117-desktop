@@ -329,7 +329,145 @@ namespace Titan117.Computer
             return d;
         }
 
-        /** Sets a field's text. Never a password field. `done` false: click it and type instead. */
+        static readonly Condition itemKinds = new OrCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.TreeItem),
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.DataItem));
+
+        /** The item of that name in a list, a tree, a table or a drop-down; null when it has none. `names`: a few it does have. */
+        static AutomationElement ItemOf(AutomationElement list, string wanted, List<string> names)
+        {
+            AutomationElement found = null;
+            try
+            {
+                found = list.FindFirst(TreeScope.Descendants, new AndCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, wanted, PropertyConditionFlags.IgnoreCase), itemKinds));
+            }
+            catch { }
+            if (found != null) return found;
+            // A list that makes its rows only when they are shown: asked for the row itself.
+            object pattern;
+            try
+            {
+                if (list.TryGetCurrentPattern(ItemContainerPattern.Pattern, out pattern))
+                {
+                    AutomationElement e = ((ItemContainerPattern)pattern).FindItemByProperty(null, AutomationElement.NameProperty, wanted);
+                    if (e != null)
+                    {
+                        object made;
+                        if (e.TryGetCurrentPattern(VirtualizedItemPattern.Pattern, out made)) ((VirtualizedItemPattern)made).Realize();
+                        return e;
+                    }
+                }
+            }
+            catch { }
+            // Not by its whole name: the one item that begins with it, among the first few hundred.
+            AutomationElement begins = null;
+            int beginning = 0, seen = 0;
+            System.Diagnostics.Stopwatch clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                CacheRequest request = new CacheRequest();
+                request.Add(AutomationElement.NameProperty);
+                request.AutomationElementMode = AutomationElementMode.Full;
+                AutomationElementCollection all;
+                using (request.Activate()) all = list.FindAll(TreeScope.Descendants, itemKinds);
+                foreach (AutomationElement e in all)
+                {
+                    if (++seen > 400 || clock.ElapsedMilliseconds > 2000) break;
+                    string name = Windows.Short(e.Cached.Name ?? "").Trim();
+                    if (name.Length == 0) continue;
+                    if (names.Count < 6) names.Add(name);
+                    if (name.StartsWith(wanted, StringComparison.OrdinalIgnoreCase)) { beginning++; begins = e; }
+                }
+            }
+            catch { }
+            return beginning == 1 ? begins : null;
+        }
+
+        /**
+         * Chooses an item by its name in a numbered list, tree, table or drop-down (decisions
+         * §105.9), without scrolling to it by hand. The same checks as a press: the control is
+         * found again in a window of the task's apps, never a password field, and an item whose
+         * name pays, orders or deletes is chosen only when the user was asked. `done` false:
+         * the control has no items that can be chosen this way.
+         */
+        public static Dictionary<string, object> Select(IntPtr hwnd, Dictionary<string, object> target, string item, bool asked, bool covered)
+        {
+            WindowInfo w;
+            AutomationElement e = Find(hwnd, target, "choosing an item", out w, "full", "click");
+            Dictionary<string, object> d = Describe(e, w);
+            string wanted = (item ?? "").Trim();
+            if (wanted.Length == 0) throw new Refused("No item was named. Nothing was chosen.");
+            if (Replay.IsPassword(e)) throw new Refused("That is a password field. Titan117 never uses one: the user types it.");
+            if (!asked && FinalStep.Is(wanted) && !(covered && FinalStep.Covered(wanted)))
+                throw new Refused("\"" + Windows.Short(wanted) + "\" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was chosen.");
+            Front.Remember(w);
+            long began = Frames.Now();
+            List<string> names = new List<string>();
+            AutomationElement found = ItemOf(e, wanted, names);
+            // A drop-down that has its items only while it is open: opened, and closed again after.
+            ExpandCollapsePattern opened = null;
+            object pattern;
+            if (found == null && names.Count == 0 && e.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out pattern))
+            {
+                ExpandCollapsePattern p = (ExpandCollapsePattern)pattern;
+                if (p.Current.ExpandCollapseState == ExpandCollapseState.Collapsed)
+                {
+                    bool open = Replay.Soon(delegate () { p.Expand(); }) && Direct.Until(delegate ()
+                    {
+                        return p.Current.ExpandCollapseState != ExpandCollapseState.Collapsed;
+                    });
+                    if (open)
+                    {
+                        opened = p;
+                        found = ItemOf(e, wanted, names);
+                    }
+                }
+            }
+            bool done = false;
+            try
+            {
+                if (found == null)
+                {
+                    if (names.Count == 0) { d["done"] = false; return d; }
+                    throw new Refused("It has no item called \"" + Windows.Short(wanted) + "\". Its first items: " + string.Join(", ", names.ToArray()) + ". Nothing was chosen.");
+                }
+                string name = Windows.Short(found.Current.Name ?? "").Trim();
+                // The name it has, not only the one asked for: an item found by how it begins.
+                if (!asked && FinalStep.Is(name) && !(covered && FinalStep.Covered(name)))
+                    throw new Refused("\"" + name + "\" is a final step (it may pay, order or delete) and the user wasn't asked. Nothing was chosen.");
+                if (!found.Current.IsEnabled) throw new Refused("\"" + name + "\" is switched off in the app right now. Nothing was chosen.");
+                d["item"] = name;
+                try
+                {
+                    if (found.TryGetCurrentPattern(ScrollItemPattern.Pattern, out pattern)) ((ScrollItemPattern)pattern).ScrollIntoView();
+                }
+                catch { }
+                if (found.TryGetCurrentPattern(SelectionItemPattern.Pattern, out pattern))
+                {
+                    SelectionItemPattern p = (SelectionItemPattern)pattern;
+                    done = Replay.Soon(delegate () { p.Select(); }) && Direct.Until(delegate () { return p.Current.IsSelected; });
+                }
+            }
+            finally
+            {
+                if (opened != null)
+                {
+                    try { Replay.Soon(delegate () { opened.Collapse(); }); }
+                    catch { }
+                }
+            }
+            d["done"] = done;
+            d["how"] = "select";
+            if (done)
+            {
+                d["effect"] = "state";
+                Frames.ActedReadBack(began);
+            }
+            return d;
+        }
+
         /**
          * Puts the keyboard in a numbered control (decisions §100.11): only in an app with full
          * use, never in a password field. `done` false: it doesn't take the keyboard this way.

@@ -230,6 +230,21 @@ export function parseLine(raw: string): ParsedLine {
       if (!where || !('control' in where.at) || where.rest.length) return no('focus needs #N')
       return command('computer_focus', where.at)
     }
+    case 'select':
+    case 'choose': {
+      const where = target(rest)
+      const said = where?.rest[0]
+      if (
+        !where ||
+        !('control' in where.at) ||
+        where.rest.length !== 1 ||
+        said === undefined ||
+        typeof said === 'string' ||
+        !said.text.trim()
+      )
+        return no('select needs #N and one "quoted" item')
+      return command('computer_select', { control: where.at.control, item: said.text })
+    }
     case 'open':
     case 'find': {
       const said = rest[0]
@@ -562,6 +577,7 @@ export const LINES_RULES = [
   '  hold shift                   (or ctrl, alt; hold mouse [left|right]; then release shift, release mouse. Everything held is let go when your reply ends)',
   '  inspect X Y W H              (a close-up of that part of the latest picture, at full size)',
   '  focus #N                     (puts the keyboard in control N; never a password field)',
+  '  select #N "item"             (chooses that item in list or drop-down N, also far down or closed: use it instead of scrolling or opening)',
   '  open "name"                  (one of the task\'s apps, a folder, a web address, or a mailto: draft)',
   '  find "words"                 (finds controls by their name in the task\'s windows and numbers them)',
   '  screenshot                   (look again now)',

@@ -672,7 +672,7 @@ namespace Titan117.Computer
         static readonly HashSet<string> Acting = new HashSet<string> {
             "click", "drag", "scroll", "type", "key", "launch", "press", "fill",
             "scroll-direct", "type-direct", "click-direct", "drag-direct", "key-direct", "control-press", "control-fill",
-            "move", "hold", "release", "control-focus", "open-address", "open-folder"
+            "move", "hold", "release", "control-focus", "control-select", "open-address", "open-folder"
         };
 
         static Dictionary<string, object> Run(Dictionary<string, object> c)
@@ -961,6 +961,8 @@ namespace Titan117.Computer
                     return Actions.Inspect(Int(c, "x", 0), Int(c, "y", 0), Int(c, "w", 1), Int(c, "h", 1));
                 case "control-focus":
                     return Numbered.Focus(Hwnd(c), Target(c));
+                case "control-select":
+                    return Numbered.Select(Hwnd(c), Target(c), Str(c, "item"), Flag(c, "asked"), Flag(c, "covered"));
                 case "open-address":
                     Actions.OpenAddress(Str(c, "url"));
                     return result;

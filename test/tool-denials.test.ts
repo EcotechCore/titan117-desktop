@@ -2534,6 +2534,55 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.computer.actions).toEqual(['focus Text'])
   },
 
+  async computer_select() {
+    const b = bench()
+    const choose = (control: number, item: string): Omit<ToolCall, 'id'> => ({
+      name: 'computer_select',
+      input: { control, item }
+    })
+    // No plan: nothing.
+    expect((await b.run(choose(1, 'March'))).status).toBe('refused')
+    await planned(b, ['Notes', 'Chrome'])
+    b.computer.windows[0].controls[0].items = ['January', 'March', 'Delete everything']
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Notes' } })).status).toBe(
+      'done'
+    )
+    // No such control, no item named, no such item.
+    expect((await b.run(choose(99, 'March'))).status).toBe('refused')
+    expect((await b.run(choose(1, ' '))).status).toBe('refused')
+    const none = await b.run(choose(1, 'April'))
+    expect(none.status).toBe('refused')
+    expect(none.output).toMatch(/no item called "April"/)
+    // Never a password field.
+    expect((await b.run(choose(5, 'March'))).output).toMatch(/password field/)
+    // A control without items says to click instead.
+    expect((await b.run(choose(2, 'March'))).output).toMatch(/Click the control/)
+    // An item that deletes asks, as a click on it would: denied, nothing chosen.
+    const final = choose(1, 'Delete everything')
+    expect((await b.run(final, 'deny')).status).toBe('refused')
+    const approval = await b.approvalOf(final)
+    expect(approval.summary).toContain('Delete everything')
+    expect(approval.canAlways).toBe(false)
+    expect(b.computer.actions).toEqual([])
+    // An ordinary item is chosen without asking, by the name the list has.
+    const asked = b.asked()
+    const done = await b.run(choose(1, 'march'))
+    expect(done.status).toBe('done')
+    expect(done.output).toMatch(/Chose "March" in "Text" in Notes/)
+    expect(b.asked()).toBe(asked)
+    expect(b.computer.actions).toEqual(['select Text March'])
+    // A view-only app (a browser) is never used.
+    b.computer.windows[2].controls[0].items = ['One']
+    expect((await b.run({ name: 'computer_controls', input: { app: 'Chrome' } })).status).toBe(
+      'done'
+    )
+    expect((await b.run(choose(1, 'One'))).output).toMatch(/view only/)
+    expect(b.computer.actions).toEqual(['select Text March'])
+    // With no desktop service it is refused.
+    const off = bench({ noServices: true })
+    expect((await off.run(choose(1, 'March'))).status).toBe('refused')
+  },
+
   async computer_find() {
     const b = bench()
     expect((await b.run({ name: 'computer_find', input: { what: 'Save' } })).status).toBe('refused')

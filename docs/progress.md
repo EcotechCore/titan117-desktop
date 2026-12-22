@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: computer use chooses an item in a list or drop-down in one step (decisions §105.9)
+
+- **Why:** in the baseline the long list took 49 s and 17 requests (scrolling and looking, 8 actions where 2 were needed) and the drop-down was found by trial.
+- **New tool `computer_select`** and line `select #N "item"` (also `choose`): the item is named, the helper finds it in the numbered list, tree, table or drop-down (also far down, or with the drop-down closed), scrolls it into view and selects it through UI Automation, then reads back that it is selected. A name that only begins the item is taken when one item begins with it.
+- **The same checks as a click:** through the permission layer; the control is found again in a window of the task's apps; never a password field; never in a view-only app; the item's name is judged as a click on it would be, so one that pays, orders or deletes asks first, and the helper refuses it by its own word list when the user wasn't asked. "Show me first" draws it and does nothing. It counts as an action for the checking model.
+- **When it can't:** no such item names the list's first items; a control with no items says to click it instead.
+- **Not covered:** a learned task that used it isn't saved as a recording (it "can't be replayed" yet); menus are still clicked.
+- **Measured on single real runs** (Sonnet 5.5): the list task 49.4 s → 7.6 s and 17 → 4 requests; the form with the drop-down 23.7 s → 11.3 s and 11 → 4 requests. Both ended right.
+- **Checks:** typecheck, lint; `pnpm test` 1,953 pass (new: its denial test in `test/tool-denials.test.ts`, its lines in `test/computer-speed.test.ts`); the helper's checks pass, with one new refusal (choosing in a window outside the task's apps).
+
 ### 22 Dec 2026 · Phase 13: computer use goes on 1.5 seconds after the user lets go (decisions §105.8)
 
 - `RESUME_AFTER_MS` is 1,500 (was 3,000): a paused task goes on, and a one-window app the user was using is taken, after 1.5 s without their mouse and keyboard. The bar, the companion, the plan card, the activity log and Settings → Protections say 1.5. Input still pauses at once; Esc twice and Stop are unchanged.

@@ -322,6 +322,11 @@ export interface ComputerAccess {
   }): Promise<{ picture: ComputerPicture; note: string }>
   /** Puts the keyboard in a numbered control; never a password field (decisions §100.11). */
   focus(control: number): Promise<string>
+  /**
+   * Chooses an item by its name in a numbered list, tree, table or drop-down (decisions
+   * §105.9). Judged as a click on that item: a name that pays, orders or deletes asks.
+   */
+  select(control: number, item: string): Promise<string>
   /** Controls found by their name in the task's windows, numbered (decisions §100.13). */
   find(what: string): Promise<string>
   /**
@@ -518,6 +523,8 @@ interface Found extends Control {
    * a change in the window's `frame`, or `unseen`: a press that showed nothing.
    */
   effect?: 'state' | 'frame' | 'unseen'
+  /** The item that was chosen, by the name it has (`control-select`). */
+  item?: string
 }
 
 /** What the helper answers to input sent straight to a window (decisions §90.10). */
@@ -1662,7 +1669,7 @@ export function createComputerHost(deps: {
       async function numbered(
         session: Session,
         n: number,
-        cmd: 'control-peek' | 'control-press' | 'control-fill' | 'control-focus',
+        cmd: 'control-peek' | 'control-press' | 'control-fill' | 'control-focus' | 'control-select',
         more: Record<string, unknown> = {}
       ): Promise<Found> {
         const control = Number.isInteger(n) ? session.controls[n - 1] : undefined
@@ -2464,6 +2471,14 @@ export function createComputerHost(deps: {
             if (where?.password) throw new PermissionError('A password field is never used.')
             at = where?.at ?? null
             words = `Put the keyboard in ${where?.name || 'that control'}`
+            p.last = at ?? p.last
+            break
+          }
+          case 'select': {
+            const where = spot({ control: args[0] })
+            if (where?.password) throw new PermissionError('A password field is never used.')
+            at = where?.at ?? null
+            words = `Choose ${quote(few(String(args[1] ?? '')))} in ${where?.name || 'that control'}`
             p.last = at ?? p.last
             break
           }
@@ -3320,6 +3335,39 @@ export function createComputerHost(deps: {
           return `Put the keyboard in ${label} in ${app.name}${backNote(session)}`
         },
 
+        async select(n, item) {
+          const session = await ready()
+          const wanted = String(item ?? '').trim()
+          if (!wanted || wanted.length > 200 || /[\r\n]/.test(wanted))
+            throw new PermissionError('Name the item to choose, as the list shows it.')
+          const seen = await numbered(session, n, 'control-peek')
+          const app = await appOf(session, seen.window)
+          if (seen.password)
+            throw new PermissionError('That is a password field. Titan117 never uses one.')
+          session.wentCovered = null
+          // The item is what is judged, as a click on it would be (decisions §105.9): a name
+          // that sends, pays, orders or deletes asks unless the plan's yes covers it.
+          const { final, covered: free } = await judge(
+            { ...seen, name: wanted, type: 'ListItem' },
+            middle(seen, n),
+            app,
+            'Choose',
+            session
+          )
+          const label = seen.name ? quote(seen.name.trim()) : `a ${seen.type.toLowerCase()}`
+          noteControl(session, { ...session.controls[n - 1], ...seen }, app, seen.window)
+          const done = await numbered(session, n, 'control-select', {
+            item: wanted,
+            asked: final && !free,
+            ...(free ? { covered: true } : {})
+          })
+          if (!done.done)
+            throw new PermissionError(
+              `${quote(wanted)} can't be chosen in ${label} that way. Click the control (click #${n}), look, and click the item.`
+            )
+          return `Chose ${quote(String(done.item ?? wanted))} in ${label} in ${app.name}`
+        },
+
         async find(what) {
           const session = await ready()
           const said = await afterPreview(session)
@@ -3678,6 +3726,7 @@ export function createComputerHost(deps: {
         'move',
         'hold',
         'focus',
+        'select',
         'openAddress',
         'openFolder'
       ] as const) {

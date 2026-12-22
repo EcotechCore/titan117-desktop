@@ -69,6 +69,7 @@ const TOOL_WORDS: Record<string, string> = {
   computer_hold: 'Holding a key down',
   computer_inspect: 'Looking closer',
   computer_focus: 'Moving to a field',
+  computer_select: 'Choosing from a list',
   computer_find: 'Finding a control'
 }
 

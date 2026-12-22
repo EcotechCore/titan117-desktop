@@ -204,7 +204,8 @@ try {
       ['finding a numbered control outside the task’s apps', 'control-peek', {}],
       ['pressing a numbered control outside the task’s apps', 'control-press', { asked: true }],
       ['filling a numbered field outside the task’s apps', 'control-fill', { text: 'x' }],
-      ['putting the keyboard in a control outside the task’s apps', 'control-focus', {}]
+      ['putting the keyboard in a control outside the task’s apps', 'control-focus', {}],
+      ['choosing an item in a control outside the task’s apps', 'control-select', { item: 'x' }]
     ]) {
       const answer = await call(cmd, { hwnd: some.hwnd, target, ...args })
       check(`${what} is refused`, refused(answer), answer.error)
