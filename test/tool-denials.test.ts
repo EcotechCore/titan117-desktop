@@ -1229,6 +1229,45 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(empty.status).not.toBe('done')
   },
 
+  async show() {
+    // It draws only one of its own kinds, from data that fits; never markup, and it asks nothing.
+    const b = bench()
+    const before = b.asked()
+    const page = await b.run({ name: 'show', input: { kind: 'page', html: '<script>x</script>' } })
+    expect(page.status).not.toBe('done')
+    const ragged = await b.run({
+      name: 'show',
+      input: { kind: 'table', columns: ['A', 'B'], rows: [['one']] }
+    })
+    expect(ragged.status).not.toBe('done')
+    expect(ragged.output).toMatch(/Not shown/)
+    const ok = await b.run({
+      name: 'show',
+      input: { kind: 'table', columns: ['A'], rows: [['x']] }
+    })
+    expect(ok.status).toBe('done')
+    expect(b.asked()).toBe(before)
+  },
+
+  async ask_user() {
+    const b = bench()
+    const input = { question: 'Which report?', options: ['Monthly', 'Yearly'] }
+    // One option is no question: nothing is put to the user.
+    const before = b.asked()
+    const none = await b.run({ name: 'ask_user', input: { question: 'Ok?', options: ['Yes'] } })
+    expect(none.status).not.toBe('done')
+    expect(b.asked()).toBe(before)
+    // Its card is answered on the laptop only, never "always"; and a bare yes from anywhere
+    // is not an answer: an answer is one of the options, or the user's own words.
+    const card = await b.approvalOf({ name: 'ask_user', input })
+    expect(card.canAlways).toBe(false)
+    expect(card.answeredBy).toBe('refused')
+    // Skipped: the agent is told so, and nothing was allowed by it.
+    const skipped = await b.run({ name: 'ask_user', input }, 'deny')
+    expect(skipped.status).toBe('done')
+    expect(skipped.output).toMatch(/skipped the question/)
+  },
+
   async agent_hand_over() {
     // Without the team service (no other agents here) the chat stays where it is.
     const b = bench()

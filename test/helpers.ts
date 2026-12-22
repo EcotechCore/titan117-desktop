@@ -16,6 +16,8 @@ export const FAKE_KEY = ['sk', 'or', 'v1', '0000000000000000testkeytestkeytestke
 
 export interface ScriptedTurn {
   text?: string
+  /** The model's thinking, sent as OpenRouter does: the plain string and the items, both. */
+  thinking?: string
   toolCalls?: Omit<ToolCall, 'id'>[]
   cost?: number
   status?: number
@@ -82,6 +84,21 @@ export function scripted(
     }
     if (turn.status) return Response.json({ error: { message: 'nope' } }, { status: turn.status })
     const frames: unknown[] = []
+    const thought = turn.thinking ?? ''
+    const cut = Math.ceil(thought.length / 2)
+    for (const piece of [thought.slice(0, cut), thought.slice(cut)])
+      if (piece)
+        frames.push({
+          choices: [
+            {
+              delta: {
+                content: '',
+                reasoning: piece,
+                reasoning_details: [{ type: 'reasoning.text', text: piece, index: 0 }]
+              }
+            }
+          ]
+        })
     // Split the text in two, as a real stream would.
     const text = turn.text ?? ''
     const half = Math.ceil(text.length / 2)

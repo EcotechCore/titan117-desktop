@@ -92,6 +92,12 @@ export interface ToolPermissions {
    * add-ons, which only Titan does.
    */
   addons?: 'run' | 'manage'
+  /**
+   * The chat itself (decisions §108): showing a visual made of checked data, or asking the
+   * user a question. It reaches no file, network or program, so every agent has it; a part
+   * handed to another agent doesn't (its chat isn't on screen).
+   */
+  chat?: boolean
 }
 
 /** The brand kit, posts and the promo video (15.1-15.4, 5.1; decisions §62). Nothing here posts anywhere. */
@@ -547,6 +553,13 @@ export interface ToolContext {
    * automation). Resolves true when they approve. Laptop-only.
    */
   ask(summary: string, why?: AskWhy): Promise<boolean>
+  /**
+   * Ask the user a question with options (decisions §108.6) and wait, at no cost. Their
+   * choice, or null when they skipped it or the task was stopped. Never an approval.
+   */
+  askQuestion(
+    question: import('../../../shared/chat-parts').Question
+  ): Promise<import('../../../shared/chat-parts').QuestionChoice | null>
   /** A remembered answer for this tool (e.g. per site), or null. */
   remembered(key: string): boolean | null
   remember(key: string, answer: boolean): void

@@ -76,6 +76,62 @@ export function compactedBefore(turns: Turn[], upToSeq: number): number {
   return turns.length
 }
 
+/** One agent's stretch of a turn (decisions §108.1): a chat can change agent mid-turn. */
+export interface Stretch {
+  agent: string
+  replies: StoredMessage[]
+}
+
+/**
+ * A turn's replies, split where the agent changes. A reply's agent is the one its message
+ * kept; a message from before agents were kept counts as `fallback`'s (the chat's agent
+ * now). A tool's answer stays with the step that asked for it.
+ */
+export function stretches(turn: Turn, fallback: string): Stretch[] {
+  const out: Stretch[] = []
+  for (const m of turn.replies) {
+    const now = out[out.length - 1]
+    if (m.message.role !== 'assistant') {
+      if (now) now.replies.push(m)
+      else out.push({ agent: m.agent ?? fallback, replies: [m] })
+      continue
+    }
+    const agent = m.agent ?? fallback
+    if (now && now.agent === agent) now.replies.push(m)
+    else out.push({ agent, replies: [m] })
+  }
+  return out
+}
+
+/** The tool Titan gives a chat to another agent with (the engine's HAND_OVER_TOOL). */
+const HAND_OVER = 'agent_hand_over'
+
+/**
+ * The line where a chat changes agent (decisions §108.3): the agent before gave it over
+ * with its tool, or the user switched it in the agent menu.
+ */
+export function handOverLine(before: Stretch, to: string): string {
+  const ok = results(before.replies)
+  const gave = before.replies.some(
+    (m) =>
+      m.message.role === 'assistant' &&
+      (m.message.toolCalls ?? []).some((c) => c.name === HAND_OVER && ok.get(c.id))
+  )
+  return gave ? `${before.agent} gave the chat to ${to}` : `You switched this chat to ${to}`
+}
+
+/**
+ * A tool's answer for the step line that opens to it (decisions §108.4): its start and its
+ * end when it is longer than `max`, so the outcome at the end is never cut off.
+ */
+export function clipOutput(output: string, max = 4000): string {
+  const text = output.trim()
+  if (text.length <= max) return text
+  const head = Math.floor(max * 0.6)
+  const cut = text.length - max
+  return `${text.slice(0, head)}\n… ${cut.toLocaleString('en-US')} characters left out …\n${text.slice(text.length - (max - head))}`
+}
+
 export function callsOf(turn: Turn): ToolCall[] {
   return turn.replies.flatMap((m) =>
     m.message.role === 'assistant' ? (m.message.toolCalls ?? []) : []

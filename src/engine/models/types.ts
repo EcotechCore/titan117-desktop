@@ -51,6 +51,8 @@ export interface TurnRequest {
 
 export interface TurnResult {
   text: string
+  /** The model's thinking in words, when the provider sent it: for the user to read only. */
+  thinking?: string
   toolCalls: ToolCall[]
   usage: {
     inputTokens: number

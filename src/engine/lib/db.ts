@@ -649,6 +649,11 @@ const MIGRATIONS: string[] = [
     created_at integer not null
   );
   create index compactions_task on compactions(task_id, up_to_seq);
+  `,
+  `
+  -- Who wrote each message (decisions §108.1): the chat's agent when the message was saved.
+  -- A chat can change agent, so a reply keeps its own. Null for messages from before this.
+  alter table messages add column agent text;
   `
 ]
 

@@ -27,6 +27,8 @@ overrides:
   dompurify: 3.5.1
   # GHSA-2756-j7rr-9464 (high), Zip Slip inside ExcelJS's streaming reader, which Titan doesn't use.
   unzipper: 0.12.5
+  # GHSA-42h4-gpjh-8xhf (high), inside linkedom's HTML parser and selectors; it reads web pages.
+  domutils: 4.1.2
 # Advisories we accept rather than override, each with its reason (guardrails §11,
 # like a named licence exception): the fix is out of reach or riskier than the flaw.
 auditConfig:

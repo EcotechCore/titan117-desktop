@@ -15,6 +15,9 @@ import { createCardKeyGate } from './card-keys-lib'
 import { diffCounts } from './code-lib'
 import { Diff } from './Diff'
 import { Markdown } from './Markdown'
+import { PartView, QuestionCard, type PartContext } from './Parts'
+import { partsOf } from './parts-lib'
+import { questionOf } from '../../shared/chat-parts'
 import { pullRequestUrl } from './links-lib'
 import { stateOf } from './avatar/look'
 import { Icon } from './ui'
@@ -27,34 +30,18 @@ import { lastCompaction } from './context-lib'
 import {
   age,
   callsOf,
+  clipOutput,
   compactedBefore,
   duration,
   filesMade,
+  handOverLine,
   smallUsd,
+  stretches,
   turns,
   turnSummary,
+  type Stretch,
   type Turn
 } from './layout-lib'
-
-/** An image the task made (2.7), shown in the chat. */
-function TaskImage({
-  client,
-  taskId,
-  callId
-}: {
-  client: EngineClient
-  taskId: string
-  callId: string
-}): React.JSX.Element | null {
-  const [src, setSrc] = useState<string | null>(null)
-  useEffect(() => {
-    client
-      .get<{ dataUrl: string }>(`/v1/tasks/${taskId}/image?call=${encodeURIComponent(callId)}`)
-      .then((r) => setSrc(r.dataUrl))
-      .catch(() => setSrc(null))
-  }, [client, taskId, callId])
-  return src ? <img className="task-image" src={src} alt="The image this task made" /> : null
-}
 
 /** A picture the user put in a message (decisions §80): a crop of their screen. */
 function MessagePicture({
@@ -97,6 +84,15 @@ const TOOL_LABEL: Record<string, string> = {
   move_file: 'Move',
   make_folder: 'New folder',
   delete_file: 'Delete',
+  agent_hand_over: 'Give the chat to',
+  agent_delegate: 'Hand out parts',
+  show: 'Show',
+  ask_user: 'Ask you',
+  web_search: 'Search the web',
+  artifact_create: 'Make',
+  artifact_update: 'Change',
+  image_create: 'Make an image',
+  video_create: 'Make a video',
   run_command: 'Command',
   run_code: 'Script',
   web_fetch: 'Read page',
@@ -178,6 +174,29 @@ function previewButton(input: Record<string, unknown>): string | null {
   return b && typeof b.preview === 'string' && b.preview.trim() && b.preview.length <= 24
     ? b.preview
     : null
+}
+
+/** A waiting card: a question with options (decisions §108.6), or an approval. */
+function AskCard({
+  approval,
+  onAnswer,
+  client
+}: {
+  approval: Approval
+  onAnswer(id: string, answer: ApprovalAnswer): void
+  client?: EngineClient | null
+}): React.JSX.Element {
+  const question = questionOf(approval.input)
+  return question ? (
+    <QuestionCard
+      approval={approval}
+      question={question}
+      client={client ?? null}
+      onSkip={() => onAnswer(approval.id, 'deny')}
+    />
+  ) : (
+    <ApprovalCard approval={approval} onAnswer={onAnswer} client={client} />
+  )
 }
 
 export function ApprovalCard({
@@ -346,34 +365,65 @@ type StepState = 'done' | 'running' | 'waiting' | 'refused'
 function Step({
   call,
   state,
-  link
+  link,
+  output
 }: {
   call: ToolCall
   state: StepState
   /** Where the step's result lives, e.g. the pull request it opened. */
   link?: { url: string; label: string } | null
+  /** What the tool answered (decisions §108.4): the step opens to it. Plain text, never run. */
+  output?: string | null
 }): React.JSX.Element {
+  const [open, setOpen] = useState(false)
+  const shown = output ? clipOutput(output) : ''
+  const label = stepLabel(call)
+  const said =
+    state === 'done'
+      ? 'Done'
+      : state === 'refused'
+        ? 'Not run'
+        : state === 'waiting'
+          ? 'Needs you'
+          : 'Working'
   return (
-    <li className={`step step-${state}`}>
-      <span className="step-mark" aria-hidden="true">
-        {state === 'done' && <Icon name="check" />}
-        {state === 'refused' && <Icon name="x" />}
-      </span>
-      <span className="step-text">{stepLabel(call)}</span>
-      {link && (
-        <a className="step-link" href={link.url} target="_blank" rel="noreferrer" title={link.url}>
-          {link.label}
-        </a>
-      )}
-      <span className="step-state">
-        {state === 'done'
-          ? 'Done'
-          : state === 'refused'
-            ? 'Not run'
-            : state === 'waiting'
-              ? 'Needs you'
-              : 'Working'}
-      </span>
+    <li className="step-item">
+      <div className={`step step-${state}`}>
+        <span className="step-mark" aria-hidden="true">
+          {state === 'done' && <Icon name="check" />}
+          {state === 'refused' && <Icon name="x" />}
+        </span>
+        {shown ? (
+          <button
+            className="step-text step-open"
+            aria-expanded={open}
+            title={open ? 'Hide what it answered' : 'Show what it answered'}
+            onClick={() => setOpen(!open)}
+          >
+            {label}
+          </button>
+        ) : (
+          <span className="step-text">{label}</span>
+        )}
+        {link && (
+          <a
+            className="step-link"
+            href={link.url}
+            target="_blank"
+            rel="noreferrer"
+            title={link.url}
+          >
+            {link.label}
+          </a>
+        )}
+        <span className="step-state">{said}</span>
+        {shown && (
+          <span className={open ? 'worked-chev open' : 'worked-chev'} aria-hidden="true">
+            ›
+          </span>
+        )}
+      </div>
+      {open && shown && <pre className="cmd step-output">{shown}</pre>}
     </li>
   )
 }
@@ -381,27 +431,38 @@ function Step({
 /** One ask's answer: "Titan worked for 48s · 6 steps · $0.004 ›", the steps, then the answer. */
 function Reply({
   turn,
+  agent,
+  ownFace,
   last,
   detail,
-  agentColor,
+  colorOf,
   streaming,
   results,
   pending,
   onAnswer,
   onReadAloud,
   onOpenFile,
+  parts,
   client
 }: {
+  /** One agent's stretch of a turn: its messages and its tools' answers. */
   turn: Turn
+  /** Who wrote this stretch (decisions §108.1): the name and the face on its line. */
+  agent: string
+  /** Several agents wrote in this chat: each wears its own face, never the chat's. */
+  ownFace: boolean
+  /** The chat's last stretch: the one that is working, when the chat is. */
   last: boolean
   detail: TaskDetail
-  agentColor: string
+  colorOf(agent: string): string
   streaming: string
   results: Map<string, { isError: boolean; output: string }>
   pending: Map<string, Approval>
   onAnswer(id: string, answer: ApprovalAnswer): void
   onReadAloud?(text: string): void
   onOpenFile?(path: string): void
+  /** What the parts' visuals may use (decisions §108.4). */
+  parts: PartContext
   client?: EngineClient | null
 }): React.JSX.Element | null {
   const { task } = detail
@@ -419,12 +480,12 @@ function Reply({
   const between = assistant.filter((m) => m !== final || !answer)
   const foldable =
     calls.length > 0 || between.some((m) => m.message.role === 'assistant' && m.message.text)
-  const { avatarOf } = useAvatars(client ?? null)
+  const { avatarOf, agentAvatar } = useAvatars(client ?? null)
   const summary = turnSummary(turn, detail.activity, null)
   const files = filesMade(turn.replies)
   const head = active
-    ? `${task.agent} is working${calls.length ? ` · step ${calls.length}` : ''}`
-    : `${task.agent} ${calls.length ? 'worked for' : 'answered in'} ${duration(summary.seconds)}${
+    ? `${agent} is working${calls.length ? ` · step ${calls.length}` : ''}`
+    : `${agent} ${calls.length ? 'worked for' : 'answered in'} ${duration(summary.seconds)}${
         calls.length ? ` · ${calls.length} step${calls.length === 1 ? '' : 's'}` : ''
       } · ${task.model === FREE_MODEL ? 'free, no AI used' : smallUsd(summary.costUsd)}`
   if (!turn.replies.length && !active) return null
@@ -438,10 +499,10 @@ function Reply({
         onClick={() => setOpen(!unfolded)}
       >
         <ChatAvatar
-          avatar={avatarOf(task.id, task.agent)}
-          agent={task.agent}
-          agentColor={agentColor}
-          state={stateOf(task.status)}
+          avatar={ownFace ? agentAvatar(agent) : avatarOf(task.id, agent)}
+          agent={agent}
+          agentColor={colorOf(agent)}
+          state={last ? stateOf(task.status) : 'idle'}
         />
         <span className={active ? 'worked-text grad-text' : 'worked-text'}>{head}</span>
         {foldable && (
@@ -482,7 +543,15 @@ function Reply({
                             label: /\/pull\/\d+/.test(url) ? 'Open on GitHub' : 'Create on GitHub'
                           }
                         : null
-                      return <Step key={call.id} call={call} state={state} link={link} />
+                      return (
+                        <Step
+                          key={call.id}
+                          call={call}
+                          state={state}
+                          link={link}
+                          output={result?.output}
+                        />
+                      )
                     })}
                   </ul>
                 )}
@@ -491,16 +560,13 @@ function Reply({
           )}
         </ul>
       )}
-      {client &&
-        calls.map((call) =>
-          call.name === 'image_create' && results.get(call.id)?.isError === false ? (
-            <TaskImage key={`img-${call.id}`} client={client} taskId={task.id} callId={call.id} />
-          ) : null
-        )}
+      {partsOf(turn.replies).map((part) => (
+        <PartView key={`${part.kind}-${part.id}`} part={part} ctx={parts} />
+      ))}
       {calls.map((call) => {
         const approval = pending.get(call.id)
         return approval ? (
-          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
+          <AskCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
         ) : null
       })}
       {answer && (
@@ -521,13 +587,23 @@ function Reply({
             {files.map((f, i) => (
               <span key={f.path}>
                 {i > 0 && ', '}
-                <span className="made-name mono" title={f.path}>
-                  {f.name}
-                </span>
+                {onOpenFile && files.length > 1 ? (
+                  <button
+                    className="made-name made-open mono"
+                    title={`Open ${f.path}`}
+                    onClick={() => onOpenFile(f.path)}
+                  >
+                    {f.name}
+                  </button>
+                ) : (
+                  <span className="made-name mono" title={f.path}>
+                    {f.name}
+                  </span>
+                )}
               </span>
             ))}
           </span>
-          {onOpenFile && (
+          {onOpenFile && files.length === 1 && (
             <button className="btn" onClick={() => onOpenFile(files[0].path)}>
               Open
             </button>
@@ -578,20 +654,26 @@ function useRemembered(
 export function TaskView({
   detail,
   streaming,
-  agentColor,
+  colorOf,
   onAnswer,
   onReadAloud,
   onOpenFile,
+  onOpenArtifact,
+  onOpenTask,
   client
 }: {
   detail: TaskDetail
   streaming: string
-  /** The agent's own colour, for its dot (Titan's is tomato). */
-  agentColor: string
+  /** Each agent's own colour, for its face (Titan's is tomato). */
+  colorOf(agent: string): string
   onAnswer(id: string, answer: ApprovalAnswer): void
   onReadAloud?(text: string): void
   /** Opens a file the task made in the right panel. */
   onOpenFile?(path: string): void
+  /** Opens an artifact beside the chat, from its card (decisions §108.4). */
+  onOpenArtifact?(id: string): void
+  /** Opens a part handed to another agent, from its card. */
+  onOpenTask?(id: string): void
   /** Loads the images the task made; without it they aren't shown. */
   client?: EngineClient | null
 }): React.JSX.Element {
@@ -625,6 +707,28 @@ export function TaskView({
   )
   const under = rememberedUnder(asks, remembered)
 
+  const parts: PartContext = {
+    client: client ?? null,
+    taskId: task.id,
+    handed: detail.parts ?? [],
+    colorOf,
+    onOpenArtifact,
+    onOpenTask
+  }
+
+  // Who wrote what (decisions §108.1): each turn split where the agent changes. The agent
+  // that has the chat now gets a line as soon as it works, before it has written anything.
+  const split: Stretch[][] = all.map((turn) => stretches(turn, task.agent))
+  const lastSplit = split[split.length - 1]
+  if (active && lastSplit && lastSplit[lastSplit.length - 1]?.agent !== task.agent)
+    lastSplit.push({ agent: task.agent, replies: [] })
+  const several = new Set(split.flat().map((s) => s.agent)).size > 1
+  /** The stretch before a turn's first one, for the line where the user switched agent. */
+  const before = (i: number): Stretch | null => {
+    for (let k = i - 1; k >= 0; k--) if (split[k].length) return split[k][split[k].length - 1]
+    return null
+  }
+
   return (
     <div className="thread">
       {all.map((turn, i) => (
@@ -632,6 +736,13 @@ export function TaskView({
           {compaction && i === compactedBefore(all, compaction.upToSeq) && (
             <CompactedLine compaction={compaction} />
           )}
+          {(() => {
+            const was = before(i)
+            const first = split[i][0]
+            return was && first && was.agent !== first.agent ? (
+              <HandOverLine text={handOverLine(was, first.agent)} />
+            ) : null
+          })()}
           {turn.ask?.message.role === 'user' && (
             <div className="bubble">
               {client && turn.ask.message.pictures?.length ? (
@@ -656,19 +767,45 @@ export function TaskView({
                 </button>
               </p>
             ))}
-          <Reply
-            turn={turn}
-            last={i === all.length - 1}
-            detail={detail}
-            agentColor={agentColor}
-            streaming={streaming}
-            results={results}
-            pending={pending}
-            onAnswer={onAnswer}
-            onReadAloud={onReadAloud}
-            onOpenFile={onOpenFile}
-            client={client}
-          />
+          {split[i].map((stretch, k) => (
+            <div key={stretch.replies[0]?.id ?? `now-${k}`} className="stretch">
+              {k > 0 && <HandOverLine text={handOverLine(split[i][k - 1], stretch.agent)} />}
+              <Reply
+                turn={{ ask: k === 0 ? turn.ask : null, replies: stretch.replies }}
+                agent={stretch.agent}
+                ownFace={several}
+                last={i === all.length - 1 && k === split[i].length - 1}
+                detail={detail}
+                colorOf={colorOf}
+                streaming={streaming}
+                results={results}
+                pending={pending}
+                onAnswer={onAnswer}
+                onReadAloud={onReadAloud}
+                onOpenFile={onOpenFile}
+                parts={parts}
+                client={client}
+              />
+            </div>
+          ))}
+          {split[i].length === 0 && (
+            <Reply
+              turn={turn}
+              agent={task.agent}
+              ownFace={several}
+              last={i === all.length - 1}
+              detail={detail}
+              colorOf={colorOf}
+              streaming={streaming}
+              results={results}
+              pending={pending}
+              onAnswer={onAnswer}
+              onReadAloud={onReadAloud}
+              onOpenFile={onOpenFile}
+              parts={parts}
+              client={client}
+            />
+          )}
         </div>
       ))}
 
@@ -676,7 +813,7 @@ export function TaskView({
       {approvals
         .filter((a) => a.status === 'pending' && !toolCallIds.has(a.callId))
         .map((approval) => (
-          <ApprovalCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
+          <AskCard key={approval.id} approval={approval} onAnswer={onAnswer} client={client} />
         ))}
 
       {compaction && compactedBefore(all, compaction.upToSeq) === all.length && (
@@ -691,6 +828,20 @@ export function TaskView({
         </p>
       )}
       <div ref={end} />
+    </div>
+  )
+}
+
+/** Where the chat changed agent (decisions §108.3): a quiet line, as wide as the chat. */
+function HandOverLine({ text }: { text: string }): React.JSX.Element {
+  return (
+    <div className="compacted-line hand-over-line" role="note">
+      <span className="compacted-rule" />
+      <span className="compacted-text">
+        <Icon name="users" />
+        {text}
+      </span>
+      <span className="compacted-rule" />
     </div>
   )
 }

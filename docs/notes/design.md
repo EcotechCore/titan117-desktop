@@ -173,7 +173,26 @@ Its own rounded white sheet. Tabs for each artifact and file the task made, then
 
 **Agent reply:** no bubble. One line, "● Titan worked for 48s · 6 steps · $0.004 ›" in `--muted` with the agent's dot; while it works, "Titan is working · step 2" in gradient text. The line folds the steps: folded when done, open while working. Steps sit on a 2px `--line` rail: a black check when done, a pulsing gradient dot when running, struck through in `--faint` when not run; words said between steps stay with them. Then the answer, at 13.5px.
 
-**Files made:** a hairline card, "2 files made: `november-totals.csv`, `late-clients.md`" (names in mono, green) and Open, which opens the file in the right sheet.
+**Files made:** a hairline card, "2 files made: `november-totals.csv`, `late-clients.md`" (names in mono, green). With one file, an Open button; with several, each name opens its own file in the right sheet (underlined on hover).
+
+**Who wrote a reply** (decisions §108): the reply line carries the name and face of the agent that wrote it, not of the agent that has the chat now. In a chat where a second agent has written, each reply wears its agent's own face; only the reply that is working moves. Where the chat changes agent, a thin line across the chat like the compaction line, with the users icon: "Titan gave the chat to Researcher" or "You switched this chat to Titan". In the Chats list, a chat with several agents shows their faces at 16px, three at most, then "+2".
+
+**A step's answer** (decisions §108): a step line with an answer is a button with a small chevron at its end. Open, it shows what the tool answered in a well (`--fill`, 8px radius, mono 12px, `--soft`), at most 260px high, scrolling inside.
+
+**Code blocks** (decisions §108): a well (`--fill`, 10px radius) with a bar on top: the language's name in `--muted` at 12px on the left, **Copy** on the right (the copy icon; a check and "Copied" for a moment after). Colours are GitHub's light and dark themes, following the app's theme.
+
+**A reply's parts** (decisions §108): what a reply holds besides its words sits under its worked line, each in its own visual, in the order it came. All use hairline outlines (`--line`, 12px radius), 12px `--muted` labels and no fill of their own.
+- **Table:** a bar with its title and **Copy** (copies cells, to paste into a spreadsheet), then the chat's table style; numbers right-aligned; scrolls inside itself past 420px.
+- **Chart and diagram:** a picture in a hairline box, full width, at most 460px tall. A diagram has its title and **Copy source**; while it is drawn, "Drawing…"; if it can't be, its source in a code well.
+- **To-do list:** title, "2 of 3 done", then lines with a small square; a done line has the gradient square with a white check and its text struck through in `--faint`.
+- **Thinking:** one muted line with the brain icon, closed; open, the text in `--soft` behind a hairline rule.
+- **Sources:** "3 sources" with the globe, then pills: the site in bold, the page's title in `--muted`, cut with an ellipsis.
+- **Artifact:** the files-made card: icon, title in bold, "Document · made" under it, **Open**.
+- **Answered question:** the question in `--soft` behind a hairline rule, "You answered: …" in ink under it.
+- **Handed-out parts:** one card each: the agent's face, "Researcher · Done", its brief on one line, **Open**.
+- **Video and sound:** the player, and the file's name under it with its icon.
+
+**Question card** (decisions §108): the approval card's fill and place. "Choose one:" or "Choose one or more:", the question, then the options as full-width rows (hairline, 10px radius; a round mark for one, a square for several). A chosen row has the accent outline, `--sel` fill and a gradient mark with a white check: never black. Under them a line "Or write your own answer", then **Send answer** (gradient, off until something is chosen or written) and **Skip**, and one muted line: "Your answer tells the agent what you want. It allows nothing by itself." In the Needs-you list a question shows **Review** and **Skip**, not Approve.
 
 **Approval card:** inline in the chat, `--tint` fill, `--tint-line` outline, a bold question, one line of what will happen, review folds, then Approve (gradient), Always in this task, Deny. Also listed in Approvals and counted on the toolbar.
 

@@ -633,9 +633,11 @@ export function toolGroup(tool: {
   name: string
   permissions: ToolPermissions
   rawSchema?: unknown
-}): ToolGroup | 'team' {
+}): ToolGroup | 'team' | 'chat' {
   const p = tool.permissions
   if (tool.name.startsWith('agent_') || p.addons === 'manage') return 'team'
+  // Showing and asking in the chat (decisions §108): no group an agent must be given.
+  if (p.chat) return 'chat'
   if (p.addons === 'run') return 'addons'
   if (tool.rawSchema) return 'connectors'
   if (p.security === 'active') return 'security_active'
@@ -669,6 +671,8 @@ export function agentMayUse(
   options: { isPart: boolean }
 ): boolean {
   const group = toolGroup(tool)
+  // Every agent may show and ask in its own chat; a part's chat isn't on screen.
+  if (group === 'chat') return !options.isPart
   if (group === 'team') {
     if (options.isPart || !def.manager) return false
     if (tool.name === 'agent_create') return def.builtIn && def.name === TITAN

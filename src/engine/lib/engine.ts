@@ -254,6 +254,14 @@ const IMAGE_TYPES: Record<string, string> = {
   '.gif': 'image/gif'
 }
 
+/** What the chat's player takes (decisions §108.4). */
+const MEDIA_TYPES: Record<string, string> = {
+  '.mp4': 'video/mp4',
+  '.webm': 'video/webm',
+  '.wav': 'audio/wav',
+  '.mp3': 'audio/mpeg'
+}
+
 /** A task is resumed by itself at most this many times, and only this soon after it stopped (1.6). */
 export const AUTO_RESUME_LIMIT = 2
 export const AUTO_RESUME_WITHIN_MS = 60 * 60 * 1000
@@ -2548,6 +2556,29 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         if (!type) return null
         const info = await stat(real)
         if (!info.isFile() || info.size > 15 * 1024 * 1024) return null
+        return { dataUrl: `data:${type};base64,${(await readFile(real)).toString('base64')}` }
+      } catch {
+        return null
+      }
+    },
+    // A video or a recording of speech the task made (decisions §108.4), for the chat's
+    // player: only the file a finished step of this task saved, inside the allowed folders.
+    async taskMedia(taskId, callId) {
+      const messages = store.listMessages(taskId).map((m) => m.message)
+      const result = messages.find((m) => m.role === 'tool' && m.callId === callId)
+      if (!result || result.role !== 'tool' || result.isError) return null
+      if (result.name !== 'video_create' && result.name !== 'speak') return null
+      const call = messages
+        .flatMap((m) => (m.role === 'assistant' ? (m.toolCalls ?? []) : []))
+        .find((c) => c.id === callId)
+      const saved = typeof call?.input.path === 'string' ? call.input.path : null
+      if (!saved) return null
+      try {
+        const real = await resolveAllowed(policy(), saved)
+        const type = MEDIA_TYPES[extname(real).toLowerCase()]
+        if (!type) return null
+        const info = await stat(real)
+        if (!info.isFile() || info.size > 40 * 1024 * 1024) return null
         return { dataUrl: `data:${type};base64,${(await readFile(real)).toString('base64')}` }
       } catch {
         return null

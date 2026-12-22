@@ -148,6 +148,8 @@ export function createApi(deps: {
   compare?: (prompt: unknown, models: unknown) => Promise<CompareResult[]>
   /** An image a task's image_create saved (2.7), for the chat; null when it's gone or not one. */
   taskImage?(taskId: string, callId: string): Promise<{ dataUrl: string } | null>
+  /** A video or speech file a step of the task saved (decisions §108.4), for the chat's player. */
+  taskMedia?(taskId: string, callId: string): Promise<{ dataUrl: string } | null>
   /** The models for images and video (2.7): OpenRouter's lists and the user's choice. */
   media?: {
     get(): Promise<{
@@ -452,6 +454,15 @@ export function createApi(deps: {
       const image = await need(deps.taskImage)(id, callId)
       if (!image) throw new ApiError(404, 'NOT_FOUND', 'That image is gone.')
       return image
+    }
+    if (key === 'GET tasks/:id/media') {
+      const callId = query.call ?? ''
+      if (!id || !/^[A-Za-z0-9_-]{1,128}$/.test(callId))
+        throw new ApiError(400, 'BAD_REQUEST', 'Which file?')
+      const media = await need(deps.taskMedia)(id, callId)
+      if (!media)
+        throw new ApiError(404, 'NOT_FOUND', 'That file is gone, or too large to play here.')
+      return media
     }
     if (key === 'PUT media') {
       const pickOne = (value: unknown): string | null => {
@@ -1948,7 +1959,7 @@ export function createApi(deps: {
           throw new ApiError(400, 'BAD_REQUEST', 'Answer approve, always or deny.')
         // The local API is the laptop's own window. Remote answers will come
         // through the cloud bridge (phase 15) marked as remote.
-        permissions.answer(id, answer as ApprovalAnswer, 'window')
+        permissions.answer(id, answer as ApprovalAnswer, 'window', field(body, 'choice'))
         return { ok: true }
       }
 

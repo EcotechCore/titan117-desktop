@@ -12,6 +12,7 @@ import { runCode, runCommand } from './shell'
 import { speechTools } from './speech'
 import { webTools } from './web'
 import { artifactTools } from './artifacts'
+import { chatTools } from './chat'
 import { documentTools } from './documents'
 import { codeReview, codeTask } from './code'
 import { gitTools } from './git'
@@ -40,6 +41,7 @@ export const builtInTools: AnyTool[] = [
   ...browserTools,
   ...computerTools,
   ...artifactTools,
+  ...chatTools,
   ...documentTools,
   codeTask,
   codeReview,

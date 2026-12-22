@@ -22,9 +22,10 @@ export const SHOW_ALL_CHARS = 30_000
 /** A local model reads at most 8,192 tokens in all. */
 export const SHOW_ALL_CHARS_LOCAL = 12_000
 
-type Group = ToolGroup | 'team'
+type Group = ToolGroup | 'team' | 'chat'
 
-const CORE: Group[] = ['files', 'shell', 'web', 'documents', 'memory', 'artifacts']
+// 'chat': show and ask_user (decisions §108), two short descriptions an agent must know of.
+const CORE: Group[] = ['files', 'shell', 'web', 'documents', 'memory', 'artifacts', 'chat']
 const CORE_LOCAL: Group[] = ['files', 'web', 'documents']
 /** The team tools every manager needs; making agents and add-ons are found when wanted. */
 // Titan also always sees the tool that hands the whole chat to a specialist (decisions §102.3).
@@ -141,7 +142,9 @@ export function createToolChoice(
   const label = (group: Group): string =>
     group === 'team'
       ? 'Making agents and add-ons'
-      : (TOOL_GROUPS.find((g) => g.id === group)?.label ?? group)
+      : group === 'chat'
+        ? 'Showing and asking in the chat'
+        : (TOOL_GROUPS.find((g) => g.id === group)?.label ?? group)
 
   const directory = [...groups]
     .filter(([group]) => !(options.desktop && group === 'browser'))

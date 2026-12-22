@@ -386,7 +386,12 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 
 ## The chat: who wrote each reply, and visuals (22 Dec 2026)
 
-- [ ] **Decisions §108** (a plan you asked for; nothing built). Read it and say go, or what to change.
+- [ ] **Decisions §108** (a plan you asked for). **All three stages are built** in the desktop app (22 Dec 2026) with the recommendations below. Read it, and its "Stages B and C are built" part for what changed from the plan, and say what to change.
+- [ ] **Try stages B and C with a real model:** ask for a comparison (a table and a chart), a flow (a diagram), a plan (a to-do list), and something unclear enough that it asks you a question. Seen only on a made-up chat so far: every visual drew, and the question card took a choice. A real model choosing to use `show` and `ask_user` well has not been seen.
+- [ ] **Try thinking with a real OpenRouter model** (it uses credits, so it wasn't run): pick a thinking model (Claude, Gemini, GPT-5, DeepSeek), set an effort, ask something, and open "Thinking" above the answer. Tested only against a made-up stream in OpenRouter's documented shape.
+- [ ] **Choose:** send a model's thinking back to it between steps (OpenRouter recommends it for tool work; it costs input tokens on every later step), or leave it off (recommended until a task shows the need). Decisions §108.
+- [ ] **Say if a question should be answerable from the phone, the web app and the channels.** Today only the laptop can answer one; elsewhere the chat only shows that it needs you.
+- [ ] **Try stage A on a real chat:** ask Titan something it hands to another agent, or switch the agent yourself, and check the faces, the line where the chat changed agent, a step opened to its answer, a code block's colours and Copy. Seen only on a made-up chat so far, with no real model.
 - [ ] **Choose:**
   - a chat's own avatar: its face in the Chats list only, with each reply showing its agent's face (recommended), or it keeps winning inside the chat;
   - thinking: shown folded (recommended) or not at all;

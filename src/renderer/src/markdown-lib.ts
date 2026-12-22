@@ -16,7 +16,8 @@ export type Block =
   | { kind: 'paragraph'; children: Inline[] }
   | { kind: 'list'; ordered: boolean; start: number; items: Inline[][] }
   | { kind: 'quote'; children: Inline[] }
-  | { kind: 'code'; text: string }
+  /** `lang`: the word after the fence, lower case, when there is one (decisions §108.4). */
+  | { kind: 'code'; text: string; lang?: string }
   | { kind: 'table'; head: Inline[][]; rows: Inline[][][]; align: ('left' | 'right' | 'center')[] }
   | { kind: 'rule' }
 
@@ -104,7 +105,12 @@ export function parseMarkdown(source: string): Block[] {
       i++
       while (i < lines.length && !lines[i].trim().startsWith(fence[1])) body.push(lines[i++])
       i++
-      blocks.push({ kind: 'code', text: body.join('\n') })
+      const lang = /^[A-Za-z0-9#+._-]{1,24}/.exec(line.trim().slice(fence[1].length).trim())?.[0]
+      blocks.push({
+        kind: 'code',
+        text: body.join('\n'),
+        ...(lang ? { lang: lang.toLowerCase() } : {})
+      })
       continue
     }
     const heading = HEADING.exec(line)
