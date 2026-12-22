@@ -44,6 +44,8 @@ export interface CodeRun {
   system?: string
   /** `plan` only reads and proposes; `build` changes files (13.2). */
   agent: CodeAgent
+  /** The context of the model this job runs on, in tokens (decisions §109.1). */
+  contextLimit?: number
   signal: AbortSignal
   /** One model step through our router (the bridge calls it). */
   step: BridgeTask['step']
@@ -74,6 +76,50 @@ export interface CodingEngine {
   shutdown(): Promise<void>
 }
 
+/**
+ * The context sizes OpenCode is told about (decisions §109.1). Its config is
+ * read once, when a task's server starts, and a chat can change model after
+ * that; so it gets one model entry per size, all of them our bridge, and each
+ * job names the largest size that fits in its model's real context. OpenCode
+ * compacts a session before it outgrows that size.
+ */
+export const CONTEXT_SIZES = [
+  8_192, 16_000, 32_000, 64_000, 128_000, 200_000, 256_000, 400_000, 1_000_000, 2_000_000
+] as const
+
+/** The size a job is given when its model's context isn't known: what every job had before. */
+export const DEFAULT_CONTEXT = 128_000
+
+/** Room kept for the answer: an eighth of the context, between 2,000 and 32,000 tokens. */
+export function outputFor(context: number): number {
+  return Math.min(32_000, Math.max(2_000, Math.round(context / 8)))
+}
+
+/** The largest size we carry that fits in a model's context (the smallest when none does). */
+export function contextSizeFor(limit: number | undefined): number {
+  if (!limit || !Number.isFinite(limit) || limit <= 0) return DEFAULT_CONTEXT
+  let best: number = CONTEXT_SIZES[0]
+  for (const size of CONTEXT_SIZES) if (size <= limit) best = size
+  return best
+}
+
+/** OpenCode's name for the model entry of one context size. */
+export function modelIdFor(limit: number | undefined): string {
+  const size = contextSizeFor(limit)
+  return size === DEFAULT_CONTEXT ? 'task' : `task-${size}`
+}
+
+function modelEntries(): Record<string, unknown> {
+  const entries: Record<string, unknown> = {}
+  for (const size of CONTEXT_SIZES)
+    entries[modelIdFor(size)] = {
+      name: 'The task’s model',
+      tool_call: true,
+      limit: { context: size, output: outputFor(size) }
+    }
+  return entries
+}
+
 /** The config OpenCode gets (exported for the contract tests). */
 export function opencodeConfig(
   bridgeUrl: string,
@@ -99,13 +145,7 @@ export function opencodeConfig(
         npm: '@ai-sdk/openai-compatible',
         name: 'Titan117',
         options: { baseURL: bridgeUrl, apiKey: token },
-        models: {
-          task: {
-            name: 'The task’s model',
-            tool_call: true,
-            limit: { context: 128_000, output: 16_000 }
-          }
-        }
+        models: modelEntries()
       }
     },
     permission: {
@@ -454,7 +494,7 @@ export function createOpencodeEngine(deps: {
         const sent = await client.session.promptAsync({
           sessionID,
           agent: run.agent,
-          model: { providerID: 'titan117', modelID: 'task' },
+          model: { providerID: 'titan117', modelID: modelIdFor(run.contextLimit) },
           ...(run.system ? { system: run.system } : {}),
           parts: [{ type: 'text', text: run.prompt }]
         })

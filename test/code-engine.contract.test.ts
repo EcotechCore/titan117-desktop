@@ -222,4 +222,44 @@ describe.runIf(enabled)('OpenCode contract (the real program)', () => {
     expect(sawEarlier).toBe(true)
     expect(outside).toEqual([])
   }, 180_000)
+
+  it('takes a job at its model’s context size, a change of model in the same session, and the project’s instructions (§109)', async () => {
+    const repo = realpathSync.native(mkdtempSync(join(tmpdir(), 't117-oc-repo-')))
+    const base = {
+      taskId: 'contract-3',
+      repo,
+      agent: 'build' as const,
+      signal: new AbortController().signal,
+      decide: async () => ({ allowed: true })
+    }
+    let system = ''
+    const big = await engine.run({
+      ...base,
+      prompt: 'Say big',
+      contextLimit: 1_048_576,
+      system: 'Project instructions: name test files *.spec.js.',
+      step: async (request) => {
+        system = request.system
+        request.onText('Big.')
+        return {
+          text: 'Big.',
+          toolCalls: [],
+          usage: { inputTokens: 1, outputTokens: 1, costUsd: 0 }
+        }
+      }
+    })
+    // The chat changed to a small local model: the same session goes on at that size.
+    const small = await engine.run({
+      ...base,
+      prompt: 'Say small',
+      contextLimit: 8_192,
+      step: scripted([], 'Small.')
+    })
+    expect(big.status).toBe('done')
+    expect(big.text).toContain('Big.')
+    expect(system).toContain('name test files *.spec.js')
+    expect(small.status).toBe('done')
+    expect(small.text).toContain('Small.')
+    expect(outside).toEqual([])
+  }, 180_000)
 })
