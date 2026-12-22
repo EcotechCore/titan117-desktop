@@ -24,6 +24,8 @@ import {
 } from '../src/engine/lib/automation/recorder'
 import type { Runtime } from '../src/engine/runtime'
 import { builtInTools } from '../src/engine/tools'
+import { scheduleCreate, scheduleList } from '../src/engine/tools/automation'
+import type { ToolContext } from '../src/engine/tools/lib/define-tool'
 import { SiteLogins, siteOf } from '../src/main/lib/site-logins'
 import { fakeBrowser, fakeWeb } from './fakes'
 import { MODEL, call, scripted, tempFolder, testEngine, until } from './helpers'
@@ -626,6 +628,101 @@ describe('agents and tools', () => {
     // Standing instructions are answered on the laptop only.
     for (const name of ['schedule_create', 'recording_save'])
       expect(tools.find((t) => t.name === name)!.laptopOnly).toBe(true)
+  })
+})
+
+describe('schedules from the chat run free where they can (decisions §106)', () => {
+  /** The schedule tools over a real scheduler, with two learned tasks the user called right. */
+  function chat(): { ctx: ToolContext; auto: ReturnType<typeof createAutomation> } {
+    const learned = [
+      { name: 'invoice-totals', phrase: 'add up the invoices folder', ai: false },
+      { name: 'weekly-summary', phrase: '', ai: true }
+    ]
+    const task = (): never => ({ id: 't1' }) as never
+    const auto = createAutomation({
+      db: openDb(':memory:'),
+      dataDir: null,
+      runtime: () => ({ isRunning: () => false }) as unknown as Runtime,
+      agents: createAgentStore({ dir: null }),
+      defaultModel: () => MODEL,
+      recipes: {
+        get: (name) => {
+          const found = learned.find((l) => l.name === name)
+          if (found) return { name: found.name, ready: true, run: task }
+          return name === 'still-a-draft' ? { name, ready: false, run: task } : null
+        },
+        ready: () => learned,
+        match: (text) =>
+          learned.find((l) => l.phrase && l.phrase === text.toLowerCase())?.name ?? null
+      },
+      locked: () => null,
+      onChange: () => undefined,
+      now: () => at('2026-11-24T10:00:00')
+    })
+    const ctx = {
+      automation: {
+        schedules: () => auto.schedules.list(),
+        learned: () => auto.learned.list(),
+        learnedFor: (prompt: string) => auto.learned.match(prompt),
+        createSchedule: (input: { name: unknown; when: unknown; action: unknown }) =>
+          auto.schedules.create({ ...input, source: 'Titan' })
+      }
+    } as unknown as ToolContext
+    return { ctx, auto }
+  }
+  const daily = { kind: 'daily', time: '08:00' }
+  const card = (input: Record<string, unknown>): string =>
+    scheduleCreate.assess!(input as never, { folders: [] } as never).summary
+
+  it('schedules a learned task by its name, and says what a run costs', async () => {
+    const { ctx, auto } = chat()
+    expect(card({ name: 'Totals', when: daily, learned: 'invoice-totals' })).toContain(
+      'run the learned task "invoice-totals"'
+    )
+    const made = await scheduleCreate.run(
+      { name: 'Totals', when: daily, learned: 'invoice-totals' },
+      ctx
+    )
+    expect(auto.schedules.get('Totals')!.action).toEqual({
+      kind: 'recipe',
+      recipe: 'invoice-totals'
+    })
+    expect(made.output).toContain('A run: free, no AI.')
+    // One with an AI step at its end is cheaper, never called free (decisions §101.1).
+    const cheaper = await scheduleCreate.run(
+      { name: 'Summary', when: daily, learned: 'weekly-summary' },
+      ctx
+    )
+    expect(cheaper.output).toContain('A run: cheaper')
+    // A draft, or a name that isn't there, is refused by the scheduler as before.
+    await expect(
+      scheduleCreate.run({ name: 'Draft', when: daily, learned: 'still-a-draft' }, ctx)
+    ).rejects.toThrow(/say it was right/)
+    await expect(
+      scheduleCreate.run({ name: 'None', when: daily, learned: 'nothing' }, ctx)
+    ).rejects.toThrow(/no learned task/)
+  })
+
+  it('a prompt says it uses AI on every run, and names the learned task that does the same', async () => {
+    const { ctx } = chat()
+    expect(card({ name: 'Brief', when: daily, prompt: 'Brief me on new invoices.' })).toContain(
+      'It uses AI, and credits, on every run'
+    )
+    const plain = await scheduleCreate.run(
+      { name: 'Brief', when: daily, prompt: 'Brief me on new invoices.' },
+      ctx
+    )
+    expect(plain.output).toContain('A run: uses AI on every run.')
+    expect(plain.output).not.toContain('does the same without AI')
+    const same = await scheduleCreate.run(
+      { name: 'Add up', when: daily, prompt: 'Add up the invoices folder' },
+      ctx
+    )
+    expect(same.output).toContain('The learned task "invoice-totals" does the same without AI')
+    const list = await scheduleList.run({}, ctx)
+    expect(list.output).toContain('the learned task "invoice-totals" does the same without AI')
+    expect(list.output).toContain('Learned tasks a schedule can run')
+    expect(list.output).toContain('"weekly-summary" (cheaper: one AI step)')
   })
 })
 

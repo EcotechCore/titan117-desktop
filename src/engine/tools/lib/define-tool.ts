@@ -157,6 +157,10 @@ export interface MarketingAccess {
 /** Schedules, web watches and recordings (5.5, 5.6, §8; decisions §61). */
 export interface AutomationAccess {
   schedules(): import('../../lib/automation/schedule').Schedule[]
+  /** Learned tasks a schedule may run without AI (decisions §106). */
+  learned?(): import('../../lib/automation/service').LearnedTask[]
+  /** The learned task that does what this prompt asks, or null. */
+  learnedFor?(prompt: string): string | null
   createSchedule(input: {
     name: unknown
     when: unknown

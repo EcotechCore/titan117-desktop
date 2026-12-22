@@ -122,7 +122,22 @@ export function newFiles(
   }
 }
 
+/** A learned task a schedule may run (decisions §74, §106). */
+export interface LearnedTask {
+  name: string
+  /** The sentence that runs it; empty for none. */
+  phrase: string
+  /** Its last step uses AI: a run is cheaper, not free (decisions §101.1). */
+  ai: boolean
+}
+
 export interface AutomationService {
+  /** Learned tasks a schedule may run without AI (decisions §106). */
+  learned: {
+    list(): LearnedTask[]
+    /** The one that does what this prompt asks, or null. */
+    match(prompt: string): string | null
+  }
   schedules: {
     list(): Schedule[]
     get(idOrName: string): Schedule | null
@@ -182,6 +197,10 @@ export function createAutomation(deps: {
     get(
       name: string
     ): { name: string; ready: boolean; run(text: string, title: string): Task } | null
+    /** The ones a schedule may run: called right by the user, and not paused. */
+    ready?(): LearnedTask[]
+    /** The ready one this sentence runs with no value to fill in, or null. */
+    match?(text: string): string | null
   }
   /** The sources of events (decisions §76). */
   events?: {
@@ -680,6 +699,10 @@ export function createAutomation(deps: {
   }
 
   return {
+    learned: {
+      list: () => deps.recipes?.ready?.() ?? [],
+      match: (prompt) => deps.recipes?.match?.(String(prompt ?? '')) ?? null
+    },
     schedules: {
       list,
       get,

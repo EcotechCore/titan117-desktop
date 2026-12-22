@@ -870,6 +870,16 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
             run: (text, title) => runRecipe(recipe, {}, text, null, title)
           }
         )
+      },
+      ready: () =>
+        learn
+          .list()
+          .filter((r) => r.state === 'ready')
+          .map((r) => ({ name: r.name, phrase: r.phrase, ai: !!r.finish })),
+      // A schedule gives a learned task no values, so one that needs a value isn't offered.
+      match(text) {
+        const found = learn.match(text)
+        return found && !Object.keys(found.values).length ? found.recipe.name : null
       }
     },
     dataDir: options.dataDir,

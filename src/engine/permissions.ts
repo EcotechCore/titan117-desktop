@@ -1015,6 +1015,8 @@ export function createPermissionLayer(deps: {
     const automation: AutomationAccess = p.automation
       ? {
           schedules: () => auto().schedules.list(),
+          learned: () => auto().learned.list(),
+          learnedFor: (prompt) => auto().learned.match(prompt),
           createSchedule(input) {
             autoWrite()
             return auto().schedules.create({ ...input, source: madeBy() })

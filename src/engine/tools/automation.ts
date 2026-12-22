@@ -24,6 +24,7 @@ import {
   type Schedule
 } from '../lib/automation/schedule'
 import { itemsText } from '../lib/automation/events'
+import type { LearnedTask } from '../lib/automation/service'
 import { checkText, checkUrls, MAX_WATCH_PAGES } from '../lib/automation/watch'
 import { FINAL_STEP, siteRule } from './browser'
 import { paysOrdersOrDeletes } from '../lib/final-step'
@@ -35,22 +36,53 @@ function when(at: number | null): string {
     : '–'
 }
 
-function scheduleLine(s: Schedule): string {
-  return `- "${s.name}": ${describeWhen(s.when)}; ${describeAction(s.action)}; ${s.enabled ? `next ${when(s.nextAt)}` : 'paused'}${s.lastAt ? `; last ${when(s.lastAt)} (${s.lastNote ?? ''})` : ''}`
+/** What a run costs, in the words the user is shown (decisions §106.3). */
+function costOf(action: Schedule['action'], learned: LearnedTask[]): string {
+  if (action.kind === 'task') return 'uses AI on every run'
+  if (action.kind === 'watch') return 'free to check; AI only sums up a change'
+  if (action.kind === 'recipe' && learned.find((l) => l.name === action.recipe)?.ai)
+    return 'cheaper: fixed steps, then one AI step'
+  return 'free, no AI'
+}
+
+function scheduleLine(s: Schedule, ctx?: ToolContext): string {
+  // A prompt a learned task already does: said here, so it can be switched (decisions §106.4).
+  const free = s.action.kind === 'task' ? ctx?.automation.learnedFor?.(s.action.prompt) : null
+  return `- "${s.name}": ${describeWhen(s.when)}; ${describeAction(s.action)} (${costOf(s.action, ctx?.automation.learned?.() ?? [])}${free ? `; the learned task "${free}" does the same without AI` : ''}); ${s.enabled ? `next ${when(s.nextAt)}` : 'paused'}${s.lastAt ? `; last ${when(s.lastAt)} (${s.lastNote ?? ''})` : ''}`
+}
+
+function learnedLines(learned: LearnedTask[]): string[] {
+  return learned.length
+    ? [
+        'Learned tasks a schedule can run (schedule_create with "learned"):',
+        ...learned
+          .slice(0, 40)
+          .map(
+            (l) =>
+              `- "${l.name}"${l.phrase ? `: ${l.phrase.slice(0, 120)}` : ''} (${l.ai ? 'cheaper: one AI step' : 'free, no AI'})`
+          )
+      ]
+    : []
 }
 
 export const scheduleList = defineTool<Record<string, never>>({
   name: 'schedule_list',
   description:
-    'List the schedules: what runs by itself, when, its next time and how the last run went.',
+    'List the schedules: what runs by itself, when, what a run costs, its next time and how the last run went. Also lists the learned tasks a schedule can run without AI.',
   params: { type: 'object', properties: {}, required: [] },
   risk: 'read',
   permissions: { automation: 'read' },
   describe: () => 'List the schedules',
   async run(_input, ctx) {
     const all = ctx.automation.schedules()
+    const learned = learnedLines(ctx.automation.learned?.() ?? [])
     return {
-      output: all.length ? all.map(scheduleLine).join('\n') : 'There are no schedules yet.',
+      output: [
+        all.length
+          ? all.map((s) => scheduleLine(s, ctx)).join('\n')
+          : 'There are no schedules yet.',
+        ...(learned.length ? ['', ...learned] : [])
+      ].join('\n'),
       summary: `Listed ${all.length} schedule(s)`
     }
   }
@@ -63,6 +95,7 @@ interface ScheduleInput {
   prompt?: string
   recording?: string
   values?: Record<string, unknown>
+  learned?: string
   watch?: string
   notify?: boolean
 }
@@ -70,6 +103,7 @@ interface ScheduleInput {
 function actionOf(input: ScheduleInput): Record<string, unknown> {
   if (input.recording)
     return { kind: 'recording', recording: input.recording, values: input.values }
+  if (input.learned) return { kind: 'recipe', recipe: input.learned }
   if (input.watch) return { kind: 'watch', watch: input.watch }
   if (input.notify) return { kind: 'notify' }
   return { kind: 'task', agent: input.agent ?? 'Titan', prompt: input.prompt }
@@ -97,7 +131,7 @@ export const eventRead = defineTool<{ event: string }>({
 
 export const scheduleCreate = defineTool<ScheduleInput>({
   name: 'schedule_create',
-  description: `Make a schedule from the user's words (8.10), e.g. "every weekday at 8, brief me on …". It runs by itself while Titan117 is open and catches up once after the laptop was off; times are the laptop's local time. "when" is one of: {"kind":"daily","time":"08:00","days":[1,2,3,4,5]} (days 0 = Sunday … 6 = Saturday; leave days out for every day), {"kind":"monthly","day":1,"time":"09:00"}, {"kind":"interval","minutes":120} (at least 15), {"kind":"once","at":"2026-12-01T09:00"}, or a trigger: {"kind":"folder","folder":"Invoices","match":["pdf"]} runs a task whenever new files arrive in a folder inside the allowed folders (the task is told their names; "match" is optional), or an event, read every few minutes without AI: {"kind":"event","source":S,"if":[…],"every":5} where S is {"type":"mail","connector":"Gmail"}, {"type":"calendar","connector":"Google Calendar","what":"new"} or "what":"starting" with "minutes", {"type":"connector","connector":"Notion","tool":"notion_search","input":{…}} (one of its reading tools) or {"type":"repository","repo":"owner/name","what":"commits"|"issues"|"pulls"|"releases"}. "if" is optional and free: every condition must hold, e.g. {"field":"from","op":"contains","value":"@bank.ro"}, {"field":"title","op":"not","value":"newsletter"}, {"field":"amount","op":"over","value":"500 EUR"} (fields from, title, text, amount). Use conditions whenever the user names a sender, a word or an amount, so nothing runs for the rest. What runs is ONE of: "prompt" (a task for "agent", Titan by default; write the prompt as a complete instruction, since the run sees only that), "recording" (a saved recording's name, replayed without AI) or "watch" (a web watch's name, checked and summed up), or for an event or a folder "notify": true (only a notification, no AI; use it when the user just wants to know). The user approves every new schedule.`,
+  description: `Make a schedule from the user's words (8.10), e.g. "every weekday at 8, brief me on …". It runs by itself while Titan117 is open and catches up once after the laptop was off; times are the laptop's local time. "when" is one of: {"kind":"daily","time":"08:00","days":[1,2,3,4,5]} (days 0 = Sunday … 6 = Saturday; leave days out for every day), {"kind":"monthly","day":1,"time":"09:00"}, {"kind":"interval","minutes":120} (at least 15), {"kind":"once","at":"2026-12-01T09:00"}, or a trigger: {"kind":"folder","folder":"Invoices","match":["pdf"]} runs a task whenever new files arrive in a folder inside the allowed folders (the task is told their names; "match" is optional), or an event, read every few minutes without AI: {"kind":"event","source":S,"if":[…],"every":5} where S is {"type":"mail","connector":"Gmail"}, {"type":"calendar","connector":"Google Calendar","what":"new"} or "what":"starting" with "minutes", {"type":"connector","connector":"Notion","tool":"notion_search","input":{…}} (one of its reading tools) or {"type":"repository","repo":"owner/name","what":"commits"|"issues"|"pulls"|"releases"}. "if" is optional and free: every condition must hold, e.g. {"field":"from","op":"contains","value":"@bank.ro"}, {"field":"title","op":"not","value":"newsletter"}, {"field":"amount","op":"over","value":"500 EUR"} (fields from, title, text, amount). Use conditions whenever the user names a sender, a word or an amount, so nothing runs for the rest. What runs is ONE of: "prompt" (a task for "agent", Titan by default; write the prompt as a complete instruction, since the run sees only that), "recording" (a saved recording's name, replayed without AI), "learned" (a learned task's name, run without AI), or "watch" (a web watch's name, checked and summed up), or for an event or a folder "notify": true (only a notification, no AI; use it when the user just wants to know). A prompt uses AI and credits on EVERY run; a recording, a learned task and notify are free. So when a recording or a learned task already does what the user asks (recording_list; schedule_list names the learned tasks), schedule that instead of a prompt, and say which one it is. The user approves every new schedule.`,
   params: {
     type: 'object',
     properties: {
@@ -107,6 +141,7 @@ export const scheduleCreate = defineTool<ScheduleInput>({
       prompt: { type: 'string', description: 'What the scheduled task should do' },
       recording: { type: 'string', description: 'A recording to replay instead of a prompt' },
       values: { type: 'object', description: "Values for the recording's variables" },
+      learned: { type: 'string', description: 'A learned task to run instead of a prompt' },
       watch: { type: 'string', description: 'A web watch to check instead of a prompt' },
       notify: { type: 'boolean', description: 'Only notify, without AI (events and folders)' }
     },
@@ -121,12 +156,14 @@ export const scheduleCreate = defineTool<ScheduleInput>({
       const name = checkName(input.name)
       const w = checkWhen(input.when, Date.now())
       const what = input.recording
-        ? `replay the recording "${String(input.recording).slice(0, 60)}" without asking each time (its final steps, like send or pay, still ask)`
-        : input.watch
-          ? `check the watch "${String(input.watch).slice(0, 60)}" and say what changed`
-          : input.notify
-            ? 'only notify you, without AI'
-            : `${String(input.agent ?? 'Titan').slice(0, 40)} does this: "${String(input.prompt ?? '').slice(0, 400)}"`
+        ? `replay the recording "${String(input.recording).slice(0, 60)}" without asking each time (its final steps, like send or pay, still ask). Free, no AI`
+        : input.learned
+          ? `run the learned task "${String(input.learned).slice(0, 60)}", by its fixed steps`
+          : input.watch
+            ? `check the watch "${String(input.watch).slice(0, 60)}" and say what changed. Checking is free; AI only sums up a change`
+            : input.notify
+              ? 'only notify you, without AI'
+              : `${String(input.agent ?? 'Titan').slice(0, 40)} does this: "${String(input.prompt ?? '').slice(0, 400)}". It uses AI, and credits, on every run`
       return {
         risk: 'write',
         // A standing instruction: asked every time, never "always".
@@ -143,8 +180,12 @@ export const scheduleCreate = defineTool<ScheduleInput>({
       when: input.when,
       action: actionOf(input)
     })
+    const learned = ctx.automation.learned?.() ?? []
+    // The same request is already a learned task: said once, so the user can choose the free one.
+    const free =
+      schedule.action.kind === 'task' ? ctx.automation.learnedFor?.(schedule.action.prompt) : null
     return {
-      output: `Made the schedule "${schedule.name}": ${describeWhen(schedule.when)}; ${describeAction(schedule.action)}. Next run: ${when(schedule.nextAt)}. It runs while Titan117 is open and catches up once after the laptop was off. The user can pause, run or remove it on the Automations screen.`,
+      output: `Made the schedule "${schedule.name}": ${describeWhen(schedule.when)}; ${describeAction(schedule.action)}. Next run: ${when(schedule.nextAt)}. A run: ${costOf(schedule.action, learned)}. It runs while Titan117 is open and catches up once after the laptop was off. The user can pause, run or remove it on the Automations screen.${free ? ` The learned task "${free}" does the same without AI: tell the user, and if they want the free one, make the schedule again with "learned": "${free}" and remove this one.` : ''}`,
       summary: `Made the schedule ${schedule.name}`
     }
   }
@@ -175,7 +216,7 @@ export const scheduleChange = defineTool<{ name: string; action: string }>({
       input.action as 'pause' | 'resume' | 'remove' | 'run_now'
     )
     return {
-      output: result ? scheduleLine(result) : `Removed the schedule "${input.name}".`,
+      output: result ? scheduleLine(result, ctx) : `Removed the schedule "${input.name}".`,
       summary: `${input.action} on the schedule ${input.name}`
     }
   }

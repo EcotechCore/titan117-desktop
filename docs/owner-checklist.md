@@ -372,6 +372,14 @@ Decision §101. Nothing is built yet; these are the readings to confirm before t
 - [ ] **No models with refusals removed (§101.9):** Heretic is not used. Confirm.
 - [ ] **The game coach (§101.11):** later, as its own decision; a review after a round by default, live only in single-player games. Say if you want it sooner.
 
+## Automations from the chat (22 Dec 2026)
+
+- [ ] **Decisions §106** (your go-ahead in chat, 22 Dec 2026). Confirm:
+  - every new schedule's card says what a run costs ("It uses AI, and credits, on every run", or "Free, no AI");
+  - Titan offers a learned task or a recording instead of a paid prompt when one already does it, and **never swaps a schedule by itself**: the free one is a new schedule you approve.
+- [ ] **Try it** on the built app: write "automate …" to Titan and read the card; then schedule a learned task you called right ("run … every Monday at 9") and check its run uses no credits.
+- [ ] **Say if you want the button** on the Automations screen that offers the switch to the learned task once a scheduled run was learned and called right (not built).
+
 ## Computer use, faster and easier to follow (22 Dec 2026)
 
 - [ ] **Decisions §105** (your go-ahead in chat, 22 Dec 2026). Confirm the recommended readings:

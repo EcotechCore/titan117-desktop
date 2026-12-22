@@ -33,6 +33,17 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 22 Dec 2026 · Phase 13: automations from the chat run free where they can (decisions §106)
+
+- **Asked by the owner:** let users create and schedule automations from the chat, and make them cheaper. Making a schedule by talking to Titan was already built (§61.4, §76); three gaps kept chat-made schedules on the paid kind.
+- **Titan can schedule a learned task:** `schedule_create` takes `learned`. The scheduler's own rules decide (only one the user called right, §74.5).
+- **"Automate", "automation", "recurring", "whenever", "when a new…"** (and the Romanian forms) show Titan the schedule tools from the first step; "automatically" alone does not.
+- **What a run costs is said:** the approval card of a scheduled prompt ends with "It uses AI, and credits, on every run"; `schedule_list` gives each schedule's cost and names the learned tasks a schedule can run; Titan is told to schedule a recording or a learned task when one already does it. When a scheduled prompt is the sentence of a learned task, the tool's answer names it. Nothing is swapped by itself.
+- **Checks:** `pnpm typecheck:node`; `pnpm test` 1,963 pass, 4 skipped (two new tests in `test/automation.test.ts`, new cases in `test/cost.test.ts`); `pnpm lint` 0 errors.
+- **Not tested:** with a real model (whether Titan really picks the learned task over a prompt), and in the running app. **Not built:** a button on the Automations screen for the switch; what a schedule saved; a learned task with values on a schedule.
+- **Docs:** decision §106 and the owner checklist, written in web and copied here. `titan117-pop` was not synced: it is on an older branch with docs behind web.
+- **Now / Next step:** the owner tries "automate …" on the built app and confirms §106; then the switch button on the Automations screen, if wanted.
+
 ### 22 Dec 2026 · Phase 13: computer use, the full test after decision 105
 
 - **The real benchmark** (`test/live/results/computer-bench-final-2026-12-22.md`; Sonnet 5.5 through OpenRouter, 3 runs a task, $0.72): 15 of 15 right, no refusals, no pauses. Middle values against the baseline of the same day:

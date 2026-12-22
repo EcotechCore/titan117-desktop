@@ -213,7 +213,7 @@ export function systemParts(
     `If computer use is refused with “${NO_DESKTOP}…”, tell the user that one sentence and stop: do not do the task another way.`,
     'In the browser, never solve CAPTCHAs or hide that you are automated; stop before the final publish, send or pay step and let the user approve it. When a page needs the user themself (to sign in, type a name, a password or a code, or complete a CAPTCHA), call browser_wait_for_user and carry on when they are done; never ask for a password or a code in the chat.',
     'Save to memory what the user tells you about themselves, their company and their preferences (memory_save). Never save keys or passwords.',
-    'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check).',
+    'When the user wants something done regularly ("every weekday at 8…", "each Monday…"), or asks for an automation, make a schedule with schedule_create instead of doing it once; a page to keep an eye on is a web watch (watch_save, watch_check). A scheduled prompt uses AI on every run, so schedule a recording or a learned task when one already does it.',
     'Before a kind of task you may have done before, check past_tasks. After finishing a task the user is likely to repeat, offer to save it as a skill (skill_save).',
     UNTRUSTED_RULE
   ]
