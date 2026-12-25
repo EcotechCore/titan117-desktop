@@ -110,6 +110,11 @@ export interface MarketingAccess {
     urls: string[],
     options?: { screenshots?: boolean }
   ): Promise<import('../../lib/marketing/brand').SiteBrand>
+  /** A picture of a named part of a page, or of the whole page, through the task's network policy. */
+  capturePart(
+    url: string,
+    options?: { part?: string; size?: 'desktop' | 'phone' }
+  ): Promise<import('../../lib/marketing/brand').PartShot>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]

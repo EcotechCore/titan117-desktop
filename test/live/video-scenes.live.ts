@@ -7,7 +7,10 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
 import { openDb } from '../../src/engine/lib/db'
-import { launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { capturePart, launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { createServer } from 'http'
+import type { AddressInfo } from 'net'
+import type { TaskNet } from '../../src/engine/lib/web'
 import { wordTimes } from '../../src/engine/lib/marketing/captions'
 import { createSpeechEngine, readWav } from '../../src/engine/lib/speech'
 import { CAPTION_STYLE_LIST, buildJob, videoPainter } from '../../src/shared/video'
@@ -496,6 +499,122 @@ describe('designed scenes, live', () => {
       expect(seen.follow).toBeLessThan(seen.pop / 10)
     } finally {
       await browser.close()
+    }
+  })
+
+  it('captures a named part of a page, and moves a picture’s camera to it', async () => {
+    // A long page of our own, served from this laptop: a hero, features, and green pricing far down.
+    const html = `<!doctype html><meta charset="utf-8"><title>Shop</title>
+      <style>body{margin:0;font-family:Segoe UI,sans-serif} section{padding:80px 10vw;min-height:700px}
+      h1,h2{font-size:56px;margin:0 0 24px} p{font-size:22px}</style>
+      <section style="background:#101828;color:#fff"><h1>Fresh bread, every morning</h1><p>Baked at five.</p></section>
+      <section><h2>How it works</h2><p>Order by six, collect at eight.</p></section>
+      <section id="pricing" style="background:#00c853"><h2>Pricing</h2><p>A loaf is three euros. A dozen rolls is five.</p></section>
+      <section><h2>Find us</h2><p>Strada 1, Cluj.</p></section>`
+    const server = createServer((_, res) => res.setHeader('content-type', 'text/html').end(html))
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+    const asked: string[] = []
+    const net = {
+      check: async (address: string) => void asked.push(address),
+      fetch,
+      fetchOnce: fetch,
+      sites: () => []
+    } as unknown as TaskNet
+    try {
+      const part = await capturePart(url, { part: 'pricing' }, { net })
+      writeFileSync(join(OUT, 'part-pricing.png'), part.image)
+      expect(part.found.startsWith('Pricing')).toBe(true)
+      // The section and no more, at twice the size so it can be read.
+      expect(part.width).toBeGreaterThan(2400)
+      expect(part.height).toBeGreaterThan(1200)
+      expect(part.height).toBeLessThan(1900)
+      expect(part.headings).toEqual([
+        'Fresh bread, every morning',
+        'How it works',
+        'Pricing',
+        'Find us'
+      ])
+      expect(
+        (await capturePart(url, { part: '#pricing' }, { net })).found.startsWith('Pricing')
+      ).toBe(true)
+      // The page was asked for through the task's network policy.
+      expect(asked[0]).toBe(url)
+      await expect(capturePart(url, { part: 'Careers' }, { net })).rejects.toThrow(
+        /Nothing on .* says “Careers”\. Its sections: Fresh bread, every morning · How it works · Pricing · Find us/
+      )
+
+      const whole = await capturePart(url, {}, { net })
+      writeFileSync(join(OUT, 'part-whole.png'), whole.image)
+      const pricing = whole.parts.find((p) => p.text === 'Pricing')!
+      expect(pricing.y).toBeGreaterThan(0.5)
+      expect(pricing.y).toBeLessThan(0.75)
+
+      // The whole page fills the frame, and the camera goes to the pricing when it is talked about.
+      const picture = `data:image/png;base64,${whole.image.toString('base64')}`
+      const spec = checkVideo({
+        format: 'landscape',
+        look: { ...LOOK, transition: 'wipe' },
+        scenes: [
+          {
+            kind: 'image',
+            image: 'shots/whole.png',
+            heading: 'Simple pricing',
+            fill: true,
+            seconds: 5,
+            // The middle of the green section: a little under its heading.
+            focus: [{ x: 0.5, y: pricing.y + 0.06, zoom: 1.4, at: 2.5 }]
+          },
+          { kind: 'outro', heading: 'Come by', seconds: 3 }
+        ]
+      })
+      const timed = timeline(spec, [null, null])
+      const job = buildJob(
+        spec,
+        timed,
+        { images: new Map([['shots/whole.png', picture]]), logo: '', audio: '' },
+        0.5
+      )
+      const browser = await launchLocalBrowser()
+      try {
+        const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+        await page.setContent('<canvas id="c"></canvas>')
+        const at = async (index: number, t: number, name: string): Promise<number[]> => {
+          const colour = await page.evaluate(
+            async ({ painter, job, index, t }) => {
+              const canvas = document.getElementById('c') as HTMLCanvasElement
+              const w = window as unknown as { p?: Awaited<ReturnType<typeof videoPainter>> }
+              w.p ??= await (new Function(`return (${painter})`)() as typeof videoPainter)(
+                job,
+                canvas
+              )
+              await w.p.seek(index, t)
+              w.p.draw(index, t)
+              const ctx = canvas.getContext('2d')!
+              return [
+                ...ctx.getImageData(canvas.width * 0.8, canvas.height * 0.6, 1, 1).data
+              ].slice(0, 3)
+            },
+            { painter: videoPainter.toString(), job, index, t }
+          )
+          writeFileSync(join(OUT, `${name}.png`), await page.locator('#c').screenshot())
+          return colour
+        }
+        const green = (c: number[]): boolean => c[0] < 60 && c[1] > 150 && c[2] < 130
+        const blue = (c: number[]): boolean =>
+          Math.abs(c[0] - 0x2f) < 14 && Math.abs(c[1] - 0x7c) < 14
+        // At the start the top of the page is shown; once the camera has arrived, the pricing.
+        expect(green(await at(0, 0.5, 'camera-start'))).toBe(false)
+        expect(green(await at(0, 3, 'camera-arrived'))).toBe(true)
+        // The wipe: the brand's panel covers the frame as the scene ends, and leaves as the next begins.
+        expect(blue(await at(0, 4.97, 'wipe-out'))).toBe(true)
+        expect(blue(await at(1, 0.02, 'wipe-in'))).toBe(true)
+        expect(blue(await at(1, 1.5, 'wipe-over'))).toBe(false)
+      } finally {
+        await browser.close()
+      }
+    } finally {
+      server.close()
     }
   })
 

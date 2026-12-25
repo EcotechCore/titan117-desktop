@@ -37,6 +37,8 @@ import {
   buildJob,
   cleanEdits,
   CAPTION_STYLE_LIST,
+  TRANSITION_LIST,
+  cleanFocus,
   lookColours,
   styleOf,
   styleVars,
@@ -47,6 +49,7 @@ import {
   type Scene,
   type TimedScene,
   type CaptionStyle,
+  type TransitionStyle,
   type VideoFormat,
   type VideoLook,
   type VideoPainter,
@@ -146,7 +149,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           image,
           heading: line(s.heading, 80),
           text: line(s.text, 160),
-          frame,
+          frame: s.fill === true ? 'none' : frame,
+          ...(s.fill === true ? { fill: true } : {}),
+          ...(cleanFocus(s.focus).length ? { focus: cleanFocus(s.focus) } : {}),
           seconds,
           say
         }
@@ -221,7 +226,10 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     captions: value.captions !== false,
     look: {
       style: styleOf(look.style ?? brand.style),
-      // Only when chosen: otherwise the captions follow the look.
+      // Only when chosen: otherwise the transition and the captions follow the look.
+      ...(TRANSITION_LIST.includes((look.transition ?? brand.transition) as TransitionStyle)
+        ? { transition: (look.transition ?? brand.transition) as TransitionStyle }
+        : {}),
       ...(CAPTION_STYLE_LIST.includes((look.captions ?? brand.captions) as CaptionStyle)
         ? { captions: (look.captions ?? brand.captions) as CaptionStyle }
         : {}),

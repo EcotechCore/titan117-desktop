@@ -766,3 +766,46 @@
   justify-content: flex-end;
   gap: 8px;
 }
+
+/* ---------- the looks, and a picture's camera stops (decisions §111.9 to §111.11) ---------- */
+.vt-looks {
+  flex-wrap: wrap;
+  align-self: flex-start;
+}
+.vt-stop {
+  display: grid;
+  grid-template-columns: 16px 1fr 24px;
+  gap: 4px 8px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 10px;
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.vt-stop > strong {
+  grid-row: span 4;
+  align-self: start;
+  font-size: 12px;
+  color: var(--faint);
+}
+.vt-stop label {
+  grid-column: 2;
+  display: grid;
+  grid-template-columns: 52px 1fr;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--faint);
+}
+.vt-stop input[type='range'] {
+  width: 100%;
+  padding: 0;
+  box-shadow: none;
+  accent-color: var(--accent);
+}
+.vt-stop > input {
+  grid-column: 2;
+}
+.vt-stop .icon-btn {
+  grid-column: 3;
+  grid-row: 1;
+}

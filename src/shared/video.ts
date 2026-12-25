@@ -32,6 +32,10 @@ export type Scene =
       heading: string
       text: string
       frame: 'browser' | 'phone' | 'none'
+      /** The picture fills the whole frame, with the heading over it (decisions §111.10). */
+      fill?: boolean
+      /** Where the camera goes, in order: the picture moves to the part being talked about. */
+      focus?: FocusStop[]
       seconds: number
       say: string
     }
@@ -290,6 +294,103 @@ export function styleVars(style: LookStyle | undefined): Record<string, string> 
   }
 }
 
+/** A place in a picture the camera moves to. */
+export interface FocusStop {
+  /** The middle of what is shown, as fractions of the picture (0 to 1 across and down). */
+  x: number
+  y: number
+  /** How close: 1 shows the picture as wide as it goes, 4 is the closest. */
+  zoom: number
+  /** When the camera arrives, in seconds into the scene; or when this word of "say" is said. */
+  at?: number
+  when?: string
+}
+
+export const MAX_FOCUS = 4
+/** How long the camera takes to get to a stop. */
+export const FOCUS_MOVE = 0.9
+
+/** A picture scene's stops, checked: at most four, inside the picture, 1 to 4 times close. */
+export function cleanFocus(input: unknown): FocusStop[] {
+  if (!Array.isArray(input)) return []
+  const number = (value: unknown, low: number, high: number, fallback: number): number =>
+    typeof value === 'number' && Number.isFinite(value)
+      ? Math.round(Math.min(high, Math.max(low, value)) * 1000) / 1000
+      : fallback
+  return input
+    .filter((raw) => raw && typeof raw === 'object')
+    .slice(0, MAX_FOCUS)
+    .map((raw) => {
+      const s = raw as Record<string, unknown>
+      const when = typeof s.when === 'string' ? s.when.replace(/\s+/g, ' ').trim().slice(0, 40) : ''
+      return {
+        x: number(s.x, 0, 1, 0.5),
+        y: number(s.y, 0, 1, 0.5),
+        zoom: number(s.zoom, 1, 4, 1.6),
+        ...(typeof s.at === 'number' && Number.isFinite(s.at)
+          ? { at: number(s.at, 0, 60, 0) }
+          : {}),
+        ...(when ? { when } : {})
+      }
+    })
+}
+
+/**
+ * When the camera arrives at each stop, in seconds into the scene: the time
+ * given, or when its word is said, or spread evenly over the scene.
+ */
+export function focusTimes(
+  stops: FocusStop[],
+  seconds: number,
+  voice: { at: number; words?: WordTime[] } | null,
+  start: number
+): { x: number; y: number; zoom: number; at: number }[] {
+  const plain = (word: string): string => word.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+  let last = 0
+  return stops.map((stop, i) => {
+    let at = stop.at
+    if (at === undefined && stop.when && voice?.words) {
+      const want = plain(stop.when.split(' ')[0])
+      const word = want ? voice.words.find((w) => plain(w.text).startsWith(want)) : undefined
+      if (word) at = voice.at - start + word.from
+    }
+    if (at === undefined) at = FOCUS_MOVE + 0.3 + (i * Math.max(0, seconds - 2)) / stops.length
+    // In order, with time to travel, and arriving before the scene ends.
+    at = Math.min(Math.max(at, last + (i ? FOCUS_MOVE : 0.4)), Math.max(0.4, seconds - 0.3))
+    last = at
+    return { x: stop.x, y: stop.y, zoom: stop.zoom, at }
+  })
+}
+
+/** How one scene gives way to the next (decisions §111.11); drawn by us on the same canvas. */
+export type TransitionStyle = 'fade' | 'cut' | 'slide' | 'zoom' | 'wipe'
+
+export const TRANSITIONS: Record<TransitionStyle, { label: string; about: string }> = {
+  fade: { label: 'Fade', about: 'What a scene shows fades out; the next builds up.' },
+  cut: { label: 'Cut', about: 'Straight to the next scene.' },
+  slide: { label: 'Slide', about: 'A scene moves off to the left as the next comes in.' },
+  zoom: { label: 'Zoom', about: 'A scene comes closer and fades; the next settles in.' },
+  wipe: { label: 'Wipe', about: 'A panel in the brand colour sweeps across between scenes.' }
+}
+
+export const TRANSITION_LIST = Object.keys(TRANSITIONS) as TransitionStyle[]
+/** How long a scene takes to leave, and the next to arrive. */
+export const TRANSITION_SECONDS = 0.3
+
+const LOOK_TRANSITIONS: Record<LookStyle, TransitionStyle> = {
+  clear: 'fade',
+  bold: 'wipe',
+  calm: 'fade',
+  lively: 'zoom'
+}
+
+/** A video's transition: the one chosen, or the one its look comes with. */
+export function transitionOf(look: { style?: unknown; transition?: unknown }): TransitionStyle {
+  return TRANSITION_LIST.includes(look.transition as TransitionStyle)
+    ? (look.transition as TransitionStyle)
+    : LOOK_TRANSITIONS[styleOf(look.style)]
+}
+
 /**
  * How captions are drawn (decisions §111.8). Each shows one group of three to
  * five words at a time, timed to the voice word by word.
@@ -325,6 +426,8 @@ export interface VideoLook {
   style?: LookStyle
   /** How captions are drawn; the look's own way when not given. */
   captions?: CaptionStyle
+  /** How scenes change; the look's own way when not given. */
+  transition?: TransitionStyle
   /** `#rrggbb`. */
   primary: string
   accent: string
@@ -616,6 +719,9 @@ export interface PageScene {
   by: string
   url: string
   frame: 'browser' | 'phone' | 'none'
+  /** A picture that fills the frame, and where its camera is when (seconds into the scene). */
+  fill?: boolean
+  focus?: { x: number; y: number; zoom: number; at: number }[]
   /** An index into the job's images, or -1. */
   image: number
   /** An index into the job's clips, or -1, and where in it to start. */
@@ -642,6 +748,8 @@ export interface PageJob {
   headingWeight?: number
   /** How captions are drawn ('box' when not given). */
   captionStyle?: CaptionStyle
+  /** How scenes change ('fade' when not given). */
+  transition?: TransitionStyle
   colours: { primary: string; onPrimary: string; dark: string; light: string; accent: string }
   /** 16-bit mono samples as base64, or empty for a silent video. */
   audio: string
@@ -687,6 +795,11 @@ export function buildJob(
       by: scene.kind === 'quote' ? scene.by : '',
       url: scene.kind === 'outro' ? scene.url : '',
       frame: scene.kind === 'image' ? scene.frame : 'none',
+      fill: scene.kind === 'image' && scene.fill === true,
+      focus:
+        scene.kind === 'image' && scene.focus?.length
+          ? focusTimes(scene.focus, seconds, voice, start)
+          : [],
       image: scene.kind === 'image' ? order.indexOf(scene.image) : -1,
       clip: scene.kind === 'clip' ? clipOrder.indexOf(scene.video) : -1,
       clipFrom: scene.kind === 'clip' ? scene.from : 0,
@@ -702,6 +815,7 @@ export function buildJob(
     font: spec.look.font,
     headingWeight: VIDEO_STYLES[styleOf(spec.look.style)].heading,
     captionStyle: captionStyleOf(spec.look),
+    transition: transitionOf(spec.look),
     colours: lookColours(spec.look),
     audio: media.audio,
     audioRate: AUDIO_RATE
@@ -977,6 +1091,13 @@ export async function videoPainter(
       ctx.roundRect(ix, iy, iw, ih, [0, 0, radius, radius])
       ctx.clip()
     }
+    if (scene.focus?.length) {
+      // The camera goes where the scene says, inside the frame.
+      const view = cameraView(scene, t, s, iw, ih, false)
+      ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, ix, iy, iw, ih)
+      ctx.restore()
+      return
+    }
     // A slow push in, and a slow look down a page that is longer than its frame.
     const zoom = 1 + 0.045 * clamp(t / Math.max(scene.seconds, 1))
     const scale = (iw / s.w) * zoom
@@ -987,13 +1108,109 @@ export async function videoPainter(
     ctx.restore()
   }
 
+  /**
+   * The part of a picture shown at a moment, for a box of `bw` by `bh`: the
+   * camera starts on the picture's top, as wide as it goes, and travels to
+   * each stop in turn. `cover` fills the box even when the picture is wider.
+   */
+  const cameraView = (
+    scene: PageScene,
+    t: number,
+    s: { w: number; h: number },
+    bw: number,
+    bh: number,
+    cover: boolean
+  ): { sx: number; sy: number; sw: number; sh: number } => {
+    const stops = scene.focus ?? []
+    const smooth = (x: number): number => {
+      const k = clamp(x)
+      return k * k * (3 - 2 * k)
+    }
+    // With nowhere to go, a slow push in keeps the picture alive.
+    let pose = {
+      x: 0.5,
+      y: 0,
+      zoom: 1 + (stops.length ? 0 : 0.06 * clamp(t / Math.max(scene.seconds, 1)))
+    }
+    for (const stop of stops) {
+      const k = smooth((t - (stop.at - 0.9)) / 0.9)
+      pose = {
+        x: pose.x + (stop.x - pose.x) * k,
+        y: pose.y + (stop.y - pose.y) * k,
+        zoom: pose.zoom + (stop.zoom - pose.zoom) * k
+      }
+    }
+    const base = cover ? Math.max(bw / s.w, bh / s.h) : bw / s.w
+    const scale = base * pose.zoom
+    const sw = Math.min(s.w, bw / scale)
+    const sh = Math.min(s.h, bh / scale)
+    return {
+      sx: Math.min(s.w - sw, Math.max(0, pose.x * s.w - sw / 2)),
+      sy: Math.min(s.h - sh, Math.max(0, pose.y * s.h - sh / 2)),
+      sw,
+      sh
+    }
+  }
+
+  /** A picture over the whole frame, with its heading on a dark band at the top. */
+  const filled = (scene: PageScene, t: number): void => {
+    const img = images[scene.image]
+    if (!img) return
+    const s = sizeOf(img)
+    const view = cameraView(scene, t, s, W, H, true)
+    // A picture shorter than the frame is shown whole on the ground, not stretched.
+    const dw = Math.min(W, (view.sw / view.sh) * H)
+    const dh = Math.min(H, (view.sh / view.sw) * W)
+    ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, (W - dw) / 2, (H - dh) / 2, dw, dh)
+    if (!scene.heading && !scene.text) return
+    const head = scene.heading ? fit(scene.heading, inner, 2, 5.2 * u, 3.4 * u, 800) : null
+    const sub = scene.text ? fit(scene.text, inner * 0.9, 2, 3.2 * u, 2.6 * u, 400) : null
+    const height =
+      margin +
+      (head ? head.lines.length * head.size * 1.22 : 0) +
+      (sub ? sub.lines.length * sub.size * 1.22 + 1.2 * u : 0) +
+      5 * u
+    const shade = ctx.createLinearGradient(0, 0, 0, height + 6 * u)
+    shade.addColorStop(0, 'rgba(8,10,14,0.86)')
+    shade.addColorStop(0.7, 'rgba(8,10,14,0.6)')
+    shade.addColorStop(1, 'rgba(8,10,14,0)')
+    ctx.save()
+    ctx.globalAlpha *= ease(t / 0.5)
+    ctx.fillStyle = shade
+    ctx.fillRect(0, 0, W, height + 6 * u)
+    ctx.restore()
+    let y = margin
+    if (head)
+      y = block(head.lines, W / 2, y, head.size, 800, '#ffffff', t / 0.6, 'center') + 1.2 * u
+    if (sub)
+      block(sub.lines, W / 2, y, sub.size, 400, 'rgba(255,255,255,0.86)', (t - 0.2) / 0.6, 'center')
+  }
+
   /** The picture of the designed scene being drawn, and which scene it is of. */
   let pagePicture: { index: number; picture: CanvasImageSource } | null = null
   const drawScene = (scene: PageScene, index: number, t: number, last: boolean): void => {
     const theme = themeOf(scene, index)
+    // How this scene gives way to the next, and takes over from the one before (0 to 1).
+    const change = job.transition ?? 'fade'
+    const moves = change === 'slide' || change === 'zoom' || change === 'wipe'
+    const out = last || !moves ? 0 : clamp((t - (scene.seconds - 0.3)) / 0.3)
+    const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / 0.3)
+    if (moves) {
+      ctx.fillStyle = c.dark
+      ctx.fillRect(0, 0, W, H)
+    }
+    ctx.save()
+    if (change === 'slide') ctx.translate(W * 0.22 * (arriving * arriving - out * out), 0)
+    if (change === 'zoom') {
+      const k = 1 + 0.08 * out * out - 0.06 * arriving * arriving
+      ctx.translate(W / 2, H / 2)
+      ctx.scale(k, k)
+      ctx.translate(-W / 2, -H / 2)
+    }
     background(theme, scene.start + t)
     // A designed scene fills the frame itself and decides its own way in and out.
-    const leaving = last || scene.kind === 'page' ? 1 : clamp((scene.seconds - t) / 0.3)
+    const leaving =
+      last || scene.kind === 'page' || change !== 'fade' ? 1 : clamp((scene.seconds - t) / 0.3)
     ctx.globalAlpha = leaving
     const top = margin + 7 * u
     // Captions get their own band, so they never cover a picture or a point.
@@ -1092,6 +1309,8 @@ export async function videoPainter(
             (t - 0.2) / 0.6
           )
       }
+    } else if (scene.kind === 'image' && scene.fill) {
+      filled(scene, t)
     } else if (scene.kind === 'image') {
       let y = top
       if (scene.heading) {
@@ -1169,6 +1388,20 @@ export async function videoPainter(
       }
     }
     ctx.globalAlpha = 1
+    ctx.restore()
+    if (change === 'slide' || change === 'zoom') {
+      // Into the ground and out of it, so the change of scene is never a jump.
+      ctx.globalAlpha = Math.max(out, arriving)
+      ctx.fillStyle = c.dark
+      ctx.fillRect(0, 0, W, H)
+      ctx.globalAlpha = 1
+    }
+    if (change === 'wipe' && (out > 0 || arriving > 0)) {
+      // A panel in the brand colour covers the frame from the left, then leaves to the right.
+      ctx.fillStyle = c.primary
+      if (out > 0) ctx.fillRect(0, 0, W * ease(out), H)
+      else ctx.fillRect(W * ease(1 - arriving), 0, W, H)
+    }
 
     // Captions: what is being said, for people watching without sound.
     const now = scene.start + t

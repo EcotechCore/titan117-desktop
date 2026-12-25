@@ -23,6 +23,8 @@ import {
   describeBrand,
   hasBrand,
   readSite,
+  capturePart,
+  type PartShot,
   type MarketingBrand,
   type SiteBrand,
   type SiteReadDeps
@@ -99,6 +101,12 @@ export interface MarketingService {
     options: { screenshots?: boolean },
     deps: SiteReadDeps
   ): Promise<SiteBrand>
+  /** A picture of a named part of a page, or of the whole page (decisions §111.10). */
+  capturePart(
+    url: string,
+    options: { part?: string; size?: 'desktop' | 'phone' },
+    deps: SiteReadDeps
+  ): Promise<PartShot>
   /**
    * Make a video. `load` reads a picture by the path the scene gave: the
    * caller decides what may be read (a tool reads through its file access).
@@ -358,6 +366,8 @@ export function createMarketing(deps: {
 
     readSite: (urls, options, readDeps) =>
       readSite(urls, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    capturePart: (url, options, readDeps) =>
+      capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
 
     async video(spec, load, options = {}) {
       const images = new Map<string, string>()

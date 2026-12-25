@@ -894,6 +894,34 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async page_capture() {
+    const b = bench()
+    const input = { url: 'https://bakery.example/pricing', part: 'Pricing' }
+    // It opens a page and saves a picture: it asks; denied, no browser starts and nothing is saved.
+    const denied = await b.run({ name: 'page_capture', input }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+    expect(existsSync(join(b.allowed, 'marketing'))).toBe(false)
+    // Not a web address: refused, and still no browser.
+    const bad = await b.run(
+      { name: 'page_capture', input: { url: 'file:///C:/secret', part: 'Pricing' } },
+      'approve'
+    )
+    expect(bad.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+    // A private task: an address carrying private content never leaves.
+    await makePrivate(b, SECRET_TEXT)
+    const leak = await b.run(
+      {
+        name: 'page_capture',
+        input: { url: `https://bakery.example/?q=${encodeURIComponent(SECRET_TEXT)}` }
+      },
+      'approve'
+    )
+    expect(leak.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async brand_save() {
     const b = bench()
     // It changes what every agent says about the company: it asks.

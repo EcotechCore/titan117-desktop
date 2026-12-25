@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · Phase 14: page parts, pictures that fill and move, transitions (decisions §111, batch 5)
+
+- **A part of a page:** the new `page_capture` tool saves a picture of the section a heading or a selector names, at twice the size, or the whole page with where each heading is (`capturePart` and `findPart` in `brand.ts`). It asks first, goes through the task's network policy and writes only in the allowed folders.
+- **Pictures:** an image scene can fill the frame (`fill`) and move its camera to up to four places (`focus`), arriving at a word of its line, at a time, or spread over the scene (`cleanFocus`, `focusTimes`, and `cameraView` in the painter).
+- **Transitions:** Fade, Cut, Slide, Zoom and Wipe, drawn by us; each look comes with one (`transitionOf`), and `promo_video` takes `transition`.
+- **Editor:** "Full frame" and "The camera moves to" on a picture scene, "Between scenes" for the video.
+- **Checked:** typecheck and lint clean; `pnpm test` 137 files, 2,237 tests; `pnpm eval:video-scenes` 19 of 19 in real Edge (a page part captured by heading and by selector, the camera arriving on it, the wipe). Four pictures kept in `test/bench/video/batch-5-2026-12-25/`.
+- **Not checked:** the new editor controls in the running app; a whole video with a moving picture watched from start to end; Chrome and the Mac; any run with a real model.
+- **Next:** batch 6, the benchmark with a real model. It costs credits, so it waits for the owner's yes with a model and a limit.
+
 ### 25 Dec 2026 · Phase 14: captions timed to each word, in four styles (decisions §111, batch 4)
 
 - **Word times:** Windows' voice now writes when each word starts (`synthesizeTimed` in `speech.ts`), read as UTF-8 so accents are said right. Where a voice gives no notes, `captions.ts` places the words over the spoken stretches of the recording. No model is used.

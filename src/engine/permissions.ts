@@ -1222,6 +1222,11 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool did not declare access to the network.')
             return market().readSite(urls, options, { net, signal: ctx.signal })
           },
+          capturePart(url, options = {}) {
+            if (!p.network)
+              throw new PermissionError('This tool did not declare access to the network.')
+            return market().capturePart(url, options, { net, signal: ctx.signal })
+          },
           posts: (filter) => market().posts.list(filter),
           savePosts(inputs) {
             marketWrite()

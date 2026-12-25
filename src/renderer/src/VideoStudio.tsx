@@ -13,14 +13,19 @@ import {
   CAPTION_STYLES,
   CAPTION_STYLE_LIST,
   LOOK_STYLES,
+  MAX_FOCUS,
   MAX_SCENES,
+  TRANSITIONS,
+  TRANSITION_LIST,
   VIDEO_FORMATS,
   VIDEO_STYLES,
   buildJob,
   captionStyleOf,
   styleOf,
+  transitionOf,
   timeScenes,
   videoPainter,
+  type FocusStop,
   type Scene,
   type TextBox,
   type TimedScene,
@@ -1204,14 +1209,111 @@ export function VideoStudio({
                       {(['browser', 'phone', 'none'] as const).map((f) => (
                         <button
                           key={f}
-                          className={`seg${scene.frame === f ? ' on' : ''}`}
-                          aria-pressed={scene.frame === f}
-                          onClick={() => edit({ frame: f }, 'frame')}
+                          className={`seg${!scene.fill && scene.frame === f ? ' on' : ''}`}
+                          aria-pressed={!scene.fill && scene.frame === f}
+                          onClick={() => edit({ frame: f, fill: false }, 'frame')}
                         >
                           {f === 'browser' ? 'Browser' : f === 'phone' ? 'Phone' : 'None'}
                         </button>
                       ))}
+                      <button
+                        className={`seg${scene.fill ? ' on' : ''}`}
+                        aria-pressed={!!scene.fill}
+                        title="The picture fills the whole frame, with the heading over it"
+                        onClick={() => edit({ frame: 'none', fill: true }, 'frame')}
+                      >
+                        Full frame
+                      </button>
                     </div>
+                  </div>
+                  <div className="vt-field">
+                    <span>The camera moves to</span>
+                    {(scene.focus ?? []).map((stop, n) => {
+                      const setStop = (patch: Partial<FocusStop>): void =>
+                        edit(
+                          {
+                            focus: (scene.focus ?? []).map((s, k) =>
+                              k === n ? { ...s, ...patch } : s
+                            )
+                          },
+                          `focus:${n}`
+                        )
+                      return (
+                        <div key={n} className="vt-stop">
+                          <strong>{n + 1}</strong>
+                          {(
+                            [
+                              ['x', 'Across', 0, 1],
+                              ['y', 'Down', 0, 1],
+                              ['zoom', 'Close', 1, 4]
+                            ] as const
+                          ).map(([key, label, min, max]) => (
+                            <label key={key}>
+                              <span>{label}</span>
+                              <input
+                                type="range"
+                                min={min}
+                                max={max}
+                                step={0.01}
+                                value={stop[key]}
+                                onChange={(e) => setStop({ [key]: Number(e.target.value) })}
+                              />
+                            </label>
+                          ))}
+                          <input
+                            aria-label={`Stop ${n + 1}: arrives when this word is said`}
+                            placeholder="when this word is said"
+                            value={stop.when ?? ''}
+                            maxLength={40}
+                            onChange={(e) => setStop({ when: e.target.value })}
+                          />
+                          <button
+                            className="icon-btn"
+                            aria-label={`Remove stop ${n + 1}`}
+                            onClick={() => {
+                              lastTag.current = null
+                              edit(
+                                { focus: (scene.focus ?? []).filter((_, k) => k !== n) },
+                                'focus:remove'
+                              )
+                            }}
+                          >
+                            <Icon name="x" />
+                          </button>
+                        </div>
+                      )
+                    })}
+                    <div className="vt-fix-row">
+                      <button
+                        className="btn"
+                        disabled={(scene.focus?.length ?? 0) >= MAX_FOCUS}
+                        onClick={() => {
+                          lastTag.current = null
+                          edit(
+                            {
+                              focus: [
+                                ...(scene.focus ?? []),
+                                // Where the user marked on the preview, when the whole picture is shown there.
+                                part && scene.fill && !scene.focus?.length
+                                  ? {
+                                      x: part[0] + part[2] / 2,
+                                      y: part[1] + part[3] / 2,
+                                      zoom: Math.min(4, Math.max(1, 0.8 / Math.max(part[2], 0.2)))
+                                    }
+                                  : { x: 0.5, y: 0.5, zoom: 1.6 }
+                              ]
+                            },
+                            'focus:add'
+                          )
+                        }}
+                      >
+                        Add a stop
+                      </button>
+                    </div>
+                    <span className="vt-hint">
+                      The picture starts at its top and travels to each stop in turn: the part being
+                      talked about. Without stops it pushes in slowly.
+                    </span>
                   </div>
                 </>
               )}
@@ -1537,6 +1639,25 @@ export function VideoStudio({
                   Captions <span className="faint">what is said, for watching without sound</span>
                 </span>
               </label>
+              <div className="vt-field">
+                <span>Between scenes</span>
+                <div className="vt-seg vt-looks" role="group" aria-label="How scenes change">
+                  {TRANSITION_LIST.map((style) => (
+                    <button
+                      key={style}
+                      className={`seg${transitionOf(project.look) === style ? ' on' : ''}`}
+                      aria-pressed={transitionOf(project.look) === style}
+                      title={TRANSITIONS[style].about}
+                      onClick={() =>
+                        change({ ...project, look: { ...project.look, transition: style } })
+                      }
+                    >
+                      {TRANSITIONS[style].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">{TRANSITIONS[transitionOf(project.look)].about}</span>
+              </div>
               {project.captions && project.voiceover && (
                 <div className="vt-field">
                   <span>Caption style</span>
