@@ -16,12 +16,28 @@ import {
   timeScenes,
   videoPainter,
   type Scene,
+  type TextBox,
   type TimedScene,
+  type VideoFix,
   type VideoFormat,
   type VideoPainter,
   type VideoProject
 } from '../../shared/video'
 import { Icon } from './ui'
+import { FixCompare } from './VideoFix'
+import { engineShot } from './video-shot'
+import {
+  applyFix,
+  dragPart,
+  editOf,
+  momentLabel,
+  pictureRect,
+  setEdit,
+  targetOf,
+  textAt,
+  type EditTarget,
+  type Part
+} from './video-fix-lib'
 import {
   HAND_KINDS,
   KIND_LABEL,
@@ -134,9 +150,9 @@ function when(at: number): string {
   })
 }
 
-/** The paths a video shows: each scene's picture or clip, and the logo. */
-function pathsOf(project: VideoProject): string[] {
-  const paths = project.scenes.map((s) =>
+/** The paths a video shows: each scene's picture or clip, and the logo; `more` are scenes offered to it. */
+function pathsOf(project: VideoProject, more: Scene[] = []): string[] {
+  const paths = [...project.scenes, ...more].map((s) =>
     s.kind === 'image' ? s.image.trim() : s.kind === 'clip' ? s.video.trim() : ''
   )
   return [...new Set([...paths, project.look.logo].filter(Boolean))]
@@ -145,19 +161,27 @@ function pathsOf(project: VideoProject): string[] {
 export function VideoStudio({
   client,
   id,
+  changed,
   onBack,
+  onAsk,
+  onOpenTask,
   onProblem
 }: {
   client: EngineClient | null
   /** The saved video's id. */
   id: string
+  /** Counts up when the engine says marketing changed (an agent handed a scene back). */
+  changed: number
   onBack(): void
+  /** Start a chat with an agent without leaving the editor; gives the chat's id, or null. */
+  onAsk(agent: string, words: string): Promise<string | null>
+  onOpenTask(task: string): void
   onProblem(error: unknown): void
 }): React.JSX.Element {
   const [saved, setSaved] = useState<Saved | null>(null)
   const [history, setHistory] = useState<History<VideoProject> | null>(null)
   const [format, setFormat] = useState<VideoFormat>('landscape')
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelectedRaw] = useState<number | null>(null)
   const [time, setTime] = useState(0)
   const [playing, setPlaying] = useState(false)
   const [zoom, setZoom] = useState<number | null>(null)
@@ -169,6 +193,40 @@ export function VideoStudio({
   const [busy, setBusy] = useState<string | null>(null)
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
   const [menu, setMenu] = useState<'versions' | 'add' | null>(null)
+  // Fix this scene (decisions §111.6): what the user points at, and what comes back.
+  const [fixes, setFixes] = useState<VideoFix[]>([])
+  const [fixWords, setFixWords] = useState('')
+  const [part, setPart] = useState<Part | null>(null)
+  const [range, setRange] = useState<[number, number] | null>(null)
+  const [asking, setAsking] = useState(false)
+  const [marking, setMarking] = useState<{
+    mode: 'part' | 'move'
+    from: { x: number; y: number }
+    to: { x: number; y: number }
+  } | null>(null)
+  /** The text a designed scene shows at the moment on screen, and the piece picked for a hand edit. */
+  const [seen, setSeen] = useState<{ index: number; boxes: TextBox[] } | null>(null)
+  const [picked, setPicked] = useState<EditTarget | null>(null)
+  const [pageProblem, setPageProblem] = useState<string | null>(null)
+  const [boxSize, setBoxSize] = useState({ width: 0, height: 0 })
+  const boxRef = useRef<HTMLDivElement | null>(null)
+  /** Select a scene. What was pointed at belongs to the scene it was pointed at in. */
+  const setSelected = useCallback((index: number | null): void => {
+    setSelectedRaw((was) => {
+      if (was !== index) {
+        setPart(null)
+        setRange(null)
+        setPicked(null)
+      }
+      return index
+    })
+  }, [])
+  const playingRef = useRef(false)
+  const selectedRef = useRef<number | null>(null)
+  useEffect(() => {
+    playingRef.current = playing
+    selectedRef.current = selected
+  }, [playing, selected])
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const scrollRef = useRef<HTMLDivElement | null>(null)
@@ -274,7 +332,11 @@ export function VideoStudio({
     return () => clearTimeout(timer)
   }, [client, texts])
 
-  const paths = useMemo(() => (shown ? pathsOf(shown) : []), [shown])
+  const offered = useMemo(
+    () => fixes.flatMap((f) => (f.proposal ? [f.before, f.proposal] : [])),
+    [fixes]
+  )
+  const paths = useMemo(() => (shown ? pathsOf(shown, offered) : []), [shown, offered])
   useEffect(() => {
     const missing = paths.filter((p) => !asked.current.assets.has(p))
     if (!missing.length || !client) return
@@ -308,6 +370,9 @@ export function VideoStudio({
     }
     return {
       timed,
+      scenes: shown.scenes,
+      look: shown.look,
+      format,
       job: buildJob(
         specOf(shown, format),
         timed,
@@ -348,7 +413,25 @@ export function VideoStudio({
     const from = document.createElement('canvas')
     const timer = setTimeout(
       () =>
-        void videoPainter(job.job, from)
+        void videoPainter(
+          job.job,
+          from,
+          // A designed scene's frames come from the engine's boxed browser, as pictures.
+          client
+            ? engineShot({
+                client,
+                format: job.format,
+                look: job.look,
+                scenes: job.scenes,
+                seconds: job.timed.map((s) => s.seconds),
+                scale: PREVIEW_SCALE,
+                wantText: () => !playingRef.current && selectedRef.current !== null,
+                onText: (index, _t, boxes) => live && setSeen({ index, boxes }),
+                onProblem: (problem) => live && setPageProblem(problem),
+                repaint: () => live && paint(timeRef.current)
+              })
+            : undefined
+        )
           .then((painter) => {
             if (!live) return
             painterRef.current = { painter, timed: job.timed, from }
@@ -361,7 +444,35 @@ export function VideoStudio({
       live = false
       clearTimeout(timer)
     }
-  }, [job, paint])
+  }, [job, paint, client])
+
+  // Selecting a scene, or pausing, asks for the scene's text with its picture.
+  useEffect(() => {
+    if (!playing) paint(timeRef.current)
+  }, [selected, playing, paint])
+
+  // The preview's room, for laying marks over the picture.
+  useEffect(() => {
+    const el = boxRef.current
+    if (!el) return
+    const observer = new ResizeObserver(() =>
+      setBoxSize({ width: el.clientWidth, height: el.clientHeight })
+    )
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [ready])
+
+  // What is being fixed, and what has come back: asked again whenever marketing changes.
+  useEffect(() => {
+    let live = true
+    client
+      ?.send<{ fixes: VideoFix[] }>('POST', '/v1/marketing/video-fixes', { id })
+      .then((result) => live && setFixes(result.fixes))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [client, id, changed])
 
   /** Move the playhead (and the preview with it). */
   const seek = useCallback(
@@ -538,6 +649,58 @@ export function VideoStudio({
     }
   }
 
+  async function setFix(fix: VideoFix, patch: { status?: string; task?: string }): Promise<void> {
+    if (!client) return
+    await client
+      .send('POST', '/v1/marketing/video-fix-set', { fix: fix.id, ...patch })
+      .catch(onProblem)
+    setFixes((known) => (patch.status ? known.filter((f) => f.id !== fix.id) : known))
+  }
+
+  /** Hand the scene, the moment, the marked part and the user's words to the Video maker. */
+  async function askFix(): Promise<void> {
+    if (!client || !project || selected === null || !timed[selected]) return
+    setAsking(true)
+    setPlaying(false)
+    try {
+      const length = timed[selected].seconds
+      const at = Math.min(length, Math.max(0, timeRef.current - timed[selected].start))
+      const { fix, request } = await client.send<{ fix: VideoFix; request: string }>(
+        'POST',
+        '/v1/marketing/video-fix-open',
+        { id, project, scene: selected, at, range, box: part, words: fixWords, format }
+      )
+      const task = await onAsk('Video maker', request)
+      if (!task) {
+        await client.send('POST', '/v1/marketing/video-fix-set', { fix: fix.id, status: 'dropped' })
+        return
+      }
+      await client.send('POST', '/v1/marketing/video-fix-set', { fix: fix.id, task })
+      setFixes((known) => [{ ...fix, task }, ...known])
+      setFixWords('')
+      setPart(null)
+      setRange(null)
+      setNote({
+        text: 'The Video maker is on it. You can keep working; its version will show here.'
+      })
+    } catch (error) {
+      onProblem(error)
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  function keepFix(fix: VideoFix): void {
+    if (!project) return
+    const applied = applyFix(project.scenes, fix)
+    if (!applied) return
+    lastTag.current = null
+    setScenes(applied.scenes)
+    setSelected(applied.index)
+    void setFix(fix, { status: 'kept' })
+    setNote({ text: `Scene ${applied.index + 1} is the changed one now.`, undo: true })
+  }
+
   async function leave(): Promise<void> {
     // Nothing is lost by leaving: what changed is kept as a new version.
     if (dirty && !problems.length) await save()
@@ -704,6 +867,95 @@ export function VideoStudio({
       ? timed[selected].seconds
       : null
   const assetOf = (path: string): string | undefined => assets[path.trim()]
+
+  // ---- pointing at the preview: a part of the frame, or a piece of a designed scene's text
+  const frameSize = VIDEO_FORMATS[format]
+  const picture = pictureRect(boxSize, frameSize)
+  const playheadScene = sceneAt(timed, time).index
+  const pointable = selected !== null && playheadScene === selected
+  const pageBoxes =
+    scene?.kind === 'page' && pointable && !playing && seen?.index === selected ? seen.boxes : []
+  const pickedBox = picked
+    ? (pageBoxes.find((b) => {
+        const target = targetOf(b)
+        return target.tag === picked.tag && target.was === picked.was && target.nth === picked.nth
+      }) ?? null)
+    : null
+  const pickedEdit = picked && scene?.kind === 'page' ? editOf(scene.edits, picked) : null
+  const place = (box: Part): React.CSSProperties => ({
+    left: picture.left + box[0] * picture.width,
+    top: picture.top + box[1] * picture.height,
+    width: box[2] * picture.width,
+    height: box[3] * picture.height
+  })
+  const fractions = (b: TextBox): Part => [
+    b.box[0] / frameSize.width,
+    b.box[1] / frameSize.height,
+    b.box[2] / frameSize.width,
+    b.box[3] / frameSize.height
+  ]
+  const pointOf = (event: React.PointerEvent): { x: number; y: number } => {
+    const bounds = event.currentTarget.getBoundingClientRect()
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+  }
+  const editText = (patch: Parameters<typeof setEdit>[2], tag: string): void => {
+    if (picked && scene?.kind === 'page')
+      edit({ edits: setEdit(scene.edits, picked, patch) } as Partial<Scene>, `edit:${tag}`)
+  }
+  function pointerDown(event: React.PointerEvent): void {
+    if (event.button !== 0) return
+    const at = pointOf(event)
+    const inPicked =
+      pickedBox &&
+      (() => {
+        const p = place(fractions(pickedBox))
+        const l = Number(p.left)
+        const tp = Number(p.top)
+        return (
+          at.x >= l && at.x <= l + Number(p.width) && at.y >= tp && at.y <= tp + Number(p.height)
+        )
+      })()
+    event.currentTarget.setPointerCapture(event.pointerId)
+    setMarking({ mode: inPicked ? 'move' : 'part', from: at, to: at })
+  }
+  function pointerUp(event: React.PointerEvent): void {
+    const mark = marking
+    setMarking(null)
+    if (!mark) return
+    const to = pointOf(event)
+    const moved = Math.hypot(to.x - mark.from.x, to.y - mark.from.y) >= 4
+    if (mark.mode === 'move' && moved && picture.width > 0) {
+      editText(
+        {
+          dx: (pickedEdit?.dx ?? 0) + ((to.x - mark.from.x) / picture.width) * 100,
+          dy: (pickedEdit?.dy ?? 0) + ((to.y - mark.from.y) / picture.height) * 100
+        },
+        'move'
+      )
+      lastTag.current = null
+      return
+    }
+    const marked = pointable ? dragPart(mark.from, to, picture) : null
+    if (marked) return setPart(marked)
+    if (moved) return
+    // A click: on a designed scene's text it picks that text; anywhere else it plays or pauses.
+    const hit =
+      pageBoxes.length && picture.width > 0
+        ? textAt(
+            pageBoxes,
+            (to.x - picture.left) / picture.width,
+            (to.y - picture.top) / picture.height,
+            frameSize
+          )
+        : null
+    if (hit) setPicked(targetOf(hit))
+    else if (picked) setPicked(null)
+    else toggle()
+  }
+  const liveMark =
+    marking?.mode === 'part' && pointable ? dragPart(marking.from, marking.to, picture) : null
+  const working = fixes.filter((f) => f.status === 'working')
+  const proposed = fixes.find((f) => f.status === 'proposed' && f.proposal) ?? null
   const noVoice =
     project.voiceover && texts.some((text) => text && voices[text] && voices[text].seconds === null)
 
@@ -791,17 +1043,72 @@ export function VideoStudio({
         </p>
       )}
 
+      {working.map((fix) => (
+        <p key={fix.id} className="vt-working" role="status">
+          <span>
+            The Video maker is working on scene {fix.scene + 1}: “{fix.words.slice(0, 80)}”
+          </span>
+          <span className="vt-grow" />
+          {fix.task && (
+            <button className="btn" onClick={() => onOpenTask(fix.task)}>
+              Open the chat
+            </button>
+          )}
+          <button className="btn" onClick={() => void setFix(fix, { status: 'dropped' })}>
+            Stop waiting
+          </button>
+        </p>
+      ))}
+      {proposed && client && (
+        <FixCompare
+          client={client}
+          fix={proposed}
+          project={project}
+          format={format}
+          assets={assets}
+          canKeep={!!applyFix(project.scenes, proposed)}
+          onKeep={() => keepFix(proposed)}
+          onDrop={() => void setFix(proposed, { status: 'dropped' })}
+          onOpenChat={() => proposed.task && onOpenTask(proposed.task)}
+        />
+      )}
+
       <div className="vt-stage">
         <section className="vt-preview" aria-label="Preview">
-          <div className="vt-canvas-box">
+          <div
+            className="vt-canvas-box"
+            ref={boxRef}
+            onPointerDown={pointerDown}
+            onPointerMove={(event) => marking && setMarking({ ...marking, to: pointOf(event) })}
+            onPointerUp={pointerUp}
+            onPointerCancel={() => setMarking(null)}
+          >
             <canvas
               ref={canvasRef}
               className={`vt-canvas vt-${format}`}
               width={VIDEO_FORMATS[format].width * PREVIEW_SCALE}
               height={VIDEO_FORMATS[format].height * PREVIEW_SCALE}
-              onClick={toggle}
             />
+            {pickedBox && (
+              <div
+                className="vt-mark vt-mark-text"
+                style={{
+                  ...place(fractions(pickedBox)),
+                  ...(marking?.mode === 'move'
+                    ? {
+                        transform: `translate(${marking.to.x - marking.from.x}px, ${marking.to.y - marking.from.y}px)`
+                      }
+                    : {})
+                }}
+              />
+            )}
+            {(liveMark ?? (pointable ? part : null)) && (
+              <div className="vt-mark vt-mark-part" style={place((liveMark ?? part)!)} />
+            )}
           </div>
+          {pageProblem && scene?.kind === 'page' && (
+            <p className="vt-warn">This designed scene can’t be drawn: {pageProblem}</p>
+          )}
           <div className="vt-transport">
             <button
               className="vt-play"
@@ -927,8 +1234,8 @@ export function VideoStudio({
               )}
               {scene.kind === 'page' && (
                 <p className="vt-hint">
-                  The Video maker wrote this scene for its own content. It is drawn when the video
-                  is made; ask the Video maker in a chat to change how it looks.
+                  The Video maker wrote this scene for its own content. Change its text by hand
+                  below, or point at what is wrong and ask the Video maker to fix it.
                 </p>
               )}
               {scene.kind !== 'quote' && (
@@ -1021,6 +1328,135 @@ export function VideoStudio({
                   said to make it shorter.
                 </p>
               )}
+              {scene.kind === 'page' && (
+                <div className="vt-section">
+                  <strong>Its text</strong>
+                  {picked ? (
+                    <>
+                      <label className="vt-field">
+                        <span>Words</span>
+                        <input
+                          value={pickedEdit?.text ?? picked.was}
+                          maxLength={300}
+                          onChange={(e) => editText({ text: e.target.value }, 'text')}
+                        />
+                      </label>
+                      <div className="vt-fix-row">
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            editText({ scale: (pickedEdit?.scale ?? 1) * 0.9 }, 'size')
+                          }
+                        >
+                          Smaller
+                        </button>
+                        <button
+                          className="btn"
+                          onClick={() =>
+                            editText({ scale: (pickedEdit?.scale ?? 1) * 1.1 }, 'size')
+                          }
+                        >
+                          Larger
+                        </button>
+                        <button
+                          className="btn"
+                          disabled={!pickedEdit}
+                          onClick={() => editText(null, 'reset')}
+                        >
+                          Reset
+                        </button>
+                      </div>
+                      <p className="vt-hint">Drag it on the preview to move it.</p>
+                    </>
+                  ) : (
+                    <p className="vt-hint">
+                      Pause on this scene and click a piece of text on the preview to retype, move
+                      or resize it. Your changes stay when the Video maker rewrites the scene.
+                    </p>
+                  )}
+                  {(scene.edits?.length ?? 0) > 0 && (
+                    <p className="vt-hint">
+                      {scene.edits!.length} changed by hand.{' '}
+                      <button
+                        className="vt-link"
+                        onClick={() => {
+                          edit({ edits: [] } as Partial<Scene>, 'edit:clear')
+                          setPicked(null)
+                        }}
+                      >
+                        Take them all off
+                      </button>
+                    </p>
+                  )}
+                </div>
+              )}
+              <div className="vt-section">
+                <strong>Fix this scene</strong>
+                {working.some((f) => f.scene === selected) && (
+                  <p className="vt-hint">The Video maker is already working on this scene.</p>
+                )}
+                <label className="vt-field">
+                  <span>What should change?</span>
+                  <textarea
+                    rows={3}
+                    value={fixWords}
+                    maxLength={1000}
+                    placeholder="The heading is too small and the picture hides it"
+                    onChange={(e) => setFixWords(e.target.value)}
+                  />
+                </label>
+                <p className="vt-hint">
+                  {pointable
+                    ? `Points at ${momentLabel(Math.max(0, time - timed[selected].start))} into the scene${part ? ' and the part you marked' : ''}. Drag on the preview to mark a part.`
+                    : 'Move the playhead into this scene to point at a moment and a part of it.'}{' '}
+                  {part && (
+                    <button className="vt-link" onClick={() => setPart(null)}>
+                      Clear the mark
+                    </button>
+                  )}
+                </p>
+                {pointable && (
+                  <div className="vt-fix-row">
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        const at = Math.max(0, time - timed[selected].start)
+                        setRange([at, Math.max(at, range?.[1] ?? timed[selected].seconds)])
+                      }}
+                    >
+                      From here
+                    </button>
+                    <button
+                      className="btn"
+                      onClick={() => {
+                        const at = Math.max(0, time - timed[selected].start)
+                        setRange([Math.min(at, range?.[0] ?? 0), at])
+                      }}
+                    >
+                      To here
+                    </button>
+                    {range && (
+                      <span className="vt-hint">
+                        {momentLabel(range[0])} to {momentLabel(range[1])}{' '}
+                        <button className="vt-link" onClick={() => setRange(null)}>
+                          Clear
+                        </button>
+                      </span>
+                    )}
+                  </div>
+                )}
+                <button
+                  className="btn btn-primary"
+                  disabled={!fixWords.trim() || asking || !!problems.length}
+                  onClick={() => void askFix()}
+                >
+                  {asking ? 'Asking…' : 'Ask the Video maker'}
+                </button>
+                <p className="vt-hint">
+                  It changes only this scene. You see the old and the new side by side and choose.
+                  It uses a model, so it costs credits like any chat.
+                </p>
+              </div>
             </>
           ) : (
             <>

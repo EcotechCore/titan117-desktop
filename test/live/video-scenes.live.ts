@@ -6,7 +6,10 @@ import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
+import { openDb } from '../../src/engine/lib/db'
 import { launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { createScenePreview, previewKey } from '../../src/engine/lib/marketing/scene-fix'
+import { createMarketing } from '../../src/engine/lib/marketing/service'
 import { checkScenePage, type SceneCheck } from '../../src/engine/lib/marketing/scene-check'
 import { openStage } from '../../src/engine/lib/marketing/scene-host'
 import {
@@ -193,6 +196,179 @@ describe('designed scenes, live', () => {
       await stage.close()
     } finally {
       await browser.close()
+    }
+  })
+
+  it('applies hand edits on every frame, and takes them off again', async () => {
+    const size = VIDEO_FORMATS.landscape
+    const browser = await launchLocalBrowser()
+    try {
+      const scene = { html: GOOD, images: [], seconds: 4 }
+      const stage = await openStage(
+        browser,
+        new Map([[0, scene]]),
+        { ...size, fps: 30, look: sceneLook(LOOK) },
+        { keep: true }
+      )
+      const heading = async (
+        t: number
+      ): Promise<{ text: string; was: string; box: number[]; size: number }> => {
+        const box = (await stage.text(0, t)).find((b) => b.tag.startsWith('h1'))!
+        return { text: box.text, was: box.was, box: box.box, size: box.size }
+      }
+      const plain = await heading(2)
+      expect(plain.text).toBe('Meet your AI team')
+
+      stage.setEdits(0, [
+        {
+          tag: 'h1',
+          was: 'Meet your AI team',
+          nth: 0,
+          text: 'Meet the whole team',
+          dx: 10,
+          dy: -5,
+          scale: 1.5
+        }
+      ])
+      const edited = await heading(2)
+      expect(edited.text).toBe('Meet the whole team')
+      // Still known by the words it was written with, so the edit finds it again.
+      expect(edited.was).toBe('Meet your AI team')
+      expect(edited.box[0] - plain.box[0]).toBeGreaterThan(size.width * 0.05)
+      expect(edited.box[1]).toBeLessThan(plain.box[1])
+      expect(edited.box[3]).toBeGreaterThan(plain.box[3] * 1.3)
+      // The same at another moment, and after going back in time.
+      expect((await heading(3.5)).text).toBe('Meet the whole team')
+      expect((await heading(1)).text).toBe('Meet the whole team')
+      const shown = await stage.shot(0, 2)
+      writeFileSync(join(OUT, 'hand-edit.jpg'), shown)
+
+      stage.setEdits(0, [])
+      const back = await heading(2)
+      expect(back.text).toBe('Meet your AI team')
+      expect(back.box).toEqual(plain.box)
+
+      // A smaller picture for the editor: the same frame, a quarter of the pixels.
+      const small = await stage.shot(0, 2, 0.5)
+      expect(small.length).toBeLessThan(shown.length)
+      expect(await stage.problems()).toHaveLength(0)
+      await stage.close()
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('gives the editor frames from one warm browser, and keeps an old and a new scene open', async () => {
+    let launches = 0
+    const preview = createScenePreview({
+      launch: () => {
+        launches++
+        return launchLocalBrowser()
+      },
+      idleMs: 60_000
+    })
+    try {
+      let opened = 0
+      const ask = (html: string, t: number, text = false): ReturnType<typeof preview.frame> =>
+        preview.frame({
+          key: previewKey([html, 'landscape']),
+          scene: async () => {
+            opened++
+            return { html, images: [], seconds: 4 }
+          },
+          look: async () => sceneLook(LOOK),
+          ...VIDEO_FORMATS.landscape,
+          t,
+          scale: 0.5,
+          edits: [],
+          text
+        })
+      const first = await ask(GOOD, 1, true)
+      expect([...Buffer.from(first.jpeg, 'base64').subarray(0, 2)]).toEqual([0xff, 0xd8])
+      expect(first.boxes!.some((b) => b.text === 'Meet your AI team')).toBe(true)
+      const started = Date.now()
+      for (let i = 0; i < 10; i++) await ask(GOOD, 1 + i * 0.2)
+      const each = (Date.now() - started) / 10
+      console.log(`editor frame: ${Math.round(each)} ms each`)
+      expect(each).toBeLessThan(400)
+      // Another scene beside it (the changed one), then the first again: nothing is opened twice.
+      const other = GOOD.replace('Meet your AI team', 'Meet the whole team')
+      const second = await ask(other, 1, true)
+      expect(second.boxes!.some((b) => b.text === 'Meet the whole team')).toBe(true)
+      await ask(GOOD, 2)
+      await ask(other, 2)
+      expect(opened).toBe(2)
+      expect(launches).toBe(1)
+      // The same moment asked twice gives the same picture.
+      expect((await ask(GOOD, 2)).jpeg).toBe((await ask(GOOD, 2)).jpeg)
+    } finally {
+      await preview.close()
+    }
+  })
+
+  it('takes a changed scene from an agent only when it passes, and leaves the video alone', async () => {
+    const marketing = createMarketing({ db: openDb(':memory:'), onChange: () => undefined })
+    const none = async (): Promise<Buffer> => {
+      throw new Error('no files here')
+    }
+    try {
+      const project = marketing.checkProject({
+        title: 'Designed scenes',
+        formats: ['landscape', 'portrait'],
+        look: LOOK,
+        scenes: [
+          { kind: 'title', heading: 'Titan117', text: 'Your AI team' },
+          {
+            kind: 'page',
+            html: GOOD,
+            heading: 'The team',
+            seconds: 4,
+            edits: [{ tag: 'p', was: 'Twelve agents that work on your laptop', nth: 0, scale: 1.1 }]
+          }
+        ]
+      })
+      const saved = marketing.videos.save(project, 'you')
+      const { fix, request } = await marketing.fixes.open(
+        {
+          id: saved.id,
+          project,
+          scene: 1,
+          at: 2,
+          box: [0, 0.2, 0.8, 0.4],
+          words: 'Say "the whole team"',
+          format: 'landscape'
+        },
+        none
+      )
+      // What is shown where the user pointed, read from the real page.
+      expect(request).toContain('- h1 “Meet your AI team”')
+
+      const [name, bad] = Object.entries(BAD)[0]
+      await expect(
+        marketing.fixes.propose(fix.id, { kind: 'page', html: bad.html, seconds: 4 }, '', none),
+        name
+      ).rejects.toThrow(/didn’t pass the check/)
+      expect(marketing.fixes.list(saved.id)[0].status).toBe('working')
+
+      const changed = GOOD.replace('Meet your AI team', 'Meet the whole team')
+      const proposed = await marketing.fixes.propose(
+        fix.id,
+        { kind: 'page', html: changed, heading: 'The team', seconds: 4 },
+        'Says the whole team now.',
+        none
+      )
+      expect(proposed.status).toBe('proposed')
+      // The user's hand edits go with the scene, whatever the agent sent.
+      expect(proposed.proposal).toMatchObject({
+        kind: 'page',
+        html: changed,
+        edits: project.scenes[1].kind === 'page' ? project.scenes[1].edits : []
+      })
+      const kept = marketing.videos.get(saved.id)!
+      expect(kept.version).toBe(1)
+      expect(kept.project.scenes[1]).toMatchObject({ html: GOOD })
+    } finally {
+      marketing.stop()
     }
   })
 

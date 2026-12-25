@@ -1293,6 +1293,9 @@ export function createPermissionLayer(deps: {
           checkScene(input, load) {
             return market().checkScene(input, load, { signal: ctx.signal })
           },
+          proposeFix(fix, scene, note, load) {
+            return market().fixes.propose(fix, scene, note, load, { signal: ctx.signal })
+          },
           saveVideo(input) {
             marketWrite()
             const saved = market().videos.save(market().checkProject(input), madeBy())

@@ -18,6 +18,9 @@
 import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core'
 
 import { MarketingError } from './brand'
+import type { SceneEdit, TextBox } from '../../../shared/video'
+
+export type { TextBox } from '../../../shared/video'
 
 /**
  * The fixed clock, put in a scene's page before any of its own script.
@@ -237,33 +240,6 @@ export function sceneDocument(html: string, info: SceneInfo): string {
   ].join('')
 }
 
-/** One piece of text a scene shows at a moment, as the page lays it out. */
-export interface TextBox {
-  /** The same element keeps its number for as long as the page is open. */
-  id: number
-  text: string
-  words: number
-  /** Each line of it: x, y, width, height in the frame's pixels. */
-  rects: [number, number, number, number][]
-  /** Around all its lines. */
-  box: [number, number, number, number]
-  /** Its letters' size as drawn, in pixels. */
-  size: number
-  bold: boolean
-  /** Its colour (red, green, blue 0-255, alpha 0-1), or null when it has none to compare. */
-  colour: [number, number, number, number] | null
-  /** 0 to 1, with everything it sits in. */
-  opacity: number
-  /** Something it sits in cuts part of it off. */
-  clipped: boolean
-  /** The numbers of the text boxes it sits inside. */
-  inside: number[]
-  /** Marked `data-decor`: decoration, not checked. */
-  decor: boolean
-  /** A short name for it, like `h1.title`. */
-  tag: string
-}
-
 /** Runs in the scene's page: every piece of text it shows now. Self-contained. */
 function collectText(): TextBox[] {
   const w = window as unknown as { __titanIds?: WeakMap<Element, number>; __titanNext?: number }
@@ -296,6 +272,26 @@ function collectText(): TextBox[] {
     else byElement.set(el, [node as Text])
   }
   const out: TextBox[] = []
+  // Which one each text is among those with the same tag and words, counted over the whole
+  // page the way a hand edit finds it again (shown or not).
+  const wasOf = (el: Element): string =>
+    (el as unknown as { __titanWas?: { text: string } }).__titanWas?.text ?? ''
+  const wordsOf = (nodes: Text[]): string =>
+    nodes
+      .map((n) => n.nodeValue ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  const counts = new Map<string, number>()
+  const nthOf = new Map<Element, number>()
+  for (const el of document.body.querySelectorAll('*')) {
+    const nodes = byElement.get(el)
+    if (!nodes) continue
+    const key = `${el.tagName.toLowerCase()}\n${wasOf(el) || wordsOf(nodes)}`
+    const n = counts.get(key) ?? 0
+    counts.set(key, n + 1)
+    nthOf.set(el, n)
+  }
   const range = document.createRange()
   for (const [el, nodes] of byElement) {
     if (out.length >= 200) break
@@ -336,9 +332,13 @@ function collectText(): TextBox[] {
       .trim()
     const fill = style.getPropertyValue('-webkit-text-fill-color')
     const cls = typeof el.className === 'string' && el.className.trim().split(/\s+/)[0]
+    const was = wasOf(el)
+    const nth = nthOf.get(el) ?? 0
     out.push({
+      nth,
+      was,
       id: idOf(el),
-      text: text.slice(0, 80),
+      text: text.slice(0, 300),
       words: text.split(' ').filter(Boolean).length,
       rects,
       box: [left, top, right - left, bottom - top],
@@ -362,6 +362,77 @@ async function sceneReady(): Promise<void> {
   const scene = (window as unknown as { scene?: { ready?: unknown } }).scene
   if (scene && scene.ready && typeof (scene.ready as Promise<unknown>).then === 'function')
     await (scene.ready as Promise<unknown>)
+}
+
+/**
+ * Runs in the scene's page: put the user's hand edits on it. What an edit
+ * changed last time is put back first, so taking an edit away takes it off
+ * the page too, and a page that draws itself again each frame is edited again.
+ */
+function applyEdits(edits: SceneEdit[]): void {
+  type Kept = { text: string; translate: string; scale: string; display: string; origin: string }
+  type Edited = HTMLElement & { __titanWas?: Kept }
+  const w = window as unknown as { __titanEdited?: Edited[] }
+  const directText = (el: Element): Text[] =>
+    [...el.childNodes].filter((n): n is Text => n.nodeType === 3 && !!n.nodeValue?.trim())
+  const words = (el: Element): string =>
+    directText(el)
+      .map((n) => n.nodeValue ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  for (const el of w.__titanEdited ?? []) {
+    const kept = el.__titanWas
+    if (!kept || !el.isConnected) continue
+    const nodes = directText(el)
+    if (nodes.length && words(el) !== kept.text) {
+      nodes[0].nodeValue = kept.text
+      for (const node of nodes.slice(1)) node.nodeValue = ''
+    }
+    el.style.translate = kept.translate
+    el.style.scale = kept.scale
+    el.style.display = kept.display
+    el.style.transformOrigin = kept.origin
+    delete el.__titanWas
+  }
+  w.__titanEdited = []
+  if (!edits.length || !document.body) return
+  const found = new Map<string, Edited[]>()
+  for (const el of document.body.querySelectorAll<Edited>('*')) {
+    if (/^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(el.tagName)) continue
+    const text = words(el)
+    if (!text) continue
+    const key = `${el.tagName.toLowerCase()}\n${text}`
+    const list = found.get(key)
+    if (list) list.push(el)
+    else found.set(key, [el])
+  }
+  for (const edit of edits) {
+    const el = found.get(`${edit.tag}\n${edit.was}`)?.[edit.nth]
+    if (!el || el.__titanWas) continue
+    el.__titanWas = {
+      text: edit.was,
+      translate: el.style.translate,
+      scale: el.style.scale,
+      display: el.style.display,
+      origin: el.style.transformOrigin
+    }
+    w.__titanEdited.push(el)
+    if (edit.text !== undefined) {
+      const nodes = directText(el)
+      nodes[0].nodeValue = edit.text
+      for (const node of nodes.slice(1)) node.nodeValue = ''
+    }
+    if (edit.dx || edit.dy || edit.scale !== undefined) {
+      // A run of text inside a line can't be moved or sized until it is a box of its own.
+      if (getComputedStyle(el).display === 'inline') el.style.display = 'inline-block'
+      if (edit.dx || edit.dy) el.style.translate = `${edit.dx ?? 0}vw ${edit.dy ?? 0}vh`
+      if (edit.scale !== undefined) {
+        el.style.scale = String(edit.scale)
+        el.style.transformOrigin = 'left top'
+      }
+    }
+  }
 }
 
 /** Runs in the scene's page: move it to a moment. Returns what its own code threw. */
@@ -392,11 +463,15 @@ export interface StageScene {
   seconds: number
   /** Its pictures as data URLs. */
   images: string[]
+  /** The user's hand edits, put on the page at every moment drawn. */
+  edits?: SceneEdit[]
 }
 
 export interface SceneStage {
-  /** A scene's picture at `t` seconds into it, as a base64 JPEG. */
-  shot(index: number, t: number): Promise<string>
+  /** A scene's picture at `t` seconds into it, as a base64 JPEG; `scale` 0.5 gives half the size. */
+  shot(index: number, t: number, scale?: number): Promise<string>
+  /** Change a scene's hand edits without opening its page again. */
+  setEdits(index: number, edits: SceneEdit[]): void
   /** Move a scene to `t` and read the text it shows there. */
   text(index: number, t: number): Promise<TextBox[]>
   /** What went wrong in a scene's page so far: what its script threw, what it tried to load. */
@@ -427,6 +502,8 @@ interface OpenScene {
   page: Page
   cdp: CDPSession
   at: number | null
+  /** Hand edits are on the page, so they must be taken off when there are none left. */
+  edited: boolean
 }
 
 /**
@@ -530,7 +607,7 @@ export async function openStage(
     )
     await within(page.evaluate(sceneReady), STEP_MS, `${name}’s page never got ready.`)
     const cdp = await context.newCDPSession(page)
-    const entry: OpenScene = { page, cdp, at: null }
+    const entry: OpenScene = { page, cdp, at: null, edited: false }
     open.set(index, entry)
     return entry
   }
@@ -543,6 +620,15 @@ export async function openStage(
       `Scene ${index + 1}’s script didn’t finish at ${t.toFixed(2)} s.`
     )
     for (const what of thrown) note(index, what)
+    const edits = scenes.get(index)?.edits ?? []
+    if (edits.length || scene.edited) {
+      await within(
+        scene.page.evaluate(applyEdits, edits),
+        STEP_MS,
+        `Scene ${index + 1}’s hand edits couldn’t be put on.`
+      )
+      scene.edited = edits.length > 0
+    }
     // A scene whose own frame code throws would be drawn wrong without anyone knowing.
     const failed = thrown.find((what) => what.startsWith('scene.frame('))
     if (failed) throw new MarketingError(`Scene ${index + 1}: ${failed}`)
@@ -551,13 +637,20 @@ export async function openStage(
   }
 
   return {
-    async shot(index, t) {
+    setEdits(index, edits) {
+      const scene = scenes.get(index)
+      if (scene) scene.edits = edits
+    },
+    async shot(index, t, scale = 1) {
       const scene = await move(index, t)
       const { data } = await within(
         scene.cdp.send('Page.captureScreenshot', {
           format: 'jpeg',
-          quality: 92,
-          optimizeForSpeed: true
+          quality: scale === 1 ? 92 : 80,
+          optimizeForSpeed: true,
+          ...(scale === 1
+            ? {}
+            : { clip: { x: 0, y: 0, width: frame.width, height: frame.height, scale } })
         }),
         STEP_MS,
         `Scene ${index + 1} couldn’t be captured.`

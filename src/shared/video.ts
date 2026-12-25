@@ -67,7 +67,118 @@ export type Scene =
       heading: string
       seconds: number
       say: string
+      /**
+       * What the user changed by hand (decisions §111.7): kept beside the page,
+       * not in it, and applied again after every rewrite while the text it
+       * names is still there.
+       */
+      edits?: SceneEdit[]
     }
+
+/** A hand edit of one piece of text in a designed scene. */
+export interface SceneEdit {
+  /** The element: its tag, the text it had, and which one when several match (from 0). */
+  tag: string
+  was: string
+  nth: number
+  /** Retyped; absent keeps its words. */
+  text?: string
+  /** Moved, in hundredths of the frame's width and height. */
+  dx?: number
+  dy?: number
+  /** Resized: 1 keeps its size. */
+  scale?: number
+}
+export const MAX_SCENE_EDITS = 30
+
+/** Hand edits as given, kept to what an edit may be. */
+export function cleanEdits(input: unknown): SceneEdit[] {
+  if (!Array.isArray(input)) return []
+  const text = (v: unknown, max: number): string =>
+    typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+  const num = (v: unknown, min: number, max: number): number | undefined =>
+    typeof v === 'number' && Number.isFinite(v)
+      ? Math.round(Math.min(max, Math.max(min, v)) * 100) / 100
+      : undefined
+  const out: SceneEdit[] = []
+  for (const item of input.slice(0, MAX_SCENE_EDITS)) {
+    const e = (item ?? {}) as Record<string, unknown>
+    const tag = text(e.tag, 40).toLowerCase()
+    const was = text(e.was, 300)
+    if (!/^[a-z][a-z0-9-]*$/.test(tag) || !was) continue
+    const edit: SceneEdit = { tag, was, nth: num(e.nth, 0, 50) ?? 0 }
+    if (typeof e.text === 'string' && text(e.text, 300)) edit.text = text(e.text, 300)
+    const dx = num(e.dx, -100, 100)
+    const dy = num(e.dy, -100, 100)
+    const scale = num(e.scale, 0.25, 4)
+    if (dx) edit.dx = dx
+    if (dy) edit.dy = dy
+    if (scale !== undefined && scale !== 1) edit.scale = scale
+    if (edit.text === undefined && !edit.dx && !edit.dy && edit.scale === undefined) continue
+    out.push(edit)
+  }
+  return out
+}
+
+/** One piece of text a scene shows at a moment, as the page lays it out. */
+export interface TextBox {
+  /** The same element keeps its number for as long as the page is open. */
+  id: number
+  text: string
+  words: number
+  /** Each line of it: x, y, width, height in the frame's pixels. */
+  rects: [number, number, number, number][]
+  /** Around all its lines. */
+  box: [number, number, number, number]
+  /** Its letters' size as drawn, in pixels. */
+  size: number
+  bold: boolean
+  /** Its colour (red, green, blue 0-255, alpha 0-1), or null when it has none to compare. */
+  colour: [number, number, number, number] | null
+  /** 0 to 1, with everything it sits in. */
+  opacity: number
+  /** Something it sits in cuts part of it off. */
+  clipped: boolean
+  /** The numbers of the text boxes it sits inside. */
+  inside: number[]
+  /** Marked `data-decor`: decoration, not checked. */
+  decor: boolean
+  /** Which one it is among the texts with the same tag and words (from 0), as written. */
+  nth: number
+  /** The text it had before a hand edit retyped it; empty when it wasn't. */
+  was: string
+  /** A short name for it, like `h1.title`. */
+  tag: string
+}
+
+/** A scene the user pointed at in the editor, and what an agent hands back (decisions §111.6). */
+export interface VideoFix {
+  id: string
+  /** The saved video's id. */
+  video: string
+  title: string
+  /** Which scene, from 0, when it was asked. */
+  scene: number
+  /** The scene as it was when the user pointed at it. */
+  before: Scene
+  /** The moment pointed at, in seconds into the scene, and a stretch when one was marked. */
+  at: number
+  range: [number, number] | null
+  /** The part of the frame pointed at: left, top, width, height, each 0 to 1. */
+  box: [number, number, number, number] | null
+  /** What the user said is wrong. */
+  words: string
+  formats: VideoFormat[]
+  look: VideoLook
+  status: 'working' | 'proposed' | 'kept' | 'dropped'
+  /** The scene the agent hands back. */
+  proposal: Scene | null
+  /** The agent's line on what it changed. */
+  note: string
+  /** The chat it is being worked on in. */
+  task: string
+  createdAt: number
+}
 
 /** How much HTML one designed scene may hold, and all of a video's together. */
 export const MAX_PAGE_HTML = 60_000
@@ -813,7 +924,8 @@ export async function videoPainter(
       if (scene.kind === 'page' && shot) {
         const picture = await shot(index, t)
         const old = pagePicture?.picture
-        if (old && 'close' in old && typeof old.close === 'function') old.close()
+        // The same picture may be handed over again while a newer one is on its way.
+        if (old && old !== picture && 'close' in old && typeof old.close === 'function') old.close()
         pagePicture = picture ? { index, picture } : null
       }
     },

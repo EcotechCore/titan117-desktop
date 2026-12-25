@@ -35,6 +35,7 @@ import {
   SCENE_KINDS,
   VIDEO_FORMATS,
   buildJob,
+  cleanEdits,
   mix,
   textOn,
   timeScenes,
@@ -170,7 +171,16 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         const images = given.map((p) => line(p, 500))
         if (images.some((p) => !IMAGE_FILE.test(p)))
           fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
-        return { kind, html, images, heading: line(s.heading, 80), seconds, say }
+        const edits = cleanEdits(s.edits)
+        return {
+          kind,
+          html,
+          images,
+          heading: line(s.heading, 80),
+          seconds,
+          say,
+          ...(edits.length ? { edits } : {})
+        }
       }
       case 'quote': {
         const text = line(s.text, 260)
@@ -539,7 +549,8 @@ export function stageScenes(
       scenes.set(i, {
         html: scene.html,
         seconds,
-        images: scene.images.map((path) => images.get(path) ?? '')
+        images: scene.images.map((path) => images.get(path) ?? ''),
+        edits: scene.edits
       })
   })
   return scenes

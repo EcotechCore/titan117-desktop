@@ -778,6 +778,27 @@ function App(): React.JSX.Element {
     }
   }
 
+  /** A new task the user stays out of for now (the video editor's "fix this scene"): its id, or null. */
+  async function startQuiet(agent: string, words: string): Promise<string | null> {
+    const api = client.current
+    if (!api) return null
+    if (!model) {
+      dispatch({ type: 'view', view: { kind: 'models' } })
+      return null
+    }
+    try {
+      const { task: created } = await api.send<{ task: Task }>('POST', '/v1/tasks', {
+        text: words,
+        model,
+        agent
+      })
+      return created.id
+    } catch (error) {
+      fail(error)
+      return null
+    }
+  }
+
   /** A new task from another screen (the code builder), whatever task is open. */
   async function startNew(message: string, agent?: string): Promise<void> {
     const api = client.current
@@ -1523,7 +1544,10 @@ function App(): React.JSX.Element {
                 key={view.video}
                 client={api}
                 id={view.video}
+                changed={state.changed.marketing ?? 0}
                 onBack={() => dispatch({ type: 'view', view: { kind: 'marketing' } })}
+                onAsk={startQuiet}
+                onOpenTask={(task) => dispatch({ type: 'view', view: { kind: 'task', id: task } })}
                 onProblem={fail}
               />
             )}

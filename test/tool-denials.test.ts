@@ -1073,6 +1073,35 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(1)
   },
 
+  async video_fix_propose() {
+    const scene = { kind: 'title', heading: 'Fresh bread, every morning' }
+    const none = await bench({ noServices: true }).run({
+      name: 'video_fix_propose',
+      input: { fix: 'fix_0123456789', scene }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only hands a scene over for the user to look at: nobody is asked. What isn't a
+    // fix's id or a scene is sent back, and so is a fix the user never opened.
+    for (const input of [
+      { fix: 'the latest one', scene },
+      { fix: 'fix_0123456789', scene: { kind: 'explosion' } },
+      {
+        fix: 'fix_0123456789',
+        scene: { kind: 'page', html: '<img src="https://x.example/a.png">' }
+      }
+    ])
+      expect((await b.run({ name: 'video_fix_propose', input })).status).toBe('refused')
+    const unknown = await b.run({
+      name: 'video_fix_propose',
+      input: { fix: 'fix_0123456789', scene }
+    })
+    expect(unknown.status).not.toBe('done')
+    expect(unknown.output).toMatch(/no open fix/)
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async post_results() {
     const b = bench()
     const [post] = b.marketing.posts.save(

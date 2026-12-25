@@ -2221,9 +2221,21 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         for (const scene of project.scenes) {
           if (scene.kind === 'image') await resolveAllowed(policy(), scene.image)
           if (scene.kind === 'clip') await resolveAllowed(policy(), scene.video)
+          if (scene.kind === 'page')
+            for (const path of scene.images) await resolveAllowed(policy(), path)
         }
         return marketing.videos.save(project, 'you', id ?? undefined)
       },
+      /** One frame of a designed scene, for the editor's preview (decisions §111.6). */
+      frame: (input: unknown) =>
+        marketing.sceneFrame(input, async (path) => readFile(await resolveAllowed(policy(), path))),
+      /** The user points at a scene and says what is wrong; returns what to ask the Video maker. */
+      fixOpen: (input: unknown) =>
+        marketing.fixes.open(input, async (path) => readFile(await resolveAllowed(policy(), path))),
+      fixes: (id: string) => ({ fixes: marketing.fixes.list(id) }),
+      fixSet: (id: string, patch: { status?: unknown; task?: unknown }) => ({
+        fix: marketing.fixes.set(id, patch)
+      }),
       remove: (id: string) => marketing.videos.remove(id),
       /** A scene's picture or clip, or the logo, for the editor's preview. */
       async asset(path: string) {

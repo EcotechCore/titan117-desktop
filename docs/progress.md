@@ -33,6 +33,17 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · Phase 14: fix this scene in the editor, and hand edits (decisions §111, batch 2)
+
+- **Live preview:** a designed scene plays in the timeline editor. The engine draws its frames in one warm boxed browser (`scene-fix.ts`, `video-scene-frame`) and the editor shows them as pictures; the scene's code never runs in the app window.
+- **Fix this scene:** select a scene, point at a moment, a part of the frame or a stretch, write what should change, and "Ask the Video maker" starts a chat without leaving the editor (`video-fix-open`, `video-fix-set`, `video-fixes`). The agent hands a changed scene back with the new tool `video_fix_propose` (reads only); a designed scene must pass the check in every shape first.
+- **The user chooses:** the editor shows the old and the new scene playing side by side with the agent's note. "Use the changed scene" goes into the editor's undo history; nothing in the saved video changes before that.
+- **Hand edits:** on a designed scene, click a piece of text to retype, resize or drag it. Kept beside the scene, applied on every frame and in the made video, and kept when the agent rewrites the scene.
+- **Checks:** type check and lint clean; 2,205 unit tests pass (19 new in `test/video-fix.test.ts`, one new tool case); `pnpm eval:video-scenes` 16 of 16 in real Edge (hand edits on and off, about 40 ms a frame for the editor, a failing proposal refused and a passing one kept without touching the video).
+- **Tried in the running app (scratch data, no model, no credits):** a designed scene shown live, its heading retyped, enlarged and dragged, a part marked, the fix opened, a proposal written into the scratch data by hand, old and new side by side, and kept with Undo offered.
+- **Not verified:** the Video maker answering a fix with a real model (needs the owner's yes: it spends credits), Chrome and the Mac.
+- **Next:** batch 3, the Video maker's five steps with one approval.
+
 ### 25 Dec 2026 · Phase 14: designed scenes in the video engine, with a fixed clock and a check (decisions §111, batch 1)
 
 On the owner's "Start batch 1". No model was called and no credits were spent.

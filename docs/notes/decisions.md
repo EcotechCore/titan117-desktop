@@ -3243,6 +3243,17 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 - **Not in batch 1:** the editor shows a designed scene as a card with its name; its live preview, "fix this scene" and hand edits are batch 2. The faster capture is untried.
 - **Checks:** `test/video-scenes.test.ts`, `video_check` and `promo_video` in `test/tool-denials.test.ts`, and in the real browser `pnpm eval:video-scenes` (13 cases; no model, no network).
 
+**Batch 2 as built (25 Dec 2026, titan117-desktop):**
+
+- **Live in the editor:** a designed scene plays in the preview. The engine draws its frames in one warm boxed browser (closed after 45 seconds unused, three scenes open at most) and the editor shows them as pictures at half size, about 15 a second. A scene's own code never runs in the app's window.
+- **Pointing:** with a scene selected, the playhead gives the moment; dragging on the preview marks a part of the frame; "From here" and "To here" give a stretch. For a designed scene the engine reads what text is shown in the marked part.
+- **Asking:** "Ask the Video maker" starts a chat with the Video maker and the user stays in the editor. The message names the video, the scene, the moment, the part, what is shown there, the shapes, the scenes before and after, and holds the scene as data. It spends credits like any chat, and the form says so.
+- **Proposed, never applied:** the agent hands a changed scene back with `video_fix_propose` (reads only, asks no one). It changes nothing in the video: it is kept beside the fix. A designed scene must pass the check in every shape the video is made in, or it is sent back with the findings. This is the one new rule of batch 2: **an agent never changes a saved video's scene on its own; the user's choice in the editor is the approval.**
+- **Old and new side by side:** when a proposal is there (also when the app is opened later), the editor shows both scenes playing together at the moment the user pointed at, with what they asked and the agent's note. "Use the changed scene" puts it in the editor's history (Undo takes it back; Save makes the version); "Keep it as it is" drops it. A fix is kept seven days, thirty at most.
+- **Hand edits (§111.7):** paused on a designed scene, a click on a piece of text picks it: retype it, make it smaller or larger, drag it. The edits are kept beside the scene (thirty at most), named by the tag, the words as written and which one, and applied again on every frame and in the made video. They stay when the agent rewrites the scene; one whose text is gone does nothing.
+- **Not in batch 2:** layout scenes are still edited by their fields only (no dragging on the preview); hand edits cover text, not pictures or shapes; the agent's part has not run with a real model (it needs the owner's yes: it spends credits).
+- **Checks:** `test/video-fix.test.ts`, `video_fix_propose` in `test/tool-denials.test.ts`, three more cases in `pnpm eval:video-scenes` (16 now), and the editor tried by hand in the running app with a proposal written into scratch data.
+
 **Later, each a decision of its own:** a more natural voice (a service, so guardrails §11b first), music (tracks we may use, §87.9), posting and scheduling for the user (§62 has us never post), analytics of posts, reading competitors' reels, and a presenter (our own 2D avatars could do it).
 
 **To be confirmed:**

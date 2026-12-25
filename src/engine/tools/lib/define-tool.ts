@@ -161,6 +161,16 @@ export interface MarketingAccess {
     input: unknown,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/scene-check').SceneCheck>
+  /**
+   * Hand back the one scene a user asked to have fixed in the editor (decisions §111.6).
+   * It is checked and kept as a proposal; the user keeps it or not.
+   */
+  proposeFix(
+    fix: string,
+    scene: unknown,
+    note: unknown,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/scene-fix').VideoFix>
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }

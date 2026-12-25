@@ -54,6 +54,7 @@
 
 /* ---------- the screen ---------- */
 .vt-screen {
+  position: relative;
   flex: 1;
   min-height: 0;
   display: flex;
@@ -635,4 +636,133 @@
   .vt-state {
     display: none;
   }
+}
+
+/* ---------- fix this scene, and hand edits (decisions §111.6, §111.7) ---------- */
+.vt-canvas-box {
+  touch-action: none;
+  user-select: none;
+}
+.vt-mark {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 6px;
+}
+/* The part of the frame the user points at. */
+.vt-mark-part {
+  border: 2px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+/* The piece of text picked for a hand edit. */
+.vt-mark-text {
+  outline: 2px dashed var(--accent);
+  outline-offset: 3px;
+}
+.vt-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line-faint);
+}
+.vt-section > strong {
+  font-size: 13px;
+}
+.vt-fix-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.vt-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.vt-working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 16px 8px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 8%, var(--white));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, transparent);
+  font-size: 13px;
+}
+.vt-compare {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgb(20 24 32 / 0.38);
+}
+.vt-compare-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(980px, 100%);
+  max-height: 100%;
+  overflow: auto;
+  padding: 16px 18px 18px;
+  border-radius: 16px;
+  background: var(--white);
+  box-shadow:
+    0 0 0 1px var(--line-faint),
+    0 24px 60px -20px rgb(0 0 0 / 0.4);
+}
+.vt-compare-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vt-compare-ask {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.vt-compare-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+.vt-compare-side {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  min-width: 0;
+}
+.vt-compare-side figcaption {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+}
+.vt-compare-canvas {
+  width: 100%;
+  max-height: 46vh;
+  object-fit: contain;
+  border-radius: 10px;
+  background: var(--frame);
+}
+.vt-compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.vt-compare-bar input[type='range'] {
+  flex: 1;
+  accent-color: var(--accent);
+}
+.vt-compare-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
 }

@@ -685,6 +685,54 @@ export const videoCheck = defineTool<SceneCheckInput>({
   }
 })
 
+export const videoFixPropose = defineTool<{ fix: string; scene: unknown; note?: string }>({
+  name: 'video_fix_propose',
+  description: [
+    'Hand back the one scene the user asked you to fix in the video editor. Their message names the fix ("fix_…") and holds the scene as it is now.',
+    'Give the whole scene changed, in the same form as a promo_video scene, and "note": one line on what you changed. Change only what they asked for; keep its "seconds" and "say" unless they asked.',
+    'Nothing in the video changes: the user sees the old and the new side by side in the editor and keeps one. A designed scene is checked here in every shape the video is made in and refused with what to fix if it doesn’t pass. You can hand a better version back again while the user hasn’t chosen.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      fix: {
+        type: 'string',
+        description: 'The fix’s id from the user’s message, like fix_3fa9c1d2e4'
+      },
+      scene: { type: 'object', description: 'The scene, changed (one promo_video scene)' },
+      note: { type: 'string', description: 'One line on what you changed' }
+    },
+    required: ['fix', 'scene']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: () => 'Hand a changed video scene to the user to look at',
+  assess(input) {
+    // A scene that isn't one is sent back before a browser starts.
+    try {
+      if (!/^fix_[a-f0-9]{6,20}$/.test(String(input.fix ?? '')))
+        throw new Error('Give the fix’s id from the user’s message, like fix_3fa9c1d2e4.')
+      checkVideo({ scenes: [input.scene] })
+    } catch (error) {
+      return {
+        risk: 'read',
+        summary: 'Hand over a changed scene',
+        refuse: (error as Error).message
+      }
+    }
+    return { risk: 'read', summary: 'Hand a changed video scene to the user to look at' }
+  },
+  async run(input, ctx) {
+    const fix = await ctx.marketing.proposeFix(input.fix, input.scene, input.note, (path) =>
+      ctx.files.readBytes(path, 20_000_000)
+    )
+    return {
+      output: `Handed over. The user now sees scene ${fix.scene + 1} of “${fix.title}” as it was and as you changed it, side by side in the video editor, and chooses. Tell them in one or two lines what you changed; don’t call promo_video for this.`,
+      summary: `Proposed a change to scene ${fix.scene + 1} of ${fix.title.slice(0, 60)}`
+    }
+  }
+})
+
 export const postResults = defineTool<{ id: string; results: Record<string, unknown> }>({
   name: 'post_results',
   description:
@@ -909,6 +957,7 @@ export const marketingTools = [
   calendarExport,
   promoVideo,
   videoCheck,
+  videoFixPropose,
   postResults,
   campaignReportTool,
   adDrafts,
