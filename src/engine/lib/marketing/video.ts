@@ -36,8 +36,9 @@ import {
   VIDEO_FORMATS,
   buildJob,
   cleanEdits,
-  mix,
-  textOn,
+  lookColours,
+  styleOf,
+  styleVars,
   timeScenes,
   videoPainter,
   type PageJob,
@@ -216,6 +217,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     voiceover: value.voiceover === true,
     captions: value.captions !== false,
     look: {
+      style: styleOf(look.style ?? brand.style),
       primary: colour(look.primary, brand.primary, '#ff6347'),
       accent: colour(look.accent, brand.accent, '#1f2937'),
       font: line(look.font ?? brand.font, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
@@ -527,11 +529,8 @@ export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
 /** The brand's look as a designed scene's page gets it. */
 export function sceneLook(look: VideoLook, logo: string): SceneLook {
   return {
-    primary: look.primary,
-    onPrimary: textOn(look.primary),
-    accent: look.accent,
-    dark: mix(look.primary, '#0b0d12', 0.9),
-    light: mix(look.primary, '#f8f8f6', 0.96),
+    ...lookColours(look),
+    vars: styleVars(look.style),
     font: look.font,
     name: look.name,
     logo

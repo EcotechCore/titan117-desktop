@@ -171,6 +171,16 @@ export interface MarketingAccess {
     note: unknown,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/scene-fix').VideoFix>
+  /**
+   * Keep the script the user just approved in this chat (decisions §111.4); `folder` is where
+   * the video will be saved. Each line comes back with how long it takes to say.
+   */
+  approveScript(
+    input: unknown,
+    folder: string
+  ): Promise<import('../../lib/marketing/script').VideoScript>
+  /** A video was built from an approved script. */
+  scriptBuilt(id: string): void
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }
@@ -700,6 +710,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
       addonCard?: (key: string, summary: string | null) => string | null
       /** What a group of this many parts may spend together (decisions §109, batch 5). */
       groupBudgetUsd?: (parts: number) => number | null
+      /** A video script the user approved in this chat and that is still good (decisions §111.4). */
+      videoScript?: (id: string) => import('../../lib/marketing/script').VideoScript | null
     }
   ): Assessment
   run(input: Input, ctx: ToolContext): Promise<ToolResult>

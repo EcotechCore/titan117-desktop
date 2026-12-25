@@ -3254,6 +3254,17 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 - **Not in batch 2:** layout scenes are still edited by their fields only (no dragging on the preview); hand edits cover text, not pictures or shapes; the agent's part has not run with a real model (it needs the owner's yes: it spends credits).
 - **Checks:** `test/video-fix.test.ts`, `video_fix_propose` in `test/tool-denials.test.ts`, three more cases in `pnpm eval:video-scenes` (16 now), and the editor tried by hand in the running app with a proposal written into scratch data.
 
+**Batch 3 as built (25 Dec 2026, titan117-desktop):**
+
+- **The five steps** are the Video maker's instructions now: idea, script, voice, build, final.
+- **The script is the one approval (`video_script`).** The user reads the idea in a line, every line said with what its scene shows (the scene plan), the shapes, the look, and where the video is saved. It asks every time; "always allow" is not offered.
+- **This changes point 4:** once the script is approved, `promo_video` with that script builds and saves the video **without asking again**, where before the file write asked too. It holds only while the video is the one the user read: the same title, shapes, folder and voiceover, and each scene saying its line, in order. Anything else is refused and never asked silently; without a script `promo_video` asks as it always did. An approval is good in the chat it was given in, for 24 hours and six builds. How a scene looks is the agent's work and is not part of the approval.
+- **Voice:** on approval each line is read once by the laptop's voice and its length goes back to the agent, so scenes are as long as their words. With no voice the words are counted.
+- **Build, scenes checked at once:** `video_check` takes up to five scenes and every shape in one call and draws three at a time. Scenes are written by the one Video maker, not by separate agents each with a budget: that needs the group's budget (§109, batch 5) folded into the script's approval, which is not decided.
+- **Four looks of our own:** Clear, Bold, Calm, Lively. A look sets how deep the grounds go, the weight of headings in the layouts, and for designed scenes how things move, as CSS variables (`--move`, `--out`, `--stagger`, `--ease`, `--radius`, `--heading-weight`). Every look keeps to the motion rules (a move 0.3 to 0.6 s, leaving quicker than arriving, 60 to 120 ms apart), and a test holds them to it. The brand kit keeps one (`video_look`); a video can take another in the editor.
+- **Not in batch 3:** no run with a real model; the cost limit shown before a build (point 12) is not built, since a build is still one chat; the looks do not yet change the layouts' shapes or motion, only their grounds and heading weight.
+- **Checks:** `test/video-script.test.ts`, `video_script` and the approved build in `test/tool-denials.test.ts`, and one more case in `pnpm eval:video-scenes` (17 now: a designed scene by three looks, checked three at once).
+
 **Later, each a decision of its own:** a more natural voice (a service, so guardrails §11b first), music (tracks we may use, §87.9), posting and scheduling for the user (§62 has us never post), analytics of posts, reading competitors' reels, and a presenter (our own 2D avatars could do it).
 
 **To be confirmed:**

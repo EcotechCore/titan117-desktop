@@ -37,6 +37,8 @@ import {
   type VideoFormat
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
+import { LOOK_STYLES, VIDEO_STYLES, type LookStyle } from '../../shared/video'
+import { cleanScript, describeScript, scriptBrief, scriptMismatch } from '../lib/marketing/script'
 import { PermissionError } from '../lib/folders'
 import {
   GOOGLE,
@@ -210,6 +212,7 @@ interface BrandInput {
   primary?: string
   accent?: string
   heading_font?: string
+  video_look?: string
   logo?: string
 }
 
@@ -233,6 +236,10 @@ export const brandSave = defineTool<BrandInput>({
       primary: { type: 'string', description: 'The main colour, #rrggbb' },
       accent: { type: 'string', description: 'The second colour, #rrggbb' },
       heading_font: { type: 'string', description: 'The headings’ font, by name' },
+      video_look: {
+        type: 'string',
+        description: `The look its videos keep: ${LOOK_STYLES.join(', ')}`
+      },
       logo: { type: 'string', description: 'The logo file, inside the allowed folders' }
     },
     required: []
@@ -249,6 +256,7 @@ export const brandSave = defineTool<BrandInput>({
       input.primary ? `main colour ${input.primary}` : '',
       input.accent ? `second colour ${input.accent}` : '',
       input.heading_font ? `font ${String(input.heading_font).slice(0, 40)}` : '',
+      input.video_look ? `video look ${String(input.video_look).slice(0, 20)}` : '',
       input.logo ? `logo ${String(input.logo).slice(0, 80)}` : '',
       input.description ? 'what the company does' : '',
       input.audience ? 'its audience' : '',
@@ -266,6 +274,7 @@ export const brandSave = defineTool<BrandInput>({
       if (input[key] !== undefined) patch[key] = input[key]
     if (input.products !== undefined) patch.products = input.products
     if (input.heading_font !== undefined) patch.headingFont = input.heading_font
+    if (input.video_look !== undefined) patch.videoLook = input.video_look
     for (const key of ['primary', 'accent'] as const)
       if (input[key] !== undefined) {
         if (!/^#[0-9a-fA-F]{6}$/.test(String(input[key])))
@@ -515,6 +524,16 @@ export const calendarExport = defineTool<{ month?: string; folder?: string }>({
   }
 })
 
+/** A video's "look" by name becomes the look's style; the colours stay the brand kit's. */
+function withLook<T extends { look?: unknown }>(input: T): Omit<T, 'look'> & { look?: object } {
+  const { look, ...rest } = input
+  return typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
+    ? { ...rest, look: { style: look } }
+    : typeof look === 'object' && look !== null
+      ? { ...rest, look }
+      : rest
+}
+
 interface VideoInput {
   title: string
   scenes: unknown[]
@@ -522,6 +541,9 @@ interface VideoInput {
   voiceover?: boolean
   captions?: boolean
   folder?: string
+  /** The approved script this video is built from (video_script). */
+  script?: string
+  look?: string
 }
 
 const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
@@ -533,8 +555,67 @@ const PAGE_RULES = [
   'How to write a designed scene: one page of HTML with its own <style> and, if needed, <script>, filling the frame (the body is the frame; size things in vmin, vw and vh so every shape works).',
   'It can load nothing: no web fonts, CDN scripts or picture addresses. Pictures are given in "images" and used as <img src="{{image:0}}">; the logo is {{logo}}; the brand is in CSS as var(--primary), var(--on-primary), var(--accent), var(--dark), var(--light) and var(--font).',
   'Time: the scene runs on a fixed clock, so every moment must draw the same picture each time. Move things with CSS @keyframes animations that start with the scene (use animation-delay for what arrives later, animation-fill-mode: both), or set everything from t in scene.frame = (t) => {…} (t in seconds; scene.seconds, scene.width, scene.height, scene.images are there). Keep no state between frames; CSS transitions are skipped.',
-  'Design: one idea and one main move a scene; the main thing fills at least 40% of the frame; text at least 28 px at 1080p and on screen long enough to read (half a second plus 0.3 s a word); moves last 0.3 to 0.6 s. Text bled off the frame on purpose is marked data-decor. Leave the bottom fifth clear when the scene has a "say": captions go there.'
+  'Design: one idea and one main move a scene; the main thing fills at least 40% of the frame; text at least 28 px at 1080p and on screen long enough to read (half a second plus 0.3 s a word); moves last 0.3 to 0.6 s, what leaves is quicker than what arrives, and things that arrive one after another are 60 to 120 ms apart. The look gives these as var(--move), var(--out), var(--stagger), var(--ease), var(--radius) and var(--heading-weight): use them, so every scene of a video moves the same way. Show real screens of the product only, never a made-up one. Text bled off the frame on purpose is marked data-decor. Leave the bottom fifth clear when the scene has a "say": captions go there.'
 ].join(' ')
+
+const LOOK_LIST = LOOK_STYLES.map((s) => `"${s}" (${VIDEO_STYLES[s].about})`).join(', ')
+
+interface ScriptInput {
+  title: string
+  idea: string
+  lines: unknown[]
+  formats?: unknown[]
+  look?: string
+  voiceover?: boolean
+  folder?: string
+}
+
+export const videoScript = defineTool<ScriptInput>({
+  name: 'video_script',
+  description: [
+    'Show the user the script of a promo video and ask for their go-ahead: the one approval a video needs. Call it once the idea is clear and before writing any scene.',
+    '"idea": the video in one line (who it is for and the one thing it says). "lines": one a scene, in order, each {"say": what is said aloud and shown as captions, one or two short sentences, "shows": what the scene shows while it is said, in a few words (a screenshot by its path, three points, a number counting up…)}. The first line is the hook: the benefit in the customer’s words. The last is one call to action.',
+    `"formats": where it will be posted, one or more of ${FORMAT_LIST}. "look": ${LOOK_LIST}; leave it out to use the brand kit's. "voiceover" is on unless false.`,
+    'When the user approves, you get each line’s length (measured with this laptop’s voice) and the look’s rules, and promo_video then builds that script without asking again. Use only what the site and the user said: never invent numbers, customers or quotes.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      title: { type: 'string', description: 'The video’s name (also its file name)' },
+      idea: { type: 'string', description: 'The video in one line' },
+      lines: { type: 'array', description: 'One {"say","shows"} a scene, in order' },
+      formats: { type: 'array', description: 'The shapes to make (default ["landscape"])' },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
+      voiceover: { type: 'boolean', description: 'Read each line aloud (default true)' },
+      folder: { type: 'string', description: 'Where the video will be saved (default videos)' }
+    },
+    required: ['title', 'idea', 'lines']
+  },
+  risk: 'write',
+  permissions: { marketing: 'write' },
+  describe: (input) => `Approve the script of "${String(input.title ?? '').slice(0, 80)}"`,
+  assess(input) {
+    // A script that isn't one is sent back before the user is asked.
+    try {
+      const script = cleanScript(input)
+      return {
+        risk: 'write',
+        // Every script is read by the user: no "always allow" for this one.
+        alwaysAsks: true,
+        summary: describeScript(script, folderOf(input.folder, 'videos')).slice(0, 4000)
+      }
+    } catch (error) {
+      return { risk: 'write', summary: 'Approve a video script', refuse: (error as Error).message }
+    }
+  },
+  async run(input, ctx) {
+    const script = await ctx.marketing.approveScript(input, folderOf(input.folder, 'videos'))
+    return {
+      output: scriptBrief(script),
+      summary: `The script of ${script.title.slice(0, 60)} was approved (${script.lines.length} lines)`
+    }
+  }
+})
 
 export const promoVideo = defineTool<VideoInput>({
   name: 'promo_video',
@@ -544,6 +625,7 @@ export const promoVideo = defineTool<VideoInput>({
     `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PAGE_RULES}`,
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud by the system voice when "voiceover" is true, also shown as captions. A scene lasts as long as its voice needs.',
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
+    'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and each scene’s "say" is the script’s line, in order. "look": one of the four looks for this video (default: the brand kit’s).',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
   ].join(' '),
   params: {
@@ -554,22 +636,51 @@ export const promoVideo = defineTool<VideoInput>({
       formats: { type: 'array', description: 'The shapes to make (default ["landscape"])' },
       voiceover: { type: 'boolean', description: 'Read each scene’s "say" aloud' },
       captions: { type: 'boolean', description: 'Show what is said as captions (default true)' },
-      folder: { type: 'string', description: 'Where to save (default videos)' }
+      folder: { type: 'string', description: 'Where to save (default videos)' },
+      script: { type: 'string', description: 'The approved script’s id, like script_3fa9c1d2e4' },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' }
     },
     required: ['title', 'scenes']
   },
   risk: 'write',
   permissions: { marketing: 'write', folders: 'write' },
   describe: (input) => `Make the promo video "${String(input.title ?? '').slice(0, 80)}"`,
-  assess(input) {
+  assess(input, ctx) {
     const scenes = Array.isArray(input.scenes) ? input.scenes.length : 0
     const formats =
       Array.isArray(input.formats) && input.formats.length ? input.formats : ['landscape']
     // A video that isn't one is sent back before the user is asked.
     try {
-      for (const format of formats) checkVideo({ ...input, format })
+      for (const format of formats) checkVideo({ ...withLook(input), format })
     } catch (error) {
       return { risk: 'write', summary: 'Make a promo video', refuse: (error as Error).message }
+    }
+    // Built from the script the user approved in this chat: that was the asking (decisions §111.4).
+    if (input.script !== undefined) {
+      const script = ctx.videoScript?.(String(input.script)) ?? null
+      const why = script
+        ? scriptMismatch(
+            script,
+            {
+              title: input.title,
+              formats: formats.map(String),
+              folder: folderOf(input.folder, 'videos'),
+              voiceover: input.voiceover,
+              scenes: input.scenes
+            },
+            Date.now()
+          )
+        : 'there is no approved script with that id in this chat'
+      if (why)
+        return {
+          risk: 'write',
+          summary: 'Make a promo video',
+          refuse: `This isn’t the video the user approved: ${why}. Build it as approved, or show the changed script with video_script (or leave "script" out to ask for this video as it is).`
+        }
+      return {
+        risk: 'read',
+        summary: `Build the approved script "${script!.title.slice(0, 80)}": ${scenes} scene(s), ${formats.map(String).join(', ')}, saved in ${script!.folder}`
+      }
     }
     return {
       risk: 'write',
@@ -586,7 +697,7 @@ export const promoVideo = defineTool<VideoInput>({
     ].slice(0, 3)
     const folder = folderOf(input.folder, 'videos')
     // Every format is checked before the first is drawn.
-    const specs = formats.map((format) => ctx.marketing.checkVideo({ ...input, format }))
+    const specs = formats.map((format) => ctx.marketing.checkVideo({ ...withLook(input), format }))
     // A designed scene must pass its check in every shape it is made in (decisions §111.5).
     const failed: string[] = []
     for (const spec of specs)
@@ -615,7 +726,8 @@ export const promoVideo = defineTool<VideoInput>({
       )
     }
     // Its scenes are kept too, so the user can change it in the timeline editor.
-    const saved = ctx.marketing.saveVideo({ ...input, formats, folder })
+    const saved = ctx.marketing.saveVideo({ ...withLook(input), formats, folder })
+    if (input.script !== undefined) ctx.marketing.scriptBuilt(String(input.script))
     return {
       output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
       summary: `Made the promo video ${slug(String(input.title), 'promo')} (${formats.join(', ')})`
@@ -624,62 +736,152 @@ export const promoVideo = defineTool<VideoInput>({
 })
 
 interface SceneCheckInput {
-  html: string
+  html?: string
   images?: unknown[]
   seconds?: number
   format?: string
+  /** Several scenes checked together, each {"html","images","seconds","name"}. */
+  scenes?: unknown[]
+  formats?: unknown[]
+  look?: string
+}
+
+/** How many scenes one check takes, and how many are drawn at the same time. */
+export const MAX_CHECK_SCENES = 5
+const CHECKS_AT_ONCE = 3
+
+interface CheckJob {
+  name: string
+  format: string
+  scene: Record<string, unknown>
+}
+
+/** Every scene in every shape asked for, as one list of checks. */
+function checkJobs(input: SceneCheckInput): CheckJob[] {
+  const many = Array.isArray(input.scenes) && input.scenes.length > 0
+  const scenes = many
+    ? (input.scenes as unknown[]).map((s) => (s ?? {}) as Record<string, unknown>)
+    : [{ html: input.html, images: input.images, seconds: input.seconds }]
+  if (scenes.length > MAX_CHECK_SCENES)
+    throw new Error(
+      `One check takes up to ${MAX_CHECK_SCENES} scenes; this has ${scenes.length}. Check the rest in a second call.`
+    )
+  const formats = [
+    ...new Set(
+      (Array.isArray(input.formats) && input.formats.length
+        ? input.formats
+        : [input.format ?? 'landscape']
+      ).map(String)
+    )
+  ]
+  if (formats.length > 3) throw new Error('There are three shapes: landscape, portrait, square.')
+  return scenes.flatMap((scene, i) =>
+    formats.map((format) => ({
+      name:
+        (typeof scene.name === 'string' && scene.name.replace(/\s+/g, ' ').trim().slice(0, 60)) ||
+        (many ? `Scene ${i + 1}` : 'The scene'),
+      format,
+      scene: { html: scene.html, images: scene.images, seconds: scene.seconds }
+    }))
+  )
 }
 
 export const videoCheck = defineTool<SceneCheckInput>({
   name: 'video_check',
   description: [
-    'Check one designed scene of a promo video before it goes into promo_video: it is drawn on this laptop at five moments (free, no AI model) and you get what is wrong and the five frames side by side to look at.',
+    'Check designed scenes of a promo video before they go into promo_video: each is drawn on this laptop at five moments (free, no AI model) and you get what is wrong and the five frames side by side to look at.',
+    `One scene: "html" (with "images", "seconds", "format"). Several at once, which is quicker: "scenes": up to ${MAX_CHECK_SCENES} of {"name","html","images","seconds"} and "formats": every shape the video is made in; they are drawn at the same time.`,
     'It finds: text cut off or running off the frame, text on top of other text, text that can’t be read against what is behind it, text under 28 px, text shown too briefly to read, an empty frame, nothing moving, a script that throws, anything loaded from the network, and a moment that draws differently the second time.',
-    `Fix everything marked "fix" and check again; "advice" is yours to weigh. Check each shape the video will be made in ("format": ${FORMAT_LIST}). ${PAGE_RULES}`
+    `Fix everything marked "fix" and check again (only the scenes that failed); "advice" is yours to weigh. Shapes: ${FORMAT_LIST}. "look": the video's look if it isn't the brand kit's. ${PAGE_RULES}`
   ].join(' '),
   params: {
     type: 'object',
     properties: {
-      html: { type: 'string', description: 'The scene’s HTML, CSS and script' },
+      html: { type: 'string', description: 'One scene’s HTML, CSS and script' },
       images: {
         type: 'array',
         description: 'Pictures in the allowed folders, used as {{image:0}}, {{image:1}}…'
       },
       seconds: { type: 'number', description: 'How long the scene lasts (2-30, default 5)' },
-      format: { type: 'string', description: 'The shape to check it in (default landscape)' }
+      format: { type: 'string', description: 'The shape to check it in (default landscape)' },
+      scenes: {
+        type: 'array',
+        description: 'Several scenes at once, each {"name","html","images","seconds"}'
+      },
+      formats: { type: 'array', description: 'The shapes to check them in' },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' }
     },
-    required: ['html']
+    required: []
   },
   risk: 'read',
   permissions: { marketing: 'read', folders: 'read' },
-  describe: () => 'Check a designed video scene',
+  describe: () => 'Check designed video scenes',
   assess(input) {
-    // A scene that isn't one is sent back before a browser starts.
+    // Scenes that aren't scenes are sent back before a browser starts.
     try {
-      checkVideo({ format: input.format, scenes: [{ ...input, kind: 'page' }] })
+      const jobs = checkJobs(input)
+      for (const job of jobs)
+        checkVideo({ format: job.format, scenes: [{ ...job.scene, kind: 'page' }] })
+      const scenes = new Set(jobs.map((j) => j.name)).size
+      return {
+        risk: 'read',
+        summary:
+          scenes > 1 ? `Check ${scenes} designed video scenes` : 'Check a designed video scene'
+      }
     } catch (error) {
       return { risk: 'read', summary: 'Check a designed scene', refuse: (error as Error).message }
     }
-    return { risk: 'read', summary: 'Check a designed video scene' }
   },
   async run(input, ctx) {
-    const check = await ctx.marketing.checkScene(input, (path) =>
-      ctx.files.readBytes(path, 20_000_000)
-    )
+    const jobs = checkJobs(input)
+    const look =
+      typeof input.look === 'string' && LOOK_STYLES.includes(input.look as LookStyle)
+        ? { style: input.look }
+        : undefined
+    const checks = new Array<Awaited<ReturnType<typeof ctx.marketing.checkScene>>>(jobs.length)
+    let next = 0
+    const worker = async (): Promise<void> => {
+      for (let i = next++; i < jobs.length; i = next++)
+        checks[i] = await ctx.marketing.checkScene(
+          { ...jobs[i].scene, format: jobs[i].format, look },
+          (path) => ctx.files.readBytes(path, 20_000_000)
+        )
+    }
+    await Promise.all(Array.from({ length: Math.min(CHECKS_AT_ONCE, jobs.length) }, worker))
+    const single = jobs.length === 1
+    const failed = checks.filter((c) => !c.ok).length
+    // Every frame sheet when there are few; with many, the ones that need fixing first.
+    const order = jobs
+      .map((_, i) => i)
+      .sort((a, b) => Number(checks[a].ok) - Number(checks[b].ok))
+      .filter((i) => checks[i].sheet)
+      .slice(0, 6)
+      .sort((a, b) => a - b)
     return {
-      output: `${describeCheck(check)}${check.sheet ? `\nThe picture shows the scene at ${check.moments.map((t) => `${t.toFixed(1)} s`).join(', ')}, left to right. Look at it: the check can’t judge whether the scene looks good.` : ''}`,
-      summary: check.ok
-        ? 'Checked a designed scene: passed'
-        : `Checked a designed scene: ${check.findings.filter((f) => f.level === 'error').length} to fix`,
-      pictures: check.sheet
-        ? [
-            {
-              mime: 'image/jpeg',
-              width: check.sheet.width,
-              height: check.sheet.height,
-              data: check.sheet.jpeg
-            }
-          ]
+      output: [
+        ...jobs.map((job, i) =>
+          describeCheck(checks[i], single ? undefined : `${job.name} (${job.format})`)
+        ),
+        order.length
+          ? single
+            ? `The picture shows the scene at ${checks[0].moments.map((t) => `${t.toFixed(1)} s`).join(', ')}, left to right. Look at it: the check can’t judge whether the scene looks good.`
+            : `The pictures, in order: ${order.map((i) => `${jobs[i].name} (${jobs[i].format})`).join('; ')}. Each shows five moments left to right. Look at them: the check can’t judge whether a scene looks good.`
+          : ''
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      summary: single
+        ? checks[0].ok
+          ? 'Checked a designed scene: passed'
+          : `Checked a designed scene: ${checks[0].findings.filter((f) => f.level === 'error').length} to fix`
+        : `Checked ${jobs.length} designed scenes: ${failed ? `${failed} to fix` : 'all passed'}`,
+      pictures: order.length
+        ? order.map((i) => ({
+            mime: 'image/jpeg',
+            width: checks[i].sheet!.width,
+            height: checks[i].sheet!.height,
+            data: checks[i].sheet!.jpeg
+          }))
         : undefined
     }
   }
@@ -948,6 +1150,7 @@ export const siteVisits = defineTool<{ site: string; days?: number }>({
 })
 
 export const marketingTools = [
+  videoScript,
   brandGet,
   brandFromSite,
   brandSave,

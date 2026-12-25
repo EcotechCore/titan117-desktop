@@ -185,7 +185,114 @@ export const MAX_PAGE_HTML = 60_000
 export const MAX_PAGES_HTML = 400_000
 export const MAX_PAGE_IMAGES = 6
 
+/**
+ * The four looks (decisions §111.9), drawn by us: a brand keeps one. A look is
+ * how deep the colours go, how heavy the headings are, and how things move.
+ */
+export type LookStyle = 'clear' | 'bold' | 'calm' | 'lively'
+
+export interface LookRules {
+  label: string
+  /** One line for the user. */
+  about: string
+  /** How far the dark and the light backgrounds go from the brand's colour (0 to 1). */
+  dark: number
+  light: number
+  /** The weight of headings. */
+  heading: number
+  /** How a thing arrives: seconds and the curve; how it leaves; the gap between things arriving. */
+  move: number
+  out: number
+  stagger: number
+  ease: string
+  /** Corners, in vmin. */
+  radius: number
+  /** For the agent that writes designed scenes, in a sentence or two. */
+  rules: string
+}
+
+export const VIDEO_STYLES: Record<LookStyle, LookRules> = {
+  clear: {
+    label: 'Clear',
+    about: 'Plenty of room, steady moves. Fits most products.',
+    dark: 0.9,
+    light: 0.96,
+    heading: 700,
+    move: 0.45,
+    out: 0.3,
+    stagger: 0.09,
+    ease: 'cubic-bezier(.2,.7,.2,1)',
+    radius: 1.6,
+    rules:
+      'Clear: one thing in the middle with room around it, sentence case, things rise a little as they fade in. Nothing bounces.'
+  },
+  bold: {
+    label: 'Bold',
+    about: 'Big heavy type, quick cuts. For launches and offers.',
+    dark: 0.82,
+    light: 0.94,
+    heading: 900,
+    move: 0.3,
+    out: 0.2,
+    stagger: 0.06,
+    ease: 'cubic-bezier(.16,1,.3,1)',
+    radius: 0.4,
+    rules:
+      'Bold: very large heavy headings of a few words that fill the width, blocks of the brand colour, things snap in from the side. Square corners.'
+  },
+  calm: {
+    label: 'Calm',
+    about: 'Light type, slow fades. For services and trust.',
+    dark: 0.94,
+    light: 0.98,
+    heading: 500,
+    move: 0.6,
+    out: 0.4,
+    stagger: 0.12,
+    ease: 'cubic-bezier(.4,0,.2,1)',
+    radius: 0,
+    rules:
+      'Calm: lighter headings, thin lines, wide margins, things fade in place without moving far. One accent colour, used once a scene.'
+  },
+  lively: {
+    label: 'Lively',
+    about: 'Round shapes, a little bounce. For apps and consumer brands.',
+    dark: 0.86,
+    light: 0.95,
+    heading: 800,
+    move: 0.4,
+    out: 0.25,
+    stagger: 0.07,
+    ease: 'cubic-bezier(.34,1.56,.64,1)',
+    radius: 3,
+    rules:
+      'Lively: round cards and pills, things pop in with a small overshoot, the accent colour on shapes behind the text. Still one main move a scene.'
+  }
+}
+
+export const LOOK_STYLES = Object.keys(VIDEO_STYLES) as LookStyle[]
+
+/** A look by its name; anything else is the first one. */
+export function styleOf(value: unknown): LookStyle {
+  return LOOK_STYLES.includes(value as LookStyle) ? (value as LookStyle) : 'clear'
+}
+
+/** The look's rules as CSS variables for a designed scene. */
+export function styleVars(style: LookStyle | undefined): Record<string, string> {
+  const s = VIDEO_STYLES[styleOf(style)]
+  return {
+    '--move': `${s.move}s`,
+    '--out': `${s.out}s`,
+    '--stagger': `${s.stagger}s`,
+    '--ease': s.ease,
+    '--radius': `${s.radius}vmin`,
+    '--heading-weight': String(s.heading)
+  }
+}
+
 export interface VideoLook {
+  /** Which of the four looks; the first when not given. */
+  style?: LookStyle
   /** `#rrggbb`. */
   primary: string
   accent: string
@@ -316,6 +423,24 @@ export function textOn(hex: string): string {
 }
 
 /** A colour moved towards another: `amount` 0 keeps it, 1 gives the other. */
+/** A look's colours as every scene gets them: the brand's two, and a dark and a light ground. */
+export function lookColours(look: VideoLook): {
+  primary: string
+  onPrimary: string
+  dark: string
+  light: string
+  accent: string
+} {
+  const style = VIDEO_STYLES[styleOf(look.style)]
+  return {
+    primary: look.primary,
+    onPrimary: textOn(look.primary),
+    dark: mix(look.primary, '#0b0d12', style.dark),
+    light: mix(look.primary, '#f8f8f6', style.light),
+    accent: look.accent
+  }
+}
+
 export function mix(hex: string, other: string, amount: number): string {
   const a = rgb(hex)
   const b = rgb(other)
@@ -360,6 +485,8 @@ export interface PageJob {
   logo: string
   name: string
   font: string
+  /** The weight of headings, from the look (700 when not given). */
+  headingWeight?: number
   colours: { primary: string; onPrimary: string; dark: string; light: string; accent: string }
   /** 16-bit mono samples as base64, or empty for a silent video. */
   audio: string
@@ -418,13 +545,8 @@ export function buildJob(
     logo: media.logo,
     name: spec.look.name,
     font: spec.look.font,
-    colours: {
-      primary: spec.look.primary,
-      onPrimary: textOn(spec.look.primary),
-      dark: mix(spec.look.primary, '#0b0d12', 0.9),
-      light: mix(spec.look.primary, '#f8f8f6', 0.96),
-      accent: spec.look.accent
-    },
+    headingWeight: VIDEO_STYLES[styleOf(spec.look.style)].heading,
+    colours: lookColours(spec.look),
     audio: media.audio,
     audioRate: AUDIO_RATE
   }
@@ -460,7 +582,9 @@ export async function videoPainter(
   canvas.height = H
   const ctx = canvas.getContext('2d', { alpha: false })!
   const family = `${job.font ? `"${job.font}", ` : ''}"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`
-  const font = (size: number, weight: number): string => `${weight} ${Math.round(size)}px ${family}`
+  // Headings take the look's weight; small print and captions keep their own.
+  const font = (size: number, weight: number): string =>
+    `${weight >= 700 ? (job.headingWeight ?? weight) : weight} ${Math.round(size)}px ${family}`
   const clamp = (x: number): number => Math.max(0, Math.min(1, x))
   const ease = (x: number): number => 1 - Math.pow(1 - clamp(x), 3)
 

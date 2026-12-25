@@ -167,6 +167,8 @@ export interface SceneLook {
   accent: string
   dark: string
   light: string
+  /** The look's own CSS variables (how things move, corners, heading weight); ours, never a model's. */
+  vars?: Record<string, string>
   /** A font's name, or empty for the system's. */
   font: string
   name: string
@@ -231,7 +233,12 @@ export function sceneDocument(html: string, info: SceneInfo): string {
     .replace(/\{\{\s*logo\s*\}\}/g, look.logo)
   return [
     '<!doctype html><html><head><meta charset="utf-8"><title>Scene</title><style>',
-    `:root{--primary:${cssText(look.primary)};--on-primary:${cssText(look.onPrimary)};--accent:${cssText(look.accent)};--dark:${cssText(look.dark)};--light:${cssText(look.light)};--font:${font}}`,
+    `:root{--primary:${cssText(look.primary)};--on-primary:${cssText(look.onPrimary)};--accent:${cssText(look.accent)};--dark:${cssText(look.dark)};--light:${cssText(look.light)};--font:${font}${Object.entries(
+      look.vars ?? {}
+    )
+      .filter(([name]) => /^--[a-z-]+$/.test(name))
+      .map(([name, value]) => `;${name}:${cssText(value)}`)
+      .join('')}}`,
     '*,*::before,*::after{box-sizing:border-box}',
     'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:#fff;font-family:var(--font)}',
     '</style></head><body>',

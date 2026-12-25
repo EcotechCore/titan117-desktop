@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · Phase 14: the Video maker's five steps with one approval, and four looks (decisions §111, batch 3)
+
+- **One approval:** the new tool `video_script` shows the user the idea, each line with what its scene shows, the shapes, the look and where it is saved. Once approved, `promo_video` with that script builds without asking again, only while the video says exactly those lines in those shapes and that folder (`script.ts`); anything else is refused, and without a script it asks as before. Good in that chat, for 24 hours and six builds.
+- **Voice step:** on approval each line is measured with the laptop's voice and the lengths go back to the agent.
+- **Build:** `video_check` checks up to five scenes in every shape in one call, three drawn at a time.
+- **Four looks:** Clear, Bold, Calm, Lively (`VIDEO_STYLES`): grounds and heading weight for the layouts, motion variables for designed scenes. The brand kit keeps one (`video_look`); the editor has a Look control for each video.
+- **The Video maker's instructions** are the five steps now: idea, script, voice, build, final.
+- **Checks:** type check and lint clean; 2,220 unit tests pass (14 new in `test/video-script.test.ts`, one new tool case); `pnpm eval:video-scenes` 17 of 17 in real Edge.
+- **Not verified:** the Video maker following the five steps with a real model (needs the owner's yes: it spends credits); the Look control was not opened in the running app.
+- **Not built:** scenes written by several agents at once, and a cost limit shown before a build.
+- **Next:** batch 4, captions timed to each word.
+
 ### 25 Dec 2026 · Phase 14: fix this scene in the editor, and hand edits (decisions §111, batch 2)
 
 - **Live preview:** a designed scene plays in the timeline editor. The engine draws its frames in one warm boxed browser (`scene-fix.ts`, `video-scene-frame`) and the editor shows them as pictures; the scene's code never runs in the app window.

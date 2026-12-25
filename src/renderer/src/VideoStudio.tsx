@@ -10,9 +10,12 @@ import type { EngineClient } from './engine'
 import {
   AUDIO_RATE,
   FPS,
+  LOOK_STYLES,
   MAX_SCENES,
   VIDEO_FORMATS,
+  VIDEO_STYLES,
   buildJob,
+  styleOf,
   timeScenes,
   videoPainter,
   type Scene,
@@ -1485,6 +1488,23 @@ export function VideoStudio({
                     </span>
                   </label>
                 ))}
+              </div>
+              <div className="vt-field">
+                <span>Look</span>
+                <div className="vt-seg vt-looks" role="group" aria-label="The video’s look">
+                  {LOOK_STYLES.map((style) => (
+                    <button
+                      key={style}
+                      className={`seg${styleOf(project.look.style) === style ? ' on' : ''}`}
+                      aria-pressed={styleOf(project.look.style) === style}
+                      title={VIDEO_STYLES[style].about}
+                      onClick={() => change({ ...project, look: { ...project.look, style } })}
+                    >
+                      {VIDEO_STYLES[style].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">{VIDEO_STYLES[styleOf(project.look.style)].about}</span>
               </div>
               <label className="vt-check">
                 <input

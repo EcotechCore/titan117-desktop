@@ -8,6 +8,7 @@
  * announced once. One that came due while the laptop was off is announced
  * when the app opens again, unless its day passed long ago.
  */
+import { cleanScript, pruneScripts, sayingSeconds, scriptId, type VideoScript } from './script'
 import { basename, extname } from 'node:path'
 
 import { getMeta, setMeta, type Db } from '../db'
@@ -119,6 +120,15 @@ export interface MarketingService {
    * from a page kept open while the editor is looking at it.
    */
   sceneFrame(input: unknown, load: (path: string) => Promise<Buffer>): Promise<SceneFrame>
+  /** The Video maker's script, approved once by the user (decisions §111.4). */
+  scripts: {
+    /** Keep a script the user just approved in a chat, with how long each line takes to say. */
+    approve(input: unknown, task: string, folder: string): Promise<VideoScript>
+    /** An approved script that is still good in that chat, or null. */
+    get(id: string, task: string): VideoScript | null
+    /** A video was built from it. */
+    built(id: string): void
+  }
   /** "Fix this scene": the user points, an agent proposes, the user keeps it or not. */
   fixes: {
     /** Record what the user pointed at; returns it with the words to give the Video maker. */
@@ -226,6 +236,7 @@ export function createMarketing(deps: {
     const brand = getBrand()
     return brand
       ? {
+          style: brand.videoLook,
           primary: brand.primary,
           accent: brand.accent,
           font: brand.headingFont,
@@ -293,6 +304,8 @@ export function createMarketing(deps: {
 
   const preview = createScenePreview({ launch: deps.launch })
   const now = deps.now ?? Date.now
+  const readScripts = (): VideoScript[] =>
+    pruneScripts(getMeta<VideoScript[]>(db, 'videoScripts', []), now())
   const readFixes = (): VideoFix[] => pruneFixes(getMeta<VideoFix[]>(db, 'videoFixes', []), now())
   const writeFixes = (fixes: VideoFix[]): void => {
     setMeta(db, 'videoFixes', pruneFixes(fixes, now()))
@@ -430,6 +443,48 @@ export function createMarketing(deps: {
         scale,
         text: value.text === true
       })
+    },
+
+    scripts: {
+      async approve(input, task, folder) {
+        const draft = cleanScript(input, getBrand()?.videoLook)
+        // The voice step: each line is read once, so every scene is as long as its words.
+        let measured = draft.voiceover && !!deps.speech
+        const seconds: number[] = []
+        for (const line of draft.lines) {
+          let took: number | null = null
+          if (measured)
+            try {
+              took = (await speak(line.say)).length / AUDIO_RATE
+            } catch {
+              // A voice that fails once is not asked again; the words are counted instead.
+              measured = false
+            }
+          seconds.push(Math.max(2, Math.round((took ?? sayingSeconds(line.say)) * 10) / 10))
+        }
+        const script: VideoScript = {
+          ...draft,
+          id: scriptId(),
+          task,
+          folder,
+          seconds: measured ? seconds : draft.lines.map((l) => Math.max(2, sayingSeconds(l.say))),
+          measured,
+          approvedAt: now(),
+          builds: 0
+        }
+        setMeta(db, 'videoScripts', pruneScripts([script, ...readScripts()], now()))
+        return script
+      },
+      get(id, task) {
+        return readScripts().find((s) => s.id === id && s.task === task) ?? null
+      },
+      built(id) {
+        setMeta(
+          db,
+          'videoScripts',
+          readScripts().map((s) => (s.id === id ? { ...s, builds: s.builds + 1 } : s))
+        )
+      }
     },
 
     fixes: {

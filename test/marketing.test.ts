@@ -333,6 +333,7 @@ describe('the promo video’s script', () => {
     expect(spec.scenes[2]).toMatchObject({ kind: 'image', frame: 'browser' })
     // A look that isn't a colour falls back to the brand's.
     expect(spec.look).toEqual({
+      style: 'clear',
       primary: '#0f766e',
       accent: '#f59e0b',
       font: 'Inter',

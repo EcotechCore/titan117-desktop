@@ -1039,6 +1039,82 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async video_script() {
+    const lines = [
+      { say: 'Fresh bread, every morning.', shows: 'the shop front' },
+      { say: 'Order by six, collect at eight.', shows: 'three points' }
+    ]
+    const script = {
+      title: 'Northwind',
+      idea: 'For the neighbourhood: bread baked today.',
+      lines,
+      voiceover: false
+    }
+    // Without the marketing service an approved script has nowhere to be kept.
+    const none = await bench({ noServices: true }).run(
+      { name: 'video_script', input: script },
+      'approve'
+    )
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // A script that isn't one is sent back before the user is asked.
+    for (const input of [
+      { ...script, idea: '' },
+      { ...script, lines: [lines[0]] },
+      { ...script, lines: [lines[0], { say: 'No picture for this one.' }] },
+      { ...script, formats: ['cinema'] },
+      { ...script, look: 'neon' }
+    ])
+      expect((await b.run({ name: 'video_script', input })).status).toBe('refused')
+    expect(b.asked()).toBe(0)
+    // Denied: nothing is approved, so nothing can be built from it.
+    const denied = await b.run({ name: 'video_script', input: script }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.asked()).toBe(1)
+    const scenes = [
+      { kind: 'title', heading: 'Fresh bread', say: lines[0].say },
+      { kind: 'points', points: ['Order', 'Bake', 'Collect'], say: lines[1].say }
+    ]
+    const video = { title: 'Northwind', scenes, voiceover: false }
+    const made = await b.run({
+      name: 'promo_video',
+      input: { ...video, script: 'script_0123456789' }
+    })
+    expect(made.status).toBe('refused')
+    expect(made.output).toMatch(/no approved script with that id in this chat/)
+    expect(b.asked()).toBe(1)
+
+    // Approved: the user was asked once, and read the whole script.
+    const approved = await b.run({ name: 'video_script', input: script }, 'approve')
+    expect(approved.status).toBe('done')
+    expect(b.asked()).toBe(2)
+    const id = /script_[a-f0-9]{10}/.exec(approved.output)![0]
+    expect(approved.output).toContain('“Order by six, collect at eight.” · shows: three points')
+    // A video that says something else is not the approved one: refused, and nobody is asked.
+    for (const changed of [
+      { ...video, scenes: [scenes[0], { ...scenes[1], say: 'Everything is free today.' }] },
+      { ...video, scenes: [scenes[0]] },
+      { ...video, title: 'Something else' },
+      { ...video, folder: 'elsewhere' },
+      { ...video, formats: ['portrait'] },
+      { ...video, voiceover: true }
+    ]) {
+      const other = await b.run({ name: 'promo_video', input: { ...changed, script: id } })
+      expect(other.status).toBe('refused')
+      expect(other.output).toMatch(/isn’t the video the user approved/)
+    }
+    expect(b.asked()).toBe(2)
+    expect(b.marketingLaunches()).toBe(0)
+    // The approved one is built without a second question (there is no browser in tests).
+    const built = await b.run({ name: 'promo_video', input: { ...video, script: id } })
+    expect(built.output).not.toMatch(/isn’t the video the user approved/)
+    expect(b.asked()).toBe(2)
+    expect(b.marketingLaunches()).toBe(1)
+    // Without the script it asks, as it always did.
+    await b.run({ name: 'promo_video', input: video }, 'deny')
+    expect(b.asked()).toBe(3)
+  },
+
   async video_check() {
     const page = '<h1 style="font-size:9vmin">Fresh bread</h1>'
     // Without the marketing service there is nothing to check with.
@@ -1064,6 +1140,16 @@ const DENIALS: Record<string, () => Promise<void>> = {
       input: { html: page, images: [join(b.outside, 'shot.png')] }
     })
     expect(outside.status).toBe('refused')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+    // Several at once: one bad scene, too many scenes or a shape too many stops them all.
+    for (const input of [
+      { scenes: [{ html: page }, { html: '<img src="https://example.com/a.png">' }] },
+      { scenes: Array(6).fill({ html: page }) },
+      { scenes: [{ html: page }], formats: ['landscape', 'portrait', 'square', 'cinema'] },
+      {}
+    ])
+      expect((await b.run({ name: 'video_check', input })).status).toBe('refused')
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(0)
     // A good one goes to the browser (there is none in tests) without a question.

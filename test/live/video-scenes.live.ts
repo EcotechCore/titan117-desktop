@@ -372,6 +372,48 @@ describe('designed scenes, live', () => {
     }
   })
 
+  it('draws a designed scene by each of the four looks, and checks three scenes at once', async () => {
+    // Moves by the look's own variables: how long, how far apart, which curve, which corners.
+    const byLook = `<style>
+      main{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:3vmin;padding:0 9vw;background:var(--dark)}
+      h1{font-size:11vmin;margin:0;font-weight:var(--heading-weight);animation:in var(--move) var(--ease) both}
+      p{font-size:4.6vmin;margin:0;animation:in var(--move) var(--ease) both;animation-delay:calc(var(--stagger) * 4)}
+      .card{width:30vw;height:12vh;border-radius:var(--radius);background:var(--primary);animation:in var(--move) var(--ease) both;animation-delay:calc(var(--stagger) * 8)}
+      @keyframes in{from{opacity:0;transform:translateY(5vmin)}to{opacity:1;transform:none}}
+    </style><main><h1>Meet your AI team</h1><p>Twelve agents that work on your laptop</p><div class="card" data-decor></div></main>`
+    const marketing = createMarketing({ db: openDb(':memory:'), onChange: () => undefined })
+    const none = async (): Promise<Buffer> => {
+      throw new Error('no files here')
+    }
+    try {
+      const started = Date.now()
+      const styles = ['bold', 'calm', 'lively'] as const
+      // Three at the same time, as video_check does for a whole build.
+      const checks = await Promise.all(
+        styles.map((style) =>
+          marketing.checkScene(
+            { html: byLook, seconds: 4, format: 'landscape', look: { ...LOOK, style } },
+            none
+          )
+        )
+      )
+      console.log(`three checks at once: ${Date.now() - started} ms`)
+      const sheets = new Set<string>()
+      for (const [i, check] of checks.entries()) {
+        expect(
+          check.findings.filter((f) => f.level === 'error'),
+          styles[i]
+        ).toEqual([])
+        writeFileSync(join(OUT, `look-${styles[i]}.jpg`), check.sheet!.jpeg)
+        sheets.add(check.sheet!.jpeg.toString('base64'))
+      }
+      // Each look draws the same scene differently (weight, corners, ground, timing).
+      expect(sheets.size).toBe(3)
+    } finally {
+      marketing.stop()
+    }
+  })
+
   it('puts a designed scene in a video between two layouts', async () => {
     const spec = checkVideo({
       title: 'Designed scenes',

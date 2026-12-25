@@ -1296,6 +1296,13 @@ export function createPermissionLayer(deps: {
           proposeFix(fix, scene, note, load) {
             return market().fixes.propose(fix, scene, note, load, { signal: ctx.signal })
           },
+          approveScript(input, folder) {
+            marketWrite()
+            return market().scripts.approve(input, ctx.taskId, folder)
+          },
+          scriptBuilt(id) {
+            market().scripts.built(id)
+          },
           saveVideo(input) {
             marketWrite()
             const saved = market().videos.save(market().checkProject(input), madeBy())
@@ -1956,7 +1963,8 @@ export function createPermissionLayer(deps: {
                 const inspection = services.addons?.inspection(key)
                 return inspection ? services.addons!.card(inspection, summary) : null
               },
-              groupBudgetUsd: (parts) => services.team?.groupBudgetUsd(parts) ?? null
+              groupBudgetUsd: (parts) => services.team?.groupBudgetUsd(parts) ?? null,
+              videoScript: (id) => services.marketing?.scripts.get(id, ctx.taskId) ?? null
             })
           : { risk: tool.risk, summary: tool.describe(call.input) }
         if (tool.loss) assessment = { ...assessment, loss: true }
