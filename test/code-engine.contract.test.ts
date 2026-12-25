@@ -258,6 +258,9 @@ describe.runIf(enabled)('OpenCode contract (the real program)', () => {
     expect(big.status).toBe('done')
     expect(big.text).toContain('Big.')
     expect(system).toContain('name test files *.spec.js')
+    // Our own base prompt reaches the model, in place of OpenCode's generic one (decisions §110).
+    expect(system).toContain('coding engine of Titan117')
+    expect(system).not.toContain('You are opencode')
     expect(small.status).toBe('done')
     expect(small.text).toContain('Small.')
     expect(outside).toEqual([])

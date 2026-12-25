@@ -33,6 +33,40 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · A coding job looks at the page it built (decisions §110.6)
+
+On the owner's choice "checks plus a look", after the finding that nothing in a coding job could see a page. $0.011 spent on one real trial.
+
+- **Built:** the tool `page_look` (coding group; `titan_look_page` inside a coding job): one page on this laptop, opened in the laptop's browser at phone and desktop size, answered with a tester's checks in words and a picture of each size. An address on localhost, or an HTML file or built folder in the allowed folders, served for the look alone by our own small server (`src/engine/lib/sites/local-page.ts`: 127.0.0.1, reading only, nothing hidden, nothing outside the folder). Any other address is refused.
+- **The pictures in words:** inside a coding job the job's own model describes them in one more step (`src/engine/lib/code/look.ts`), refused and paid as any coding step; a model that can't read pictures gets the checks alone. The design rules name the tool only when the job has it.
+- **Checked:** `test/page-look.test.ts` (10 tests), a refusal test for the tool in `test/tool-denials.test.ts`, the whole suite (2,160 pass), the real OpenCode program (7 pass), type-check and lint.
+- **Seen with a real model:** `TITAN_LOOK=1 pnpm vitest run -c vitest.live.config.mts test/live/code-look.live.ts` with Claude Haiku 5.5: the job looked twice, fixed what the first look reported, and the browser confirms the page fits a phone.
+- **Not seen:** a dev server being looked at (only a file), a model that can't read pictures, the built app's chat, and whether the descriptions make designs better.
+- **Now / Next step:** the owner tries it in the built app with the Builder; then benchmark tasks from real repositories.
+
+### 25 Dec 2026 · The coding engine's own prompt, sized by the job, and a harder benchmark (decisions §110)
+
+On the owner's ask: different prompts by model size, everything recommended after reading another product's published prompt, and a check of OpenCode's base prompt, the design skill and the tools. $0.71 spent from the development key in two runs (limit $1 each).
+
+- **Found:** every model got OpenCode's generic prompt ("You are opencode, a CLI tool"), because OpenCode picks by the model's name and ours is always `task`. And most of a coding task's cost was the agent that hands the job over doing the work itself first and again after.
+- **Built:** `src/engine/lib/code/prompt.ts`: our own short base prompt for OpenCode's `build`, `plan` and `general` agents; job rules added from 32,000 tokens of context; design rules only for a job about what people see; no longer prompt for a larger context. `code_task` tells agents to hand a job over at once. Checked against the real OpenCode program (`OPENCODE_CONTRACT=1 pnpm test:opencode`, 7 pass): our text reaches the model and OpenCode's doesn't.
+- **Benchmark:** six harder tasks as small projects in `test/bench/code/hard/`, `js-cart-total` made fair, `TITAN_BENCH_TASKS=hard`, and a report that separates the agent's steps from the engine's and counts tokens read. `test/code-bench.test.ts` (34 tests) proves every task without a model.
+- **Measured once, seven tasks, four models, before and after:** passes 27 → 28 of 28; cost $0.42 → $0.29 (DeepSeek $0.18 → $0.08); the agent's steps 179 → 114; tokens read 4.5M → 3.6M. Reports: `test/live/results/code-bench-hard-before-2026-12-25.md` and `…-after-…`.
+- **Not shown:** quality. The harder tasks are still too easy to tell models or prompts apart, and each was run once.
+- **Not built:** a way for a coding job to see a page (the engine's tools answer in words; the Builder has no browser tools), a prompt per model family, tool-result hints (no failed edit in 56 runs). The first two wait for the owner (checklist).
+- **Now / Next step:** the owner confirms §110's four choices; then benchmark tasks from real repositories, so quality can be measured.
+
+### 24 Dec 2026 · The coding benchmark's first run, small, on four cheap models (decisions §109, batch 7)
+
+On the owner's ask for a small, cheap benchmark of the coding agent. No code changed. It spent $0.34 of the OpenRouter key in `.env` (limit $1).
+
+- **Run:** 8 of the 24 tasks (bugs, features, a refactor, multi-file; JavaScript and Python) on DeepSeek V4.1 Flash, GLM 5.3 Flash, Claude Haiku 5.5 and GPT 6 Luna, on branch `claude/d109-batch-3-lsp` (batches 1 to 7). Report: `test/live/results/code-bench-small-cheap-2026-12-24.md`.
+- **Score: 7 of 8 for every model.** Cost for the 8 tasks: Haiku $0.05, Luna $0.05, GLM $0.08, DeepSeek $0.16. Haiku and Luna needed about 3 steps a task, GLM about 8, DeepSeek about 9. Each task took 20 to 100 seconds.
+- **The one failure is the task's, not the models':** all four failed `js-cart-total`. Its hidden test wants a missing quantity to count as one and 1.005 to round to 1.01; the request and the visible tests say neither. Not fixed.
+- **What it doesn't show:** which model is better. These tasks are too easy to tell the four apart, and 8 tasks run once is a small sample. No "before" run on `main` was made.
+- **Seen on the way:** the report's first line says "24 tasks" when only 8 were run.
+- **Now / Next step:** the owner says whether to fix `js-cart-total` and add harder tasks before a full run.
+
 ### 23 Dec 2026 · The coding benchmark: tasks and checker built, not run (decisions §109, batch 7)
 
 On the owner's "proceed with batch 7". Nothing was run against a real model and no credits were spent.

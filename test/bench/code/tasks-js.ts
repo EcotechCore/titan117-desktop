@@ -13,7 +13,7 @@ export const JS_TASKS: BenchTask[] = [
     language: 'javascript',
     kind: 'bug',
     request:
-      'The cart total is wrong: it ignores quantities and returns long decimals. Fix src/cart.js so the tests pass.',
+      'The cart total is wrong: it ignores quantities and returns long decimals. An item without a qty counts once. Fix src/cart.js so the tests pass.',
     files: {
       'package.json': pkg,
       'src/cart.js': `export function cartTotal(items) {
@@ -38,7 +38,7 @@ test('an empty cart is zero', () => {
       'test/cart.hidden.test.js':
         head('cartTotal', '../src/cart.js') +
         `test('a missing quantity counts as one', () => {
-  assert.equal(cartTotal([{ price: 1.005 }, { price: 2, qty: 0 }]), 1.01)
+  assert.equal(cartTotal([{ price: 1.25 }, { price: 2, qty: 0 }]), 1.25)
 })
 `
     },

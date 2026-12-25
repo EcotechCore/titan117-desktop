@@ -91,6 +91,8 @@ describe('which of our tools a coding job gets', () => {
       'titan_ask_user'
     ])
     expect(bench(['memory']).extras.offered('t')).toEqual(['titan_ask_user', 'titan_skill'])
+    // A look at the page it built (decisions §110.6): an agent that codes.
+    expect(bench(['code']).extras.offered('t')).toEqual(['titan_ask_user', 'titan_look_page'])
     // The connectors' tools: the agent has the group and a service is connected.
     const tracker = [connectorTool('tracker_get_issue', 'read')]
     expect(bench(['connectors'], { connectors: tracker }).extras.offered('t')).toEqual([
@@ -112,7 +114,7 @@ describe('which of our tools a coding job gets', () => {
   })
 
   it('every tool has a description and arguments OpenCode can take', () => {
-    expect(CODE_TOOL_IDS).toHaveLength(6)
+    expect(CODE_TOOL_IDS).toHaveLength(7)
     for (const id of CODE_TOOL_IDS) {
       expect(CODE_TOOLS[id].description.length).toBeGreaterThan(20)
       expect(typeof CODE_TOOLS[id].args).toBe('object')

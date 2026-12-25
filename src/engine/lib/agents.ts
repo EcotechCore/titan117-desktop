@@ -636,6 +636,9 @@ export function toolGroup(tool: {
 }): ToolGroup | 'team' | 'chat' {
   const p = tool.permissions
   if (tool.name.startsWith('agent_') || p.addons === 'manage') return 'team'
+  // A look at the page a coding job built (decisions §110.6) goes with coding, not with
+  // the site tools it is made of: it reaches pages on this laptop only.
+  if (tool.name === 'page_look') return 'code'
   // Showing and asking in the chat (decisions §108): no group an agent must be given.
   if (p.chat) return 'chat'
   if (p.addons === 'run') return 'addons'

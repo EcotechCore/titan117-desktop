@@ -698,6 +698,33 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.siteLaunches()).toBe(0)
   },
 
+  async page_look() {
+    const b = bench()
+    // Only a page on this laptop (decisions §110.6): a public address is refused, no browser starts.
+    for (const target of [
+      'https://shop.example/',
+      'http://192.168.1.10/admin',
+      'file:///C:/x.html'
+    ]) {
+      const outside = await b.run({ name: 'page_look', input: { target } })
+      expect(outside.status, target).toBe('refused')
+    }
+    // A file outside the allowed folders is never served.
+    const elsewhere = await b.run({
+      name: 'page_look',
+      input: { target: 'C:/Windows/System32/drivers/etc/hosts.html' }
+    })
+    expect(elsewhere.status).toBe('refused')
+    // A private task: even this laptop's own address waits for the user; denied, nothing opens.
+    await makePrivate(b, SECRET_TEXT)
+    const denied = await b.run(
+      { name: 'page_look', input: { target: 'http://localhost:5173/' } },
+      'deny'
+    )
+    expect(denied.status).toBe('refused')
+    expect(b.siteLaunches()).toBe(0)
+  },
+
   async seo_speed() {
     const b = bench()
     // The page's address goes to Google; private content in it never does.

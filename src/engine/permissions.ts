@@ -63,6 +63,7 @@ import type {
   SiteAccess,
   TeamAccess
 } from './tools/lib/define-tool'
+import { lookAtLocalPage } from './lib/sites/local-page'
 import { SiteError, type SiteService } from './lib/sites/service'
 import { MediaError, type MediaService } from './lib/media'
 import type { DocIndex } from './lib/doc-index'
@@ -1010,6 +1011,13 @@ export function createPermissionLayer(deps: {
             runTests: (tests) => service().runTests(tests, { net, signal: ctx.signal }),
             speed: (url, strategy) => service().speed(url, strategy, net, ctx.signal),
             visibility: (input) => service().visibility(input, ctx.signal),
+            look: (target) =>
+              lookAtLocalPage(
+                target,
+                // A file or folder: inside the allowed folders, like any file a tool reads.
+                (path) => resolveAllowed(policy, path),
+                (url) => service().qa([url], { screenshots: true }, { net, signal: ctx.signal })
+              ),
             history: (site) => service().history(site),
             remember: (audit) => service().remember(audit)
           }

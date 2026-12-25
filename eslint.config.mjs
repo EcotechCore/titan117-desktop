@@ -69,6 +69,8 @@ export default defineConfig(
       'mockup/**',
       // Starting files for apps the builder makes: their own project, checked by their own scripts.
       'src/engine/lib/apps/templates/**',
+      // The coding benchmark's harder tasks: small projects as an agent finds them, bugs included.
+      'test/bench/code/hard/**',
       // Titan's eyes: the website's bundled bloub build (MIT), copied from titan117-web.
       'src/renderer/src/bot.js'
     ]

@@ -28,6 +28,7 @@ import type { EngineAsk } from './assess'
 import type { BridgeTask, ModelBridge } from './bridge'
 import { OPENCODE_VERSION } from './components'
 import { lspConfig, type LanguageServer } from './language-servers'
+import { basePrompt } from './prompt'
 
 export type CodeAgent = 'build' | 'plan'
 
@@ -156,6 +157,13 @@ export function opencodeConfig(
     plugin: [envPlugin],
     mcp: {},
     instructions: [],
+    // Our own words for each agent (decisions §110): OpenCode would pick its base prompt from
+    // the model's name, which is always "task" here, and so give every model its generic one.
+    agent: {
+      build: { prompt: basePrompt('build') },
+      plan: { prompt: basePrompt('plan') },
+      general: { prompt: basePrompt('general') }
+    },
     provider: {
       titan117: {
         npm: '@ai-sdk/openai-compatible',

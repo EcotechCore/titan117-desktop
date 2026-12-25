@@ -29,7 +29,11 @@ import { assessAsk, type EngineAsk } from './assess'
 import { CODE_TOOLS, type CodeExtras } from './extras'
 import { planFormat } from './format'
 import { projectInstructions } from './instructions'
+import { lookRequest, NO_PICTURES_NOTE, seesPictures } from './look'
+import { jobRules } from './prompt'
 import type { CheckpointStore } from './checkpoints'
+import type { ComputerPicture } from '../computer/service'
+import { wrapUntrusted } from '../../untrusted'
 import type { LanguageServer } from './language-servers'
 import { OWN_TOOLS, type OwnToolId, type OwnTools } from './own-tools'
 import type { CodeAgent, CodeEvent, CodeResult, CodingEngine } from './opencode'
@@ -332,6 +336,58 @@ export function createCodeService(deps: {
         deps.checkpoints && job.mode === 'build' && !job.readOnly && !tree
           ? await deps.checkpoints.begin(ctx.taskId, repo).catch(() => null)
           : null
+      // The real context of the model the job runs on (decisions §109.1).
+      const contextLimit = await contextLimitOf(deps.router, modelOf())
+      // Why a model step can't run now, or null: the budget, a project that stays on the
+      // laptop, no internet, the day's limit. The same for a coding step and for a look.
+      const stepRefusal = (): string | null => {
+        const over = meter.beforeStep()
+        if (over) return over
+        const route = deps.router.route(modelOf())
+        if (route.source !== 'local' && (localOnlyRepo || permissions.isLocalOnly(ctx.taskId)))
+          return CODE_LOCAL_ONLY_NOTE
+        if (route.source !== 'local' && deps.online && !deps.online()) return OFFLINE_NOTE
+        return (route.source === 'openrouter' ? deps.limits?.over() : null) ?? null
+      }
+      // A look's pictures in words (decisions §110.6): one more step of the job's own model,
+      // refused and paid exactly as a coding step is. Never a free call.
+      const describeLook = async (
+        pictures: ComputerPicture[],
+        signal: AbortSignal
+      ): Promise<string> => {
+        const model = modelOf()
+        if (!(await seesPictures(deps.router, model))) return NO_PICTURES_NOTE
+        const refused = stepRefusal()
+        if (refused) return `The pictures were not described: ${refused}`
+        const route = deps.router.route(model)
+        try {
+          const turn = await route.provider.turn({
+            model: route.model,
+            ...lookRequest(pictures, job.request),
+            signal,
+            onText: () => undefined
+          })
+          meter.addCost(turn.usage.costUsd)
+          store.log({
+            taskId: ctx.taskId,
+            kind: 'model',
+            agent: ctx.agent,
+            model,
+            tool: 'code_task',
+            summary:
+              `Looked at the page: ${turn.usage.inputTokens} tokens in, ${turn.usage.outputTokens} out` +
+              (turn.via ? ` · ${turn.via}` : ''),
+            costUsd: turn.usage.costUsd,
+            approvedBy: null
+          })
+          return wrapUntrusted(
+            `What the page looks like, from its pictures:\n${turn.text.trim().slice(0, 4_000) || '(no description came back)'}`,
+            'a look at the page'
+          )
+        } catch (error) {
+          return `The pictures could not be described: ${String((error as Error).message ?? error).slice(0, 200)}`
+        }
+      }
       const result = await deps.engine.run({
         taskId: ctx.taskId,
         repo,
@@ -344,10 +400,21 @@ export function createCodeService(deps: {
         ]
           .filter(Boolean)
           .join('\n\n'),
-        system,
+        // The rules this job gets on top of the engine's short core (decisions §110): by the
+        // room its model has and by what it changes, then what the project and the user keep.
+        system:
+          [
+            jobRules({
+              request: job.request,
+              contextLimit,
+              canLook: offered.includes('titan_look_page')
+            }),
+            system
+          ]
+            .filter(Boolean)
+            .join('\n\n') || undefined,
         agent: job.mode,
-        // The real context of the model the job runs on (decisions §109.1).
-        contextLimit: await contextLimitOf(deps.router, modelOf()),
+        contextLimit,
         languageServers,
         ...(deps.extras && offered.length
           ? {
@@ -358,6 +425,9 @@ export function createCodeService(deps: {
                 })
                 // What the tool itself spent (a web search) counts against the job's budget.
                 meter.addCost(answer.costUsd)
+                // A look at a page took pictures: this job's model puts them into words.
+                if (answer.pictures?.length)
+                  return `${answer.text}\n\n${await describeLook(answer.pictures, signal)}`
                 return answer.text
               }
             }
@@ -365,16 +435,10 @@ export function createCodeService(deps: {
         signal: ctx.signal,
         onEvent,
         async step({ system, messages, tools, signal, onText }) {
-          const over = meter.beforeStep()
-          if (over) return { refused: over }
+          const refused = stepRefusal()
+          if (refused) return { refused }
           const model = modelOf()
           const route = deps.router.route(model)
-          if (route.source !== 'local' && (localOnlyRepo || permissions.isLocalOnly(ctx.taskId)))
-            return { refused: CODE_LOCAL_ONLY_NOTE }
-          if (route.source !== 'local' && deps.online && !deps.online())
-            return { refused: OFFLINE_NOTE }
-          const daily = route.source === 'openrouter' ? deps.limits?.over() : null
-          if (daily) return { refused: daily }
 
           // What the engine read (files, command output) is private: it may not leave in a web request.
           // Our own tools' answers were judged by the permission layer when they ran: a web page

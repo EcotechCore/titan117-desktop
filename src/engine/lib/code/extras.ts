@@ -13,6 +13,7 @@ import { randomBytes } from 'node:crypto'
 import type { AgentDef } from '../../../shared/protocol'
 import type { CallContext, CallOutcome } from '../../permissions'
 import type { AnyTool, ToolRegistry } from '../../tools'
+import type { ComputerPicture } from '../computer/service'
 import { UNTRUSTED_RULE, wrapUntrusted } from '../../untrusted'
 import { agentMayUse } from '../agents'
 import type { SkillStore } from '../skills'
@@ -48,6 +49,16 @@ export const CODE_TOOLS = {
       'Read one of the user’s saved skills (the steps for a kind of task) before doing that kind of task.',
     args: { name: { type: 'string', description: 'The skill’s name' } }
   },
+  titan_look_page: {
+    description:
+      'Look at a page on this laptop after you built or changed it: errors, failed requests, sideways scrolling, accessibility and speed at phone and desktop size, and what the page looks like, described from its pictures. Give an address on localhost that is already being served, or an HTML file or a built site’s folder in the project.',
+    args: {
+      target: {
+        type: 'string',
+        description: 'An address on localhost, or the path of an HTML file or a site’s folder'
+      }
+    }
+  },
   titan_connector_tools: {
     description:
       'List the tools of the services the user connected (an issue tracker, a database, design files and the like), with what each one takes.',
@@ -70,7 +81,8 @@ const OURS: Partial<Record<CodeToolId, string>> = {
   titan_web_search: 'web_search',
   titan_web_fetch: 'web_fetch',
   titan_ask_user: 'ask_user',
-  titan_skill: 'skill_read'
+  titan_skill: 'skill_read',
+  titan_look_page: 'page_look'
 }
 
 const MAX_LIST_CHARS = 20_000
@@ -85,7 +97,7 @@ export interface CodeExtras {
     id: string,
     input: Record<string, unknown>,
     options?: { readOnly?: boolean }
-  ): Promise<{ text: string; costUsd: number }>
+  ): Promise<{ text: string; costUsd: number; pictures?: ComputerPicture[] }>
   /** What the coding engine is told beside the tools' own descriptions. */
   system(taskId: string, offered: CodeToolId[]): string | undefined
 }
@@ -109,7 +121,13 @@ export function createCodeExtras(deps: {
     return deps.tools.values().filter((t) => t.connector && mayUse(taskId, t))
   }
 
-  const say = (outcome: CallOutcome): { text: string; costUsd: number } => ({
+  const say = (
+    outcome: CallOutcome
+  ): { text: string; costUsd: number; pictures?: ComputerPicture[] } => ({
+    // Pictures a tool took (a look at a page): the job describes them in words for its model.
+    ...(outcome.status === 'done' && outcome.pictures?.length
+      ? { pictures: outcome.pictures }
+      : {}),
     text:
       outcome.status === 'done'
         ? outcome.output

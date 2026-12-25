@@ -3,6 +3,8 @@ export interface BenchTask {
   id: string
   language: 'javascript' | 'python'
   kind: 'bug' | 'feature' | 'refactor' | 'multi-file'
+  /** One of the harder set (`tasks-hard.ts`): more than one cause, rule or file to get right. */
+  hard?: boolean
   /** What the user asks, as they would write it. */
   request: string
   /** The project as the agent finds it (the tests come on top). */
