@@ -566,6 +566,9 @@
 .vt-dot.vt-kind-outro {
   background: #17a2b8;
 }
+.vt-dot.vt-kind-page {
+  background: #e0672b;
+}
 .vt-voice {
   position: absolute;
   top: 0;

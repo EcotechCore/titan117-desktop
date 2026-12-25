@@ -1026,6 +1026,51 @@ const DENIALS: Record<string, () => Promise<void>> = {
     }
     expect(b.asked()).toBe(asks)
     expect(b.marketingLaunches()).toBe(0)
+    // A designed scene that would load from the network is refused the same way.
+    const loads = await b.run({
+      name: 'promo_video',
+      input: {
+        title: 'Northwind',
+        scenes: [{ kind: 'page', html: '<script src="https://cdn.example/a.js"></script>' }]
+      }
+    })
+    expect(loads.status).toBe('refused')
+    expect(b.asked()).toBe(asks)
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async video_check() {
+    const page = '<h1 style="font-size:9vmin">Fresh bread</h1>'
+    // Without the marketing service there is nothing to check with.
+    const none = await bench({ noServices: true }).run({
+      name: 'video_check',
+      input: { html: page }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only looks: nobody is asked. A scene that isn't one never starts a browser.
+    for (const input of [
+      { html: '' },
+      { html: '<img src="https://example.com/a.png">' },
+      { html: page, format: 'cinema' },
+      { html: page, images: ['notes.txt'] }
+    ]) {
+      const bad = await b.run({ name: 'video_check', input })
+      expect(bad.status).toBe('refused')
+    }
+    // A picture outside the allowed folders is never read, and no browser starts.
+    const outside = await b.run({
+      name: 'video_check',
+      input: { html: page, images: [join(b.outside, 'shot.png')] }
+    })
+    expect(outside.status).toBe('refused')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+    // A good one goes to the browser (there is none in tests) without a question.
+    const tried = await b.run({ name: 'video_check', input: { html: page } })
+    expect(tried.status).not.toBe('done')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(1)
   },
 
   async post_results() {

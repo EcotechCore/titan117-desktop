@@ -11,7 +11,6 @@ import {
   AUDIO_RATE,
   FPS,
   MAX_SCENES,
-  SCENE_KINDS,
   VIDEO_FORMATS,
   buildJob,
   timeScenes,
@@ -24,6 +23,7 @@ import {
 } from '../../shared/video'
 import { Icon } from './ui'
 import {
+  HAND_KINDS,
   KIND_LABEL,
   MAX_ZOOM,
   MIN_ZOOM,
@@ -925,9 +925,15 @@ export function VideoStudio({
                   </label>
                 </>
               )}
+              {scene.kind === 'page' && (
+                <p className="vt-hint">
+                  The Video maker wrote this scene for its own content. It is drawn when the video
+                  is made; ask the Video maker in a chat to change how it looks.
+                </p>
+              )}
               {scene.kind !== 'quote' && (
                 <label className="vt-field">
-                  <span>Heading</span>
+                  <span>{scene.kind === 'page' ? 'Name' : 'Heading'}</span>
                   <input
                     value={scene.heading}
                     maxLength={scene.kind === 'title' || scene.kind === 'outro' ? 90 : 80}
@@ -935,7 +941,7 @@ export function VideoStudio({
                   />
                 </label>
               )}
-              {scene.kind === 'points' ? (
+              {scene.kind === 'page' ? null : scene.kind === 'points' ? (
                 <label className="vt-field">
                   <span>Points, one per line (up to five)</span>
                   <textarea
@@ -1089,7 +1095,7 @@ export function VideoStudio({
             </button>
             {menu === 'add' && (
               <div className="vt-menu vt-menu-up" role="menu">
-                {SCENE_KINDS.map((kind) => (
+                {HAND_KINDS.map((kind) => (
                   <button
                     key={kind}
                     role="menuitem"

@@ -16,8 +16,18 @@ import type { Browser } from 'playwright-core'
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
 import {
+  OWN_ORIGIN,
+  openStage,
+  type SceneLook,
+  type SceneStage,
+  type StageScene
+} from './scene-host'
+import {
   AUDIO_RATE,
   DEFAULT_SECONDS,
+  MAX_PAGES_HTML,
+  MAX_PAGE_HTML,
+  MAX_PAGE_IMAGES,
   MAX_SCENE,
   MAX_SCENES,
   MAX_SECONDS,
@@ -25,9 +35,12 @@ import {
   SCENE_KINDS,
   VIDEO_FORMATS,
   buildJob,
+  mix,
+  textOn,
   timeScenes,
   videoPainter,
   type PageJob,
+  type PageShot,
   type Scene,
   type TimedScene,
   type VideoFormat,
@@ -53,6 +66,26 @@ const IMAGE_FILE = /\.(png|jpe?g|webp)$/i
 /** What Edge and Chrome can play: MP4 (H.264) and WebM. */
 export const CLIP_FILE = /\.(mp4|m4v|webm)$/i
 const LOGO_FILE = /\.(png|jpe?g|webp|svg)$/i
+
+/**
+ * What is wrong with a designed scene's HTML before it is ever opened, or
+ * null. A scene can load nothing, so an address in it is a mistake the agent
+ * should hear about at once (the page's own policy refuses it anyway).
+ */
+export function pageHtmlProblem(html: string): string | null {
+  if (!html.trim()) return 'a designed scene needs its "html".'
+  if (html.length > MAX_PAGE_HTML)
+    return `its html is ${Math.round(html.length / 1000)} KB; a designed scene is at most ${MAX_PAGE_HTML / 1000} KB. Pictures go in "images", not in the html.`
+  const loads =
+    /\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\/[^\s"'>]+/i.exec(html) ??
+    /url\(\s*["']?\s*(?:https?:)?\/\/[^\s"')]+/i.exec(html) ??
+    /@import\b[^;]{0,80}/i.exec(html)
+  if (loads)
+    return `it loads from the network (${loads[0].slice(0, 80)}). A designed scene can load nothing: no fonts, scripts, styles or pictures from an address. Put pictures in "images" and use {{image:0}}.`
+  if (/<\s*(?:iframe|frame|object|embed|portal)\b/i.test(html))
+    return 'it has a frame or an embedded object; a designed scene is one page.'
+  return null
+}
 
 function line(value: unknown, max: number): string {
   return typeof value === 'string' || typeof value === 'number'
@@ -127,6 +160,18 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           say
         }
       }
+      case 'page': {
+        const html = typeof s.html === 'string' ? s.html : ''
+        const problem = pageHtmlProblem(html)
+        if (problem) fail(problem)
+        const given = Array.isArray(s.images) ? s.images : []
+        if (given.length > MAX_PAGE_IMAGES)
+          fail(`a designed scene has at most ${MAX_PAGE_IMAGES} pictures.`)
+        const images = given.map((p) => line(p, 500))
+        if (images.some((p) => !IMAGE_FILE.test(p)))
+          fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
+        return { kind, html, images, heading: line(s.heading, 80), seconds, say }
+      }
       case 'quote': {
         const text = line(s.text, 260)
         if (!text) fail('a quote needs its text.')
@@ -168,6 +213,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       logo: LOGO_FILE.test(logo) ? logo : ''
     }
   }
+  const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
+  if (pages > MAX_PAGES_HTML)
+    throw new MarketingError(
+      `The designed scenes hold ${Math.round(pages / 1000)} KB of html together; a video holds at most ${MAX_PAGES_HTML / 1000} KB.`
+    )
   const total = spec.scenes.reduce((sum, s) => sum + s.seconds, 0)
   if (total > MAX_SECONDS)
     throw new MarketingError(
@@ -257,11 +307,24 @@ async function renderInPage(job: PageJob): Promise<PageResult> {
     const H = job.height
     const canvas = document.createElement('canvas')
     // The drawing itself is shared with the editor's preview (src/shared/video.ts).
+    // A designed scene's picture comes from its own page, through the engine.
+    const shot: PageShot = async (index, t) => {
+      const data = await (
+        window as unknown as { __titanShot(index: number, t: number): Promise<string> }
+      ).__titanShot(index, t)
+      if (!data) return null
+      const bytes = fromBase64(data)
+      return createImageBitmap(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }))
+    }
     const painter = await (
       window as unknown as {
-        __titanPainter(job: PageJob, canvas: HTMLCanvasElement): Promise<VideoPainter>
+        __titanPainter(
+          job: PageJob,
+          canvas: HTMLCanvasElement,
+          shot: PageShot
+        ): Promise<VideoPainter>
       }
-    ).__titanPainter(job, canvas)
+    ).__titanPainter(job, canvas, shot)
 
     // ------------------------------------------------------------ encoding
     const pending: PageOut = { kind: 'video', samples: [] }
@@ -430,7 +493,7 @@ export interface RenderDeps {
   launch?: () => Promise<Browser>
 }
 
-const PAGE_URL = 'https://video.titan117.invalid/'
+const PAGE_URL = `${OWN_ORIGIN}/titan117-video`
 const PAGE_HTML =
   '<!doctype html><html><head><meta charset="utf-8"><title>Titan117 video</title></head><body></body></html>'
 
@@ -451,6 +514,37 @@ export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
   })
 }
 
+/** The brand's look as a designed scene's page gets it. */
+export function sceneLook(look: VideoLook, logo: string): SceneLook {
+  return {
+    primary: look.primary,
+    onPrimary: textOn(look.primary),
+    accent: look.accent,
+    dark: mix(look.primary, '#0b0d12', 0.9),
+    light: mix(look.primary, '#f8f8f6', 0.96),
+    font: look.font,
+    name: look.name,
+    logo
+  }
+}
+
+/** A video's designed scenes, by their place in it, with their pictures as data. */
+export function stageScenes(
+  timed: TimedScene[],
+  images: Map<string, string>
+): Map<number, StageScene> {
+  const scenes = new Map<number, StageScene>()
+  timed.forEach(({ scene, seconds }, i) => {
+    if (scene.kind === 'page')
+      scenes.set(i, {
+        html: scene.html,
+        seconds,
+        images: scene.images.map((path) => images.get(path) ?? '')
+      })
+  })
+  return scenes
+}
+
 /** Draw and encode the video in the laptop's browser, and put the MP4 together. */
 export async function renderVideo(
   spec: VideoSpec,
@@ -463,7 +557,16 @@ export async function renderVideo(
   const audio: Mp4Sample[] = []
   const stop = (): void => void browser.close().catch(() => undefined)
   deps.signal?.addEventListener('abort', stop, { once: true })
+  let stage: SceneStage | null = null
   try {
+    const designed = stageScenes(assets.timed, assets.images)
+    if (designed.size)
+      stage = await openStage(browser, designed, {
+        width: job.width,
+        height: job.height,
+        fps: job.fps,
+        look: sceneLook(spec.look, assets.logo)
+      })
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } })
     // Our own page and nothing else: every request to the network is refused.
     await context.route('**/*', (route) =>
@@ -477,11 +580,22 @@ export async function renderVideo(
       for (const sample of batch.samples)
         target.push({ data: Buffer.from(sample.d, 'base64'), key: sample.k })
     })
+    let pageFailure: string | null = null
+    await page.exposeFunction('__titanShot', async (index: number, t: number) => {
+      if (!stage) return ''
+      try {
+        return await stage.shot(index, t)
+      } catch (error) {
+        pageFailure ??= (error as Error).message
+        throw error
+      }
+    })
     await page.goto(PAGE_URL)
     // The painter goes in as text, the same way `renderInPage` does.
     await page.evaluate(`window.__titanPainter = ${videoPainter.toString()}`)
     const result = await page.evaluate(renderInPage, job)
     if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    if (pageFailure) throw new MarketingError(`The video couldn’t be made. ${pageFailure}`)
     if (result.error) throw new MarketingError(`The video couldn’t be made: ${result.error}`)
     const mp4 = writeMp4(
       {

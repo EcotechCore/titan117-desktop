@@ -1,0 +1,20 @@
+{
+  "title": "Titan117 presentation",
+  "formats": ["landscape", "portrait"],
+  "voiceover": true,
+  "captions": true,
+  "scenes": [
+    { "kind": "title", "heading": "Your AI team, on your own laptop", "text": "Titan117, for small companies", "say": "Meet Titan117. An AI team for small companies, running on your own laptop." },
+    { "kind": "image", "image": "shots/site-home-desktop.png", "frame": "browser", "heading": "One app, every kind of work", "text": "A general assistant and nine specialists", "say": "Titan is a general assistant, with nine specialist agents behind it." },
+    { "kind": "points", "heading": "What the team does", "points": ["Builds web and mobile apps", "Reads your documents and answers questions", "Tests your site and checks its SEO", "Plans posts, newsletters and videos", "Watches the web and repeats your tasks"], "say": "They build apps, read your documents, test your site, do your marketing, and watch the web." },
+    { "kind": "image", "image": "shots/site-agents-desktop.png", "frame": "browser", "heading": "Meet the agents", "text": "Titan runs the team and hands out the work", "say": "Titan runs the team, and hands each part of a job to the specialist that does it best." },
+    { "kind": "image", "image": "shots/app-home.png", "frame": "none", "heading": "Tell Titan the job", "text": "In plain words, on your laptop", "say": "You tell Titan the job in plain words." },
+    { "kind": "image", "image": "shots/app-automations.png", "frame": "none", "heading": "It works while you don't", "text": "Schedules, web watches and recordings", "say": "Schedule work, watch a web page, or record a task once and let it repeat." },
+    { "kind": "image", "image": "shots/app-marketing.png", "frame": "none", "heading": "Marketing, ready to post", "text": "A brand kit, a content calendar and promo videos", "say": "For marketing, it keeps your brand kit, plans your posts, and makes videos like this one." },
+    { "kind": "points", "heading": "Safe by default", "points": ["Your data stays on your laptop", "Nothing goes out without your OK", "Only the folders you allow", "Works without internet", "See every step and its cost"], "say": "Your data stays on your laptop, and nothing goes out without your OK." },
+    { "kind": "image", "image": "shots/site-industries-desktop.png", "frame": "browser", "heading": "Made for your industry", "text": "Eight kinds of small company", "say": "There are ready-made workflows for eight kinds of small company." },
+    { "kind": "image", "image": "shots/site-pricing-desktop.png", "frame": "browser", "heading": "Simple pricing, local is free", "text": "From €15 a month. Every plan has every agent.", "say": "Every plan has every agent. Local models are free, and credits pay only for cloud models." },
+    { "kind": "points", "heading": "How it works", "points": ["Install and pick your models", "Tell Titan the job", "Approve and get the result"], "say": "Install it, tell Titan the job, approve, and get the result." },
+    { "kind": "outro", "heading": "Download Titan117", "text": "For Windows and macOS", "url": "titan117.com", "say": "Download Titan117, and hand over your first task in minutes." }
+  ]
+}

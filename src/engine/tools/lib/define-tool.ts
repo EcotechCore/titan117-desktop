@@ -156,6 +156,11 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** A designed scene drawn at several moments, with what is wrong with it (decisions §111.5). */
+  checkScene(
+    input: unknown,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/scene-check').SceneCheck>
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }

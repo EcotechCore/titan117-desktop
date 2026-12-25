@@ -52,6 +52,27 @@ export type Scene =
       seconds: number
       say: string
     }
+  | {
+      /**
+       * A designed scene (decisions §111): a page written for this scene's own
+       * content, drawn by the engine in a boxed browser page with a fixed
+       * clock. The same moment always draws the same picture.
+       */
+      kind: 'page'
+      /** The page's HTML, CSS and script. It can load nothing. */
+      html: string
+      /** Pictures inside the allowed folders, given to the page as data. */
+      images: string[]
+      /** Its name on the timeline; not drawn. */
+      heading: string
+      seconds: number
+      say: string
+    }
+
+/** How much HTML one designed scene may hold, and all of a video's together. */
+export const MAX_PAGE_HTML = 60_000
+export const MAX_PAGES_HTML = 400_000
+export const MAX_PAGE_IMAGES = 6
 
 export interface VideoLook {
   /** `#rrggbb`. */
@@ -88,14 +109,23 @@ export interface VideoProject {
   folder: string
 }
 
-export const SCENE_KINDS: Scene['kind'][] = ['title', 'points', 'image', 'clip', 'quote', 'outro']
+export const SCENE_KINDS: Scene['kind'][] = [
+  'title',
+  'points',
+  'image',
+  'clip',
+  'quote',
+  'outro',
+  'page'
+]
 export const DEFAULT_SECONDS: Record<Scene['kind'], number> = {
   title: 4,
   points: 6,
   image: 5,
   quote: 5,
   outro: 4,
-  clip: 5
+  clip: 5,
+  page: 5
 }
 
 export interface TimedScene {
@@ -289,8 +319,11 @@ export function buildJob(
   }
 }
 
+/** A designed scene's picture at a moment, from whoever can draw its page; null when it can't. */
+export type PageShot = (index: number, t: number) => Promise<CanvasImageSource | null>
+
 export interface VideoPainter {
-  /** Put a clip scene's footage at the right moment; call before `draw`. */
+  /** Put a clip scene's footage (or a designed scene's picture) at the right moment; call before `draw`. */
   seek(index: number, t: number): Promise<void>
   /** Draw scene `index` at `t` seconds into it. */
   draw(index: number, t: number): void
@@ -301,7 +334,12 @@ export interface VideoPainter {
  * the canvas. Self-contained on purpose: the engine sends this function to
  * its drawing page as text, so it may use nothing from outside its own body.
  */
-export async function videoPainter(job: PageJob, canvas: HTMLCanvasElement): Promise<VideoPainter> {
+export async function videoPainter(
+  job: PageJob,
+  canvas: HTMLCanvasElement,
+  /** Draws designed scenes. Without it (the editor's preview) they show as a card. */
+  shot?: PageShot
+): Promise<VideoPainter> {
   const W = job.width
   const H = job.height
   const u = Math.min(W, H) / 100
@@ -445,7 +483,7 @@ export async function videoPainter(job: PageJob, canvas: HTMLCanvasElement): Pro
     }
   }
   const themeOf = (scene: PageScene, index: number): Theme =>
-    scene.kind === 'title' || scene.kind === 'outro'
+    scene.kind === 'title' || scene.kind === 'outro' || scene.kind === 'page'
       ? themes.dark
       : scene.kind === 'quote'
         ? themes.brand
@@ -558,17 +596,38 @@ export async function videoPainter(job: PageJob, canvas: HTMLCanvasElement): Pro
     ctx.restore()
   }
 
+  /** The picture of the designed scene being drawn, and which scene it is of. */
+  let pagePicture: { index: number; picture: CanvasImageSource } | null = null
   const drawScene = (scene: PageScene, index: number, t: number, last: boolean): void => {
     const theme = themeOf(scene, index)
     background(theme, scene.start + t)
-    const leaving = last ? 1 : clamp((scene.seconds - t) / 0.3)
+    // A designed scene fills the frame itself and decides its own way in and out.
+    const leaving = last || scene.kind === 'page' ? 1 : clamp((scene.seconds - t) / 0.3)
     ctx.globalAlpha = leaving
     const top = margin + 7 * u
     // Captions get their own band, so they never cover a picture or a point.
     const bottom = H - margin - 4 * u - (scene.captions.length ? (tall ? 14 : 9) * u : 0)
-    if (scene.kind !== 'outro') corner(theme)
+    if (scene.kind !== 'outro' && scene.kind !== 'page') corner(theme)
 
-    if (scene.kind === 'title') {
+    if (scene.kind === 'page') {
+      if (pagePicture && pagePicture.index === index) ctx.drawImage(pagePicture.picture, 0, 0, W, H)
+      else {
+        // The editor's preview doesn't run a scene's page: it says what will be there.
+        const head = fit(scene.heading || 'Designed scene', inner, 2, 6 * u, 3.4 * u, 700)
+        ctx.font = font(2.8 * u, 600)
+        ctx.fillStyle = theme.mark
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+        const y = H / 2 - (head.lines.length * head.size * 1.22) / 2
+        ctx.fillText('DESIGNED SCENE', W / 2, y - 5 * u)
+        const end = block(head.lines, W / 2, y, head.size, 700, theme.fg, 1, 'center')
+        ctx.font = font(2.6 * u, 400)
+        ctx.fillStyle = theme.sub
+        ctx.textAlign = 'center'
+        ctx.textBaseline = 'top'
+        ctx.fillText('Drawn when the video is made', W / 2, end + 2 * u)
+      }
+    } else if (scene.kind === 'title') {
       const head = fit(scene.heading, inner, tall ? 5 : 3, (wide ? 11 : 10) * u, 5 * u, 800)
       const sub = scene.text ? fit(scene.text, inner * 0.9, 4, 4.2 * u, 3 * u, 400) : null
       const height =
@@ -749,7 +808,14 @@ export async function videoPainter(job: PageJob, canvas: HTMLCanvasElement): Pro
   return {
     async seek(index, t) {
       const scene = job.scenes[index]
-      if (scene && scene.kind === 'clip') await seekClip(scene, t)
+      if (!scene) return
+      if (scene.kind === 'clip') await seekClip(scene, t)
+      if (scene.kind === 'page' && shot) {
+        const picture = await shot(index, t)
+        const old = pagePicture?.picture
+        if (old && 'close' in old && typeof old.close === 'function') old.close()
+        pagePicture = picture ? { index, picture } : null
+      }
     },
     draw(index, t) {
       const scene = job.scenes[index]

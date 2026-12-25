@@ -1,0 +1,284 @@
+// Designed scenes, live (decisions §111): a scene written as a page is drawn
+// in the laptop's real Edge or Chrome on the fixed clock, checked, and put in
+// a video beside the fixed layouts. Run with `pnpm eval:video-scenes`. No
+// model and no network are used; what is made is kept in results/video.
+import { mkdirSync, writeFileSync } from 'fs'
+import { join } from 'path'
+import { describe, expect, it } from 'vitest'
+
+import { launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { checkScenePage, type SceneCheck } from '../../src/engine/lib/marketing/scene-check'
+import { openStage } from '../../src/engine/lib/marketing/scene-host'
+import {
+  checkVideo,
+  renderVideo,
+  sceneLook,
+  timeline,
+  type VideoFormat
+} from '../../src/engine/lib/marketing/video'
+import { VIDEO_FORMATS, type VideoLook } from '../../src/shared/video'
+
+const OUT = join(__dirname, 'results', 'video')
+const LOOK: VideoLook = {
+  primary: '#2f7cf6',
+  accent: '#2fb4f0',
+  font: 'Segoe UI',
+  name: 'Titan117',
+  logo: ''
+}
+
+/** Moves with CSS animations only. The green block is there to find in the made video. */
+const GOOD = `<style>
+  main{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;padding:0 9vw;background:var(--dark)}
+  h1{font-size:11vmin;margin:0;line-height:1.05;animation:rise .5s cubic-bezier(.16,1,.3,1) both}
+  p{font-size:4.4vmin;margin:3vmin 0 0;color:rgba(255,255,255,.86);animation:rise .5s .25s cubic-bezier(.16,1,.3,1) both}
+  .mark{position:absolute;right:0;top:0;width:12vw;height:12vh;background:#00c853}
+  .bar{position:absolute;left:0;bottom:24vh;height:1.4vmin;background:var(--primary);animation:grow 3s linear both}
+  @keyframes rise{from{opacity:0;transform:translateY(6vmin)}to{opacity:1;transform:none}}
+  @keyframes grow{from{width:0}to{width:100vw}}
+</style>
+<main><h1>Meet your AI team</h1><p>Twelve agents that work on your laptop</p><div class="mark"></div><div class="bar"></div></main>`
+
+/** Draws everything from t in script, with random dots: the same t must still give the same picture. */
+const FROM_T = `<canvas id="c" style="position:absolute;inset:0"></canvas>
+<h1 style="position:absolute;left:8vw;top:36vh;font-size:10vmin;margin:0">Drawn from t</h1>
+<script>
+  const c = document.getElementById('c'); c.width = scene.width; c.height = scene.height
+  const x = c.getContext('2d')
+  scene.frame = (t) => {
+    x.fillStyle = '#101828'; x.fillRect(0, 0, c.width, c.height)
+    x.fillStyle = 'rgba(47,124,246,.35)'
+    for (let i = 0; i < 40; i++) { x.beginPath(); x.arc(Math.random() * c.width, Math.random() * c.height, 6 + Math.random() * 18, 0, 7); x.fill() }
+    x.fillStyle = '#2fb4f0'; x.fillRect(0, c.height * 0.8, c.width * t / scene.seconds, 24)
+  }
+</script>`
+
+const BAD: Record<string, { html: string; finds: string[] }> = {
+  'text on text and off the frame': {
+    html: `<main style="position:absolute;inset:0;background:var(--dark)">
+      <h1 style="position:absolute;left:8vw;top:30vh;font-size:9vmin;margin:0">Plans for every team</h1>
+      <h2 style="position:absolute;left:10vw;top:32vh;font-size:9vmin;margin:0">Start for free today</h2>
+      <p style="position:absolute;left:70vw;top:70vh;font-size:8vmin;margin:0;white-space:nowrap">This line is far too long to fit</p>
+    </main>`,
+    finds: ['text_overlap', 'text_off_frame']
+  },
+  'text that can’t be read': {
+    html: `<main style="position:absolute;inset:0;background:#0e1423;display:grid;place-items:center">
+      <p style="font-size:5vmin;color:#2c3a55;animation:in 4s linear both">Dark grey words on a dark page</p></main>
+      <style>@keyframes in{from{transform:translateX(-2vw)}to{transform:translateX(2vw)}}</style>`,
+    finds: ['low_contrast']
+  },
+  'a scene that keeps count between frames': {
+    html: `<main style="position:absolute;inset:0;background:#0e1423"><h1 id="h" style="position:absolute;top:40vh;left:0;font-size:9vmin;margin:0">Moving on</h1></main>
+      <script>let n = 0; scene.frame = () => { n++; document.getElementById('h').style.left = (n * 6) + 'vw' }</script>`,
+    finds: ['not_repeatable']
+  },
+  'a script that throws': {
+    html: `<h1 style="font-size:10vmin;margin:30vh 8vw">Halfway there</h1>
+      <script>scene.frame = (t) => { if (t > 2) missingThing.draw(t) }</script>`,
+    finds: ['script_error']
+  },
+  'an empty frame': {
+    html: '<main style="position:absolute;inset:0;background:#123456"></main>',
+    finds: ['empty_frame']
+  },
+  'loading from the network': {
+    html: `<h1 style="font-size:10vmin;margin:30vh 8vw;animation:a 4s both">Phoning home</h1><style>@keyframes a{to{margin-left:12vw}}</style>
+      <script>
+        const site = 'https:' + '//example.com/'
+        new Image().src = site + 'pixel.png'
+        fetch(site).catch(() => undefined)
+      </script>`,
+    finds: ['loads']
+  }
+}
+
+async function check(
+  html: string,
+  format: VideoFormat = 'landscape',
+  seconds = 5
+): Promise<SceneCheck> {
+  const size = VIDEO_FORMATS[format]
+  return checkScenePage(
+    { html, seconds, images: [] },
+    { width: size.width, height: size.height, look: sceneLook(LOOK, '') }
+  )
+}
+
+describe('designed scenes, live', () => {
+  mkdirSync(OUT, { recursive: true })
+
+  for (const format of ['landscape', 'portrait', 'square'] as VideoFormat[])
+    it(`passes a well-made scene in ${format}, with the frames to look at`, async () => {
+      const started = Date.now()
+      const result = await check(GOOD, format)
+      console.log(`check ${format}: ${Date.now() - started} ms`, result.findings)
+      expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
+      expect(result.ok).toBe(true)
+      expect(result.sheet!.jpeg.length).toBeGreaterThan(5000)
+      writeFileSync(join(OUT, `scene-sheet-${format}.jpg`), result.sheet!.jpeg)
+    })
+
+  it('passes a scene drawn from t in script, random dots and all', async () => {
+    const result = await check(FROM_T)
+    expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
+    writeFileSync(join(OUT, 'scene-sheet-from-t.jpg'), result.sheet!.jpeg)
+  })
+
+  for (const [name, { html, finds }] of Object.entries(BAD))
+    it(`finds ${name}`, async () => {
+      const result = await check(html)
+      console.log(
+        name,
+        result.findings.map((f) => `${f.code}: ${f.message}`)
+      )
+      expect(result.ok).toBe(false)
+      for (const code of finds) expect(result.findings.map((f) => f.code)).toContain(code)
+    })
+
+  it('boxes a scene in: nothing loads, nothing is stored, nothing opens', async () => {
+    const html = `<pre id="out" style="font-size:3vmin;margin:4vmin"></pre><script>
+      const say = (line) => { document.getElementById('out').textContent += line + '\\n' }
+      const site = 'https:' + '//example.com/'
+      fetch(site).then(() => say('fetch: LOADED'), () => say('fetch: refused'))
+      try { localStorage.setItem('a', 'b'); say('storage: STORED') } catch { say('storage: refused') }
+      try { document.cookie = 'a=b'; say('cookie: ' + (document.cookie ? 'STORED' : 'refused')) } catch { say('cookie: refused') }
+      try { say('window: ' + (window.open(site) ? 'OPENED' : 'refused')) } catch { say('window: refused') }
+      try { const s = new WebSocket('wss:' + '//example.com/'); s.onopen = () => say('socket: OPENED'); s.onerror = s.onclose = () => say('socket: refused') } catch { say('socket: refused') }
+      try { new Function('return 1')(); say('eval: RAN') } catch { say('eval: refused') }
+      try { say('parent: ' + (window.top === window ? 'alone' : 'FRAMED')) } catch { say('parent: refused') }
+      say('time: ' + performance.now() + ' ' + new Date().toISOString())
+    </script>`
+    const browser = await launchLocalBrowser()
+    try {
+      const stage = await openStage(browser, new Map([[0, { html, seconds: 4, images: [] }]]), {
+        width: 1280,
+        height: 720,
+        fps: 30,
+        look: sceneLook(LOOK, '')
+      })
+      await stage.text(0, 0)
+      await new Promise((resolve) => setTimeout(resolve, 1500))
+      const text = (await stage.text(0, 1.25)).map((b) => b.text).join(' ')
+      const said = await (await browser.contexts()[0].pages()[0].locator('#out').textContent())!
+      console.log(said, stage.problems(0))
+      expect(said).not.toMatch(/LOADED|STORED|OPENED|RAN|FRAMED/)
+      for (const what of ['fetch', 'storage', 'cookie', 'window', 'socket', 'eval'])
+        expect(said).toContain(`${what}: refused`)
+      // The page read the scene's clock, not the laptop's.
+      expect(said).toContain('time: 0 2026-01-01T00:00:00.000Z')
+      expect(text.length).toBeGreaterThan(0)
+      expect(stage.problems(0).join(' ')).toMatch(/It tried to load/)
+      await stage.close()
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('draws the same moment the same, whatever was drawn before', async () => {
+    const browser = await launchLocalBrowser()
+    try {
+      const stage = await openStage(
+        browser,
+        new Map([[0, { html: GOOD, seconds: 3, images: [] }]]),
+        { width: 1280, height: 720, fps: 30, look: sceneLook(LOOK, '') }
+      )
+      const first = await stage.shot(0, 0.3)
+      const later = await stage.shot(0, 2.5)
+      const start = await stage.shot(0, 0)
+      const again = await stage.shot(0, 0.3)
+      expect(again).toBe(first)
+      expect(later).not.toBe(first)
+      expect(start).not.toBe(first)
+      await stage.close()
+    } finally {
+      await browser.close()
+    }
+  })
+
+  it('puts a designed scene in a video between two layouts', async () => {
+    const spec = checkVideo({
+      title: 'Designed scenes',
+      format: 'landscape',
+      look: LOOK,
+      scenes: [
+        { kind: 'title', heading: 'Titan117', text: 'Your AI team', seconds: 2 },
+        { kind: 'page', html: GOOD, heading: 'The team', seconds: 3 },
+        { kind: 'outro', heading: 'Download Titan117', url: 'titan117.com', seconds: 2 }
+      ]
+    })
+    const timed = timeline(
+      spec,
+      spec.scenes.map(() => null)
+    )
+    const started = Date.now()
+    const video = await renderVideo(spec, { images: new Map(), logo: '', voice: null, timed })
+    const took = Date.now() - started
+    writeFileSync(join(OUT, 'designed-scenes.mp4'), video.mp4)
+    console.log(
+      `video: ${video.seconds} s in ${took} ms, ${(video.mp4.length / 1e6).toFixed(2)} MB`
+    )
+    expect(video.seconds).toBe(7)
+
+    // Play it back and look at three moments: the corner block is only in the designed scene.
+    const browser = await launchLocalBrowser()
+    try {
+      const context = await browser.newContext()
+      await context.route('**/*', (route) =>
+        route.request().url().endsWith('/video.mp4')
+          ? route.fulfill({ contentType: 'video/mp4', body: video.mp4 })
+          : route.fulfill({ contentType: 'text/html', body: '<video muted></video>' })
+      )
+      const page = await context.newPage()
+      await page.goto('https://probe.titan117.invalid/')
+      const seen = await page.evaluate(async () => {
+        const el = document.querySelector('video')!
+        // From memory, so every moment can be found by seeking.
+        el.src = URL.createObjectURL(await (await fetch('/video.mp4')).blob())
+        await new Promise((resolve) => el.addEventListener('loadeddata', resolve, { once: true }))
+        const canvas = document.createElement('canvas')
+        canvas.width = el.videoWidth
+        canvas.height = el.videoHeight
+        const ctx = canvas.getContext('2d')!
+        const at = async (t: number): Promise<{ corner: number[]; bar: number[] }> => {
+          await new Promise((resolve) => {
+            el.addEventListener('seeked', resolve, { once: true })
+            el.currentTime = t
+          })
+          // The picture of the new moment is shown a little after the seek is over.
+          await new Promise((resolve) => setTimeout(resolve, 300))
+          ctx.drawImage(el, 0, 0)
+          const px = (x: number, y: number): number[] =>
+            [
+              ...ctx.getImageData(Math.round(x * canvas.width), Math.round(y * canvas.height), 1, 1)
+                .data
+            ].slice(0, 3)
+          // The corner block, and a point a third of the way along the bar's track.
+          return { corner: px(0.96, 0.05), bar: px(0.33, 0.755) }
+        }
+        return {
+          duration: el.duration,
+          width: el.videoWidth,
+          title: await at(1),
+          early: await at(2.5),
+          late: await at(4.5),
+          outro: await at(6)
+        }
+      })
+      console.log(seen)
+      expect(seen.width).toBe(1920)
+      expect(seen.duration).toBeCloseTo(7, 1)
+      const green = ([r, g, b]: number[]): boolean => g > 150 && r < 90 && b < 140
+      const blue = ([r, g, b]: number[]): boolean => b > 180 && r < 110 && g > 80 && g < 170
+      expect(green(seen.title.corner)).toBe(false)
+      expect(green(seen.early.corner)).toBe(true)
+      expect(green(seen.late.corner)).toBe(true)
+      expect(green(seen.outro.corner)).toBe(false)
+      // The bar grows with the scene's own time: not there yet at 0.5 s, past a third at 2.5 s.
+      expect(blue(seen.early.bar)).toBe(false)
+      expect(blue(seen.late.bar)).toBe(true)
+    } finally {
+      await browser.close()
+    }
+  })
+})

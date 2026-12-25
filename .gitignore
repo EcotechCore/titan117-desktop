@@ -13,3 +13,6 @@ build/vendor/*.exe
 test/live/results/video/
 test/live/results/newsletter-preview.html
 build/helper/
+
+# The video benchmark keeps its scenes, pictures and page; the videos are made again from them.
+test/bench/video/**/*.mp4

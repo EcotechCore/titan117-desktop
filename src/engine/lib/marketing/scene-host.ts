@@ -1,0 +1,588 @@
+/**
+ * Where a designed scene runs (decisions §111): a page an agent wrote for one
+ * scene's content, opened in the laptop's own Edge or Chrome and drawn at any
+ * moment asked for. The same moment always gives the same picture, because
+ * everything the page can read time from says the scene's time, not the
+ * laptop's.
+ *
+ * The page is code from a model, so it is boxed in: it runs in a browser
+ * profile of its own with every request refused, under a content policy that
+ * allows no loading, no connecting and no frames, with no origin of its own
+ * (so no storage). It gets its pictures as data and reaches no file, no
+ * engine route and no other scene. What it says is data, never instructions.
+ *
+ * The fixed clock's time, date, random numbers and held animations are
+ * adapted from OpenFilm (MIT, see SOURCES.md); the frame and timer queues are
+ * our own.
+ */
+import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core'
+
+import { MarketingError } from './brand'
+
+/**
+ * The fixed clock, put in a scene's page before any of its own script.
+ *
+ * - `performance.now()` and `Date` say the scene's time (the date starts at a
+ *   fixed day), from 0 while the page loads.
+ * - `requestAnimationFrame` callbacks wait for the next frame the host draws
+ *   and get the scene's time. Timers with a delay wait until the scene's time
+ *   reaches them.
+ * - `Math.random` restarts from a seed of the moment, so random particles are
+ *   the same every time a moment is drawn.
+ * - CSS animations and Web Animations are held at the scene's time; a CSS
+ *   transition, whose progress is history, is finished.
+ */
+export const SCENE_CLOCK = `(() => {
+  if (window.__titanClock) return
+  const RealDate = Date
+  const EPOCH = RealDate.UTC(2026, 0, 1)
+  const realSetTimeout = window.setTimeout.bind(window)
+  const realClearTimeout = window.clearTimeout.bind(window)
+  let now = 0
+  let seed = 0x2545f491
+  let nextId = 1e9
+  let order = 0
+  let frames = []
+  const timers = new Map()
+  const claimed = []
+  const seen = new WeakSet()
+  const errors = []
+  const run = (fn, args) => {
+    try {
+      fn.apply(window, args)
+    } catch (e) {
+      errors.push(String((e && e.message) || e).slice(0, 200))
+    }
+  }
+
+  performance.now = () => now
+  function SceneDate(...a) {
+    const d = a.length ? new RealDate(...a) : new RealDate(EPOCH + now)
+    return new.target ? d : d.toString()
+  }
+  SceneDate.prototype = RealDate.prototype
+  SceneDate.now = () => EPOCH + now
+  SceneDate.parse = RealDate.parse
+  SceneDate.UTC = RealDate.UTC
+  window.Date = SceneDate
+  Math.random = () => {
+    seed = (seed + 0x6d2b79f5) | 0
+    let x = Math.imul(seed ^ (seed >>> 15), 1 | seed)
+    x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x
+    return ((x ^ (x >>> 14)) >>> 0) / 4294967296
+  }
+
+  window.requestAnimationFrame = (cb) => {
+    const id = nextId++
+    if (typeof cb === 'function') frames.push([id, cb])
+    return id
+  }
+  window.cancelAnimationFrame = (id) => {
+    frames = frames.filter((f) => f[0] !== id)
+  }
+  const add = (fn, delay, args, every) => {
+    // Text is never run as code.
+    if (typeof fn !== 'function') return 0
+    const d = Math.max(0, Number(delay) || 0)
+    if (!every && d === 0) return realSetTimeout(() => run(fn, args), 0)
+    const id = nextId++
+    timers.set(id, { due: now + Math.max(1, d), fn, args, every: every ? Math.max(1, d) : 0, order: order++ })
+    return id
+  }
+  window.setTimeout = (fn, delay, ...args) => add(fn, delay, args, false)
+  window.setInterval = (fn, delay, ...args) => add(fn, delay, args, true)
+  window.clearTimeout = window.clearInterval = (id) => {
+    if (!timers.delete(id)) realClearTimeout(id)
+  }
+
+  const hold = (t) => {
+    const list = document.getAnimations ? document.getAnimations() : []
+    for (const a of list) {
+      if (typeof CSSTransition !== 'undefined' && a instanceof CSSTransition) {
+        a.finish()
+        continue
+      }
+      if (seen.has(a)) continue
+      // One the page paused or never started is the page's own to move.
+      if (a.playState === 'paused' || a.playState === 'idle') continue
+      seen.add(a)
+      claimed.push(a)
+    }
+    for (const a of claimed) {
+      try {
+        a.pause()
+        a.currentTime = t * 1000
+      } catch (e) {}
+    }
+  }
+
+  window.__titanClock = {
+    /** Move to a moment: timers that came due, then the frame callbacks. */
+    time(t) {
+      const to = Math.max(0, t * 1000)
+      for (let fired = 0; fired < 2000; fired++) {
+        let next = null
+        let nextKey = 0
+        for (const [id, timer] of timers) {
+          if (timer.due > to) continue
+          if (!next || timer.due < next.due || (timer.due === next.due && timer.order < next.order)) {
+            next = timer
+            nextKey = id
+          }
+        }
+        if (!next) break
+        now = next.due
+        if (next.every) {
+          next.due += next.every
+          next.order = order++
+        } else timers.delete(nextKey)
+        run(next.fn, next.args)
+      }
+      now = to
+      seed = (Math.round(t * 1e6) ^ 0x2545f491) | 0
+      const due = frames
+      frames = []
+      for (const f of due) run(f[1], [now])
+    },
+    hold,
+    /** What the page's own callbacks threw since last asked. */
+    errors: () => errors.splice(0)
+  }
+  // What the page's policy refused is said in its check, like anything else it tried to load.
+  document.addEventListener('securitypolicyviolation', (e) => {
+    const what = String(e.blockedURI || e.violatedDirective || '').slice(0, 120)
+    errors.push(what === 'eval' ? 'It tried to run text as code, which is refused' : 'It tried to load ' + what)
+  })
+  // Animations that start with the page are held before real time moves them.
+  document.addEventListener('DOMContentLoaded', () => hold(0))
+  window.addEventListener('load', () => hold(0))
+})();`
+
+export interface SceneLook {
+  primary: string
+  onPrimary: string
+  accent: string
+  dark: string
+  light: string
+  /** A font's name, or empty for the system's. */
+  font: string
+  name: string
+  /** The logo as a data URL, or empty. */
+  logo: string
+}
+
+/** What a scene's page is told about itself, as `window.scene`. */
+export interface SceneInfo {
+  width: number
+  height: number
+  seconds: number
+  fps: number
+  /** Its pictures as data URLs, in the order the scene names them. */
+  images: string[]
+  look: SceneLook
+}
+
+/**
+ * Where our own pages say they are. Never reached: every page is handed over
+ * by the engine before any request is made. It is this laptop itself, on a
+ * port browsers refuse to connect to, for two reasons: a request we somehow
+ * missed fails in the browser instead of going anywhere, and Edge takes six
+ * seconds to shut down after a page from any other made-up address (measured
+ * on 25 Dec 2026: 0.3 s against 6.2 s).
+ */
+export const OWN_ORIGIN = 'https://localhost:9'
+export const SCENE_URL = `${OWN_ORIGIN}/titan117-scene/`
+export const TOOLS_URL = `${OWN_ORIGIN}/titan117-tools`
+
+/**
+ * What a scene's page may do: run its own inline script and styles, show
+ * pictures it was given as data, and nothing else. `sandbox` takes its origin
+ * away, so it has no storage and can't open anything.
+ */
+export const SCENE_POLICY = [
+  "default-src 'none'",
+  "script-src 'unsafe-inline'",
+  "style-src 'unsafe-inline'",
+  'img-src data: blob:',
+  'media-src data: blob:',
+  'font-src data:',
+  "connect-src 'none'",
+  "frame-src 'none'",
+  "child-src 'none'",
+  "worker-src 'none'",
+  "object-src 'none'",
+  "form-action 'none'",
+  "base-uri 'none'",
+  "webrtc 'block'",
+  'sandbox allow-scripts'
+].join('; ')
+
+const cssText = (value: string): string => value.replace(/[^#A-Za-z0-9 _.,()%-]/g, '')
+
+/** The whole page for a scene: our base styles and the look's colours, then what the agent wrote. */
+export function sceneDocument(html: string, info: SceneInfo): string {
+  const look = info.look
+  const font = `${look.font ? `"${cssText(look.font)}", ` : ''}"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`
+  const body = html
+    .replace(/\{\{\s*image:(\d+)\s*\}\}/g, (_, n: string) => info.images[Number(n)] ?? '')
+    .replace(/\{\{\s*logo\s*\}\}/g, look.logo)
+  return [
+    '<!doctype html><html><head><meta charset="utf-8"><title>Scene</title><style>',
+    `:root{--primary:${cssText(look.primary)};--on-primary:${cssText(look.onPrimary)};--accent:${cssText(look.accent)};--dark:${cssText(look.dark)};--light:${cssText(look.light)};--font:${font}}`,
+    '*,*::before,*::after{box-sizing:border-box}',
+    'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:#fff;font-family:var(--font)}',
+    '</style></head><body>',
+    body,
+    '</body></html>'
+  ].join('')
+}
+
+/** One piece of text a scene shows at a moment, as the page lays it out. */
+export interface TextBox {
+  /** The same element keeps its number for as long as the page is open. */
+  id: number
+  text: string
+  words: number
+  /** Each line of it: x, y, width, height in the frame's pixels. */
+  rects: [number, number, number, number][]
+  /** Around all its lines. */
+  box: [number, number, number, number]
+  /** Its letters' size as drawn, in pixels. */
+  size: number
+  bold: boolean
+  /** Its colour (red, green, blue 0-255, alpha 0-1), or null when it has none to compare. */
+  colour: [number, number, number, number] | null
+  /** 0 to 1, with everything it sits in. */
+  opacity: number
+  /** Something it sits in cuts part of it off. */
+  clipped: boolean
+  /** The numbers of the text boxes it sits inside. */
+  inside: number[]
+  /** Marked `data-decor`: decoration, not checked. */
+  decor: boolean
+  /** A short name for it, like `h1.title`. */
+  tag: string
+}
+
+/** Runs in the scene's page: every piece of text it shows now. Self-contained. */
+function collectText(): TextBox[] {
+  const w = window as unknown as { __titanIds?: WeakMap<Element, number>; __titanNext?: number }
+  const ids = (w.__titanIds ??= new WeakMap<Element, number>())
+  const idOf = (el: Element): number => {
+    let id = ids.get(el)
+    if (!id) {
+      id = w.__titanNext = (w.__titanNext ?? 0) + 1
+      ids.set(el, id)
+    }
+    return id
+  }
+  const colourOf = (text: string): [number, number, number, number] | null => {
+    const m = /^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:\s*[,/]\s*([\d.]+%?))?\s*\)$/.exec(
+      text.trim()
+    )
+    if (!m) return null
+    const alpha = m[4] === undefined ? 1 : m[4].endsWith('%') ? parseFloat(m[4]) / 100 : +m[4]
+    return [+m[1], +m[2], +m[3], alpha]
+  }
+  const byElement = new Map<Element, Text[]>()
+  if (!document.body) return []
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.nodeValue || !node.nodeValue.trim()) continue
+    const el = node.parentElement
+    if (!el || /^(SCRIPT|STYLE|NOSCRIPT|TEMPLATE|TITLE)$/.test(el.tagName)) continue
+    const list = byElement.get(el)
+    if (list) list.push(node as Text)
+    else byElement.set(el, [node as Text])
+  }
+  const out: TextBox[] = []
+  const range = document.createRange()
+  for (const [el, nodes] of byElement) {
+    if (out.length >= 200) break
+    const style = getComputedStyle(el)
+    if (style.visibility === 'hidden') continue
+    const rects: [number, number, number, number][] = []
+    for (const node of nodes) {
+      range.selectNodeContents(node)
+      for (const r of range.getClientRects())
+        if (r.width > 0.5 && r.height > 0.5 && rects.length < 12)
+          rects.push([r.left, r.top, r.width, r.height])
+    }
+    if (!rects.length) continue
+    const left = Math.min(...rects.map((r) => r[0]))
+    const top = Math.min(...rects.map((r) => r[1]))
+    const right = Math.max(...rects.map((r) => r[0] + r[2]))
+    const bottom = Math.max(...rects.map((r) => r[1] + r[3]))
+    let opacity = 1
+    let clipped = false
+    const inside: number[] = []
+    for (let a: Element | null = el; a && a !== document.documentElement; a = a.parentElement) {
+      const s = a === el ? style : getComputedStyle(a)
+      opacity *= parseFloat(s.opacity) || 0
+      if (a !== el && byElement.has(a)) inside.push(idOf(a))
+      if (a === document.body) continue
+      if (s.overflowX !== 'visible' || s.overflowY !== 'visible') {
+        const b = a.getBoundingClientRect()
+        if (left < b.left - 2 || top < b.top - 2 || right > b.right + 2 || bottom > b.bottom + 2)
+          clipped = true
+      }
+    }
+    const html = el as HTMLElement
+    const scale = html.offsetWidth ? el.getBoundingClientRect().width / html.offsetWidth : 1
+    const text = nodes
+      .map((n) => n.nodeValue ?? '')
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+    const fill = style.getPropertyValue('-webkit-text-fill-color')
+    const cls = typeof el.className === 'string' && el.className.trim().split(/\s+/)[0]
+    out.push({
+      id: idOf(el),
+      text: text.slice(0, 80),
+      words: text.split(' ').filter(Boolean).length,
+      rects,
+      box: [left, top, right - left, bottom - top],
+      size: (parseFloat(style.fontSize) || 0) * (scale || 1),
+      bold: (parseInt(style.fontWeight, 10) || 400) >= 600,
+      colour: colourOf(fill || style.color),
+      opacity,
+      clipped,
+      inside,
+      decor: el.closest('[data-decor]') !== null,
+      tag: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : cls ? `.${cls}` : ''}`.slice(0, 40)
+    })
+  }
+  return out
+}
+
+/** Runs in the scene's page: wait for its fonts, its pictures and what it says it needs. */
+async function sceneReady(): Promise<void> {
+  await document.fonts.ready
+  await Promise.all([...document.images].map((img) => img.decode().catch(() => undefined)))
+  const scene = (window as unknown as { scene?: { ready?: unknown } }).scene
+  if (scene && scene.ready && typeof (scene.ready as Promise<unknown>).then === 'function')
+    await (scene.ready as Promise<unknown>)
+}
+
+/** Runs in the scene's page: move it to a moment. Returns what its own code threw. */
+function sceneAt(t: number): string[] {
+  const w = window as unknown as {
+    __titanClock: { time(t: number): void; hold(t: number): void; errors(): string[] }
+    scene?: { frame?: unknown }
+  }
+  const clock = w.__titanClock
+  clock.time(t)
+  const thrown: string[] = []
+  const scene = w.scene
+  if (scene && typeof scene.frame === 'function') {
+    try {
+      ;(scene.frame as (t: number, scene: unknown) => void)(t, scene)
+    } catch (error) {
+      thrown.push(
+        `scene.frame(${t.toFixed(2)}) threw: ${String((error as Error)?.message ?? error).slice(0, 200)}`
+      )
+    }
+  }
+  clock.hold(t)
+  return [...thrown, ...clock.errors()]
+}
+
+export interface StageScene {
+  html: string
+  seconds: number
+  /** Its pictures as data URLs. */
+  images: string[]
+}
+
+export interface SceneStage {
+  /** A scene's picture at `t` seconds into it, as a base64 JPEG. */
+  shot(index: number, t: number): Promise<string>
+  /** Move a scene to `t` and read the text it shows there. */
+  text(index: number, t: number): Promise<TextBox[]>
+  /** What went wrong in a scene's page so far: what its script threw, what it tried to load. */
+  problems(index: number): string[]
+  /** A page of our own in the same profile, for looking at pictures; no scene can reach it. */
+  tools(): Promise<Page>
+  close(): Promise<void>
+}
+
+const LOAD_MS = 15_000
+const STEP_MS = 10_000
+
+async function within<T>(work: Promise<T>, ms: number, late: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined
+  try {
+    return await Promise.race([
+      work,
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new MarketingError(late)), ms)
+      })
+    ])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+interface OpenScene {
+  page: Page
+  cdp: CDPSession
+  at: number | null
+}
+
+/**
+ * Open a stage for some of a video's scenes. A scene's page is opened when it
+ * is first asked for; asking for another closes the one before, unless `keep`.
+ */
+export async function openStage(
+  browser: Browser,
+  scenes: Map<number, StageScene>,
+  frame: Omit<SceneInfo, 'seconds' | 'images'>,
+  options: { keep?: boolean } = {}
+): Promise<SceneStage> {
+  const context: BrowserContext = await browser.newContext({
+    viewport: { width: frame.width, height: frame.height },
+    deviceScaleFactor: 1,
+    serviceWorkers: 'block',
+    acceptDownloads: false
+  })
+  const open = new Map<number, OpenScene>()
+  const problems = new Map<number, string[]>()
+  const pages = new Map<Page, number>()
+  let toolsPage: Page | null = null
+  /** How many pages we are opening ourselves right now. */
+  let ours = 0
+  const note = (index: number, what: string): void => {
+    const list = problems.get(index) ?? []
+    if (list.length < 20 && !list.includes(what)) list.push(what)
+    problems.set(index, list)
+  }
+  const urlOf = (index: number): string => `${SCENE_URL}${index}`
+
+  await context.route('**/*', async (route) => {
+    const request = route.request()
+    const url = request.url()
+    if (url === TOOLS_URL)
+      return route.fulfill({
+        contentType: 'text/html',
+        body: '<!doctype html><html><head><meta charset="utf-8"><title>Titan117</title></head><body></body></html>'
+      })
+    let index: number | undefined
+    try {
+      index = pages.get(request.frame().page())
+    } catch {
+      index = undefined
+    }
+    const scene = index === undefined ? undefined : scenes.get(index)
+    if (scene && index !== undefined && url === urlOf(index) && request.isNavigationRequest())
+      return route.fulfill({
+        contentType: 'text/html; charset=utf-8',
+        headers: { 'content-security-policy': SCENE_POLICY, 'cache-control': 'no-store' },
+        body: sceneDocument(scene.html, {
+          ...frame,
+          seconds: scene.seconds,
+          images: scene.images
+        })
+      })
+    // Everything else is refused, and the scene is told so in its check.
+    if (index !== undefined) note(index, `It tried to load ${url.slice(0, 120)}`)
+    return route.abort('blockedbyclient')
+  })
+  await context.routeWebSocket(/.*/, (socket) => {
+    void socket.close()
+  })
+  // A scene opens nothing: a new window is closed at once.
+  context.on('page', (page) => {
+    if (ours > 0) ours--
+    else void page.close().catch(() => undefined)
+  })
+
+  const closeScene = async (index: number): Promise<void> => {
+    const scene = open.get(index)
+    if (!scene) return
+    open.delete(index)
+    pages.delete(scene.page)
+    await scene.page.close().catch(() => undefined)
+  }
+
+  const get = async (index: number): Promise<OpenScene> => {
+    const ready = open.get(index)
+    if (ready) return ready
+    const scene = scenes.get(index)
+    if (!scene) throw new MarketingError(`Scene ${index + 1} isn’t a designed scene.`)
+    if (!options.keep) for (const other of [...open.keys()]) await closeScene(other)
+    ours++
+    const page = await context.newPage()
+    pages.set(page, index)
+    page.on('pageerror', (error) => note(index, `Its script threw: ${error.message.slice(0, 200)}`))
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined))
+    await page.addInitScript(SCENE_CLOCK)
+    await page.addInitScript(
+      (info) => {
+        ;(window as unknown as { scene: unknown }).scene = info
+      },
+      { ...frame, seconds: scene.seconds, images: scene.images } satisfies SceneInfo
+    )
+    const name = `Scene ${index + 1}`
+    await within(
+      page.goto(urlOf(index), { waitUntil: 'load', timeout: LOAD_MS }),
+      LOAD_MS + 1000,
+      `${name}’s page didn’t load.`
+    )
+    await within(page.evaluate(sceneReady), STEP_MS, `${name}’s page never got ready.`)
+    const cdp = await context.newCDPSession(page)
+    const entry: OpenScene = { page, cdp, at: null }
+    open.set(index, entry)
+    return entry
+  }
+
+  const move = async (index: number, t: number): Promise<OpenScene> => {
+    const scene = await get(index)
+    const thrown = await within(
+      scene.page.evaluate(sceneAt, t),
+      STEP_MS,
+      `Scene ${index + 1}’s script didn’t finish at ${t.toFixed(2)} s.`
+    )
+    for (const what of thrown) note(index, what)
+    // A scene whose own frame code throws would be drawn wrong without anyone knowing.
+    const failed = thrown.find((what) => what.startsWith('scene.frame('))
+    if (failed) throw new MarketingError(`Scene ${index + 1}: ${failed}`)
+    scene.at = t
+    return scene
+  }
+
+  return {
+    async shot(index, t) {
+      const scene = await move(index, t)
+      const { data } = await within(
+        scene.cdp.send('Page.captureScreenshot', {
+          format: 'jpeg',
+          quality: 92,
+          optimizeForSpeed: true
+        }),
+        STEP_MS,
+        `Scene ${index + 1} couldn’t be captured.`
+      )
+      return data
+    },
+    async text(index, t) {
+      const scene = await move(index, t)
+      return within(
+        scene.page.evaluate(collectText),
+        STEP_MS,
+        `Scene ${index + 1}’s text couldn’t be read.`
+      )
+    },
+    problems: (index) => [...(problems.get(index) ?? [])],
+    async tools() {
+      if (toolsPage) return toolsPage
+      ours++
+      const page = await context.newPage()
+      toolsPage = page
+      await page.goto(TOOLS_URL)
+      return page
+    },
+    async close() {
+      await context.close().catch(() => undefined)
+    }
+  }
+}

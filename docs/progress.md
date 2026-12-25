@@ -33,6 +33,21 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · Phase 14: designed scenes in the video engine, with a fixed clock and a check (decisions §111, batch 1)
+
+On the owner's "Start batch 1". No model was called and no credits were spent.
+
+- **A new kind of scene, `page`:** HTML an agent writes for one scene, beside the six layouts. It is drawn in the laptop's own Edge or Chrome at any moment asked for, one screenshot a frame, under our captions and progress line, into the same encoder (no FFmpeg). `src/engine/lib/marketing/scene-host.ts`.
+- **The fixed clock:** the page's time, date, random numbers, frame callbacks, timers and CSS and Web animations all follow the scene's time, so a moment draws the same picture every time. Time, date, random numbers and held animations are adapted from OpenFilm (MIT; `SOURCES.md` and the app's notices); the rest is ours.
+- **Boxed in:** its own browser profile, every request refused, a policy allowing only its own inline script and styles and pictures given as data, no origin, no storage, no frames, no sockets, no new windows. An address in the HTML is refused before a browser starts.
+- **The check, and a tool for it (`video_check`):** five moments, the frames side by side, eleven things it finds (`src/engine/lib/marketing/scene-check.ts`). It reads only and asks no one. `promo_video` refuses a designed scene with anything left to fix, in each shape. The Video maker's instructions say when to use one.
+- **The editor** shows a designed scene as a card with its name, length and voiceover line; it can be moved, trimmed and removed. Its live preview and "fix this scene" are batch 2.
+- **Faster for every video:** Edge took six seconds to shut down after a page from a made-up address. Our pages now say they are on `https://localhost:9` (a port browsers refuse); the live suite went from 122 s to 39 s.
+- **Measured on this laptop:** a 1080p frame of a designed scene in about 38 ms; a 7 s video with a 3 s designed scene in about 10 s before the shutdown fix; a check in about 5 s.
+- **Tests:** `test/video-scenes.test.ts` (24), `video_check` and designed scenes in `test/tool-denials.test.ts`, the whole suite (2,185 pass), and in the real browser `pnpm eval:video-scenes` (13 pass: good scenes in three shapes, six bad ones each found, the box-in, the same moment twice, a video played back) and `pnpm eval:marketing` (6 pass).
+- **Not verified:** how an agent's own designed scenes look (no model was run; that is batch 3 and the paid benchmark); the app's window was not opened, so the editor's card is covered by the type check and unit tests only; Chrome and a Mac were not tried (Edge on Windows was).
+- **Now / Next step:** the owner watches `designed-scenes.mp4` and says "proceed with batch 2" (fix this scene in the editor).
+
 ### 25 Dec 2026 · A coding job looks at the page it built (decisions §110.6)
 
 On the owner's choice "checks plus a look", after the finding that nothing in a coding job could see a page. $0.011 spent on one real trial.
@@ -66,6 +81,27 @@ On the owner's ask for a small, cheap benchmark of the coding agent. No code cha
 - **What it doesn't show:** which model is better. These tasks are too easy to tell the four apart, and 8 tasks run once is a small sample. No "before" run on `main` was made.
 - **Seen on the way:** the report's first line says "24 tasks" when only 8 were run.
 - **Now / Next step:** the owner says whether to fix `js-cart-total` and add harder tasks before a full run.
+
+### 25 Dec 2026 · Phase 14: a plan for designed videos, fixed scene by scene (decisions §111)
+
+On the owner's ask to match ReelFactory and the editors a reel named, keeping our own good parts. A plan only: no code changed, no model called.
+
+- **Read:** ReelFactory's public pages and the reel's caption (its sound was not heard); OpenFilm (MIT) and HyperFrames (Apache 2.0) cloned to the references folder, their licence files checked and their code read without running it.
+- **Decided (§111, to be confirmed):** page scenes an agent writes beside the six free layouts, drawn by our own engine with a fixed clock and no FFmpeg; the Video maker in five steps with one approval; a check every scene must pass; pointing at a scene in our editor so the agent fixes only that one; captions timed to each word; four looks of our own. No GSAP (not open source). ReelFactory's own files and OpenChatCut (AGPL) are ideas only.
+- **Docs:** decisions §111 and its row, four rows in the open-source references, one owner-checklist item (written in the web repo and here; the portal's copy waits for the docs sync).
+- **Not verified:** drawing a page straight into the canvas in the installed Edge and Chrome, the laptop voice's word events, and every speed claim of the two projects.
+- **Now / Next step:** the owner confirms §111's choices and says "proceed with batch 1" (page scenes in the engine).
+
+### 24 Dec 2026 · Phase 14: the video benchmark's first baseline
+
+On the owner's ask for a presentation video of Titan117 to measure the video studio against. No code changed; no model was called and no credits were spent.
+
+- **Made in the running app** (`pnpm dev`, a scratch data folder, no account, no cloud key): the brand kit filled in on the Marketing screen, 12 scenes saved into the timeline editor through its own route, and the video made by the engine in landscape and portrait: 1:20, 1080p, with the laptop's voice and captions, 24 seconds to draw each shape.
+- **Kept in `test/bench/video/baseline-2026-12-24/`:** `project.json` (the scenes), the screenshots of the website and the app, still frames, the app walkthrough and `index.html` (the video, a scorecard and what to improve). The MP4 files are git-ignored; they are made again from `project.json`.
+- **Score: 23 of 45** on nine areas, judged from still frames. Strong: speed and cost, the file. Weak: screenshots small and unreadable in the frame, only the top of a page can be captured, slide-like motion, captions cut mid-phrase, no music, no logo.
+- **Not measured:** the scenes' words were written by Claude, not by the Video maker with a real model (it spends credits; waits for the owner's yes). The sound was not listened to. The scratch app's allowed folder was set in its scratch database, since the folder dialog can't be driven.
+- **Seen on the way:** a new video's preview is an empty background at 0:00, and so is the first third of a second of a made video.
+- **Now / Next step:** the owner watches the baseline and picks what to improve first; then the same brief run by the Video maker with a real model.
 
 ### 23 Dec 2026 · The coding benchmark: tasks and checker built, not run (decisions §109, batch 7)
 

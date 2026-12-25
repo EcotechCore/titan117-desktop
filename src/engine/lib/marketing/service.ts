@@ -35,8 +35,11 @@ import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
 import {
   AUDIO_RATE,
+  VIDEO_FORMATS,
+  checkVideo,
   mixVoice,
   renderVideo,
+  sceneLook,
   timeline,
   type RenderDeps,
   type RenderedVideo,
@@ -44,6 +47,7 @@ import {
   type VideoSpec
 } from './video'
 import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
+import { checkScenePage, type SceneCheck } from './scene-check'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -89,6 +93,16 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /**
+   * Check one designed scene (decisions §111.5): drawn at several moments in
+   * the boxed browser, with what is wrong and the frames to look at. `load`
+   * reads its pictures, as for `video`.
+   */
+  checkScene(
+    input: unknown,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<SceneCheck>
   /** Saved videos and their versions, for the timeline editor (15.15). */
   videos: VideoStore
   /** A video the editor or an agent sends, checked against the brand kit's look. */
@@ -276,6 +290,9 @@ export function createMarketing(deps: {
       for (const scene of spec.scenes) {
         if (scene.kind === 'image' && !images.has(scene.image))
           images.set(scene.image, await dataUrl(scene.image, load))
+        if (scene.kind === 'page')
+          for (const path of scene.images)
+            if (!images.has(path)) images.set(path, await dataUrl(path, load))
         if (scene.kind === 'clip' && !clips.has(scene.video)) {
           const bytes = await load(scene.video)
           clipBytes += bytes.length
@@ -309,6 +326,25 @@ export function createMarketing(deps: {
         { signal: options.signal, launch: deps.launch }
       )
       return { ...video, voiced }
+    },
+
+    async checkScene(input, load, options = {}) {
+      const value = (input ?? {}) as Record<string, unknown>
+      const spec = checkVideo(
+        { format: value.format, scenes: [{ ...value, kind: 'page' }] },
+        brandLook()
+      )
+      const scene = spec.scenes[0]
+      if (scene.kind !== 'page') throw new MarketingError('Give a designed scene to check.')
+      const images: string[] = []
+      for (const path of scene.images) images.push(await dataUrl(path, load))
+      const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
+      const size = VIDEO_FORMATS[spec.format]
+      return checkScenePage(
+        { html: scene.html, seconds: scene.seconds, images },
+        { width: size.width, height: size.height, look: sceneLook(spec.look, logo) },
+        { signal: options.signal, launch: deps.launch }
+      )
     },
 
     videos,

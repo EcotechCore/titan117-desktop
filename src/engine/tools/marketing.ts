@@ -36,6 +36,7 @@ import {
   checkVideo,
   type VideoFormat
 } from '../lib/marketing/video'
+import { describeCheck } from '../lib/marketing/scene-check'
 import { PermissionError } from '../lib/folders'
 import {
   GOOGLE,
@@ -527,11 +528,20 @@ const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
   .map((f) => `"${f}" (${VIDEO_FORMATS[f].label})`)
   .join(', ')
 
+/** How a designed scene is written; said in both tools that take one. */
+const PAGE_RULES = [
+  'How to write a designed scene: one page of HTML with its own <style> and, if needed, <script>, filling the frame (the body is the frame; size things in vmin, vw and vh so every shape works).',
+  'It can load nothing: no web fonts, CDN scripts or picture addresses. Pictures are given in "images" and used as <img src="{{image:0}}">; the logo is {{logo}}; the brand is in CSS as var(--primary), var(--on-primary), var(--accent), var(--dark), var(--light) and var(--font).',
+  'Time: the scene runs on a fixed clock, so every moment must draw the same picture each time. Move things with CSS @keyframes animations that start with the scene (use animation-delay for what arrives later, animation-fill-mode: both), or set everything from t in scene.frame = (t) => {…} (t in seconds; scene.seconds, scene.width, scene.height, scene.images are there). Keep no state between frames; CSS transitions are skipped.',
+  'Design: one idea and one main move a scene; the main thing fills at least 40% of the frame; text at least 28 px at 1080p and on screen long enough to read (half a second plus 0.3 s a word); moves last 0.3 to 0.6 s. Text bled off the frame on purpose is marked data-decor. Leave the bottom fifth clear when the scene has a "say": captions go there.'
+].join(' ')
+
 export const promoVideo = defineTool<VideoInput>({
   name: 'promo_video',
   description: [
     `Make a promo video as an MP4 file, drawn on this laptop for free (no AI video model): up to ${MAX_SCENES} scenes and ${MAX_SECONDS} seconds, in the brand kit's colours, font and logo.`,
     'Scenes, in order: {"kind":"title","heading","text"}, {"kind":"points","heading","points":[up to 5 short lines]}, {"kind":"image","image":"a PNG, JPEG or WebP in the allowed folders (a screenshot from brand_from_site, or a picture)","heading","text","frame":"browser" | "phone" | "none"}, {"kind":"clip","video":"an MP4 or WebM in the allowed folders (a clip from video_create, or the user’s own footage)","from": seconds into the clip,"heading","text"} (it fills the frame; its own sound isn’t used), {"kind":"quote","text","by"}, {"kind":"outro","heading":"the call to action","text","url"}.',
+    `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PAGE_RULES}`,
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud by the system voice when "voiceover" is true, also shown as captions. A scene lasts as long as its voice needs.',
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
@@ -577,6 +587,24 @@ export const promoVideo = defineTool<VideoInput>({
     const folder = folderOf(input.folder, 'videos')
     // Every format is checked before the first is drawn.
     const specs = formats.map((format) => ctx.marketing.checkVideo({ ...input, format }))
+    // A designed scene must pass its check in every shape it is made in (decisions §111.5).
+    const failed: string[] = []
+    for (const spec of specs)
+      for (const [i, scene] of spec.scenes.entries()) {
+        if (scene.kind !== 'page') continue
+        const check = await ctx.marketing.checkScene(
+          { html: scene.html, images: scene.images, seconds: scene.seconds, format: spec.format },
+          (path) => ctx.files.readBytes(path, 20_000_000)
+        )
+        if (!check.ok) failed.push(describeCheck(check, `Scene ${i + 1} (${spec.format})`))
+      }
+    if (failed.length)
+      throw new PermissionError(
+        `The video wasn’t made: ${failed.length} designed scene(s) didn’t pass the check. Fix them (video_check shows the frames) and call promo_video again.\n${failed.join('\n')}`.slice(
+          0,
+          6000
+        )
+      )
     const made: string[] = []
     for (const spec of specs) {
       const video = await ctx.marketing.video(spec, (path) => ctx.files.readBytes(path, 20_000_000))
@@ -591,6 +619,68 @@ export const promoVideo = defineTool<VideoInput>({
     return {
       output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
       summary: `Made the promo video ${slug(String(input.title), 'promo')} (${formats.join(', ')})`
+    }
+  }
+})
+
+interface SceneCheckInput {
+  html: string
+  images?: unknown[]
+  seconds?: number
+  format?: string
+}
+
+export const videoCheck = defineTool<SceneCheckInput>({
+  name: 'video_check',
+  description: [
+    'Check one designed scene of a promo video before it goes into promo_video: it is drawn on this laptop at five moments (free, no AI model) and you get what is wrong and the five frames side by side to look at.',
+    'It finds: text cut off or running off the frame, text on top of other text, text that can’t be read against what is behind it, text under 28 px, text shown too briefly to read, an empty frame, nothing moving, a script that throws, anything loaded from the network, and a moment that draws differently the second time.',
+    `Fix everything marked "fix" and check again; "advice" is yours to weigh. Check each shape the video will be made in ("format": ${FORMAT_LIST}). ${PAGE_RULES}`
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      html: { type: 'string', description: 'The scene’s HTML, CSS and script' },
+      images: {
+        type: 'array',
+        description: 'Pictures in the allowed folders, used as {{image:0}}, {{image:1}}…'
+      },
+      seconds: { type: 'number', description: 'How long the scene lasts (2-30, default 5)' },
+      format: { type: 'string', description: 'The shape to check it in (default landscape)' }
+    },
+    required: ['html']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: () => 'Check a designed video scene',
+  assess(input) {
+    // A scene that isn't one is sent back before a browser starts.
+    try {
+      checkVideo({ format: input.format, scenes: [{ ...input, kind: 'page' }] })
+    } catch (error) {
+      return { risk: 'read', summary: 'Check a designed scene', refuse: (error as Error).message }
+    }
+    return { risk: 'read', summary: 'Check a designed video scene' }
+  },
+  async run(input, ctx) {
+    const check = await ctx.marketing.checkScene(input, (path) =>
+      ctx.files.readBytes(path, 20_000_000)
+    )
+    return {
+      output: `${describeCheck(check)}${check.sheet ? `\nThe picture shows the scene at ${check.moments.map((t) => `${t.toFixed(1)} s`).join(', ')}, left to right. Look at it: the check can’t judge whether the scene looks good.` : ''}`,
+      summary: check.ok
+        ? 'Checked a designed scene: passed'
+        : `Checked a designed scene: ${check.findings.filter((f) => f.level === 'error').length} to fix`,
+      pictures: check.sheet
+        ? [
+            {
+              mime: 'image/jpeg',
+              width: check.sheet.width,
+              height: check.sheet.height,
+              data: check.sheet.jpeg
+            }
+          ]
+        : undefined
     }
   }
 })
@@ -818,6 +908,7 @@ export const marketingTools = [
   postChange,
   calendarExport,
   promoVideo,
+  videoCheck,
   postResults,
   campaignReportTool,
   adDrafts,
