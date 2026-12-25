@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 25 Dec 2026 · Phase 14: captions timed to each word, in four styles (decisions §111, batch 4)
+
+- **Word times:** Windows' voice now writes when each word starts (`synthesizeTimed` in `speech.ts`), read as UTF-8 so accents are said right. Where a voice gives no notes, `captions.ts` places the words over the spoken stretches of the recording. No model is used.
+- **Groups:** captions show three to five words at a time, one group after the other, each word with its own moment (`captionGroups` in `src/shared/video.ts`).
+- **Styles:** Box, Follow, Pop and Plain. Each look comes with one; the editor has a "Caption style" control and the agent has `caption_style` on `promo_video`.
+- **Same in preview and video:** the editor gets the word times with each voice and draws with the same painter.
+- **Checks:** type check and lint clean; 2,230 unit tests pass (10 new in `test/video-captions.test.ts`); `pnpm eval:video-scenes` 18 of 18, one with the real Windows voice and every style drawn.
+- **Not verified:** the Mac's voice; the caption style control was not opened in the running app; a whole video with word-timed captions was not watched with its sound.
+- **Next:** batch 5, capturing a part of a page, pictures that fill the frame and move, transitions.
+
 ### 25 Dec 2026 · Phase 14: the Video maker's five steps with one approval, and four looks (decisions §111, batch 3)
 
 - **One approval:** the new tool `video_script` shows the user the idea, each line with what its scene shows, the shapes, the look and where it is saved. Once approved, `promo_video` with that script builds without asking again, only while the video says exactly those lines in those shapes and that folder (`script.ts`); anything else is refused, and without a script it asks as before. Good in that chat, for 24 hours and six builds.

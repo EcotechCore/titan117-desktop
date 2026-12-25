@@ -290,9 +290,41 @@ export function styleVars(style: LookStyle | undefined): Record<string, string> 
   }
 }
 
+/**
+ * How captions are drawn (decisions §111.8). Each shows one group of three to
+ * five words at a time, timed to the voice word by word.
+ */
+export type CaptionStyle = 'box' | 'follow' | 'pop' | 'plain'
+
+export const CAPTION_STYLES: Record<CaptionStyle, { label: string; about: string }> = {
+  box: { label: 'Box', about: 'A dark box; the word being said is in the accent colour.' },
+  follow: { label: 'Follow', about: 'Large words with no box; each lights up as it is said.' },
+  pop: { label: 'Pop', about: 'Heavy capitals; the word being said sits on the brand colour.' },
+  plain: { label: 'Plain', about: 'A dark box with the words, nothing highlighted.' }
+}
+
+export const CAPTION_STYLE_LIST = Object.keys(CAPTION_STYLES) as CaptionStyle[]
+
+/** The caption style each look comes with. */
+const LOOK_CAPTIONS: Record<LookStyle, CaptionStyle> = {
+  clear: 'box',
+  bold: 'pop',
+  calm: 'plain',
+  lively: 'follow'
+}
+
+/** A video's caption style: the one chosen, or the one its look comes with. */
+export function captionStyleOf(look: { style?: unknown; captions?: unknown }): CaptionStyle {
+  return CAPTION_STYLE_LIST.includes(look.captions as CaptionStyle)
+    ? (look.captions as CaptionStyle)
+    : LOOK_CAPTIONS[styleOf(look.style)]
+}
+
 export interface VideoLook {
   /** Which of the four looks; the first when not given. */
   style?: LookStyle
+  /** How captions are drawn; the look's own way when not given. */
+  captions?: CaptionStyle
   /** `#rrggbb`. */
   primary: string
   accent: string
@@ -350,15 +382,129 @@ export interface TimedScene {
   scene: Scene
   start: number
   seconds: number
-  /** When its voice starts, and how long it speaks; null when it says nothing. */
-  voice: { at: number; seconds: number } | null
+  /**
+   * When its voice starts, and how long it speaks; null when it says nothing.
+   * `words` is when each word is said, counted from the voice's start, when known.
+   */
+  voice: { at: number; seconds: number; words?: WordTime[] } | null
+}
+
+/** One word of what is said, and when: seconds from the start of the voice. */
+export interface WordTime {
+  text: string
+  from: number
+  to: number
+}
+
+export interface CaptionGroup {
+  text: string
+  from: number
+  to: number
+  words: WordTime[]
+}
+
+/** A caption shows this many words at a time. */
+export const CAPTION_WORDS = { min: 3, max: 5, chars: 30 }
+
+/**
+ * When each word is said when nobody measured it: spread over the time by
+ * length, with a breath after a comma and a longer one after a sentence.
+ */
+export function spreadWords(say: string, seconds: number): WordTime[] {
+  const words = say.split(/\s+/).filter(Boolean)
+  if (!words.length || seconds <= 0) return []
+  const pause = (word: string): number =>
+    /[.!?]["”’)]*$/.test(word) ? 5 : /[,;:—–]$/.test(word) ? 2 : 0
+  const weights = words.map((w) => w.length + 2)
+  const total = weights.reduce(
+    (sum, w, i) => sum + w + (i < words.length - 1 ? pause(words[i]) : 0),
+    0
+  )
+  let at = 0
+  return words.map((text, i) => {
+    const from = (at / total) * seconds
+    at += weights[i]
+    const to = (at / total) * seconds
+    at += i < words.length - 1 ? pause(text) : 0
+    return { text, from, to }
+  })
+}
+
+/**
+ * What is said as captions: groups of three to five words, one shown at a
+ * time, each word with its own moment. `from` is when the voice starts in the
+ * video; `words` are measured times, or none to spread them by length.
+ */
+export function captionGroups(
+  say: string,
+  from: number,
+  seconds: number,
+  words?: WordTime[] | null
+): CaptionGroup[] {
+  const tokens = say.split(/\s+/).filter(Boolean)
+  if (!tokens.length || seconds <= 0) return []
+  const timed =
+    words && words.length === tokens.length && words.every((w, i) => w.text === tokens[i])
+      ? words
+      : spreadWords(say, seconds)
+  const groups: WordTime[][] = []
+  let current: WordTime[] = []
+  const close = (): void => {
+    if (current.length) groups.push(current)
+    current = []
+  }
+  for (const word of timed) {
+    const length = current.reduce((sum, w) => sum + w.text.length + 1, 0) + word.text.length
+    if (
+      current.length >= CAPTION_WORDS.max ||
+      (current.length >= 2 && length > CAPTION_WORDS.chars)
+    )
+      close()
+    current.push(word)
+    // A sentence ends its caption; a comma does once there are enough words.
+    if (
+      /[.!?]["”’)]*$/.test(word.text) ||
+      (/[,;:—–]$/.test(word.text) && current.length >= CAPTION_WORDS.min)
+    )
+      close()
+  }
+  close()
+  // One or two words left alone join their neighbour, or share its words.
+  for (let i = groups.length - 1; i > 0; i--) {
+    const short = groups[i]
+    const before = groups[i - 1]
+    if (short.length >= CAPTION_WORDS.min || /[.!?]["”’)]*$/.test(before[before.length - 1].text))
+      continue
+    const all = [...before, ...short]
+    if (all.length <= CAPTION_WORDS.max) groups.splice(i - 1, 2, all)
+    else {
+      const half = Math.ceil(all.length / 2)
+      groups.splice(i - 1, 2, all.slice(0, half), all.slice(half))
+    }
+  }
+  return groups.map((group, i) => {
+    const next = groups[i + 1]
+    const last = group[group.length - 1]
+    return {
+      text: group.map((w) => w.text).join(' '),
+      from: from + group[0].from,
+      // It stays until the next one starts, or a moment after its last word.
+      to: from + (next ? next[0].from : Math.max(last.to + 0.35, seconds)),
+      words: group.map((w) => ({ text: w.text, from: from + w.from, to: from + w.to }))
+    }
+  })
 }
 
 /**
  * When each scene starts. A scene lasts as long as asked, or longer when its
  * voiceover needs the time.
  */
-export function timeScenes(scenes: Scene[], voiceSeconds: (number | null)[]): TimedScene[] {
+export function timeScenes(
+  scenes: Scene[],
+  voiceSeconds: (number | null)[],
+  /** When each word of each scene's voice is said, where it was measured. */
+  voiceWords: (WordTime[] | null | undefined)[] = []
+): TimedScene[] {
   let at = 0
   return scenes.map((scene, i): TimedScene => {
     const spoken = voiceSeconds[i] ?? null
@@ -372,7 +518,14 @@ export function timeScenes(scenes: Scene[], voiceSeconds: (number | null)[]): Ti
       scene,
       start: at,
       seconds: rounded,
-      voice: spoken === null ? null : { at: at + VOICE_LEAD, seconds: spoken }
+      voice:
+        spoken === null
+          ? null
+          : {
+              at: at + VOICE_LEAD,
+              seconds: spoken,
+              ...(voiceWords[i] ? { words: voiceWords[i]! } : {})
+            }
     }
     at += rounded
     return entry
@@ -468,7 +621,7 @@ export interface PageScene {
   /** An index into the job's clips, or -1, and where in it to start. */
   clip: number
   clipFrom: number
-  captions: { text: string; from: number; to: number }[]
+  captions: { text: string; from: number; to: number; words?: WordTime[] }[]
 }
 
 export interface PageJob {
@@ -487,6 +640,8 @@ export interface PageJob {
   font: string
   /** The weight of headings, from the look (700 when not given). */
   headingWeight?: number
+  /** How captions are drawn ('box' when not given). */
+  captionStyle?: CaptionStyle
   colours: { primary: string; onPrimary: string; dark: string; light: string; accent: string }
   /** 16-bit mono samples as base64, or empty for a silent video. */
   audio: string
@@ -537,7 +692,7 @@ export function buildJob(
       clipFrom: scene.kind === 'clip' ? scene.from : 0,
       captions:
         spec.captions && spec.voiceover && voice && scene.say
-          ? captionsFor(scene.say, voice.at, voice.seconds)
+          ? captionGroups(scene.say, voice.at, voice.seconds, voice.words)
           : []
     })),
     images: order.map((path) => media.images.get(path)!),
@@ -546,6 +701,7 @@ export function buildJob(
     name: spec.look.name,
     font: spec.look.font,
     headingWeight: VIDEO_STYLES[styleOf(spec.look.style)].heading,
+    captionStyle: captionStyleOf(spec.look),
     colours: lookColours(spec.look),
     audio: media.audio,
     audioRate: AUDIO_RATE
@@ -1018,19 +1174,93 @@ export async function videoPainter(
     const now = scene.start + t
     const caption = scene.captions.find((cap) => now >= cap.from && now < cap.to)
     if (caption) {
-      const cap = fit(caption.text, inner, 2, 3.5 * u, 2.6 * u, 600)
-      const lineH = cap.size * 1.3
-      const boxH = cap.lines.length * lineH + 2.4 * u
-      ctx.font = font(cap.size, 600)
-      const boxW = Math.max(...cap.lines.map((l) => ctx.measureText(l).width)) + 5 * u
+      const style = job.captionStyle ?? 'box'
+      const boxed = style === 'box' || style === 'plain'
+      const weight = style === 'pop' ? 800 : style === 'follow' ? 700 : 600
+      const shout = style === 'pop'
+      // The word being said, in the box: the accent colour when it is light enough to read there.
+      const bright = (hex: string): boolean => {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex)
+        return (
+          !!m &&
+          (0.2126 * parseInt(m[1], 16) +
+            0.7152 * parseInt(m[2], 16) +
+            0.0722 * parseInt(m[3], 16)) /
+            255 >
+            0.45
+        )
+      }
+      const highlight = bright(c.accent) ? c.accent : bright(c.primary) ? c.primary : '#ffd54a'
+      const words = (
+        caption.words ?? [{ text: caption.text, from: caption.from, to: caption.to }]
+      ).map((w) => ({ ...w, text: shout ? w.text.toUpperCase() : w.text }))
+      // As large as fits on two lines, word by word, so each word can be drawn on its own.
+      const widest = inner - (boxed ? 5 * u : 0)
+      let size = (boxed ? 3.5 : 4.6) * u
+      let lines: { words: typeof words; width: number }[]
+      let gap = 0
+      for (; ; size -= Math.max(1, size / 24)) {
+        ctx.font = font(size, weight)
+        gap = ctx.measureText(' ').width * (shout ? 1.5 : 1)
+        lines = []
+        for (const word of words) {
+          const width = ctx.measureText(word.text).width
+          const line = lines[lines.length - 1]
+          if (line && line.width + gap + width <= widest) {
+            line.words.push(word)
+            line.width += gap + width
+          } else lines.push({ words: [word], width })
+        }
+        if ((lines.length <= 2 && lines.every((l) => l.width <= widest)) || size <= 2.6 * u) break
+      }
+      const lineH = size * (shout ? 1.45 : 1.3)
+      const boxH = lines.length * lineH + 2.4 * u
+      const boxW = Math.max(...lines.map((l) => l.width)) + 5 * u
       const by = H - (tall ? 16 : 9) * u - boxH
-      ctx.fillStyle = 'rgba(10,12,16,0.72)'
-      rounded(W / 2 - boxW / 2, by, boxW, boxH, 1.6 * u)
-      ctx.fill()
-      ctx.fillStyle = '#ffffff'
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'top'
-      cap.lines.forEach((l, i) => ctx.fillText(l, W / 2, by + 1.2 * u + i * lineH))
+      if (boxed) {
+        ctx.fillStyle = 'rgba(10,12,16,0.72)'
+        rounded(W / 2 - boxW / 2, by, boxW, boxH, 1.6 * u)
+        ctx.fill()
+      }
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      lines.forEach((line, row) => {
+        let x = W / 2 - line.width / 2
+        const y = by + 1.2 * u + row * lineH + lineH / 2
+        for (const word of line.words) {
+          const width = ctx.measureText(word.text).width
+          const said = now >= word.from
+          const saying = said && now < word.to
+          if (style === 'pop' && saying) {
+            ctx.fillStyle = c.primary
+            rounded(
+              x - 0.9 * u,
+              y - lineH / 2 + 0.15 * u,
+              width + 1.8 * u,
+              lineH - 0.3 * u,
+              0.8 * u
+            )
+            ctx.fill()
+          }
+          if (!boxed) {
+            // No box behind it: a dark edge keeps it readable on any picture.
+            ctx.strokeStyle = 'rgba(10,12,16,0.85)'
+            ctx.lineWidth = size * 0.16
+            ctx.globalAlpha = style === 'follow' && !said ? 0.55 : 1
+            if (!(style === 'pop' && saying)) ctx.strokeText(word.text, x, y)
+          }
+          ctx.fillStyle =
+            style === 'box' && saying
+              ? highlight
+              : style === 'pop' && saying
+                ? c.onPrimary
+                : '#ffffff'
+          ctx.fillText(word.text, x, y)
+          ctx.globalAlpha = 1
+          x += width + gap
+        }
+      })
     }
 
     // How far along the video is.

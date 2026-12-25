@@ -10,11 +10,14 @@ import type { EngineClient } from './engine'
 import {
   AUDIO_RATE,
   FPS,
+  CAPTION_STYLES,
+  CAPTION_STYLE_LIST,
   LOOK_STYLES,
   MAX_SCENES,
   VIDEO_FORMATS,
   VIDEO_STYLES,
   buildJob,
+  captionStyleOf,
   styleOf,
   timeScenes,
   videoPainter,
@@ -24,7 +27,8 @@ import {
   type VideoFix,
   type VideoFormat,
   type VideoPainter,
-  type VideoProject
+  type VideoProject,
+  type WordTime
 } from '../../shared/video'
 import { Icon } from './ui'
 import { FixCompare } from './VideoFix'
@@ -97,6 +101,8 @@ interface Voice {
   /** How long the line takes to say; null where the laptop has no voice. */
   seconds: number | null
   buffer: AudioBuffer | null
+  /** When each word is said, for captions that follow the voice. */
+  words?: WordTime[] | null
 }
 
 /** A picture as a data: address or a clip as a blob: address; empty when it can't be read. */
@@ -277,7 +283,8 @@ export function VideoStudio({
       shown
         ? timeScenes(
             shown.scenes,
-            texts.map((text) => (text ? (voices[text]?.seconds ?? null) : null))
+            texts.map((text) => (text ? (voices[text]?.seconds ?? null) : null)),
+            texts.map((text) => (text ? (voices[text]?.words ?? null) : null))
           )
         : [],
     [shown, texts, voices]
@@ -313,7 +320,7 @@ export function VideoStudio({
     const timer = setTimeout(() => {
       for (const text of missing) asked.current.voices.add(text)
       client
-        .send<{ voices: ({ seconds: number; pcm: string } | null)[] }>(
+        .send<{ voices: ({ seconds: number; pcm: string; words?: WordTime[] } | null)[] }>(
           'POST',
           '/v1/marketing/video-voices',
           { texts: missing.slice(0, 24) }
@@ -324,7 +331,11 @@ export function VideoStudio({
             missing.forEach((text, i) => {
               const voice = result.voices[i]
               next[text] = voice
-                ? { seconds: voice.seconds, buffer: voiceBuffer(voice.pcm) }
+                ? {
+                    seconds: voice.seconds,
+                    buffer: voiceBuffer(voice.pcm),
+                    words: voice.words?.length ? voice.words : null
+                  }
                 : { seconds: null, buffer: null }
             })
             return next
@@ -1526,6 +1537,30 @@ export function VideoStudio({
                   Captions <span className="faint">what is said, for watching without sound</span>
                 </span>
               </label>
+              {project.captions && project.voiceover && (
+                <div className="vt-field">
+                  <span>Caption style</span>
+                  <div className="vt-seg vt-looks" role="group" aria-label="How captions look">
+                    {CAPTION_STYLE_LIST.map((style) => (
+                      <button
+                        key={style}
+                        className={`seg${captionStyleOf(project.look) === style ? ' on' : ''}`}
+                        aria-pressed={captionStyleOf(project.look) === style}
+                        title={CAPTION_STYLES[style].about}
+                        onClick={() =>
+                          change({ ...project, look: { ...project.look, captions: style } })
+                        }
+                      >
+                        {CAPTION_STYLES[style].label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="vt-hint">
+                    {CAPTION_STYLES[captionStyleOf(project.look)].about} A few words at a time,
+                    following the voice.
+                  </span>
+                </div>
+              )}
               {noVoice && <p className="vt-warn">This laptop has no voice for a voiceover.</p>}
               <p className="vt-hint">
                 Select a scene to change its words. Drag a scene to move it, or its right edge to

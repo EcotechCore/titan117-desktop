@@ -8,6 +8,9 @@
  * announced once. One that came due while the laptop was off is announced
  * when the app opens again, unless its day passed long ago.
  */
+import { wordTimes } from './captions'
+import type { SpeechMark } from '../speech'
+import type { WordTime } from '../../../shared/video'
 import { cleanScript, pruneScripts, sayingSeconds, scriptId, type VideoScript } from './script'
 import { basename, extname } from 'node:path'
 
@@ -158,7 +161,7 @@ export interface MarketingService {
    * it is, and its samples (16-bit mono at 48 kHz, base64). Null where the
    * laptop has no voice. Kept in memory, so the same words aren't read twice.
    */
-  voice(text: string): Promise<{ seconds: number; pcm: string } | null>
+  voice(text: string): Promise<{ seconds: number; pcm: string; words: WordTime[] } | null>
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -193,7 +196,11 @@ const PICTURE_TYPES: Record<string, string> = {
 export function createMarketing(deps: {
   db: Db
   /** The system voice, for voiceovers; null where there is none. */
-  speech?: { synthesize(text: string): Promise<Buffer> } | null
+  speech?: {
+    synthesize(text: string): Promise<Buffer>
+    /** With when each word starts, where the voice says so (decisions §111.8). */
+    synthesizeTimed?(text: string): Promise<{ wav: Buffer; marks: SpeechMark[] }>
+  } | null
   /** Shared memory: the kit is kept there too, so every agent knows the company (15.1). */
   memory?: MemoryStore
   /** Why nothing may run now (the app is locked), or null. */
@@ -220,15 +227,25 @@ export function createMarketing(deps: {
   const videos = createVideoStore({ db, onChange: changed, now: deps.now })
   /** What the system voice has read lately, by its words (the editor asks again on every change). */
   const spoken = new Map<string, Float32Array>()
+  /** When each word of a line read lately is said, for captions that follow the voice. */
+  const spokenWords = new Map<string, WordTime[]>()
   async function speak(text: string): Promise<Float32Array> {
     const known = spoken.get(text)
     if (known) return known
     const speech = deps.speech
     if (!speech) throw new MarketingError('There is no voice on this laptop for a voiceover.')
-    const wav = readWav(await speech.synthesize(text))
+    const read = speech.synthesizeTimed
+      ? await speech.synthesizeTimed(text)
+      : { wav: await speech.synthesize(text), marks: [] }
+    const wav = readWav(read.wav)
     const samples = resample(wav.samples, wav.rate, AUDIO_RATE)
     spoken.set(text, samples)
-    if (spoken.size > 80) spoken.delete(spoken.keys().next().value!)
+    spokenWords.set(text, wordTimes(text.trim(), samples, AUDIO_RATE, read.marks).words)
+    if (spoken.size > 80) {
+      const oldest = spoken.keys().next().value!
+      spoken.delete(oldest)
+      spokenWords.delete(oldest)
+    }
     return samples
   }
   /** The brand kit as a video's look. */
@@ -376,7 +393,8 @@ export function createMarketing(deps: {
       }
       const timed = timeline(
         spec,
-        voices.map((v) => (v ? v.length / AUDIO_RATE : null))
+        voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
+        spec.scenes.map((scene, i) => (voices[i] ? (spokenWords.get(scene.say) ?? null) : null))
       )
       const voiced = voices.filter(Boolean).length
       const video = await renderVideo(
@@ -621,7 +639,11 @@ export function createMarketing(deps: {
       const out = Buffer.alloc(samples.length * 2)
       for (let i = 0; i < samples.length; i++)
         out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
-      return { seconds: samples.length / AUDIO_RATE, pcm: out.toString('base64') }
+      return {
+        seconds: samples.length / AUDIO_RATE,
+        pcm: out.toString('base64'),
+        words: spokenWords.get(clean) ?? []
+      }
     },
 
     async shareable(read) {

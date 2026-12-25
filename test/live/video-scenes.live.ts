@@ -8,6 +8,10 @@ import { describe, expect, it } from 'vitest'
 
 import { openDb } from '../../src/engine/lib/db'
 import { launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { wordTimes } from '../../src/engine/lib/marketing/captions'
+import { createSpeechEngine, readWav } from '../../src/engine/lib/speech'
+import { CAPTION_STYLE_LIST, buildJob, videoPainter } from '../../src/shared/video'
+import { tmpdir } from 'os'
 import { createScenePreview, previewKey } from '../../src/engine/lib/marketing/scene-fix'
 import { createMarketing } from '../../src/engine/lib/marketing/service'
 import { checkScenePage, type SceneCheck } from '../../src/engine/lib/marketing/scene-check'
@@ -411,6 +415,87 @@ describe('designed scenes, live', () => {
       expect(sheets.size).toBe(3)
     } finally {
       marketing.stop()
+    }
+  })
+
+  it('times captions to each word of this laptop’s voice, and draws them in every style', async () => {
+    if (process.platform !== 'win32') return
+    const say =
+      'Your AI team works on your own laptop — café included. It writes, plans and builds.'
+    const speech = createSpeechEngine({
+      modelsDir: join(tmpdir(), 'titan117-none'),
+      scratchDir: join(tmpdir(), 'titan117-speech-test')
+    })
+    const { wav, marks } = await speech.synthesizeTimed(say)
+    const { samples, rate } = readWav(wav)
+    const { words, measured } = wordTimes(say, samples, rate, marks)
+    console.log(
+      `voice: ${(samples.length / rate).toFixed(1)} s, ${marks.length} notes for ${words.length} words`
+    )
+    // The voice itself says when each word starts, also past an accent and a dash.
+    expect(measured).toBe(true)
+    expect(words.map((w) => w.text).join(' ')).toBe(say)
+    const cafe = words.find((w) => w.text === 'café')!
+    const it2 = words.find((w) => w.text === 'It')!
+    expect(cafe.from).toBeGreaterThan(words[7].from)
+    // A new sentence starts after a breath.
+    expect(it2.from - words[words.indexOf(it2) - 1].to).toBeGreaterThan(0.15)
+    for (const [i, word] of words.entries())
+      if (i) expect(word.from, word.text).toBeGreaterThanOrEqual(words[i - 1].from)
+
+    // Drawn by the same painter as the video, at the moment "team" is being said.
+    const browser = await launchLocalBrowser()
+    try {
+      const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+      await page.setContent('<canvas id="c"></canvas>')
+      const team = words[2]
+      const seen: Record<string, number> = {}
+      for (const captions of CAPTION_STYLE_LIST) {
+        const spec = checkVideo({
+          format: 'landscape',
+          voiceover: true,
+          look: { ...LOOK, captions },
+          scenes: [{ kind: 'title', heading: 'Titan117', text: 'Your AI team', say }]
+        })
+        const timed = timeline(spec, [samples.length / rate], [words])
+        const job = buildJob(spec, timed, { images: new Map(), logo: '', audio: '' }, 0.5)
+        const t = timed[0].voice!.at + (team.from + team.to) / 2
+        // How many pixels of the caption area have the brand's colour (the pill behind the word).
+        seen[captions] = await page.evaluate(
+          async ({ painter, job, t }) => {
+            const canvas = document.getElementById('c') as HTMLCanvasElement
+            const make = new Function(`return (${painter})`)() as typeof videoPainter
+            const p = await make(job, canvas)
+            await p.seek(0, t)
+            p.draw(0, t)
+            const ctx = canvas.getContext('2d')!
+            const area = ctx.getImageData(
+              0,
+              canvas.height * 0.7,
+              canvas.width,
+              canvas.height * 0.25
+            ).data
+            let n = 0
+            for (let i = 0; i < area.length; i += 4)
+              if (
+                Math.abs(area[i] - 0x2f) < 12 &&
+                Math.abs(area[i + 1] - 0x7c) < 12 &&
+                Math.abs(area[i + 2] - 0xf6) < 12
+              )
+                n++
+            return n
+          },
+          { painter: videoPainter.toString(), job, t }
+        )
+        writeFileSync(join(OUT, `captions-${captions}.png`), await page.locator('#c').screenshot())
+      }
+      console.log(`brand-coloured caption pixels: ${JSON.stringify(seen)}`)
+      // Only "pop" puts the word being said on the brand colour.
+      expect(seen.pop).toBeGreaterThan(300)
+      expect(seen.plain).toBeLessThan(seen.pop / 10)
+      expect(seen.follow).toBeLessThan(seen.pop / 10)
+    } finally {
+      await browser.close()
     }
   })
 

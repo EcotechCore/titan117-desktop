@@ -3265,6 +3265,16 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 - **Not in batch 3:** no run with a real model; the cost limit shown before a build (point 12) is not built, since a build is still one chat; the looks do not yet change the layouts' shapes or motion, only their grounds and heading weight.
 - **Checks:** `test/video-script.test.ts`, `video_script` and the approved build in `test/tool-denials.test.ts`, and one more case in `pnpm eval:video-scenes` (17 now: a designed scene by three looks, checked three at once).
 
+**Batch 4 as built (25 Dec 2026, titan117-desktop):**
+
+- **Each word's moment comes from the voice itself on Windows:** the system voice notes where in the text and when each word starts, and we read those notes with the sound. The text is now given to the voice as UTF-8, which also fixes letters outside ASCII being read wrongly.
+- **This changes point 8's fallback:** where the voice gives no notes (macOS, or notes that don't cover the words), the words are placed over the stretches of the recording where something is said, by their length, so a pause between sentences is a pause in the captions. **Whisper is not used:** it would download a model the first time and take seconds a line, and the sound alone is close enough for groups of words. To be confirmed.
+- **Groups:** three to five words (30 letters at most), one group at a time; a sentence ends its group; one or two words are never left alone when a neighbour can take them. A group stays until the next starts.
+- **Four caption styles of our own:** Box (a dark box, the word being said in the accent colour), Follow (large words, no box, each lighting up as it is said), Pop (heavy capitals, the word being said on the brand colour), Plain (a box, nothing highlighted). Each look comes with one (Clear: Box, Bold: Pop, Calm: Plain, Lively: Follow); a video can choose another in the editor ("Caption style") or the agent with `caption_style`.
+- **Everywhere the same:** the editor's preview and the made video draw captions with the same code, over layouts, clips and designed scenes.
+- **Not in batch 4:** a captions file (WebVTT) beside the MP4; captions in another language than what is said; the Mac's voice was not tried.
+- **Checks:** `test/video-captions.test.ts`, and in `pnpm eval:video-scenes` (18 now) the real Windows voice read a line with an accent and a dash, every word got its moment, and each style was drawn at the moment one word is said.
+
 **Later, each a decision of its own:** a more natural voice (a service, so guardrails §11b first), music (tracks we may use, §87.9), posting and scheduling for the user (§62 has us never post), analytics of posts, reading competitors' reels, and a presenter (our own 2D avatars could do it).
 
 **To be confirmed:**

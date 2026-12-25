@@ -36,6 +36,7 @@ import {
   VIDEO_FORMATS,
   buildJob,
   cleanEdits,
+  CAPTION_STYLE_LIST,
   lookColours,
   styleOf,
   styleVars,
@@ -45,9 +46,11 @@ import {
   type PageShot,
   type Scene,
   type TimedScene,
+  type CaptionStyle,
   type VideoFormat,
   type VideoLook,
   type VideoPainter,
+  type WordTime,
   type VideoSpec
 } from '../../../shared/video'
 
@@ -218,6 +221,10 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     captions: value.captions !== false,
     look: {
       style: styleOf(look.style ?? brand.style),
+      // Only when chosen: otherwise the captions follow the look.
+      ...(CAPTION_STYLE_LIST.includes((look.captions ?? brand.captions) as CaptionStyle)
+        ? { captions: (look.captions ?? brand.captions) as CaptionStyle }
+        : {}),
       primary: colour(look.primary, brand.primary, '#ff6347'),
       accent: colour(look.accent, brand.accent, '#1f2937'),
       font: line(look.font ?? brand.font, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
@@ -242,8 +249,12 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
  * When each scene starts. A scene lasts as long as asked, or longer when its
  * voiceover needs the time.
  */
-export function timeline(spec: VideoSpec, voiceSeconds: (number | null)[]): TimedScene[] {
-  const timed = timeScenes(spec.scenes, voiceSeconds)
+export function timeline(
+  spec: VideoSpec,
+  voiceSeconds: (number | null)[],
+  voiceWords: (WordTime[] | null)[] = []
+): TimedScene[] {
+  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords)
   const last = timed[timed.length - 1]
   const at = last ? last.start + last.seconds : 0
   if (at > MAX_SECONDS + 60)

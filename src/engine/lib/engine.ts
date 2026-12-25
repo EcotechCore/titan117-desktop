@@ -2261,7 +2261,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       },
       /** Each line read aloud by the system voice; null where there is no voice or nothing to say. */
       async voices(texts: string[]) {
-        const out: ({ seconds: number; pcm: string } | null)[] = []
+        const out: Awaited<ReturnType<typeof marketing.voice>>[] = []
         for (const text of texts) out.push(await marketing.voice(text).catch(() => null))
         return out
       },

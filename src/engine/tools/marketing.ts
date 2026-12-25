@@ -37,7 +37,14 @@ import {
   type VideoFormat
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
-import { LOOK_STYLES, VIDEO_STYLES, type LookStyle } from '../../shared/video'
+import {
+  CAPTION_STYLES,
+  CAPTION_STYLE_LIST,
+  LOOK_STYLES,
+  VIDEO_STYLES,
+  type CaptionStyle,
+  type LookStyle
+} from '../../shared/video'
 import { cleanScript, describeScript, scriptBrief, scriptMismatch } from '../lib/marketing/script'
 import { PermissionError } from '../lib/folders'
 import {
@@ -525,13 +532,18 @@ export const calendarExport = defineTool<{ month?: string; folder?: string }>({
 })
 
 /** A video's "look" by name becomes the look's style; the colours stay the brand kit's. */
-function withLook<T extends { look?: unknown }>(input: T): Omit<T, 'look'> & { look?: object } {
-  const { look, ...rest } = input
-  return typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
-    ? { ...rest, look: { style: look } }
-    : typeof look === 'object' && look !== null
-      ? { ...rest, look }
-      : rest
+function withLook<T extends { look?: unknown; caption_style?: unknown }>(
+  input: T
+): Omit<T, 'look' | 'caption_style'> & { look?: object } {
+  const { look, caption_style: captions, ...rest } = input
+  const chosen: Record<string, unknown> =
+    typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
+      ? { style: look }
+      : typeof look === 'object' && look !== null
+        ? { ...look }
+        : {}
+  if (CAPTION_STYLE_LIST.includes(captions as CaptionStyle)) chosen.captions = captions
+  return Object.keys(chosen).length ? { ...rest, look: chosen } : rest
 }
 
 interface VideoInput {
@@ -544,6 +556,7 @@ interface VideoInput {
   /** The approved script this video is built from (video_script). */
   script?: string
   look?: string
+  caption_style?: string
 }
 
 const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
@@ -624,6 +637,7 @@ export const promoVideo = defineTool<VideoInput>({
     'Scenes, in order: {"kind":"title","heading","text"}, {"kind":"points","heading","points":[up to 5 short lines]}, {"kind":"image","image":"a PNG, JPEG or WebP in the allowed folders (a screenshot from brand_from_site, or a picture)","heading","text","frame":"browser" | "phone" | "none"}, {"kind":"clip","video":"an MP4 or WebM in the allowed folders (a clip from video_create, or the user’s own footage)","from": seconds into the clip,"heading","text"} (it fills the frame; its own sound isn’t used), {"kind":"quote","text","by"}, {"kind":"outro","heading":"the call to action","text","url"}.',
     `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PAGE_RULES}`,
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud by the system voice when "voiceover" is true, also shown as captions. A scene lasts as long as its voice needs.',
+    `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and each scene’s "say" is the script’s line, in order. "look": one of the four looks for this video (default: the brand kit’s).',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
@@ -638,7 +652,8 @@ export const promoVideo = defineTool<VideoInput>({
       captions: { type: 'boolean', description: 'Show what is said as captions (default true)' },
       folder: { type: 'string', description: 'Where to save (default videos)' },
       script: { type: 'string', description: 'The approved script’s id, like script_3fa9c1d2e4' },
-      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' }
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
+      caption_style: { type: 'string', description: 'How captions look (default: the look’s)' }
     },
     required: ['title', 'scenes']
   },
