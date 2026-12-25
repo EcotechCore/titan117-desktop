@@ -14,9 +14,10 @@ const folder = (): string => mkdtempSync(join(tmpdir(), 't117-bench-'))
 const runnable = TASKS.filter((t) => t.language !== 'python' || python)
 
 describe('the coding benchmark’s tasks', () => {
-  it('are 20 to 30, each with its own name, in more than one language and of several kinds', () => {
+  it('are 20 to 40, each with its own name, in more than one language and of several kinds', () => {
     expect(TASKS.length).toBeGreaterThanOrEqual(20)
-    expect(TASKS.length).toBeLessThanOrEqual(30)
+    expect(TASKS.length).toBeLessThanOrEqual(40)
+    expect(TASKS.filter((t) => t.hard).length).toBeGreaterThanOrEqual(6)
     expect(new Set(TASKS.map((t) => t.id)).size).toBe(TASKS.length)
     expect(new Set(TASKS.map((t) => t.language)).size).toBeGreaterThanOrEqual(2)
     expect(new Set(TASKS.map((t) => t.kind))).toEqual(

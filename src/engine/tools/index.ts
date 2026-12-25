@@ -14,7 +14,7 @@ import { webTools } from './web'
 import { artifactTools } from './artifacts'
 import { chatTools } from './chat'
 import { documentTools } from './documents'
-import { codeReview, codeTask } from './code'
+import { codeReview, codeTask, pageLook } from './code'
 import { gitTools } from './git'
 import { serverTools } from './servers'
 import { appTools } from './apps'
@@ -45,6 +45,7 @@ export const builtInTools: AnyTool[] = [
   ...documentTools,
   codeTask,
   codeReview,
+  pageLook,
   ...gitTools,
   ...serverTools,
   ...appTools,

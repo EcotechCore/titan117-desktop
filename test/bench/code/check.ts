@@ -10,11 +10,12 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
+import { HARD_TASKS } from './tasks-hard'
 import { JS_TASKS } from './tasks-js'
 import { PY_TASKS } from './tasks-py'
 import type { BenchTask } from './types'
 
-export const TASKS: BenchTask[] = [...JS_TASKS, ...PY_TASKS]
+export const TASKS: BenchTask[] = [...JS_TASKS, ...PY_TASKS, ...HARD_TASKS]
 
 const TEST_TIMEOUT_MS = 60_000
 

@@ -1,0 +1,5 @@
+{
+  "name": "bench",
+  "type": "module",
+  "private": true
+}

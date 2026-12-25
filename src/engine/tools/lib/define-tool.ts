@@ -226,6 +226,12 @@ export interface SiteAccess {
     questions: string[]
     models?: string[]
   }): Promise<import('../../lib/sites/service').VisibilityAnswer[]>
+  /**
+   * Check one page on this laptop and take its picture at phone and desktop size (decisions
+   * §110.6): an address on this laptop, or an HTML file or folder inside the allowed folders,
+   * served only for the length of the look. Any other address is refused.
+   */
+  look(target: string): Promise<{ url: string; pages: import('../../lib/sites/qa').QaPage[] }>
   history(site: string): import('../../lib/sites/service').AuditHistory[]
   remember(audit: import('../../lib/sites/audit').SiteAudit): void
 }

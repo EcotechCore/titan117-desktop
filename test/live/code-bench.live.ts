@@ -10,7 +10,7 @@
 //   TITAN_BENCH_CODE=1 pnpm bench:code:live
 //
 //   TITAN_BENCH_MODELS   OpenRouter models, comma separated (default anthropic/claude-haiku-5.5)
-//   TITAN_BENCH_TASKS    task names, comma separated (default all)
+//   TITAN_BENCH_TASKS    task names, comma separated; "hard" is the harder set (default all)
 //   TITAN_BENCH_MAX_USD  no new task starts once this much was spent (default 3)
 //   TITAN_BENCH_MINUTES  the time one task may take (default 8)
 //   TITAN_BENCH_LABEL    a word for the report's file name (default "baseline")
@@ -55,7 +55,11 @@ interface Row {
   result: 'pass' | 'fail' | 'skipped'
   why: string
   status: string
+  /** The agent's own model steps, the coding engine's, and what each side cost and read. */
   steps: number
+  engineSteps: number
+  engineUsd: number
+  tokensIn: number
   costUsd: number
   seconds: number
   asked: number
@@ -67,10 +71,20 @@ const python = findPython()
 const rows: Row[] = []
 let spent = 0
 
-async function runOne(engine: Engine, model: string, taskId: string): Promise<Row> {
+async function runOne(engine: Engine, modelId: string, taskId: string): Promise<Row> {
   const task = TASKS.find((t) => t.id === taskId)!
-  const base = { model, task: task.id, language: task.language, kind: task.kind }
-  const none = { status: '', steps: 0, costUsd: 0, seconds: 0, asked: 0, changed: [] }
+  const base = { model: modelId, task: task.id, language: task.language, kind: task.kind }
+  const none = {
+    status: '',
+    steps: 0,
+    engineSteps: 0,
+    engineUsd: 0,
+    tokensIn: 0,
+    costUsd: 0,
+    seconds: 0,
+    asked: 0,
+    changed: []
+  }
   if (task.language === 'python' && !python)
     return { ...base, ...none, result: 'skipped', why: 'no Python on this laptop' }
   if (spent >= MAX_USD)
@@ -80,7 +94,7 @@ async function runOne(engine: Engine, model: string, taskId: string): Promise<Ro
   setUp(task, dir)
   engine.addFolder(dir)
   const started = Date.now()
-  const created = engine.parts.runtime.start(requestFor(task, dir), `openrouter:${model}`)
+  const created = engine.parts.runtime.start(requestFor(task, dir), `openrouter:${modelId}`)
   let asked = 0
   const end = started + MINUTES * 60_000
   while (engine.parts.runtime.isRunning(created.id) && Date.now() < end) {
@@ -99,6 +113,13 @@ async function runOne(engine: Engine, model: string, taskId: string): Promise<Ro
   const seconds = Math.round((Date.now() - started) / 1000)
   const done = engine.parts.store.getTask(created.id)!
   spent += done.costUsd
+  // Where the steps and the money went: the agent that was asked, or the coding engine it called.
+  const model = engine.parts.store.listActivity(created.id).filter((a) => a.kind === 'model')
+  const inEngine = model.filter((a) => a.tool === 'code_task')
+  const tokensIn = model.reduce(
+    (sum, a) => sum + Number(/(\d+) tokens in/.exec(a.summary)?.[1] ?? 0),
+    0
+  )
   let verdict: Verdict
   try {
     verdict = judge(task, dir, python)
@@ -120,7 +141,10 @@ async function runOne(engine: Engine, model: string, taskId: string): Promise<Ro
         ? `ran out of time (${MINUTES} min); ${verdict.why}`
         : verdict.why,
     status: done.status,
-    steps: done.steps,
+    steps: model.length - inEngine.length,
+    engineSteps: inEngine.length,
+    engineUsd: inEngine.reduce((sum, a) => sum + a.costUsd, 0),
+    tokensIn,
     costUsd: done.costUsd,
     seconds,
     asked,
@@ -132,7 +156,7 @@ function report(): string {
   const lines = [
     `# Coding benchmark (${LABEL}), ${new Date().toISOString().slice(0, 10)}`,
     '',
-    `${TASKS.length} tasks; each judged by its tests (hidden ones too) and git. Spent $${spent.toFixed(2)} of at most $${MAX_USD}.`,
+    `${new Set(rows.map((r) => r.task)).size} of the ${TASKS.length} tasks; each judged by its tests (hidden ones too) and git. Spent $${spent.toFixed(2)} of at most $${MAX_USD}.`,
     ''
   ]
   for (const model of MODELS) {
@@ -145,13 +169,13 @@ function report(): string {
       '',
       `**${passed.length} of ${ran.length} passed**` +
         (mine.length > ran.length ? ` (${mine.length - ran.length} not run)` : '') +
-        `, $${sum((r) => r.costUsd).toFixed(2)}, ${Math.round(sum((r) => r.seconds) / 60)} min, ${sum((r) => r.steps)} steps.`,
+        `, $${sum((r) => r.costUsd).toFixed(2)} ($${sum((r) => r.engineUsd).toFixed(2)} of it in the coding engine), ${Math.round(sum((r) => r.seconds) / 60)} min, ${sum((r) => r.steps)} steps of the agent and ${sum((r) => r.engineSteps)} of the coding engine, ${Math.round(sum((r) => r.tokensIn) / 1000)}k tokens read.`,
       '',
-      '| Task | Kind | Result | Steps | Cost | Time | Asked | Why |',
-      '| --- | --- | --- | ---: | ---: | ---: | ---: | --- |',
+      '| Task | Kind | Result | Agent steps | Engine steps | Tokens read | Cost | Time | Asked | Why |',
+      '| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |',
       ...mine.map(
         (r) =>
-          `| ${r.task} | ${r.kind} | ${r.result} | ${r.steps} | $${r.costUsd.toFixed(3)} | ${r.seconds}s | ${r.asked} | ${r.why} |`
+          `| ${r.task} | ${r.kind} | ${r.result} | ${r.steps} | ${r.engineSteps} | ${Math.round(r.tokensIn / 1000)}k | $${r.costUsd.toFixed(3)} | ${r.seconds}s | ${r.asked} | ${r.why} |`
       ),
       ''
     )
@@ -193,7 +217,9 @@ describe.runIf(key && process.env.TITAN_BENCH_CODE === '1')('the coding benchmar
           probeLlama: async () => ({ ok: true, gpu: null, vramBytes: 0, gpuName: null })
         })
         try {
-          for (const task of TASKS.filter((t) => !ONLY.length || ONLY.includes(t.id))) {
+          for (const task of TASKS.filter(
+            (t) => !ONLY.length || ONLY.includes(t.id) || (t.hard && ONLY.includes('hard'))
+          )) {
             const row = await runOne(engine, model, task.id)
             rows.push(row)
             console.log(

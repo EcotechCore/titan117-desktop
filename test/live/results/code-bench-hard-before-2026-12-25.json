@@ -1,0 +1,562 @@
+{
+  "label": "hard-before",
+  "spent": 0.41694732439999993,
+  "rows": [
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 4,
+      "engineUsd": 0.00106362,
+      "tokensIn": 101809,
+      "costUsd": 0.004593442400000001,
+      "seconds": 102,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-time-slots",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 5,
+      "engineUsd": 0.00451578,
+      "tokensIn": 126979,
+      "costUsd": 0.018038406,
+      "seconds": 28,
+      "asked": 0,
+      "changed": [
+        "src/slots.js",
+        "src/time.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-stock-events",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 9,
+      "engineSteps": 4,
+      "engineUsd": 0.0016432320000000001,
+      "tokensIn": 158666,
+      "costUsd": 0.03929690400000001,
+      "seconds": 30,
+      "asked": 0,
+      "changed": [
+        "src/ledger.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-rename-price",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 13,
+      "engineSteps": 9,
+      "engineUsd": 0.004068390000000001,
+      "tokensIn": 337974,
+      "costUsd": 0.040408641999999995,
+      "seconds": 65,
+      "asked": 1,
+      "changed": [
+        "src/cart.js",
+        "src/handlers.js",
+        "src/index.js",
+        "src/pricing.js",
+        "src/quote.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-loader-cache",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 10,
+      "engineSteps": 5,
+      "engineUsd": 0.00231423,
+      "tokensIn": 204243,
+      "costUsd": 0.0201045,
+      "seconds": 44,
+      "asked": 0,
+      "changed": [
+        "src/cache.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-csv-import",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 13,
+      "engineSteps": 13,
+      "engineUsd": 0.01123584,
+      "tokensIn": 418636,
+      "costUsd": 0.05162664,
+      "seconds": 148,
+      "asked": 0,
+      "changed": [
+        "src/parse.js",
+        "src/validate.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "hard-js-access",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 6,
+      "engineUsd": 0.00238691,
+      "tokensIn": 150213,
+      "costUsd": 0.00612101,
+      "seconds": 26,
+      "asked": 0,
+      "changed": [
+        "src/access.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "fail",
+      "why": "the tests fail",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 4,
+      "engineUsd": 0.001876834,
+      "tokensIn": 95668,
+      "costUsd": 0.007592724,
+      "seconds": 39,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-time-slots",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 5,
+      "engineUsd": 0.004053015,
+      "tokensIn": 113189,
+      "costUsd": 0.009851086,
+      "seconds": 34,
+      "asked": 0,
+      "changed": [
+        "src/slots.js",
+        "src/time.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-stock-events",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 9,
+      "engineUsd": 0.0066971999999999995,
+      "tokensIn": 174880,
+      "costUsd": 0.020251790000000002,
+      "seconds": 50,
+      "asked": 2,
+      "changed": [
+        "src/ledger.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-rename-price",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 12,
+      "engineSteps": 5,
+      "engineUsd": 0.0029932400000000003,
+      "tokensIn": 208395,
+      "costUsd": 0.024246499999999997,
+      "seconds": 45,
+      "asked": 0,
+      "changed": [
+        "src/cart.js",
+        "src/handlers.js",
+        "src/index.js",
+        "src/pricing.js",
+        "src/quote.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-loader-cache",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 10,
+      "engineSteps": 6,
+      "engineUsd": 0.0033455299999999998,
+      "tokensIn": 183979,
+      "costUsd": 0.02092465,
+      "seconds": 40,
+      "asked": 0,
+      "changed": [
+        "src/cache.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-csv-import",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "stopped",
+      "steps": 5,
+      "engineSteps": 18,
+      "engineUsd": 0.016824389999999998,
+      "tokensIn": 412166,
+      "costUsd": 0.01986994,
+      "seconds": 361,
+      "asked": 2,
+      "changed": [
+        "src/parse.js",
+        "src/validate.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "hard-js-access",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 6,
+      "engineUsd": 0.00400285,
+      "tokensIn": 143419,
+      "costUsd": 0.019702149999999998,
+      "seconds": 41,
+      "asked": 0,
+      "changed": [
+        "src/access.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 4,
+      "engineUsd": 0.0022789250000000002,
+      "tokensIn": 85388,
+      "costUsd": 0.004496845,
+      "seconds": 36,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-time-slots",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 5,
+      "engineUsd": 0.00326656,
+      "tokensIn": 102373,
+      "costUsd": 0.006144869999999999,
+      "seconds": 29,
+      "asked": 0,
+      "changed": [
+        "src/slots.js",
+        "src/time.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-stock-events",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 6,
+      "engineSteps": 5,
+      "engineUsd": 0.00287103,
+      "tokensIn": 157187,
+      "costUsd": 0.008741829999999999,
+      "seconds": 32,
+      "asked": 0,
+      "changed": [
+        "src/ledger.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-rename-price",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 4,
+      "engineSteps": 5,
+      "engineUsd": 0.0031818450000000004,
+      "tokensIn": 129317,
+      "costUsd": 0.00816906,
+      "seconds": 34,
+      "asked": 0,
+      "changed": [
+        "src/cart.js",
+        "src/handlers.js",
+        "src/index.js",
+        "src/pricing.js",
+        "src/quote.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-loader-cache",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 7,
+      "engineUsd": 0.004733149999999999,
+      "tokensIn": 143435,
+      "costUsd": 0.008966535,
+      "seconds": 39,
+      "asked": 1,
+      "changed": [
+        "src/cache.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-csv-import",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 6,
+      "engineSteps": 5,
+      "engineUsd": 0.004667725,
+      "tokensIn": 179649,
+      "costUsd": 0.013464125,
+      "seconds": 53,
+      "asked": 0,
+      "changed": [
+        "src/parse.js",
+        "src/validate.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "hard-js-access",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 4,
+      "engineUsd": 0.002566295,
+      "tokensIn": 99986,
+      "costUsd": 0.006857585,
+      "seconds": 24,
+      "asked": 0,
+      "changed": [
+        "src/access.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 9,
+      "engineUsd": 0.0021497549999999997,
+      "tokensIn": 87417,
+      "costUsd": 0.004143859999999999,
+      "seconds": 62,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-time-slots",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "engineSteps": 12,
+      "engineUsd": 0.0034498149999999997,
+      "tokensIn": 106138,
+      "costUsd": 0.006591965,
+      "seconds": 49,
+      "asked": 0,
+      "changed": [
+        "src/slots.js",
+        "src/time.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-stock-events",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 4,
+      "engineSteps": 9,
+      "engineUsd": 0.0028250949999999997,
+      "tokensIn": 103434,
+      "costUsd": 0.007199044999999999,
+      "seconds": 43,
+      "asked": 0,
+      "changed": [
+        "src/ledger.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-rename-price",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "engineSteps": 10,
+      "engineUsd": 0.00323958,
+      "tokensIn": 153295,
+      "costUsd": 0.012322429999999999,
+      "seconds": 57,
+      "asked": 0,
+      "changed": [
+        "src/cart.js",
+        "src/handlers.js",
+        "src/index.js",
+        "src/pricing.js",
+        "src/quote.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-loader-cache",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 5,
+      "engineSteps": 9,
+      "engineUsd": 0.0026738449999999998,
+      "tokensIn": 115960,
+      "costUsd": 0.008957969999999999,
+      "seconds": 43,
+      "asked": 0,
+      "changed": [
+        "src/cache.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-csv-import",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 4,
+      "engineSteps": 12,
+      "engineUsd": 0.0055858950000000004,
+      "tokensIn": 142945,
+      "costUsd": 0.010413845,
+      "seconds": 97,
+      "asked": 0,
+      "changed": [
+        "src/parse.js",
+        "src/validate.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "hard-js-access",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 4,
+      "engineSteps": 8,
+      "engineUsd": 0.0026194,
+      "tokensIn": 98189,
+      "costUsd": 0.007848975000000001,
+      "seconds": 47,
+      "asked": 0,
+      "changed": [
+        "src/access.js"
+      ]
+    }
+  ]
+}

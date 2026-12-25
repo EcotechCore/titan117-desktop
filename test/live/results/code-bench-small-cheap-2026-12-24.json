@@ -1,0 +1,534 @@
+{
+  "label": "small-cheap",
+  "spent": 0.3408897996,
+  "rows": [
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "fail",
+      "why": "the tests fail",
+      "status": "done",
+      "steps": 8,
+      "costUsd": 0.004000974,
+      "seconds": 37,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-csv-line",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 10,
+      "costUsd": 0.018561475600000002,
+      "seconds": 30,
+      "asked": 0,
+      "changed": [
+        "src/csv.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-lru-cache",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "costUsd": 0.013790808,
+      "seconds": 28,
+      "asked": 0,
+      "changed": [
+        "src/lru.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-invoice-vat",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 8,
+      "costUsd": 0.031050126,
+      "seconds": 96,
+      "asked": 0,
+      "changed": [
+        "src/invoice.js",
+        "src/tax.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "js-rename-function",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 8,
+      "costUsd": 0.022854930999999995,
+      "seconds": 29,
+      "asked": 0,
+      "changed": [
+        "src/order.js",
+        "src/price.js",
+        "src/report.js"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "py-merge-intervals",
+      "language": "python",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 8,
+      "costUsd": 0.018916364,
+      "seconds": 33,
+      "asked": 0,
+      "changed": [
+        "shop/intervals.py"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "py-bank-transfer",
+      "language": "python",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 10,
+      "costUsd": 0.0061958759999999995,
+      "seconds": 36,
+      "asked": 0,
+      "changed": [
+        "bank/account.py",
+        "bank/transfer.py"
+      ]
+    },
+    {
+      "model": "deepseek/deepseek-v4.1-flash",
+      "task": "py-parse-duration",
+      "language": "python",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 11,
+      "costUsd": 0.040784586000000005,
+      "seconds": 55,
+      "asked": 0,
+      "changed": [
+        "shop/duration.py"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "fail",
+      "why": "the tests fail",
+      "status": "done",
+      "steps": 6,
+      "costUsd": 0.005783885,
+      "seconds": 39,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-csv-line",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 6,
+      "costUsd": 0.010746615000000001,
+      "seconds": 22,
+      "asked": 0,
+      "changed": [
+        "src/csv.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-lru-cache",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "costUsd": 0.008865225000000001,
+      "seconds": 24,
+      "asked": 0,
+      "changed": [
+        "src/lru.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-invoice-vat",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 14,
+      "costUsd": 0.020994304000000005,
+      "seconds": 62,
+      "asked": 1,
+      "changed": [
+        "src/invoice.js",
+        "src/tax.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "js-rename-function",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 7,
+      "costUsd": 0.011756230000000001,
+      "seconds": 26,
+      "asked": 0,
+      "changed": [
+        "src/order.js",
+        "src/price.js",
+        "src/report.js"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "py-merge-intervals",
+      "language": "python",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 6,
+      "costUsd": 0.008833454999999999,
+      "seconds": 34,
+      "asked": 0,
+      "changed": [
+        "shop/intervals.py"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "py-bank-transfer",
+      "language": "python",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 6,
+      "costUsd": 0.01074866,
+      "seconds": 39,
+      "asked": 0,
+      "changed": [
+        "bank/account.py",
+        "bank/transfer.py"
+      ]
+    },
+    {
+      "model": "z-ai/glm-5.3-flash",
+      "task": "py-parse-duration",
+      "language": "python",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 8,
+      "costUsd": 0.006421785,
+      "seconds": 34,
+      "asked": 0,
+      "changed": [
+        "shop/duration.py"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "fail",
+      "why": "the tests fail",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.004541845,
+      "seconds": 34,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-csv-line",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.004904005,
+      "seconds": 20,
+      "asked": 0,
+      "changed": [
+        "src/csv.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-lru-cache",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.0051442250000000005,
+      "seconds": 20,
+      "asked": 0,
+      "changed": [
+        "src/lru.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-invoice-vat",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.008761225,
+      "seconds": 47,
+      "asked": 0,
+      "changed": [
+        "src/invoice.js",
+        "src/tax.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "js-rename-function",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.007498115,
+      "seconds": 30,
+      "asked": 0,
+      "changed": [
+        "src/order.js",
+        "src/price.js",
+        "src/report.js"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "py-merge-intervals",
+      "language": "python",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.006041599999999999,
+      "seconds": 23,
+      "asked": 0,
+      "changed": [
+        "shop/intervals.py"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "py-bank-transfer",
+      "language": "python",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.006505605,
+      "seconds": 27,
+      "asked": 0,
+      "changed": [
+        "bank/account.py",
+        "bank/transfer.py"
+      ]
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "task": "py-parse-duration",
+      "language": "python",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.0062831449999999995,
+      "seconds": 22,
+      "asked": 0,
+      "changed": [
+        "shop/duration.py"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-cart-total",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "fail",
+      "why": "the tests fail",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.003129995,
+      "seconds": 40,
+      "asked": 0,
+      "changed": [
+        "src/cart.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-csv-line",
+      "language": "javascript",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.00540159,
+      "seconds": 37,
+      "asked": 0,
+      "changed": [
+        "src/csv.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-lru-cache",
+      "language": "javascript",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.005499695000000001,
+      "seconds": 29,
+      "asked": 0,
+      "changed": [
+        "src/lru.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-invoice-vat",
+      "language": "javascript",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.009295265,
+      "seconds": 88,
+      "asked": 0,
+      "changed": [
+        "src/invoice.js",
+        "src/tax.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "js-rename-function",
+      "language": "javascript",
+      "kind": "refactor",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 4,
+      "costUsd": 0.00781643,
+      "seconds": 35,
+      "asked": 0,
+      "changed": [
+        "src/order.js",
+        "src/price.js",
+        "src/report.js"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "py-merge-intervals",
+      "language": "python",
+      "kind": "bug",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.00626487,
+      "seconds": 31,
+      "asked": 0,
+      "changed": [
+        "shop/intervals.py"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "py-bank-transfer",
+      "language": "python",
+      "kind": "multi-file",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.006611495,
+      "seconds": 44,
+      "asked": 0,
+      "changed": [
+        "bank/account.py",
+        "bank/transfer.py"
+      ]
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "task": "py-parse-duration",
+      "language": "python",
+      "kind": "feature",
+      "result": "pass",
+      "why": "",
+      "status": "done",
+      "steps": 3,
+      "costUsd": 0.006885395,
+      "seconds": 46,
+      "asked": 0,
+      "changed": [
+        "shop/duration.py"
+      ]
+    }
+  ]
+}
