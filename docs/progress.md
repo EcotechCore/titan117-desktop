@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: the same job on GPT-6.3 Astra in a new chat stopped unfinished at $2.29; no video
+
+On the owner's ask: a new chat, GPT-6.3 Astra at High effort, a free hand, and four real screenshots of the desktop app in the work folder (`app/`) so the video can show the app.
+
+- **What happened:** the app closed after 15 steps and $2.29, before any scene was made. The fault was in my driving script, not the app or the model: it looked for an approval button by a name that also matched the folder list's "Allow a folder" button, and pressed it 106 times.
+- **What Astra had done by then:** found the four screenshots, read the brand, captured five parts of the site, ran `video_check` four times, and said its plan: one job followed through the four app screens, read by Liam. It did not call `video_parts` or `video_review` in those steps.
+- **Money:** the development key has $2.95 left of its $40 limit, less than one more run on Astra or Fable costs. The script is corrected; nothing was rerun.
+
 ### 26 Dec 2026 · Phase 14: a 13-second presentation video made in the app with Claude Fable 5.2 at High effort, $2.48
 
 On the owner's ask: the same request as the 15-second one, with the best model and effort, to see how near HyperFrames it gets. Files in `test/bench/video/demo-fable-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it).
