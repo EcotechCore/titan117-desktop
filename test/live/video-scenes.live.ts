@@ -185,6 +185,45 @@ describe('designed scenes, live', () => {
     }
   })
 
+  it('runs a scene’s own timeline from the clock, by either name (decisions §112.5)', async () => {
+    const html = `<style>
+      body{display:grid;place-items:center;background:var(--dark)}
+      h1{font:900 12vmin var(--font);color:#fff;margin:0}
+      .bar{position:absolute;left:10vw;bottom:30vh;height:4vmin;width:80vw;background:var(--primary);transform-origin:left}
+    </style>
+    <h1 id="title">Local is free</h1><div class="bar" id="bar"></div>
+    <script>
+      const tl = scene.timeline()
+      tl.from('#title', { y: 120, opacity: 0, duration: 0.5, ease: 'power4.out' }, 0.2)
+      gsap.fromTo('#bar', { scaleX: 0 }, { scaleX: 1, duration: 1, ease: 'expo.out', delay: 1 })
+    </script>`
+    const browser = await launchLocalBrowser()
+    try {
+      const stage = await openStage(browser, new Map([[0, { html, seconds: 3, images: [] }]]), {
+        width: 1280,
+        height: 720,
+        fps: 30,
+        look: sceneLook(LOOK, '')
+      })
+      const start = await stage.shot(0, 0)
+      const arriving = await stage.shot(0, 0.4)
+      const landed = await stage.shot(0, 0.9)
+      const bar = await stage.shot(0, 2.5)
+      const again = await stage.shot(0, 0.4)
+      // The title is hidden at the start, on its way at 0.4 s, still at 0.9 s; the bar grows later.
+      expect(arriving).not.toBe(start)
+      expect(landed).not.toBe(arriving)
+      expect(bar).not.toBe(landed)
+      expect(again).toBe(arriving)
+      await stage.close()
+    } finally {
+      await browser.close()
+    }
+    const result = await check(html, 'landscape')
+    console.log('timeline scene:', result.findings)
+    expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
+  })
+
   it('draws the same moment the same, whatever was drawn before', async () => {
     const browser = await launchLocalBrowser()
     try {

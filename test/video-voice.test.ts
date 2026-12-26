@@ -43,7 +43,11 @@ const pcm = (seconds: number, rate: number): Buffer => {
 }
 const answer = (seconds: number, rate: number, media = 'audio/pcm'): Response =>
   new Response(
-    JSON.stringify({ audio: pcm(seconds, rate).toString('base64'), media_type: media, words: WORDS }),
+    JSON.stringify({
+      audio: pcm(seconds, rate).toString('base64'),
+      media_type: media,
+      words: WORDS
+    }),
     { headers: { 'content-type': 'application/json' } }
   )
 const access = { base: 'https://proxy.example/v1', key: 'token', via: 'credits' as const }
@@ -221,7 +225,9 @@ describe('a video and the brand kit', () => {
     expect(checkVideo({ title: 'A', scenes, look: { voice: 'george' } }).look.voice).toBe('george')
     expect(checkVideo({ title: 'A', scenes }, { voice: 'sarah' }).look.voice).toBe('sarah')
     expect(checkVideo({ title: 'A', scenes, look: { voice: 'nobody' } }).look.voice).toBeUndefined()
-    expect(cleanMarketingBrand({ name: 'Titan117', videoVoice: 'brian' }, 1).videoVoice).toBe('brian')
+    expect(cleanMarketingBrand({ name: 'Titan117', videoVoice: 'brian' }, 1).videoVoice).toBe(
+      'brian'
+    )
     expect(cleanMarketingBrand({ name: 'Titan117', videoVoice: 'x' }, 1).videoVoice).toBe('')
   })
 })

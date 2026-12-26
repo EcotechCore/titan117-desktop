@@ -18,6 +18,7 @@
 import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core'
 
 import { MarketingError } from './brand'
+import { SCENE_TIMELINE } from './scene-timeline'
 import type { SceneEdit, TextBox } from '../../../shared/video'
 
 export type { TextBox } from '../../../shared/video'
@@ -451,6 +452,18 @@ function sceneAt(t: number): string[] {
   const clock = w.__titanClock
   clock.time(t)
   const thrown: string[] = []
+  // The scene's timelines first, so scene.frame can still change what they drew.
+  const lines = (w as unknown as { __titanTimelines?: { render(t: number): void }[] })
+    .__titanTimelines
+  for (const line of lines ?? []) {
+    try {
+      line.render(t)
+    } catch (error) {
+      thrown.push(
+        `The scene's timeline threw at ${t.toFixed(2)}: ${String((error as Error)?.message ?? error).slice(0, 200)}`
+      )
+    }
+  }
   const scene = w.scene
   if (scene && typeof scene.frame === 'function') {
     try {
@@ -606,6 +619,8 @@ export async function openStage(
       },
       { ...frame, seconds: scene.seconds, images: scene.images } satisfies SceneInfo
     )
+    // Our own timeline, offered as scene.timeline() (decisions §112.5).
+    await page.addInitScript(SCENE_TIMELINE)
     const name = `Scene ${index + 1}`
     await within(
       page.goto(urlOf(index), { waitUntil: 'load', timeout: LOAD_MS }),

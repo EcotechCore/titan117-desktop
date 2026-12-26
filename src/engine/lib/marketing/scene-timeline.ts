@@ -1,0 +1,388 @@
+/**
+ * A timeline for designed scenes (decisions §112.5): `scene.timeline()` with
+ * `to`, `from`, `fromTo`, `set`, a place in seconds, `stagger`, and eases by
+ * the names agents already write (`power4.out`, `expo.out`, `back.out`…).
+ *
+ * It is our own code. GSAP, whose calls it resembles, is not used or shipped:
+ * its licence isn't an open-source one (decisions §4). The common calls are
+ * also offered as `gsap.timeline()`, `gsap.to()` and so on, so a scene written
+ * from habit still runs; what isn't offered throws, and the check reports it.
+ *
+ * It keeps no state between frames: `render(t)` works out every value from
+ * `t` alone, so a moment always draws the same picture (the scene's rule).
+ *
+ * `installTimeline` runs in the scene's page and must stay self-contained.
+ */
+
+interface Tween {
+  el: HTMLElement
+  prop: string
+  start: number
+  dur: number
+  ease: (p: number) => number
+  from: string | number | null
+  to: string | number | null
+  /** A `from` tween shows its start before it begins; a `to` tween doesn't. */
+  early: boolean
+  repeat: number
+  yoyo: boolean
+  order: number
+}
+
+export interface SceneTimeline {
+  to(targets: unknown, vars: Record<string, unknown>, at?: unknown): SceneTimeline
+  from(targets: unknown, vars: Record<string, unknown>, at?: unknown): SceneTimeline
+  fromTo(
+    targets: unknown,
+    from: Record<string, unknown>,
+    to: Record<string, unknown>,
+    at?: unknown
+  ): SceneTimeline
+  set(targets: unknown, vars: Record<string, unknown>, at?: unknown): SceneTimeline
+  addLabel(name: string, at?: unknown): SceneTimeline
+  duration(): number
+  render(t: number): void
+}
+
+interface TimelineWindow {
+  document: Document
+  getComputedStyle(el: Element): CSSStyleDeclaration
+  scene?: Record<string, unknown>
+  gsap?: unknown
+  __titanTimelines?: SceneTimeline[]
+}
+
+/** Runs in the scene's page. Self-contained: nothing from outside this function. */
+export function installTimeline(w: TimelineWindow): void {
+  const all: SceneTimeline[] = (w.__titanTimelines = [])
+  const TRANSFORMS: Record<string, number> = {
+    x: 0,
+    y: 0,
+    xPercent: 0,
+    yPercent: 0,
+    scale: 1,
+    scaleX: 1,
+    scaleY: 1,
+    rotation: 0,
+    rotate: 0,
+    skewX: 0,
+    skewY: 0
+  }
+  const PX =
+    /^(width|height|top|left|right|bottom|margin|padding|fontSize|letterSpacing|borderRadius|borderWidth|gap|maxWidth|maxHeight|minWidth|minHeight)/
+  const CONTROL =
+    /^(duration|ease|delay|stagger|repeat|yoyo|overwrite|immediateRender|id|onStart|onUpdate|onComplete|onRepeat|lazy|paused|defaults|force3D|transformOrigin_)$/
+
+  const clamp = (p: number): number => (p < 0 ? 0 : p > 1 ? 1 : p)
+  const powers: Record<string, number> = {
+    power1: 2,
+    power2: 3,
+    power3: 4,
+    power4: 5,
+    quad: 2,
+    cubic: 3,
+    quart: 4,
+    quint: 5,
+    strong: 5
+  }
+  const ins: Record<string, (p: number) => number> = {
+    expo: (p) => (p === 0 ? 0 : Math.pow(2, 10 * (p - 1))),
+    sine: (p) => 1 - Math.cos((p * Math.PI) / 2),
+    circ: (p) => 1 - Math.sqrt(1 - p * p),
+    back: (p) => p * p * (2.70158 * p - 1.70158),
+    elastic: (p) =>
+      p === 0 || p === 1
+        ? p
+        : -Math.pow(2, 10 * (p - 1)) * Math.sin(((p - 1.075) * (2 * Math.PI)) / 0.3),
+    bounce: (p) => {
+      const q = 1 - p
+      const n = 7.5625
+      const d = 2.75
+      const out =
+        q < 1 / d
+          ? n * q * q
+          : q < 2 / d
+            ? n * (q - 1.5 / d) * (q - 1.5 / d) + 0.75
+            : q < 2.5 / d
+              ? n * (q - 2.25 / d) * (q - 2.25 / d) + 0.9375
+              : n * (q - 2.625 / d) * (q - 2.625 / d) + 0.984375
+      return 1 - out
+    }
+  }
+  const easeOf = (name: unknown): ((p: number) => number) => {
+    if (typeof name === 'function') return name as (p: number) => number
+    const text = typeof name === 'string' ? name.replace(/\(.*\)$/, '') : 'power1.out'
+    const [family, kind = 'out'] = text.split('.')
+    if (family === 'none' || family === 'linear') return (p) => p
+    const power = powers[family]
+    const into = power ? (p: number): number => Math.pow(p, power) : ins[family]
+    if (!into) return (p) => 1 - Math.pow(1 - p, 2)
+    if (kind === 'in' || kind === 'easeIn') return into
+    if (kind === 'inOut' || kind === 'easeInOut')
+      return (p) => (p < 0.5 ? into(p * 2) / 2 : 1 - into((1 - p) * 2) / 2)
+    return (p) => 1 - into(1 - p)
+  }
+
+  const targetsOf = (targets: unknown): HTMLElement[] => {
+    if (!targets) return []
+    if (typeof targets === 'string')
+      return Array.from(w.document.querySelectorAll(targets)) as HTMLElement[]
+    if (typeof (targets as { length?: unknown }).length === 'number' && !(targets as Node).nodeType)
+      return Array.from(targets as ArrayLike<unknown>).flatMap(targetsOf)
+    return [targets as HTMLElement]
+  }
+
+  const hex = (text: string): string =>
+    text.replace(/#([0-9a-f]{3,8})\b/gi, (whole, h: string) => {
+      const full = h.length <= 4 ? h.replace(/./g, (c) => c + c) : h
+      if (full.length !== 6 && full.length !== 8) return whole
+      const n = (i: number): number => parseInt(full.slice(i, i + 2), 16)
+      return full.length === 8
+        ? `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${Math.round((n(6) / 255) * 1000) / 1000})`
+        : `rgb(${n(0)}, ${n(2)}, ${n(4)})`
+    })
+  const NUMBER = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi
+  /** Between two values: numbers move; text that matches but for its numbers moves number by number. */
+  const between = (from: string | number, to: string | number, p: number): string | number => {
+    if (typeof from === 'number' && typeof to === 'number') return from + (to - from) * p
+    const a = hex(String(from))
+    const b = hex(String(to))
+    const an = a.match(NUMBER) ?? []
+    const bn = b.match(NUMBER) ?? []
+    if (an.length !== bn.length || a.replace(NUMBER, '#') !== b.replace(NUMBER, '#'))
+      return p >= 1 ? to : p <= 0 ? from : p < 0.5 ? from : to
+    let i = 0
+    return b.replace(NUMBER, () => {
+      const x = Number(an[i])
+      const y = Number(bn[i++])
+      const whole = /^rgba?\(/.test(b) && i <= 3
+      const v = x + (y - x) * p
+      return String(whole ? Math.round(v) : Math.round(v * 10000) / 10000)
+    })
+  }
+
+  const cssName = (prop: string): string => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
+  const bases = new Map<HTMLElement, Record<string, string>>()
+  const baseOf = (el: HTMLElement, prop: string): string | number => {
+    if (prop in TRANSFORMS) return TRANSFORMS[prop]
+    let known = bases.get(el)
+    if (!known) bases.set(el, (known = {}))
+    if (!(prop in known)) {
+      const name = prop === 'autoAlpha' ? 'opacity' : cssName(prop)
+      known[prop] = w.getComputedStyle(el).getPropertyValue(name) || ''
+    }
+    const value = known[prop]
+    return prop === 'opacity' || prop === 'autoAlpha' ? Number(value || 1) : value
+  }
+  const unit = (prop: string, value: unknown): string | number => {
+    if (typeof value === 'number')
+      return prop in TRANSFORMS || prop === 'opacity' || prop === 'autoAlpha' || !PX.test(prop)
+        ? value
+        : `${value}px`
+    return String(value)
+  }
+
+  const make = (defaults: Record<string, unknown> = {}): SceneTimeline => {
+    const tweens: Tween[] = []
+    const labels: Record<string, number> = {}
+    let end = 0
+    let lastStart = 0
+    let order = 0
+    let built = false
+
+    const place = (at: unknown): number => {
+      if (typeof at === 'number') return Math.max(0, at)
+      if (typeof at !== 'string' || !at) return end
+      const m = /^(<|>)?\s*(?:([+-])=)?\s*(-?\d*\.?\d+)?$/.exec(at)
+      if (m && (m[1] || m[2] || m[3])) {
+        const base = m[1] === '<' ? lastStart : end
+        const amount = m[3] ? Number(m[3]) : 0
+        return Math.max(0, base + (m[2] === '-' ? -amount : amount))
+      }
+      const label = /^([A-Za-z_][\w-]*)\s*(?:([+-])=\s*(-?\d*\.?\d+))?$/.exec(at)
+      if (label && label[1] in labels)
+        return Math.max(
+          0,
+          labels[label[1]] + (label[3] ? (label[2] === '-' ? -1 : 1) * Number(label[3]) : 0)
+        )
+      return end
+    }
+
+    const add = (
+      targets: unknown,
+      from: Record<string, unknown> | null,
+      to: Record<string, unknown> | null,
+      at: unknown,
+      instant = false
+    ): SceneTimeline => {
+      const vars = { ...defaults, ...(from ?? {}), ...(to ?? {}) } as Record<string, unknown>
+      for (const key of ['keyframes', 'scrollTrigger', 'motionPath', 'morphSVG', 'drawSVG'])
+        if (key in vars) throw new Error(`"${key}" isn't offered by the scene's timeline.`)
+      if (vars.repeat === -1)
+        throw new Error(
+          'A tween can’t repeat for ever: a scene has an end. Give "repeat" a number.'
+        )
+      const els = targetsOf(targets)
+      const dur = instant ? 0 : Math.max(0, Number(vars.duration ?? 0.5))
+      const delay = Number(vars.delay ?? 0) || 0
+      const each =
+        typeof vars.stagger === 'number'
+          ? vars.stagger
+          : Number((vars.stagger as { each?: number } | undefined)?.each ?? 0) || 0
+      const amount = Number((vars.stagger as { amount?: number } | undefined)?.amount ?? 0)
+      const gap = amount && els.length > 1 ? amount / (els.length - 1) : each
+      const repeat = Math.max(0, Math.floor(Number(vars.repeat ?? 0)) || 0)
+      const begin = place(at) + delay
+      const ease = easeOf(vars.ease)
+      const props = new Set<string>()
+      for (const source of [from, to])
+        for (const key of Object.keys(source ?? {})) if (!CONTROL.test(key)) props.add(key)
+      els.forEach((el, i) => {
+        for (const prop of props) {
+          const name = prop === 'rotate' ? 'rotation' : prop
+          tweens.push({
+            el,
+            prop: name,
+            start: begin + i * gap,
+            dur,
+            ease,
+            from: from && prop in from ? unit(name, from[prop]) : null,
+            to: to && prop in to ? unit(name, to[prop]) : null,
+            early: !!from && vars.immediateRender !== false,
+            repeat,
+            yoyo: vars.yoyo === true,
+            order: order++
+          })
+        }
+      })
+      lastStart = begin
+      end = Math.max(end, begin + dur * (repeat + 1) + Math.max(0, els.length - 1) * gap)
+      built = false
+      return api
+    }
+
+    /** Each element's tweens by what they change, in the order they start. */
+    let chains = new Map<HTMLElement, Record<string, Tween[]>>()
+    /** Fill in each tween's missing end from what came before it, or the element's own style. */
+    const build = (): void => {
+      chains = new Map()
+      for (const tween of tweens) {
+        let props = chains.get(tween.el)
+        if (!props) chains.set(tween.el, (props = {}))
+        ;(props[tween.prop] ??= []).push(tween)
+      }
+      for (const props of chains.values())
+        for (const list of Object.values(props)) {
+          list.sort((a, b) => a.start - b.start || a.order - b.order)
+          list.forEach((tween, i) => {
+            const base = i > 0 ? (list[i - 1].to as string | number) : baseOf(tween.el, tween.prop)
+            if (tween.to === null) tween.to = base
+            if (tween.from === null) tween.from = base
+          })
+        }
+      built = true
+    }
+
+    const render = (t: number): void => {
+      if (!built) build()
+      const values = new Map<HTMLElement, Record<string, string | number>>()
+      for (const [el, props] of chains) {
+        const out: Record<string, string | number> = {}
+        for (const [prop, list] of Object.entries(props)) {
+          // The last tween that has started decides; before any has, the first one's start does.
+          let tween = list[0]
+          for (const next of list) if (next.start <= t) tween = next
+          if (t < tween.start && !tween.early) {
+            out[prop] = baseOf(el, prop)
+            continue
+          }
+          let p = tween.dur > 0 ? (t - tween.start) / tween.dur : t >= tween.start ? 1 : 0
+          if (tween.repeat > 0 && p > 0) {
+            const turn = Math.min(tween.repeat, Math.floor(p))
+            const done = p >= tween.repeat + 1
+            p = done ? 1 : p - turn
+            if (tween.yoyo && (done ? tween.repeat : turn) % 2 === 1) p = 1 - p
+          }
+          out[prop] = between(
+            tween.from as string | number,
+            tween.to as string | number,
+            tween.ease(clamp(p))
+          )
+        }
+        values.set(el, out)
+      }
+      for (const [el, out] of values) {
+        let moved = false
+        for (const prop of Object.keys(out)) if (prop in TRANSFORMS) moved = true
+        if (moved) {
+          const v = (name: string): number =>
+            typeof out[name] === 'number' ? (out[name] as number) : TRANSFORMS[name]
+          const px = (name: string): string =>
+            typeof out[name] === 'string' ? (out[name] as string) : `${v(name)}px`
+          const scale = v('scale')
+          el.style.transform =
+            `translate(${px('x')}, ${px('y')}) translate(${v('xPercent')}%, ${v('yPercent')}%) ` +
+            `rotate(${v('rotation')}deg) skew(${v('skewX')}deg, ${v('skewY')}deg) ` +
+            `scale(${scale * v('scaleX')}, ${scale * v('scaleY')})`
+        }
+        for (const [prop, value] of Object.entries(out)) {
+          if (prop in TRANSFORMS) continue
+          if (prop === 'autoAlpha') {
+            el.style.opacity = String(value)
+            el.style.visibility = Number(value) <= 0 ? 'hidden' : 'inherit'
+          } else if (prop.startsWith('--')) el.style.setProperty(prop, String(value))
+          else (el.style as unknown as Record<string, string>)[prop] = String(value)
+        }
+      }
+    }
+
+    const api: SceneTimeline = {
+      to: (targets, vars, at) => add(targets, null, vars, at),
+      from: (targets, vars, at) => add(targets, vars, null, at),
+      fromTo: (targets, from, to, at) => add(targets, from, to, at),
+      set: (targets, vars, at) => add(targets, null, vars, at, true),
+      addLabel(name, at) {
+        labels[name] = place(at)
+        return api
+      },
+      duration: () => end,
+      render
+    }
+    // The calls a scene written from habit makes on a timeline: they change nothing here.
+    const quiet = api as unknown as Record<string, unknown>
+    for (const name of ['play', 'pause', 'paused', 'restart', 'progress', 'time', 'kill'])
+      quiet[name] = () => api
+    quiet.seek = quiet.totalTime = (t: unknown) => {
+      if (typeof t === 'number') render(t)
+      return api
+    }
+    quiet.add = (what: unknown, at: unknown) => {
+      if (typeof what === 'string') return api.addLabel(what, at)
+      return api
+    }
+    all.push(api)
+    return api
+  }
+
+  let root: SceneTimeline | null = null
+  const loose = (): SceneTimeline => (root ??= make())
+  const scene = (w.scene ??= {})
+  scene.timeline = (defaults?: { defaults?: Record<string, unknown> } & Record<string, unknown>) =>
+    make((defaults?.defaults ?? {}) as Record<string, unknown>)
+  w.gsap = {
+    timeline: scene.timeline,
+    to: (targets: unknown, vars: Record<string, unknown>) => loose().to(targets, vars, 0),
+    from: (targets: unknown, vars: Record<string, unknown>) => loose().from(targets, vars, 0),
+    fromTo: (targets: unknown, from: Record<string, unknown>, to: Record<string, unknown>) =>
+      loose().fromTo(targets, from, to, 0),
+    set: (targets: unknown, vars: Record<string, unknown>) => loose().set(targets, vars, 0),
+    registerPlugin: () => undefined,
+    utils: {
+      toArray: targetsOf,
+      clamp: (lo: number, hi: number, v: number) => Math.min(hi, Math.max(lo, v))
+    }
+  }
+}
+
+/** Put in a scene's page before its own script, after the fixed clock and `window.scene`. */
+export const SCENE_TIMELINE = `(${installTimeline.toString()})(window)`
