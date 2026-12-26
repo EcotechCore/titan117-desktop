@@ -110,6 +110,11 @@ export interface MarketingAccess {
     urls: string[],
     options?: { screenshots?: boolean }
   ): Promise<import('../../lib/marketing/brand').SiteBrand>
+  /** A picture of a named part of a page, or of the whole page, through the task's network policy. */
+  capturePart(
+    url: string,
+    options?: { part?: string; size?: 'desktop' | 'phone' }
+  ): Promise<import('../../lib/marketing/brand').PartShot>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]
@@ -156,6 +161,31 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** A designed scene drawn at several moments, with what is wrong with it (decisions §111.5). */
+  checkScene(
+    input: unknown,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/scene-check').SceneCheck>
+  /**
+   * Hand back the one scene a user asked to have fixed in the editor (decisions §111.6).
+   * It is checked and kept as a proposal; the user keeps it or not.
+   */
+  proposeFix(
+    fix: string,
+    scene: unknown,
+    note: unknown,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/scene-fix').VideoFix>
+  /**
+   * Keep the script the user just approved in this chat (decisions §111.4); `folder` is where
+   * the video will be saved. Each line comes back with how long it takes to say.
+   */
+  approveScript(
+    input: unknown,
+    folder: string
+  ): Promise<import('../../lib/marketing/script').VideoScript>
+  /** A video was built from an approved script. */
+  scriptBuilt(id: string): void
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }
@@ -685,6 +715,8 @@ export interface ToolDefinition<Input = Record<string, unknown>> {
       addonCard?: (key: string, summary: string | null) => string | null
       /** What a group of this many parts may spend together (decisions §109, batch 5). */
       groupBudgetUsd?: (parts: number) => number | null
+      /** A video script the user approved in this chat and that is still good (decisions §111.4). */
+      videoScript?: (id: string) => import('../../lib/marketing/script').VideoScript | null
     }
   ): Assessment
   run(input: Input, ctx: ToolContext): Promise<ToolResult>

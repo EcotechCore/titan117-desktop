@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Titan117 video baseline</title>
+<meta name="claude:search" content="The first benchmark video made with the Titan117 desktop app's video studio: an 80-second presentation of Titan117 in landscape and portrait, with still frames, a walkthrough of the app's screens, a scorecard of nine areas and a list of what to improve next. A report page with two video players, picture galleries and a table.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@600;800&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout: one reading column; the video first, then the score, then the evidence in galleries. */
+:root {
+  --bg: #f5f7fb; --panel: #ffffff; --ink: #121a2b; --soft: #566178; --line: #dbe1ec;
+  --accent: #1f66d6; --accent-soft: #e6effd;
+  --good: #1c7c4a; --mid: #a26200; --bad: #b3362a;
+  --display: "Manrope", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0d1322; --panel: #151d30; --ink: #e9eefa; --soft: #9aa7c0; --line: #27324a;
+    --accent: #6ea8ff; --accent-soft: #1b2a47;
+    --good: #5fcf94; --mid: #e5b05a; --bad: #ff8d80; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0d1322; --panel: #151d30; --ink: #e9eefa; --soft: #9aa7c0; --line: #27324a;
+  --accent: #6ea8ff; --accent-soft: #1b2a47;
+  --good: #5fcf94; --mid: #e5b05a; --bad: #ff8d80; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 var(--body); }
+main { max-width: 1040px; margin: 0 auto; padding: 40px 20px 80px; display: grid; gap: 48px; }
+h1, h2, h3 { font-family: var(--display); text-wrap: balance; margin: 0; line-height: 1.2; }
+h1 { font-size: clamp(28px, 4.4vw, 40px); font-weight: 800; }
+h2 { font-size: 23px; font-weight: 800; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.soft { color: var(--soft); }
+header { display: grid; gap: 14px; }
+.stamp { font-size: 13px; color: var(--soft); letter-spacing: .02em; }
+section { display: grid; gap: 18px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.fact { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.fact b { display: block; font: 800 24px/1.2 var(--display); font-variant-numeric: tabular-nums; }
+.fact span { font-size: 13px; color: var(--soft); }
+.videos { display: grid; grid-template-columns: minmax(0, 3.2fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+.videos figure, .shots figure { margin: 0; display: grid; gap: 8px; }
+video { width: 100%; display: block; border-radius: 12px; border: 1px solid var(--line); background: #0b1020; }
+figcaption { font-size: 13px; color: var(--soft); }
+.note { background: var(--accent-soft); border-left: 3px solid var(--accent); border-radius: 0 10px 10px 0; padding: 12px 16px; }
+.table { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; }
+table { border-collapse: collapse; width: 100%; min-width: 620px; font-size: 15px; }
+th, td { text-align: left; padding: 11px 16px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr:last-child td { border-bottom: 0; }
+th { font: 600 13px var(--body); color: var(--soft); }
+td.score { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
+.bar { display: inline-flex; gap: 3px; margin-right: 8px; vertical-align: middle; }
+.bar i { width: 12px; height: 8px; border-radius: 2px; background: var(--line); }
+.s5 .bar i:nth-child(-n+5), .s4 .bar i:nth-child(-n+4) { background: var(--good); }
+.s3 .bar i:nth-child(-n+3) { background: var(--mid); }
+.s2 .bar i:nth-child(-n+2), .s1 .bar i:nth-child(-n+1) { background: var(--bad); }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
+.shots.wide { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+.shots.tall { grid-template-columns: repeat(auto-fill, minmax(150px, 190px)); }
+.shots img { width: 100%; height: auto; display: block; border-radius: 8px; border: 1px solid var(--line); }
+.shots a { display: block; border-radius: 8px; }
+a { color: var(--accent); }
+a:focus-visible, video:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+ol.next { margin: 0; padding-left: 22px; display: grid; gap: 10px; max-width: 72ch; }
+ol.next b { font-weight: 600; }
+code { font-size: .92em; background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+@media (max-width: 640px) { .videos { grid-template-columns: 1fr; } .videos figure:last-child { max-width: 260px; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="stamp">Video benchmark · baseline 01 · 24 December 2026</div>
+    <h1>What the Titan117 video studio makes today</h1>
+    <p>A presentation of Titan117, made in the desktop app as it is on this date. This is the starting point: every later version of the video studio makes the same video again and is scored against this one.</p>
+    <div class="facts">
+      <div class="fact"><b>1:20</b><span>length, 12 scenes</span></div>
+      <div class="fact"><b>24 s</b><span>to draw one shape on the laptop</span></div>
+      <div class="fact"><b>0</b><span>credits spent, nothing sent anywhere</span></div>
+      <div class="fact"><b>23 / 45</b><span>on the nine areas scored</span></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>The video</h2>
+    <div class="videos">
+      <figure>
+        <video controls preload="metadata" poster="frames/land-04.jpg" src="Titan117-presentation-landscape.mp4"></video>
+        <figcaption>Landscape, 1920 × 1080, 24 MB, with the laptop's own voice and captions.</figcaption>
+      </figure>
+      <figure>
+        <video controls preload="metadata" poster="frames/port-04.jpg" src="Titan117-presentation-portrait.mp4"></video>
+        <figcaption>Portrait, 1080 × 1920, the same scenes.</figcaption>
+      </figure>
+    </div>
+    <p class="note"><b>How it was made.</b> The brand kit was filled in on the Marketing screen, the website and the app were screenshotted, and the 12 scenes were saved into the app's timeline editor and made with its own video engine. The words of the scenes were written by Claude, not by the app's Video maker agent: running that agent needs a cloud model and credits, which waits for a yes. So this baseline measures the engine and the editor, not yet the agent's script.</p>
+  </section>
+
+  <section>
+    <h2>Scorecard</h2>
+    <p class="soft">Scored 0 to 5 from the still frames and the files. The sound was not listened to, so the voice has no score.</p>
+    <div class="table">
+      <table>
+        <thead><tr><th>Area</th><th>Score</th><th>What was seen</th></tr></thead>
+        <tbody>
+          <tr class="s5"><td>Speed and cost</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>5</td><td>80 seconds of video drawn in 24 seconds per shape, on the laptop, for free.</td></tr>
+          <tr class="s4"><td>The file</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>4</td><td>A 1080p MP4 with sound that plays and seeks. The first third of a second is an empty background.</td></tr>
+          <tr class="s3"><td>Brand</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>3</td><td>The site's blue and the name are there. No logo, and the heading font is not the website's.</td></tr>
+          <tr class="s3"><td>Editing</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>3</td><td>The timeline works: reorder, trim, reword, versions, three shapes, a voice lane. No crop or zoom per scene, no music lane.</td></tr>
+          <tr class="s2"><td>Layout</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>2</td><td>A screenshot takes about 40% of the frame, so its text can't be read. The opening title leaves one word alone on its second line.</td></tr>
+          <tr class="s2"><td>Showing the product</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>2</td><td>Only the top of each web page can be captured. No zoom to the part being talked about, no pointer, nothing moving on screen. The app's screens were empty.</td></tr>
+          <tr class="s2"><td>Motion</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>2</td><td>Fades and a slow zoom. It reads as slides, not as a video.</td></tr>
+          <tr class="s2"><td>Captions</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>2</td><td>Readable, but cut by word count: "An AI team for small companies, running" stops mid-phrase.</td></tr>
+          <tr class="s0"><td>Music and sound</td><td class="score"><span class="bar"><i></i><i></i><i></i><i></i><i></i></span>0</td><td>None. Only the voice.</td></tr>
+          <tr><td>Voice</td><td class="score soft">not scored</td><td>The Windows built-in voice. It needs a person's ear.</td></tr>
+          <tr><td>Script by the agent</td><td class="score soft">not run</td><td>The Video maker agent with a real model hasn't made this video yet.</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section>
+    <h2>Frames from the video</h2>
+    <div class="shots wide">
+      <figure><a href="frames/land-04.jpg"><img src="frames/land-04.jpg" alt="Title scene: Your AI team, on your own laptop" loading="lazy"></a><figcaption>0:04 · title</figcaption></figure>
+      <figure><a href="frames/land-12.jpg"><img src="frames/land-12.jpg" alt="The website's home page in a browser frame" loading="lazy"></a><figcaption>0:12 · the website, small in the frame</figcaption></figure>
+      <figure><a href="frames/land-19.jpg"><img src="frames/land-19.jpg" alt="Five points: what the team does" loading="lazy"></a><figcaption>0:19 · points</figcaption></figure>
+      <figure><a href="frames/land-26.jpg"><img src="frames/land-26.jpg" alt="The agents page" loading="lazy"></a><figcaption>0:26 · the agents page</figcaption></figure>
+      <figure><a href="frames/land-32.jpg"><img src="frames/land-32.jpg" alt="The desktop app's home screen" loading="lazy"></a><figcaption>0:32 · the desktop app</figcaption></figure>
+      <figure><a href="frames/land-37.jpg"><img src="frames/land-37.jpg" alt="The Automations calendar" loading="lazy"></a><figcaption>0:37 · Automations</figcaption></figure>
+      <figure><a href="frames/land-45.jpg"><img src="frames/land-45.jpg" alt="The Marketing screen" loading="lazy"></a><figcaption>0:45 · Marketing</figcaption></figure>
+      <figure><a href="frames/land-52.jpg"><img src="frames/land-52.jpg" alt="Five points: safe by default" loading="lazy"></a><figcaption>0:52 · safe by default</figcaption></figure>
+      <figure><a href="frames/land-57.jpg"><img src="frames/land-57.jpg" alt="The industries page" loading="lazy"></a><figcaption>0:57 · industries</figcaption></figure>
+      <figure><a href="frames/land-64.jpg"><img src="frames/land-64.jpg" alt="The pricing page" loading="lazy"></a><figcaption>1:04 · pricing</figcaption></figure>
+      <figure><a href="frames/land-71.jpg"><img src="frames/land-71.jpg" alt="Three points: how it works" loading="lazy"></a><figcaption>1:11 · how it works</figcaption></figure>
+      <figure><a href="frames/land-78.jpg"><img src="frames/land-78.jpg" alt="Outro: Download Titan117" loading="lazy"></a><figcaption>1:18 · outro</figcaption></figure>
+    </div>
+    <h3>Portrait</h3>
+    <div class="shots tall">
+      <figure><img src="frames/port-04.jpg" alt="Portrait title scene" loading="lazy"><figcaption>0:04</figcaption></figure>
+      <figure><img src="frames/port-12.jpg" alt="Portrait website scene" loading="lazy"><figcaption>0:12</figcaption></figure>
+      <figure><img src="frames/port-19.jpg" alt="Portrait points scene" loading="lazy"><figcaption>0:19</figcaption></figure>
+      <figure><img src="frames/port-64.jpg" alt="Portrait pricing scene" loading="lazy"><figcaption>1:04</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>Making it in the app</h2>
+    <p class="soft">The desktop app run from source on a fresh, empty data folder, with no account and no cloud key.</p>
+    <div class="shots wide">
+      <figure><a href="walk/16-brand-kit.png"><img src="walk/16-brand-kit.png" alt="The brand kit form on the Marketing screen" loading="lazy"></a><figcaption>1 · The brand kit: name, tagline, colours, font</figcaption></figure>
+      <figure><a href="walk/19-promo-videos-list.png"><img src="walk/19-promo-videos-list.png" alt="Promo videos list on the Marketing screen" loading="lazy"></a><figcaption>2 · Marketing → Promo videos</figcaption></figure>
+      <figure><a href="walk/21-editor-picture-scene.png"><img src="walk/21-editor-picture-scene.png" alt="The timeline editor with a picture scene selected" loading="lazy"></a><figcaption>3 · The timeline editor: a picture scene, its words and its voice</figcaption></figure>
+      <figure><a href="walk/22-editor-points-scene.png"><img src="walk/22-editor-points-scene.png" alt="The timeline editor with a points scene selected" loading="lazy"></a><figcaption>4 · A points scene</figcaption></figure>
+      <figure><a href="walk/24-editor-portrait.png"><img src="walk/24-editor-portrait.png" alt="The editor previewing the portrait shape" loading="lazy"></a><figcaption>5 · The same scenes in portrait</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>The rest of the app today</h2>
+    <div class="shots">
+      <figure><a href="walk/01-welcome.png"><img src="walk/01-welcome.png" alt="Welcome card" loading="lazy"></a><figcaption>First launch</figcaption></figure>
+      <figure><a href="walk/02-setup.png"><img src="walk/02-setup.png" alt="This laptop: memory, graphics, disk" loading="lazy"></a><figcaption>What this laptop can run</figcaption></figure>
+      <figure><a href="walk/04-setup-choice.png"><img src="walk/04-setup-choice.png" alt="What do you want to do first" loading="lazy"></a><figcaption>What to do first</figcaption></figure>
+      <figure><a href="walk/05-home.png"><img src="walk/05-home.png" alt="Chats: What should Titan do?" loading="lazy"></a><figcaption>Chats</figcaption></figure>
+      <figure><a href="walk/06-automations.png"><img src="walk/06-automations.png" alt="Automations calendar" loading="lazy"></a><figcaption>Automations</figcaption></figure>
+      <figure><a href="walk/07-recordings.png"><img src="walk/07-recordings.png" alt="Recordings" loading="lazy"></a><figcaption>Recordings</figcaption></figure>
+      <figure><a href="walk/09-library.png"><img src="walk/09-library.png" alt="Library" loading="lazy"></a><figcaption>Library</figcaption></figure>
+      <figure><a href="walk/11-marketplace.png"><img src="walk/11-marketplace.png" alt="Marketplace" loading="lazy"></a><figcaption>Marketplace</figcaption></figure>
+      <figure><a href="walk/15-marketing.png"><img src="walk/15-marketing.png" alt="Marketing" loading="lazy"></a><figcaption>Marketing</figcaption></figure>
+      <figure><a href="walk/13-settings.png"><img src="walk/13-settings.png" alt="Settings" loading="lazy"></a><figcaption>Settings</figcaption></figure>
+    </div>
+  </section>
+
+  <section>
+    <h2>What to improve first</h2>
+    <p class="soft">In the order that would change the score most. A proposal, nothing is decided.</p>
+    <ol class="next">
+      <li><b>Screenshots that fill the frame and move.</b> Show a picture full-bleed, then zoom and pan to the part being talked about, with a highlight on it.</li>
+      <li><b>Capture any part of a page.</b> Today only the top of a page is saved. Let the agent screenshot a section it names, and screens of the app that have real content in them.</li>
+      <li><b>Real screen recordings as clips.</b> The app can already record steps in a browser. A recording of a task being done, with the pointer, is what makes a product video.</li>
+      <li><b>Captions cut by phrase</b>, not by word count, and titles that don't leave one word alone.</li>
+      <li><b>A music lane</b>, quiet under the voice, and a more natural voice that still runs on the laptop.</li>
+      <li><b>The logo and scene changes.</b> An opening with the logo, and more than a fade between scenes.</li>
+      <li><b>Run the agent itself.</b> The same brief given to the Video maker with a real model, so the benchmark also scores the script, the choice of pictures and how many turns it took.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2>The brief, for every later run</h2>
+    <p>"Make a presentation video of Titan117 from our website: what it is, what the team of agents does, how it works, why it is safe, and the price. 60 to 90 seconds, with a voiceover, in landscape and portrait."</p>
+    <p class="soft">The scenes of this baseline are in <code>project.json</code> beside this page, in the desktop repo under <code>test/bench/video/baseline-2026-12-24/</code>.</p>
+  </section>
+</main>
+</body>
+</html>

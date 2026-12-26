@@ -111,6 +111,7 @@ Every decision taken so far, newest at the bottom of the table. Where this file 
 | 22 Dec 2026 | The chat shows who wrote each reply, and what agents make gets its own visual (**a plan the owner asked for in chat; to be confirmed, nothing built**): every message keeps the agent that wrote it, so each reply has its own agent's name and face and a chat can show several; a reply is made of typed parts (text, code, table, chart, diagram, image, file, artifact card, sources, to-do list, question, tool output, thinking, a handed-out part), each drawn by our own component from checked data, with plain text when a part isn't known; a new free `ask_user` question card (feature 1.19); no agent HTML in the chat and no picture fetched from the internet; showing costs no model call; built in three stages; **a channel where several agents answer in one thread is not part of this** and needs its own decision | [108](#108-the-chat-shows-who-wrote-each-reply-and-what-agents-make-gets-its-own-visual) |
 | 22 Dec 2026 | The coding agent catches up, and agents work together (**a plan the owner accepted in chat; choices to be confirmed; all seven batches built, the benchmark not yet run**): what the coding engine lacks beside Claude Code and the like is added in seven batches, each through our own permission layer: the model's real context size, effort, `AGENTS.md` and `CLAUDE.md`, and formatting (batch 1); the web, questions, MCP servers and skills inside a coding job (2); language servers (3); undo for a coding job (4); agents that message each other and code at the same time in their own worktrees, with one budget shown first (5); several chats side by side in the window (6); a benchmark of 20 to 30 real issues (7) | [109](#109-the-coding-agent-catches-up-and-agents-work-together) |
 | 25 Dec 2026 | The coding engine speaks in our own words, sized by the job (**the owner's ask in chat; details to be confirmed; built and measured once**): our own short base prompt replaces OpenCode's generic one, which every model was getting; job rules are added when the model's context has room, and design rules only when a job changes what people see; a large context gets no longer prompt; agents hand a coding job over at once and don't do the work twice; six harder benchmark tasks and a fairer `js-cart-total`; **a coding job looks at the page it built** (the owner's choice in chat: checks in words plus its pictures described by the job's own model, pages on this laptop only) | [110](#110-the-coding-engine-speaks-in-our-own-words-sized-by-the-job) |
+| 25 Dec 2026 | The video studio makes designed videos, fixed scene by scene (**the owner's ask in chat; batch 1 built on 25 Dec 2026, the rest a plan; choices to be confirmed**): beside the six free layouts, a scene an agent writes as a page, drawn by our own engine with a fixed clock and no FFmpeg; the Video maker works in five steps with one approval (the script), scenes built at once and checked; the user points at a scene in our editor and the agent fixes only that one; captions timed to each word; four looks of our own. Code may be copied from OpenFilm (MIT) and HyperFrames (Apache 2.0); ReelFactory and OpenChatCut (AGPL) are ideas only; no GSAP | §111 |
 | 2 Dec 2026 | Remote page (asked for by the owner; **details to be confirmed**): linked from the account and team pages; replies in an existing task, which ask again whatever was always allowed in it on the laptop; the agent and model chosen from what the laptop offers | [70](#70-remote-replies-and-the-agent-and-model) |
 | 29 Nov 2026 | The website takes the desktop's **Azure** accent (owner's request): the Azure gradient and blues replace tomato on the site, shared pages and the signed-in pages; the tomato palette stays in the CSS, commented, to switch back; Titan's eyes and the logo's hover stay tomato. Replaces §67's "the website keeps tomato" | [69](#69-the-website-takes-the-azure-accent) |
 | 27 Nov 2026 | The desktop's layout v2 (**to be confirmed**): our own version of the Antigravity app's layout and palette (no logo, icons or exact details of theirs): a grey window with the chat and the right panel as white rounded sheets, the right one a drawer; a short sidebar with folders and their tasks nested (the engine keeps a task's folder) and Customize for the settings-like screens; steps folded into one line; a floating message box. The **Azure** gradient with white text replaces tomato for actions in the app (Send included); no black buttons still; Titan stays tomato; the website and logo keep tomato. Faint grey `#6c7277` for 4.5:1; white on the gradient is below 4.5:1 on the owner's choice | [67](#67-the-desktops-layout-v2-and-the-azure-accent) |
@@ -3182,3 +3183,124 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 2. The sizes: 32,000 tokens as the line for the job rules, and no larger prompt for a larger context.
 3. The look at a page (item 6 above): built on the owner's choice "checks plus a look"; its details to be confirmed (the job's own model describes the pictures, pages on this laptop only, every agent that codes gets it).
 4. Whether to add tasks from real repositories to the benchmark, since ours are twice too easy.
+
+## 111. The video studio makes designed videos, fixed scene by scene
+
+**The owner's ask in chat on 25 Dec 2026**, after the first video baseline (23 of 45, desktop `test/bench/video/baseline-2026-12-24/`) and a look at ReelFactory and at a reel naming OpenChatCut, OpenFilm and HyperFrames: "replicate everything about that", "keep our good parts and just add those on top", and the editor stays inside our app, where the user selects which scene to fix. **Batch 1 is built (the owner on 25 Dec 2026: "Start batch 1"); the rest is a plan. To be confirmed: the choices at the end.**
+
+**What was found** (their public pages and the two cloned projects, read on 25 Dec 2026; nothing was run):
+
+- **Why their videos look designed:** every scene is written as code for its own content, by a crew of agents working at once, each checking its own work. Ours are six fixed layouts.
+- **The steps:** idea, script, voice, build, final, with one approval from the user (the script).
+- **The finish:** captions timed to every word, a look the brand keeps, a cover and a post text.
+- **The editors all let the user point at one part and ask for a change.** Ours can select a scene, but only to edit its fields by hand; an agent can only remake the whole video.
+- **What it costs them:** by ReelFactory's own figures, 10 to 30 minutes and 9 to 17% of a Max plan's five-hour limit per reel. Ours: 24 seconds, no model.
+
+**Where each part comes from** (§4):
+
+| Source | Licence | What we do |
+|---|---|---|
+| OpenFilm | MIT (checked in `LICENSE`) | Code may be copied: the page contract, the fixed clock, the look-and-check, the reference to a pointed-at part, overrides for hand edits, WebVTT captions |
+| HyperFrames | Apache 2.0 (checked in `LICENSE`) | Code may be copied: the time shim, the CSS and Web Animations seek helpers, the layout and contrast checks, the shader transitions. Its skills' motion rules are read as ideas and written in our own words |
+| ReelFactory | Not open source | Ideas only, from its public pages. None of its files, styles, presenters, hook formulas or wording |
+| OpenChatCut | AGPL | Ideas only. Not cloned |
+| GSAP (used by HyperFrames' blocks) | Not open source | Not used. Our scenes move with CSS and the Web Animations API |
+
+**What is decided:**
+
+1. **Two kinds of scene in one video.** The six layouts of §62 stay: free, instant, no model. A new kind, a **page scene**, is HTML, CSS and script an agent writes for that scene's content. It follows one contract (OpenFilm's): the page offers `frame(t)`, and the same `t` always draws the same picture.
+2. **Our engine draws it; still no FFmpeg (§62.6).** A page scene runs in the laptop's own Edge or Chrome with a fixed clock (the date, the timers the page reads, random numbers and CSS and Web animations all held at `t`). Each frame is captured and given to the encoder we already use. First with a screenshot per frame; drawing the page straight into the canvas is tried later for speed, since it needs a browser switch not yet tried in the installed Edge and Chrome.
+3. **A page scene is code from a model, so it is boxed in.** It runs only in the drawing page, where every network request is refused as today, and in the editor's preview in a sandboxed frame. It gets its pictures as data and reaches no file, no engine route and no other scene. What a page says is data, never instructions (guardrails §5).
+4. **The Video maker works in five steps:** idea, script, voice, build, final. The user approves the **script** once (and the file write, as today). A plan then says what each scene shows for each line; parts build the scenes at once (§109's groups, up to five); each part checks its own scene before handing it back.
+5. **A check the agent must pass (`video_check`).** It draws a scene at several moments and returns findings and a sheet of small frames: text cut off or overflowing, things on top of each other, contrast under AA, an empty or unchanging frame, the same moment drawing differently twice, text smaller than 28 px at 1080p, a line shown for less than its reading time (half a second plus 0.3 s a word).
+6. **Fix this scene, in our editor.** The user selects a scene, or drags a box on the preview, or marks a stretch of the timeline, and says what is wrong. The agent gets exactly that (the scene, the moment, the box, the element and its text) and changes only that scene. It is saved as a new version (§87.5), shown beside the old one, and Undo goes back. The user is never sent to another app.
+7. **Hand edits survive.** Retyping, moving or resizing an element of a page scene is kept beside the scene and applied again after every rewrite, while the element still exists.
+8. **Captions timed to each word**, in groups of three to five words, one group at a time. Timings come from the voice; for the laptop's own voice, from its word events if it gives them, otherwise from the Whisper model the app already has (§43).
+9. **Four looks of our own**, and a brand keeps one. A look is the brand kit's colours and font plus rules for size and motion. The rules go into the Video maker's skill in our words: a move lasts 0.3 to 0.6 s, exits are shorter than arrivals, words arrive 60 to 120 ms apart, the main thing fills at least 40% of the frame, one main move per scene, real screens of the product only.
+10. **Pictures that can be read.** The agent can capture a named part of a page, not only its top, and a picture scene fills the frame and moves to the part being talked about.
+11. **Transitions** beyond the fade come later, from HyperFrames' shaders.
+12. **Credits (§71):** a designed scene is model work and is charged like any step; the video's cost limit is shown before it starts, and no credits means no build. The six layouts stay free.
+13. **The benchmark:** the baseline's brief is made again after each batch and scored on the same nine areas. A run with a real model needs the owner's yes, with the model and a limit.
+14. **Copied code keeps its notice:** each copied file is listed in `SOURCES.md` with its project, licence and commit, and the app's licences list names both projects. Their names and logos are not used. HyperFrames' usage beacon and OpenFilm's FFmpeg download are not taken.
+
+**Build order** (each a batch, in titan117-desktop, with its tests):
+
+1. Page scenes in the engine: the contract, the fixed clock, capture and encoding, and the core of `video_check`.
+2. Fix this scene in the editor: pointing, the reference, one-scene changes, old and new side by side, hand edits.
+3. The Video maker's five steps: the script's approval, the scene plan, scenes built at once, the check, the motion rules and the four looks.
+4. Captions timed to each word, with their styles.
+5. Capturing a part of a page, picture scenes that fill the frame and move, transitions.
+6. The benchmark with a real model.
+
+**Batch 1 as built (25 Dec 2026, titan117-desktop):**
+
+- **The scene:** a scene of kind `page` holds its HTML (60 KB at most, 400 KB for a video) and up to six pictures from the allowed folders, used as `{{image:0}}`. An address anywhere in it is refused before a browser starts.
+- **How it moves:** with CSS animations, held at the scene's time, or by setting everything from `t` in `scene.frame(t)`. Frame callbacks and timers wait for the scene's time (our own code); the time, the date, the random numbers and the held animations are adapted from OpenFilm (`SOURCES.md`).
+- **Boxed in:** a browser profile of its own with every request refused; a policy that allows its own inline script and styles and pictures given as data, and nothing else; no origin, so no storage; sockets and new windows closed. Tried in the real browser: loading, storage, cookies, a new window, a socket and running text as code are all refused.
+- **Drawn:** one screenshot a frame (about 38 ms at 1080p on the owner's laptop), under our own captions and progress line, into the encoder we already had.
+- **The check (`video_check`, reads only, asks no one):** five moments, the frames side by side, and what is wrong: a script that throws, anything it tried to load, a moment that draws differently the second time, an empty frame, nothing moving, text cut off, text off the frame, text on text, contrast under AA, text under 28 px, text shown too briefly. `promo_video` refuses a designed scene with anything left to fix, in every shape the video is made in.
+- **Our own pages moved to `https://localhost:9`**, a port browsers refuse to connect to: Edge took six seconds to shut down after a page from any other made-up address, so every video and check is that much quicker.
+- **Not in batch 1:** the editor shows a designed scene as a card with its name; its live preview, "fix this scene" and hand edits are batch 2. The faster capture is untried.
+- **Checks:** `test/video-scenes.test.ts`, `video_check` and `promo_video` in `test/tool-denials.test.ts`, and in the real browser `pnpm eval:video-scenes` (13 cases; no model, no network).
+
+**Batch 2 as built (25 Dec 2026, titan117-desktop):**
+
+- **Live in the editor:** a designed scene plays in the preview. The engine draws its frames in one warm boxed browser (closed after 45 seconds unused, three scenes open at most) and the editor shows them as pictures at half size, about 15 a second. A scene's own code never runs in the app's window.
+- **Pointing:** with a scene selected, the playhead gives the moment; dragging on the preview marks a part of the frame; "From here" and "To here" give a stretch. For a designed scene the engine reads what text is shown in the marked part.
+- **Asking:** "Ask the Video maker" starts a chat with the Video maker and the user stays in the editor. The message names the video, the scene, the moment, the part, what is shown there, the shapes, the scenes before and after, and holds the scene as data. It spends credits like any chat, and the form says so.
+- **Proposed, never applied:** the agent hands a changed scene back with `video_fix_propose` (reads only, asks no one). It changes nothing in the video: it is kept beside the fix. A designed scene must pass the check in every shape the video is made in, or it is sent back with the findings. This is the one new rule of batch 2: **an agent never changes a saved video's scene on its own; the user's choice in the editor is the approval.**
+- **Old and new side by side:** when a proposal is there (also when the app is opened later), the editor shows both scenes playing together at the moment the user pointed at, with what they asked and the agent's note. "Use the changed scene" puts it in the editor's history (Undo takes it back; Save makes the version); "Keep it as it is" drops it. A fix is kept seven days, thirty at most.
+- **Hand edits (§111.7):** paused on a designed scene, a click on a piece of text picks it: retype it, make it smaller or larger, drag it. The edits are kept beside the scene (thirty at most), named by the tag, the words as written and which one, and applied again on every frame and in the made video. They stay when the agent rewrites the scene; one whose text is gone does nothing.
+- **Not in batch 2:** layout scenes are still edited by their fields only (no dragging on the preview); hand edits cover text, not pictures or shapes; the agent's part has not run with a real model (it needs the owner's yes: it spends credits).
+- **Checks:** `test/video-fix.test.ts`, `video_fix_propose` in `test/tool-denials.test.ts`, three more cases in `pnpm eval:video-scenes` (16 now), and the editor tried by hand in the running app with a proposal written into scratch data.
+
+**Batch 3 as built (25 Dec 2026, titan117-desktop):**
+
+- **The five steps** are the Video maker's instructions now: idea, script, voice, build, final.
+- **The script is the one approval (`video_script`).** The user reads the idea in a line, every line said with what its scene shows (the scene plan), the shapes, the look, and where the video is saved. It asks every time; "always allow" is not offered.
+- **This changes point 4:** once the script is approved, `promo_video` with that script builds and saves the video **without asking again**, where before the file write asked too. It holds only while the video is the one the user read: the same title, shapes, folder and voiceover, and each scene saying its line, in order. Anything else is refused and never asked silently; without a script `promo_video` asks as it always did. An approval is good in the chat it was given in, for 24 hours and six builds. How a scene looks is the agent's work and is not part of the approval.
+- **Voice:** on approval each line is read once by the laptop's voice and its length goes back to the agent, so scenes are as long as their words. With no voice the words are counted.
+- **Build, scenes checked at once:** `video_check` takes up to five scenes and every shape in one call and draws three at a time. Scenes are written by the one Video maker, not by separate agents each with a budget: that needs the group's budget (§109, batch 5) folded into the script's approval, which is not decided.
+- **Four looks of our own:** Clear, Bold, Calm, Lively. A look sets how deep the grounds go, the weight of headings in the layouts, and for designed scenes how things move, as CSS variables (`--move`, `--out`, `--stagger`, `--ease`, `--radius`, `--heading-weight`). Every look keeps to the motion rules (a move 0.3 to 0.6 s, leaving quicker than arriving, 60 to 120 ms apart), and a test holds them to it. The brand kit keeps one (`video_look`); a video can take another in the editor.
+- **Not in batch 3:** no run with a real model; the cost limit shown before a build (point 12) is not built, since a build is still one chat; the looks do not yet change the layouts' shapes or motion, only their grounds and heading weight.
+- **Checks:** `test/video-script.test.ts`, `video_script` and the approved build in `test/tool-denials.test.ts`, and one more case in `pnpm eval:video-scenes` (17 now: a designed scene by three looks, checked three at once).
+
+**Batch 4 as built (25 Dec 2026, titan117-desktop):**
+
+- **Each word's moment comes from the voice itself on Windows:** the system voice notes where in the text and when each word starts, and we read those notes with the sound. The text is now given to the voice as UTF-8, which also fixes letters outside ASCII being read wrongly.
+- **This changes point 8's fallback:** where the voice gives no notes (macOS, or notes that don't cover the words), the words are placed over the stretches of the recording where something is said, by their length, so a pause between sentences is a pause in the captions. **Whisper is not used:** it would download a model the first time and take seconds a line, and the sound alone is close enough for groups of words. To be confirmed.
+- **Groups:** three to five words (30 letters at most), one group at a time; a sentence ends its group; one or two words are never left alone when a neighbour can take them. A group stays until the next starts.
+- **Four caption styles of our own:** Box (a dark box, the word being said in the accent colour), Follow (large words, no box, each lighting up as it is said), Pop (heavy capitals, the word being said on the brand colour), Plain (a box, nothing highlighted). Each look comes with one (Clear: Box, Bold: Pop, Calm: Plain, Lively: Follow); a video can choose another in the editor ("Caption style") or the agent with `caption_style`.
+- **Everywhere the same:** the editor's preview and the made video draw captions with the same code, over layouts, clips and designed scenes.
+- **Not in batch 4:** a captions file (WebVTT) beside the MP4; captions in another language than what is said; the Mac's voice was not tried.
+- **Checks:** `test/video-captions.test.ts`, and in `pnpm eval:video-scenes` (18 now) the real Windows voice read a line with an accent and a dash, every word got its moment, and each style was drawn at the moment one word is said.
+
+**Batch 5 as built (25 Dec 2026, titan117-desktop):**
+
+- **A named part of a page (point 10):** a new tool, `page_capture`, takes a page's address and the part to show: words the part shows (its heading, like "Pricing") or a CSS selector. It finds the section around those words and saves a picture of that section alone, at twice the size so its text can be read when it fills the frame. Without a part it saves the whole page in one tall picture (up to 6,000 pixels) and says where each heading is in it. When nothing on the page says the words, it answers with the page's sections.
+- **Its permissions are those of `brand_from_site`:** it asks first (it opens a site and writes a file), the page goes through the task's network policy, a private task's content never leaves in an address, and the picture is saved only inside the allowed folders. The page's text is treated as data.
+- **A picture that fills the frame:** an image scene takes `"fill": true`. The picture covers the whole frame, and the heading sits over it on a dark band at the top. The browser and phone frames stay for whole screens.
+- **A picture that moves to the part being talked about:** an image scene takes up to four `"focus"` stops, each a place in the picture (across, down, how close: 1 to 4 times) and when the camera arrives: at a word of the scene's line (`"when"`, using batch 4's word times), at a time (`"at"`), or spread over the scene. The camera starts on the picture's top and travels to each stop in 0.9 seconds. Without stops, a filled picture pushes in slowly. Stops also work inside the browser and phone frames.
+- **Transitions (point 11) are drawn by us on the same canvas; no shader code was copied.** Five: Fade (as before), Cut, Slide, Zoom, and Wipe (a panel in the brand colour sweeps across). Each takes 0.3 seconds at the end of a scene and 0.3 at the start of the next. Each look comes with one (Clear and Calm: Fade, Bold: Wipe, Lively: Zoom); a video can choose another (`transition` on `promo_video`, "Between scenes" in the editor). Scene lengths don't change, and captions stay still while the picture changes. HyperFrames' shader transitions need WebGL and a second picture of the next scene; they stay a later option.
+- **Not in batch 5:** two scenes on screen at once (a true cross-fade or push; each scene leaves, then the next arrives); a transition chosen for one scene only; placing a stop by dragging on the picture (the editor has sliders, and the first stop takes the part marked on the preview); a designed scene (`kind: page`) keeps its own way in and out for Fade and Cut.
+- **Checks:** `test/video-camera.test.ts`, `page_capture` in `test/tool-denials.test.ts`, and in `pnpm eval:video-scenes` (19 now) a long page served from the laptop: its pricing section was captured by its heading and by a selector, a part that isn't there was answered with the page's sections, the camera was on the top at the start and on the pricing when it arrived, and the wipe covered the frame between two scenes.
+
+**Batch 6, the harness as built (26 Dec 2026, titan117-desktop; no paid run yet):**
+
+- **Four jobs for the Video maker** (`test/bench/video/runs.ts`), from two small sites served on the laptop: the baseline's brief (a presentation of Titan117, landscape and portrait); fixing one scene of it; a pricing video that must capture the pricing part and move to each plan; a small bakery's promo video.
+- **Judged by what is left behind, not by what the model says:** the MP4 files and their length, the saved video, the tools called in order and what was asked. Each run has 7 to 12 named checks: the script before the video, the video built from the approved script, exactly one approval for the video, designed scenes checked before the final video, every scene with a line, a fix that changes only its scene and leaves the saved video alone. A result broken on purpose must fail the checks.
+- **The nine areas of the baseline are still scored by eye:** five still frames of every video are kept beside it. The voice needs the owner's ear.
+- **The dry run is free:** `pnpm bench:video` runs the same harness with a scripted agent in place of the model, in the real browser and with the laptop's voice. It proves the harness and the checks, not the Video maker.
+- **A paid run** is the same command with `TITAN_BENCH_VIDEO=1`. No new run starts once the limit is spent (default $2); the engine stops one run at $0.50, 40 model steps or 12 minutes.
+- **The benchmark runs with the questions switched on.** The app ships with them off (§93), and then the script's approval is not asked at all.
+
+**Later, each a decision of its own:** a more natural voice (a service, so guardrails §11b first), music (tracks we may use, §87.9), posting and scheduling for the user (§62 has us never post), analytics of posts, reading competitors' reels, and a presenter (our own 2D avatars could do it).
+
+**To be confirmed:**
+
+1. No GSAP, so scenes move with CSS and the Web Animations API only.
+2. Screenshots first for capture, the faster way after it is tried.
+3. Four looks drawn by us, not theirs.
+4. Whether we post for the user at all (it changes §62).
+5. Which voice, and whether it may be a paid service.
+6. The model and the limit for the benchmark's real runs.

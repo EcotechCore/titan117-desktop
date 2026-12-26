@@ -30,8 +30,35 @@ export interface SpeechEngine {
   transcribe(samples: Float32Array, language?: string): Promise<string>
   /** A WAV file of the text read aloud. */
   synthesize(text: string): Promise<Buffer>
+  /**
+   * The same, with when each word starts where the system's voice says so
+   * (Windows does; elsewhere `marks` is empty). `from` and `length` are places
+   * in the text as it was given.
+   */
+  synthesizeTimed(text: string): Promise<{ wav: Buffer; marks: SpeechMark[] }>
   /** The access a tool gets, writing and reading through its file access. */
   access(files: FileAccess): SpeechAccess
+}
+
+/** A word the system voice began to say: where it is in the text, and when (seconds). */
+export interface SpeechMark {
+  from: number
+  length: number
+  at: number
+}
+
+/** The voice's own notes, one word a line as "place length milliseconds". */
+export function readMarks(text: string): SpeechMark[] {
+  const marks: SpeechMark[] = []
+  for (const line of text.split(/\r?\n/)) {
+    const m = /^(\d+) (\d+) (\d+)$/.exec(line.trim())
+    if (!m) continue
+    const mark = { from: Number(m[1]), length: Number(m[2]), at: Number(m[3]) / 1000 }
+    // A number read as several words ("24/7") is noted several times: the first counts.
+    if (marks.length && marks[marks.length - 1].from === mark.from) continue
+    marks.push(mark)
+  }
+  return marks
 }
 
 export const WHISPER_MODEL = 'onnx-community/whisper-base'
@@ -170,19 +197,30 @@ export function createSpeechEngine(options: {
     },
 
     async synthesize(text) {
+      return (await engine.synthesizeTimed(text)).wav
+    },
+
+    async synthesizeTimed(text) {
       const clean = text.trim().slice(0, MAX_SPEAK_CHARS)
       if (!clean) throw new Error('Nothing to read aloud.')
       mkdirSync(options.scratchDir, { recursive: true })
       const out = join(options.scratchDir, `speech-${randomUUID()}.wav`)
+      const notes = `${out}.txt`
+      const quoted = (path: string): string => `'${path.replace(/'/g, "''")}'`
       try {
         if (platform === 'win32') {
-          // The text goes in through standard input, never into the command line.
+          // The text goes in through standard input, never into the command line, and is read
+          // as UTF-8 so letters outside ASCII are said right and counted as one place each.
           const script = [
             'Add-Type -AssemblyName System.Speech',
             '$s = New-Object System.Speech.Synthesis.SpeechSynthesizer',
-            `$s.SetOutputToWaveFile('${out.replace(/'/g, "''")}')`,
-            '$s.Speak([Console]::In.ReadToEnd())',
-            '$s.Dispose()'
+            `$s.SetOutputToWaveFile(${quoted(out)})`,
+            '$m = New-Object System.Collections.Generic.List[string]',
+            '$s.add_SpeakProgress({ param($o, $e) $m.Add("$($e.CharacterPosition) $($e.CharacterCount) $([int]$e.AudioPosition.TotalMilliseconds)") })',
+            '$r = New-Object IO.StreamReader([Console]::OpenStandardInput(), [Text.Encoding]::UTF8)',
+            '$s.Speak($r.ReadToEnd())',
+            '$s.Dispose()',
+            `[IO.File]::WriteAllLines(${quoted(notes)}, $m)`
           ].join('; ')
           await run(
             'powershell.exe',
@@ -198,9 +236,16 @@ export function createSpeechEngine(options: {
         } else {
           throw new Error('Reading aloud needs Windows or macOS for now.')
         }
-        return readFileSync(out)
+        let marks: SpeechMark[] = []
+        try {
+          marks = readMarks(readFileSync(notes, 'utf8'))
+        } catch {
+          // No notes (macOS, or a voice that gives none): the words are placed by the sound instead.
+        }
+        return { wav: readFileSync(out), marks }
       } finally {
         rmSync(out, { force: true })
+        rmSync(notes, { force: true })
       }
     },
 

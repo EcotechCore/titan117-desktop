@@ -359,6 +359,11 @@ export function createApi(deps: {
       asset(path: string): Promise<unknown>
       voices(texts: string[]): Promise<unknown>
       make(project: unknown, format: string): Promise<unknown>
+      /** A designed scene's frame, and "fix this scene" (decisions §111.6). */
+      frame(input: unknown): Promise<unknown>
+      fixOpen(input: unknown): Promise<unknown>
+      fixes(id: string): unknown
+      fixSet(fix: string, patch: { status?: unknown; task?: unknown }): unknown
     }
     /** Due posts for the phone's share sheet (decisions §64.13). */
     shareable(): Promise<unknown>
@@ -684,6 +689,17 @@ export function createApi(deps: {
       }
       case 'video-make':
         return m.videos.make(field(body, 'project'), text('format'))
+      case 'video-scene-frame':
+        return m.videos.frame(body)
+      case 'video-fix-open':
+        return m.videos.fixOpen(body)
+      case 'video-fixes':
+        return m.videos.fixes(text('id'))
+      case 'video-fix-set':
+        return m.videos.fixSet(text('fix'), {
+          status: field(body, 'status'),
+          task: field(body, 'task')
+        })
       case 'export': {
         const month = field(body, 'month')
         if (month !== undefined && month !== null && !/^\d{4}-\d{2}$/.test(String(month)))

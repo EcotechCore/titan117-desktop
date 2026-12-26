@@ -12,6 +12,7 @@
  */
 import type { Browser, BrowserContext } from 'playwright-core'
 
+import { styleOf, type LookStyle } from '../../../shared/video'
 import { cleanBrand, type BrandKit } from '../apps/starters'
 import { findBrowserChannel } from '../browser'
 import { PermissionError } from '../folders'
@@ -39,6 +40,8 @@ export interface MarketingBrand extends BrandKit {
   products: string[]
   /** The typeface the site's headings use, by name (shown in videos when the laptop has it). */
   headingFont: string
+  /** Which of the four video looks the brand keeps (decisions §111.9). */
+  videoLook: LookStyle
   updatedAt: number
 }
 
@@ -83,6 +86,7 @@ export function cleanMarketingBrand(input: unknown, now = Date.now()): Marketing
     products: [...new Set(products.map((p) => line(p, 60)).filter(Boolean))].slice(0, MAX_PRODUCTS),
     // A font's name only: letters, numbers, spaces and dashes, so it is safe in a stylesheet.
     headingFont: line(value.headingFont, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
+    videoLook: styleOf(value.videoLook),
     updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : now
   }
 }
@@ -479,6 +483,212 @@ export async function readSite(
   if (result.problems.length === list.length)
     throw new MarketingError(`The site couldn’t be opened. ${result.problems[0]}`)
   return result
+}
+
+/** A named part of a page as a picture (decisions §111.10), or the whole page with where its parts are. */
+export interface PartShot {
+  url: string
+  size: 'desktop' | 'phone'
+  image: Buffer
+  /** The picture's size in pixels. */
+  width: number
+  height: number
+  /** What was captured, in the page's own words (its first line of text). */
+  found: string
+  /** The page's sections, by their headings, for naming another part. */
+  headings: string[]
+  /**
+   * For a whole page: where each heading is in the picture, as fractions, to
+   * point a picture scene's camera at.
+   */
+  parts: { text: string; x: number; y: number }[]
+}
+
+export interface PartFound {
+  /** In the page's own pixels, from its top. */
+  x: number
+  y: number
+  width: number
+  height: number
+  text: string
+}
+
+/**
+ * Runs in the page: the part named by a CSS selector or by words it shows,
+ * grown to the section around it, and the page's headings. Self-contained.
+ */
+export function findPart(part: string): {
+  found: PartFound | null
+  headings: { text: string; x: number; y: number }[]
+  page: { width: number; height: number }
+} {
+  const clean = (value: string | null | undefined): string =>
+    (value ?? '').replace(/\s+/g, ' ').trim()
+  const view = { w: window.innerWidth, h: window.innerHeight }
+  const page = {
+    width: Math.max(document.documentElement.scrollWidth, view.w),
+    height: Math.max(document.documentElement.scrollHeight, view.h)
+  }
+  const shown = (el: Element): boolean => {
+    const r = el.getBoundingClientRect()
+    const s = getComputedStyle(el)
+    return r.width > 4 && r.height > 4 && s.visibility !== 'hidden' && s.display !== 'none'
+  }
+  const headings = [...document.querySelectorAll('h1,h2,h3')]
+    .filter(shown)
+    .map((el) => {
+      const r = el.getBoundingClientRect()
+      return {
+        text: clean(el.textContent).slice(0, 100),
+        x: (r.left + window.scrollX + r.width / 2) / page.width,
+        y: (r.top + window.scrollY + r.height / 2) / page.height
+      }
+    })
+    .filter((h) => h.text)
+    .slice(0, 40)
+  const want = clean(part).toLowerCase()
+  if (!want) return { found: null, headings, page }
+  let el: Element | null = null
+  try {
+    // Something that reads as a selector is tried as one first.
+    if (/^[#.[]|^[a-z][a-z0-9-]*([#.[:]|$)/i.test(part.trim())) {
+      const picked = document.querySelector(part.trim())
+      if (picked && shown(picked)) el = picked
+    }
+  } catch {
+    // Not a selector: it is words.
+  }
+  if (!el) {
+    // The words: a heading that says them, or else the smallest thing that does.
+    const says = (e: Element): boolean => clean(e.textContent).toLowerCase().includes(want)
+    const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(
+      (e) => shown(e) && says(e)
+    )
+    if (heads.length) el = heads[0]
+    else {
+      let best: Element | null = null
+      let size = Infinity
+      for (const e of document.body.querySelectorAll('*')) {
+        if (!shown(e) || !says(e)) continue
+        const r = e.getBoundingClientRect()
+        if (r.width * r.height < size) {
+          size = r.width * r.height
+          best = e
+        }
+      }
+      el = best
+    }
+    // A line of text alone is not a part: grow to the block around it, up to about a screen.
+    while (el && el.parentElement && el.parentElement !== document.body) {
+      const r = el.getBoundingClientRect()
+      const up = el.parentElement.getBoundingClientRect()
+      if (r.height >= view.h * 0.45 && r.width >= view.w * 0.5) break
+      if (up.height > view.h * 1.6) break
+      el = el.parentElement
+    }
+  }
+  if (!el) return { found: null, headings, page }
+  const r = el.getBoundingClientRect()
+  return {
+    found: {
+      x: r.left + window.scrollX,
+      y: r.top + window.scrollY,
+      width: r.width,
+      height: r.height,
+      text: clean(el.textContent).slice(0, 120)
+    },
+    headings,
+    page
+  }
+}
+
+/** The tallest picture of a page that is kept: about six screens. */
+const MAX_PAGE_HEIGHT = 6000
+
+/**
+ * A picture of one named part of a page, sharp enough to read in a video, or
+ * of the whole page with where its headings are.
+ */
+export async function capturePart(
+  url: string,
+  options: { part?: string; size?: 'desktop' | 'phone' },
+  deps: SiteReadDeps
+): Promise<PartShot> {
+  await deps.net.check(url, null, 'navigate')
+  const size = options.size === 'phone' ? 'phone' : 'desktop'
+  const part = (options.part ?? '').trim().slice(0, 200)
+  const viewport = size === 'desktop' ? DESKTOP : PHONE
+  // A part is drawn at twice the size, so its text can be read when it fills the frame.
+  const density = part || size === 'phone' ? 2 : 1
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  try {
+    const context = await browser.newContext({
+      viewport,
+      deviceScaleFactor: density,
+      ...(size === 'phone' ? { isMobile: true } : {})
+    })
+    await gate(context, deps.net)
+    const page = await context.newPage()
+    const response = await page.goto(url, { waitUntil: 'load', timeout: 45_000 })
+    if (response && response.status() >= 400)
+      throw new MarketingError(
+        `The page couldn’t be opened: the site answered ${response.status()}.`
+      )
+    await page.waitForTimeout(1200)
+    // Pages that load as they are scrolled: go down once and back, so every part is there.
+    await page.evaluate(async () => {
+      const step = window.innerHeight
+      for (let y = 0; y < Math.min(document.documentElement.scrollHeight, 12_000); y += step) {
+        window.scrollTo(0, y)
+        await new Promise((resolve) => setTimeout(resolve, 60))
+      }
+      window.scrollTo(0, 0)
+    })
+    await page.waitForTimeout(300)
+    const look = await page.evaluate(findPart, part)
+    const headings = look.headings.map((h) => h.text)
+    if (part && !look.found)
+      throw new MarketingError(
+        `Nothing on ${url} says “${part.slice(0, 60)}”. ${headings.length ? `Its sections: ${headings.slice(0, 15).join(' · ')}.` : 'It has no headings to name a part by.'}`
+      )
+    const pad = 16
+    const clip = look.found
+      ? {
+          x: Math.max(0, look.found.x - pad),
+          y: Math.max(0, look.found.y - pad),
+          width: Math.min(look.page.width, look.found.width + pad * 2),
+          height: Math.min(viewport.height * 2, look.found.height + pad * 2)
+        }
+      : { x: 0, y: 0, width: look.page.width, height: Math.min(look.page.height, MAX_PAGE_HEIGHT) }
+    clip.width = Math.max(40, Math.min(clip.width, look.page.width - clip.x))
+    clip.height = Math.max(40, Math.min(clip.height, look.page.height - clip.y))
+    const image = await page.screenshot({
+      type: 'png',
+      fullPage: true,
+      clip,
+      animations: 'disabled'
+    })
+    return {
+      url,
+      size,
+      image,
+      width: Math.round(clip.width * density),
+      height: Math.round(clip.height * density),
+      found: look.found?.text ?? '',
+      headings,
+      parts: look.found
+        ? []
+        : look.headings
+            .map((h) => ({
+              text: h.text,
+              x: Math.round(h.x * 1000) / 1000,
+              y: Math.round(((h.y * look.page.height) / clip.height) * 1000) / 1000
+            }))
+            .filter((h) => h.y <= 1)
+    }
+  } finally {
+    await browser.close().catch(() => undefined)
+  }
 }
 
 /**

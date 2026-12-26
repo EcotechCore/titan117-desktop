@@ -1222,6 +1222,11 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool did not declare access to the network.')
             return market().readSite(urls, options, { net, signal: ctx.signal })
           },
+          capturePart(url, options = {}) {
+            if (!p.network)
+              throw new PermissionError('This tool did not declare access to the network.')
+            return market().capturePart(url, options, { net, signal: ctx.signal })
+          },
           posts: (filter) => market().posts.list(filter),
           savePosts(inputs) {
             marketWrite()
@@ -1289,6 +1294,19 @@ export function createPermissionLayer(deps: {
           video(spec, load) {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
+          },
+          checkScene(input, load) {
+            return market().checkScene(input, load, { signal: ctx.signal })
+          },
+          proposeFix(fix, scene, note, load) {
+            return market().fixes.propose(fix, scene, note, load, { signal: ctx.signal })
+          },
+          approveScript(input, folder) {
+            marketWrite()
+            return market().scripts.approve(input, ctx.taskId, folder)
+          },
+          scriptBuilt(id) {
+            market().scripts.built(id)
           },
           saveVideo(input) {
             marketWrite()
@@ -1950,7 +1968,8 @@ export function createPermissionLayer(deps: {
                 const inspection = services.addons?.inspection(key)
                 return inspection ? services.addons!.card(inspection, summary) : null
               },
-              groupBudgetUsd: (parts) => services.team?.groupBudgetUsd(parts) ?? null
+              groupBudgetUsd: (parts) => services.team?.groupBudgetUsd(parts) ?? null,
+              videoScript: (id) => services.marketing?.scripts.get(id, ctx.taskId) ?? null
             })
           : { risk: tool.risk, summary: tool.describe(call.input) }
         if (tool.loss) assessment = { ...assessment, loss: true }

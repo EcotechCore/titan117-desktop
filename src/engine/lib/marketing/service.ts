@@ -8,6 +8,10 @@
  * announced once. One that came due while the laptop was off is announced
  * when the app opens again, unless its day passed long ago.
  */
+import { wordTimes } from './captions'
+import type { SpeechMark } from '../speech'
+import type { WordTime } from '../../../shared/video'
+import { cleanScript, pruneScripts, sayingSeconds, scriptId, type VideoScript } from './script'
 import { basename, extname } from 'node:path'
 
 import { getMeta, setMeta, type Db } from '../db'
@@ -19,6 +23,8 @@ import {
   describeBrand,
   hasBrand,
   readSite,
+  capturePart,
+  type PartShot,
   type MarketingBrand,
   type SiteBrand,
   type SiteReadDeps
@@ -35,8 +41,11 @@ import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
 import {
   AUDIO_RATE,
+  VIDEO_FORMATS,
+  checkVideo,
   mixVoice,
   renderVideo,
+  sceneLook,
   timeline,
   type RenderDeps,
   type RenderedVideo,
@@ -44,6 +53,18 @@ import {
   type VideoSpec
 } from './video'
 import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
+import { checkScenePage, describeCheck, type SceneCheck } from './scene-check'
+import {
+  createScenePreview,
+  fixId,
+  fixRequest,
+  pointedText,
+  previewKey,
+  pruneFixes,
+  type SceneFrame,
+  type VideoFix
+} from './scene-fix'
+import { FPS, type Scene, type VideoFormat } from '../../../shared/video'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -80,6 +101,12 @@ export interface MarketingService {
     options: { screenshots?: boolean },
     deps: SiteReadDeps
   ): Promise<SiteBrand>
+  /** A picture of a named part of a page, or of the whole page (decisions §111.10). */
+  capturePart(
+    url: string,
+    options: { part?: string; size?: 'desktop' | 'phone' },
+    deps: SiteReadDeps
+  ): Promise<PartShot>
   /**
    * Make a video. `load` reads a picture by the path the scene gave: the
    * caller decides what may be read (a tool reads through its file access).
@@ -89,6 +116,50 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /**
+   * Check one designed scene (decisions §111.5): drawn at several moments in
+   * the boxed browser, with what is wrong and the frames to look at. `load`
+   * reads its pictures, as for `video`.
+   */
+  checkScene(
+    input: unknown,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<SceneCheck>
+  /**
+   * One frame of a designed scene for the editor's preview (decisions §111.6),
+   * from a page kept open while the editor is looking at it.
+   */
+  sceneFrame(input: unknown, load: (path: string) => Promise<Buffer>): Promise<SceneFrame>
+  /** The Video maker's script, approved once by the user (decisions §111.4). */
+  scripts: {
+    /** Keep a script the user just approved in a chat, with how long each line takes to say. */
+    approve(input: unknown, task: string, folder: string): Promise<VideoScript>
+    /** An approved script that is still good in that chat, or null. */
+    get(id: string, task: string): VideoScript | null
+    /** A video was built from it. */
+    built(id: string): void
+  }
+  /** "Fix this scene": the user points, an agent proposes, the user keeps it or not. */
+  fixes: {
+    /** Record what the user pointed at; returns it with the words to give the Video maker. */
+    open(
+      input: unknown,
+      load: (path: string) => Promise<Buffer>
+    ): Promise<{ fix: VideoFix; request: string }>
+    /** A video's fixes that are being worked on or wait for the user, newest first. */
+    list(video: string): VideoFix[]
+    /** The user keeps or drops a proposal, or the chat working on it is noted. */
+    set(id: string, patch: { status?: unknown; task?: unknown }): VideoFix
+    /** An agent hands back the one scene, changed. Checked like any scene; it changes nothing yet. */
+    propose(
+      id: string,
+      scene: unknown,
+      note: unknown,
+      load: (path: string) => Promise<Buffer>,
+      deps?: { signal?: AbortSignal }
+    ): Promise<VideoFix>
+  }
   /** Saved videos and their versions, for the timeline editor (15.15). */
   videos: VideoStore
   /** A video the editor or an agent sends, checked against the brand kit's look. */
@@ -98,7 +169,7 @@ export interface MarketingService {
    * it is, and its samples (16-bit mono at 48 kHz, base64). Null where the
    * laptop has no voice. Kept in memory, so the same words aren't read twice.
    */
-  voice(text: string): Promise<{ seconds: number; pcm: string } | null>
+  voice(text: string): Promise<{ seconds: number; pcm: string; words: WordTime[] } | null>
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -133,7 +204,11 @@ const PICTURE_TYPES: Record<string, string> = {
 export function createMarketing(deps: {
   db: Db
   /** The system voice, for voiceovers; null where there is none. */
-  speech?: { synthesize(text: string): Promise<Buffer> } | null
+  speech?: {
+    synthesize(text: string): Promise<Buffer>
+    /** With when each word starts, where the voice says so (decisions §111.8). */
+    synthesizeTimed?(text: string): Promise<{ wav: Buffer; marks: SpeechMark[] }>
+  } | null
   /** Shared memory: the kit is kept there too, so every agent knows the company (15.1). */
   memory?: MemoryStore
   /** Why nothing may run now (the app is locked), or null. */
@@ -160,15 +235,25 @@ export function createMarketing(deps: {
   const videos = createVideoStore({ db, onChange: changed, now: deps.now })
   /** What the system voice has read lately, by its words (the editor asks again on every change). */
   const spoken = new Map<string, Float32Array>()
+  /** When each word of a line read lately is said, for captions that follow the voice. */
+  const spokenWords = new Map<string, WordTime[]>()
   async function speak(text: string): Promise<Float32Array> {
     const known = spoken.get(text)
     if (known) return known
     const speech = deps.speech
     if (!speech) throw new MarketingError('There is no voice on this laptop for a voiceover.')
-    const wav = readWav(await speech.synthesize(text))
+    const read = speech.synthesizeTimed
+      ? await speech.synthesizeTimed(text)
+      : { wav: await speech.synthesize(text), marks: [] }
+    const wav = readWav(read.wav)
     const samples = resample(wav.samples, wav.rate, AUDIO_RATE)
     spoken.set(text, samples)
-    if (spoken.size > 80) spoken.delete(spoken.keys().next().value!)
+    spokenWords.set(text, wordTimes(text.trim(), samples, AUDIO_RATE, read.marks).words)
+    if (spoken.size > 80) {
+      const oldest = spoken.keys().next().value!
+      spoken.delete(oldest)
+      spokenWords.delete(oldest)
+    }
     return samples
   }
   /** The brand kit as a video's look. */
@@ -176,6 +261,7 @@ export function createMarketing(deps: {
     const brand = getBrand()
     return brand
       ? {
+          style: brand.videoLook,
           primary: brand.primary,
           accent: brand.accent,
           font: brand.headingFont,
@@ -241,6 +327,18 @@ export function createMarketing(deps: {
     return `data:${type};base64,${bytes.toString('base64')}`
   }
 
+  const preview = createScenePreview({ launch: deps.launch })
+  const now = deps.now ?? Date.now
+  const readScripts = (): VideoScript[] =>
+    pruneScripts(getMeta<VideoScript[]>(db, 'videoScripts', []), now())
+  const readFixes = (): VideoFix[] => pruneFixes(getMeta<VideoFix[]>(db, 'videoFixes', []), now())
+  const writeFixes = (fixes: VideoFix[]): void => {
+    setMeta(db, 'videoFixes', pruneFixes(fixes, now()))
+    changed()
+  }
+  const words = (value: unknown, max: number): string =>
+    typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+
   const service: MarketingService = {
     brand: {
       get: getBrand,
@@ -268,6 +366,8 @@ export function createMarketing(deps: {
 
     readSite: (urls, options, readDeps) =>
       readSite(urls, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    capturePart: (url, options, readDeps) =>
+      capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
 
     async video(spec, load, options = {}) {
       const images = new Map<string, string>()
@@ -276,6 +376,9 @@ export function createMarketing(deps: {
       for (const scene of spec.scenes) {
         if (scene.kind === 'image' && !images.has(scene.image))
           images.set(scene.image, await dataUrl(scene.image, load))
+        if (scene.kind === 'page')
+          for (const path of scene.images)
+            if (!images.has(path)) images.set(path, await dataUrl(path, load))
         if (scene.kind === 'clip' && !clips.has(scene.video)) {
           const bytes = await load(scene.video)
           clipBytes += bytes.length
@@ -300,7 +403,8 @@ export function createMarketing(deps: {
       }
       const timed = timeline(
         spec,
-        voices.map((v) => (v ? v.length / AUDIO_RATE : null))
+        voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
+        spec.scenes.map((scene, i) => (voices[i] ? (spokenWords.get(scene.say) ?? null) : null))
       )
       const voiced = voices.filter(Boolean).length
       const video = await renderVideo(
@@ -309,6 +413,230 @@ export function createMarketing(deps: {
         { signal: options.signal, launch: deps.launch }
       )
       return { ...video, voiced }
+    },
+
+    async checkScene(input, load, options = {}) {
+      const value = (input ?? {}) as Record<string, unknown>
+      const spec = checkVideo(
+        { format: value.format, look: value.look, scenes: [{ ...value, kind: 'page' }] },
+        brandLook()
+      )
+      const scene = spec.scenes[0]
+      if (scene.kind !== 'page') throw new MarketingError('Give a designed scene to check.')
+      const images: string[] = []
+      for (const path of scene.images) images.push(await dataUrl(path, load))
+      const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
+      const size = VIDEO_FORMATS[spec.format]
+      return checkScenePage(
+        { html: scene.html, seconds: scene.seconds, images },
+        { width: size.width, height: size.height, look: sceneLook(spec.look, logo) },
+        { signal: options.signal, launch: deps.launch }
+      )
+    },
+
+    async sceneFrame(input, load) {
+      const value = (input ?? {}) as Record<string, unknown>
+      const spec = checkVideo(
+        {
+          format: value.format,
+          look: value.look,
+          scenes: [{ ...((value.scene ?? {}) as object), kind: 'page' }]
+        },
+        brandLook()
+      )
+      const scene = spec.scenes[0]
+      if (scene.kind !== 'page') throw new MarketingError('Give a designed scene to draw.')
+      const size = VIDEO_FORMATS[spec.format]
+      // A scene with a voice lasts as long as the voice needs; the editor says how long.
+      const asked = Number(value.seconds)
+      const seconds = Number.isFinite(asked) && asked > 0 ? Math.min(asked, 90) : scene.seconds
+      const t = Math.min(Math.max(0, Number(value.t) || 0), Math.max(0, seconds - 1 / FPS))
+      const scale = Math.min(1, Math.max(0.2, Number(value.scale) || 0.5))
+      return preview.frame({
+        key: previewKey([scene.html, scene.images, seconds, spec.format, spec.look]),
+        async scene() {
+          const images: string[] = []
+          for (const path of scene.images) images.push(await dataUrl(path, load))
+          return { html: scene.html, seconds, images }
+        },
+        width: size.width,
+        height: size.height,
+        look: async () =>
+          sceneLook(
+            spec.look,
+            spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
+          ),
+        edits: scene.edits ?? [],
+        t: Math.round(t * FPS) / FPS,
+        scale,
+        text: value.text === true
+      })
+    },
+
+    scripts: {
+      async approve(input, task, folder) {
+        const draft = cleanScript(input, getBrand()?.videoLook)
+        // The voice step: each line is read once, so every scene is as long as its words.
+        let measured = draft.voiceover && !!deps.speech
+        const seconds: number[] = []
+        for (const line of draft.lines) {
+          let took: number | null = null
+          if (measured)
+            try {
+              took = (await speak(line.say)).length / AUDIO_RATE
+            } catch {
+              // A voice that fails once is not asked again; the words are counted instead.
+              measured = false
+            }
+          seconds.push(Math.max(2, Math.round((took ?? sayingSeconds(line.say)) * 10) / 10))
+        }
+        const script: VideoScript = {
+          ...draft,
+          id: scriptId(),
+          task,
+          folder,
+          seconds: measured ? seconds : draft.lines.map((l) => Math.max(2, sayingSeconds(l.say))),
+          measured,
+          approvedAt: now(),
+          builds: 0
+        }
+        setMeta(db, 'videoScripts', pruneScripts([script, ...readScripts()], now()))
+        return script
+      },
+      get(id, task) {
+        return readScripts().find((s) => s.id === id && s.task === task) ?? null
+      },
+      built(id) {
+        setMeta(
+          db,
+          'videoScripts',
+          readScripts().map((s) => (s.id === id ? { ...s, builds: s.builds + 1 } : s))
+        )
+      }
+    },
+
+    fixes: {
+      async open(input, load) {
+        const value = (input ?? {}) as Record<string, unknown>
+        const saved = videos.get(String(value.id ?? ''))
+        if (!saved) throw new MarketingError('That video isn’t saved here any more.')
+        const project = checkProject(value.project, brandLook())
+        const index = Number(value.scene)
+        const before = Number.isInteger(index) ? project.scenes[index] : undefined
+        if (!before) throw new MarketingError('Choose the scene to fix.')
+        const said = words(value.words, 1000)
+        if (!said) throw new MarketingError('Say what should change in this scene.')
+        const within = (v: unknown, max: number): number =>
+          Math.min(max, Math.max(0, Number(v) || 0))
+        const at = within(value.at, before.seconds)
+        const stretch = Array.isArray(value.range)
+          ? [within(value.range[0], 90), within(value.range[1], 90)].sort((a, b) => a - b)
+          : null
+        const part = Array.isArray(value.box) ? value.box.map((v) => within(v, 1)) : null
+        const format = (
+          typeof value.format === 'string' && value.format in VIDEO_FORMATS
+            ? value.format
+            : project.formats[0]
+        ) as VideoFormat
+        const fix: VideoFix = {
+          id: fixId(),
+          video: saved.id,
+          title: project.title,
+          scene: index,
+          before,
+          at,
+          range: stretch && stretch[1] - stretch[0] >= 0.1 ? [stretch[0], stretch[1]] : null,
+          box:
+            part && part.length === 4 && part[2] > 0.01 && part[3] > 0.01
+              ? [part[0], part[1], Math.min(part[2], 1 - part[0]), Math.min(part[3], 1 - part[1])]
+              : null,
+          words: said,
+          formats: project.formats,
+          look: project.look,
+          status: 'working',
+          proposal: null,
+          note: '',
+          task: '',
+          createdAt: now()
+        }
+        // What a designed scene shows where the user pointed; a scene that can't be drawn says nothing.
+        const pointed =
+          before.kind === 'page'
+            ? await service
+                .sceneFrame(
+                  { scene: before, format, look: project.look, t: at, text: true, scale: 0.2 },
+                  load
+                )
+                .then(
+                  (frame) => pointedText(frame.boxes ?? [], fix.box, VIDEO_FORMATS[format]),
+                  () => []
+                )
+            : []
+        writeFixes([fix, ...readFixes()])
+        return { fix, request: fixRequest(fix, project, pointed) }
+      },
+      list: (video) =>
+        readFixes().filter(
+          (f) => f.video === video && (f.status === 'working' || f.status === 'proposed')
+        ),
+      set(id, patch) {
+        const fixes = readFixes()
+        const fix = fixes.find((f) => f.id === id)
+        if (!fix) throw new MarketingError('That fix isn’t kept any more.')
+        if (patch.status === 'kept' || patch.status === 'dropped') fix.status = patch.status
+        if (typeof patch.task === 'string') fix.task = patch.task.slice(0, 80)
+        writeFixes(fixes)
+        return fix
+      },
+      async propose(id, input, note, load, options = {}) {
+        const open = readFixes().find((f) => f.id === id)
+        if (!open || open.status === 'kept' || open.status === 'dropped')
+          throw new MarketingError(
+            `There is no open fix "${String(id).slice(0, 40)}": the user kept, dropped or never asked for it.`
+          )
+        let scene: Scene | null = null
+        for (const format of open.formats)
+          scene = checkVideo({ format, look: open.look, scenes: [input] }, brandLook()).scenes[0]
+        if (!scene) throw new MarketingError('Give the changed scene.')
+        if (scene.kind === 'page') {
+          // The user's hand edits stay with the scene whatever the agent sent.
+          const kept = open.before.kind === 'page' ? open.before.edits : undefined
+          scene = { ...scene, edits: kept }
+          if (!kept) delete scene.edits
+          const failed: string[] = []
+          for (const format of open.formats) {
+            const check = await service.checkScene(
+              {
+                html: scene.html,
+                images: scene.images,
+                seconds: scene.seconds,
+                format,
+                look: open.look
+              },
+              load,
+              options
+            )
+            if (!check.ok) failed.push(describeCheck(check, `The scene (${format})`))
+          }
+          if (failed.length)
+            throw new MarketingError(
+              `The scene wasn’t handed over: it didn’t pass the check. Fix it and call video_fix_propose again.\n${failed.join('\n')}`.slice(
+                0,
+                6000
+              )
+            )
+        }
+        // Read again: the check took a while, and the user may have dropped it meanwhile.
+        const fixes = readFixes()
+        const fix = fixes.find((f) => f.id === id)
+        if (!fix || fix.status === 'kept' || fix.status === 'dropped')
+          throw new MarketingError('The user closed this fix while it was being checked.')
+        fix.status = 'proposed'
+        fix.proposal = scene
+        fix.note = words(note, 300)
+        writeFixes(fixes)
+        return fix
+      }
     },
 
     videos,
@@ -321,7 +649,11 @@ export function createMarketing(deps: {
       const out = Buffer.alloc(samples.length * 2)
       for (let i = 0; i < samples.length; i++)
         out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
-      return { seconds: samples.length / AUDIO_RATE, pcm: out.toString('base64') }
+      return {
+        seconds: samples.length / AUDIO_RATE,
+        pcm: out.toString('base64'),
+        words: spokenWords.get(clean) ?? []
+      }
     },
 
     async shareable(read) {
@@ -372,6 +704,7 @@ export function createMarketing(deps: {
     stop() {
       if (timer) clearInterval(timer)
       timer = null
+      void preview.close()
     }
   }
   return service

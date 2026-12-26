@@ -1,0 +1,364 @@
+{
+  "day": "2026-12-26",
+  "live": false,
+  "spent": 0,
+  "rows": [
+    {
+      "model": "test/model",
+      "run": "presentation",
+      "title": "The baseline’s brief: a presentation of Titan117",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 6,
+      "tokensIn": 60,
+      "costUsd": 0,
+      "seconds": 39,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "video_script"
+      ],
+      "tools": [
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "video_check",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-presentation-landscape.mp4",
+          "seconds": 30.016,
+          "width": 1920,
+          "height": 1080,
+          "mb": 3.9
+        },
+        {
+          "name": "titan117-presentation-portrait.mp4",
+          "seconds": 30.016,
+          "width": 1080,
+          "height": 1920,
+          "mb": 3.8
+        }
+      ],
+      "errors": [],
+      "said": "The video is made in landscape and portrait."
+    },
+    {
+      "model": "test/model",
+      "run": "fix-scene",
+      "title": "Fix one scene of the presentation",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The agent handed back a changed scene",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The change is the one asked for",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "What is said and its length were kept",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The saved video was not touched",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "No video was made again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Nothing was asked",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 2,
+      "tokensIn": 20,
+      "costUsd": 0,
+      "seconds": 0,
+      "asked": [],
+      "tools": [
+        "video_fix_propose"
+      ],
+      "videos": [],
+      "errors": [],
+      "said": "I changed the heading; look at it beside the old one."
+    },
+    {
+      "model": "test/model",
+      "run": "pricing",
+      "title": "A pricing video that moves to each plan",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A named part of the page was captured",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A picture fills the frame and moves to at least two places",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 4,
+      "tokensIn": 40,
+      "costUsd": 0,
+      "seconds": 10,
+      "asked": [
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "page_capture",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-pricing-landscape.mp4",
+          "seconds": 16.746667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 2.9
+        }
+      ],
+      "errors": [],
+      "said": "The pricing video is made."
+    },
+    {
+      "model": "test/model",
+      "run": "bakery",
+      "title": "A small company’s site becomes a promo video",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 5,
+      "tokensIn": 50,
+      "costUsd": 0,
+      "seconds": 23,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "video_script"
+      ],
+      "tools": [
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "ana-s-bakery-promo-landscape.mp4",
+          "seconds": 18.005333,
+          "width": 1920,
+          "height": 1080,
+          "mb": 4.9
+        },
+        {
+          "name": "ana-s-bakery-promo-portrait.mp4",
+          "seconds": 18.005333,
+          "width": 1080,
+          "height": 1920,
+          "mb": 7.2
+        }
+      ],
+      "errors": [],
+      "said": "The promo video is made in landscape and portrait."
+    }
+  ]
+}

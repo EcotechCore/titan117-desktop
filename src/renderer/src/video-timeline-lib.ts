@@ -4,6 +4,7 @@
 // engine draws (src/shared/video.ts); nothing here touches the screen.
 import {
   DEFAULT_SECONDS,
+  SCENE_KINDS,
   FPS,
   MAX_SCENE,
   MAX_SCENES,
@@ -75,8 +76,12 @@ export const KIND_LABEL: Record<Scene['kind'], string> = {
   image: 'Picture',
   clip: 'Clip',
   quote: 'Quote',
-  outro: 'Outro'
+  outro: 'Outro',
+  page: 'Designed'
 }
+
+/** The kinds a person adds by hand; a designed scene is written by the Video maker. */
+export const HAND_KINDS = SCENE_KINDS.filter((kind) => kind !== 'page')
 
 /** A scene's length, kept to what a video allows, in tenths of a second. */
 export function clampSeconds(seconds: number): number {
@@ -158,6 +163,15 @@ export function newScene(kind: Scene['kind']): Scene {
       return { kind, video: '', from: 0, heading: '', text: '', seconds, say: '' }
     case 'quote':
       return { kind, text: 'What a customer said', by: '', seconds, say: '' }
+    case 'page':
+      return {
+        kind,
+        html: '<main></main>',
+        images: [],
+        heading: 'Designed scene',
+        seconds,
+        say: ''
+      }
     default:
       return { kind: 'outro', heading: 'Get in touch', text: '', url: '', seconds, say: '' }
   }
