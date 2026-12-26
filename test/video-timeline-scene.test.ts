@@ -123,7 +123,7 @@ describe('a scene’s timeline', () => {
     tl.to('#a', { color: '#ff0000', width: 300, duration: 1, ease: 'none' }, 0)
     tl.render(0.5)
     expect(els.a.style.filter).toBe('blur(4px)')
-    expect(els.a.style.color).toBe('rgb(128, 0, 0)')
+    expect(els.a.style.color).toBe('rgba(128, 0, 0, 1)')
     expect(els.a.style.width).toBe('200px')
   })
 

@@ -1187,6 +1187,27 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(1)
   },
 
+  async video_parts() {
+    const b = bench()
+    // It only reads a list that ships with the app: it touches no file, service or
+    // network, so there is nothing to refuse; nobody is asked and no browser starts.
+    const all = await b.run({ name: 'video_parts', input: {} })
+    expect(all.status).toBe('done')
+    expect(all.output).toContain('headline-slam')
+    const one = await b.run({ name: 'video_parts', input: { part: 'count-up' } })
+    expect(one.output).toContain('"part":"count-up"')
+    expect((await b.run({ name: 'video_parts', input: { part: 'nope' } })).status).toBe('failed')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+    // A part whose words don't fit is refused by the check before a browser starts.
+    const bad = await b.run({
+      name: 'video_check',
+      input: { scenes: [{ part: 'headline-slam', fill: {} }] }
+    })
+    expect(bad.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async video_fix_propose() {
     const scene = { kind: 'title', heading: 'Fresh bread, every morning' }
     const none = await bench({ noServices: true }).run({

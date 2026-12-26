@@ -38,6 +38,13 @@ import {
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
 import {
+  PART_IDS,
+  VIDEO_PARTS,
+  describePart,
+  findParts,
+  partOf
+} from '../lib/marketing/video-parts'
+import {
   CAPTION_STYLES,
   CAPTION_STYLE_LIST,
   LOOK_STYLES,
@@ -586,6 +593,9 @@ const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
   .map((f) => `"${f}" (${VIDEO_FORMATS[f].label})`)
   .join(', ')
 
+/** The ready parts in one line each: said where a scene can be a part. */
+const PART_RULES = `A scene can also be a ready part, which needs no HTML: {"part": "<id>", "fill": {…}, "say", "seconds"}. The parts: ${PART_IDS.join(', ')}. video_parts tells what each shows and what it takes.`
+
 /** How a designed scene is written; said in both tools that take one. */
 const PAGE_RULES = [
   'How to write a designed scene: one page of HTML with its own <style> and, if needed, <script>, filling the frame (the body is the frame; size things in vmin, vw and vh so every shape works).',
@@ -733,7 +743,7 @@ export const promoVideo = defineTool<VideoInput>({
   description: [
     `Make a promo video as an MP4 file, drawn on this laptop for free (no AI video model): up to ${MAX_SCENES} scenes and ${MAX_SECONDS} seconds, in the brand kit's colours, font and logo.`,
     'Scenes, in order: {"kind":"title","heading","text"}, {"kind":"points","heading","points":[up to 5 short lines]}, {"kind":"image","image":"a PNG, JPEG or WebP in the allowed folders (a screenshot from brand_from_site, or a picture)","heading","text","frame":"browser" | "phone" | "none","fill": true to fill the whole frame with the picture (best for a part captured with page_capture),"focus":[up to 4 places the camera moves to, each {"x","y": the middle of what to show, 0 to 1 across and down the picture,"zoom": 1 to 4,"when": a word of "say" (the camera arrives as it is said) or "at": seconds}]}, {"kind":"clip","video":"an MP4 or WebM in the allowed folders (a clip from video_create, or the user’s own footage)","from": seconds into the clip,"heading","text"} (it fills the frame; its own sound isn’t used), {"kind":"quote","text","by"}, {"kind":"outro","heading":"the call to action","text","url"}.',
-    `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PAGE_RULES}`,
+    `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PART_RULES} ${PAGE_RULES}`,
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud when "voiceover" is true (by "voice": the approved script’s, else the brand kit’s), also shown as captions. A scene lasts as long as its voice needs.',
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
@@ -900,10 +910,61 @@ function checkJobs(input: SceneCheckInput): CheckJob[] {
         (typeof scene.name === 'string' && scene.name.replace(/\s+/g, ' ').trim().slice(0, 60)) ||
         (many ? `Scene ${i + 1}` : 'The scene'),
       format,
-      scene: { html: scene.html, images: scene.images, seconds: scene.seconds }
+      scene: {
+        html: scene.html,
+        images: scene.images,
+        seconds: scene.seconds,
+        ...(typeof scene.part === 'string' ? { part: scene.part, fill: scene.fill } : {})
+      }
     }))
   )
 }
+
+export const videoParts = defineTool<{ find?: string; part?: string }>({
+  name: 'video_parts',
+  description: [
+    'The ready animated parts for a promo video: scenes that are already designed, animated and checked in every shape. You fill in a few words and the engine writes the page, so a scene costs a line instead of a page of HTML.',
+    `With nothing: every part in one line. "find": a few words about what the scene should show ("a number", "the product", "the closing call"). "part": one part’s id, for everything it takes and a scene to copy. The parts: ${PART_IDS.join(', ')}.`,
+    'Use one as a scene in video_check, promo_video or video_fix_propose: {"part": "<id>", "fill": {…}, "say": "…", "seconds": n}. Fill them only with words and numbers that are true for this company. A part takes the look’s pace, colours and type by itself. Write your own designed scene when no part shows what the line says.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      find: { type: 'string', description: 'What the scene should show, in a few words' },
+      part: { type: 'string', description: 'One part’s id, for all it takes' }
+    },
+    required: []
+  },
+  risk: 'read',
+  // One of the marketing tools, so marketing agents get it; it reads a list that ships with the app.
+  permissions: { marketing: 'read' },
+  describe: () => 'Look up ready video parts',
+  async run(input) {
+    if (typeof input.part === 'string' && input.part.trim()) {
+      const part = partOf(input.part)
+      if (!part)
+        throw new Error(
+          `There is no part "${input.part.slice(0, 40)}". The parts: ${PART_IDS.join(', ')}.`
+        )
+      return { output: describePart(part, true), summary: `Read the part “${part.name}”` }
+    }
+    const asked = typeof input.find === 'string' ? input.find : ''
+    const found = findParts(asked)
+    const shown = found.length ? found : VIDEO_PARTS
+    return {
+      output: [
+        asked && !found.length
+          ? `Nothing matches “${asked.slice(0, 60)}”. Every part:`
+          : asked
+            ? `Parts for “${asked.slice(0, 60)}”, best first:`
+            : 'Every ready part:',
+        ...shown.map((part) => `- ${describePart(part)}`),
+        'Ask with "part" for everything one takes. No part fits? Write the scene yourself as {"kind":"page","html":…}.'
+      ].join('\n'),
+      summary: `Looked up ${shown.length} ready video part${shown.length === 1 ? '' : 's'}`
+    }
+  }
+})
 
 export const videoCheck = defineTool<SceneCheckInput>({
   name: 'video_check',
@@ -911,7 +972,7 @@ export const videoCheck = defineTool<SceneCheckInput>({
     'Check designed scenes of a promo video before they go into promo_video: each is drawn on this laptop at five moments (free, no AI model) and you get what is wrong and the five frames side by side to look at.',
     `One scene: "html" (with "images", "seconds", "format"). Several at once, which is quicker: "scenes": up to ${MAX_CHECK_SCENES} of {"name","html","images","seconds"} and "formats": every shape the video is made in; they are drawn at the same time.`,
     'It finds: text cut off or running off the frame, text on top of other text, text that can’t be read against what is behind it, text under 28 px, text shown too briefly to read, an empty frame, nothing moving, a script that throws, anything loaded from the network, and a moment that draws differently the second time.',
-    `Fix everything marked "fix" and check again (only the scenes that failed); "advice" is yours to weigh. Shapes: ${FORMAT_LIST}. "look": the video's look if it isn't the brand kit's. ${PAGE_RULES}`
+    `Fix everything marked "fix" and check again (only the scenes that failed); "advice" is yours to weigh. Shapes: ${FORMAT_LIST}. "look": the video's look if it isn't the brand kit's. ${PART_RULES} ${PAGE_RULES}`
   ].join(' '),
   params: {
     type: 'object',
@@ -1279,6 +1340,7 @@ export const marketingTools = [
   postChange,
   calendarExport,
   promoVideo,
+  videoParts,
   videoCheck,
   videoFixPropose,
   postResults,

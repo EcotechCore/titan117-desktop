@@ -15,6 +15,7 @@ import type { Browser } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
+import { fillPart, partOf } from './video-parts'
 import {
   OWN_ORIGIN,
   openStage,
@@ -114,9 +115,16 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
   if (!raw.length || raw.length > MAX_SCENES)
     throw new MarketingError(`A video has 1 to ${MAX_SCENES} scenes.`)
   const scenes = raw.map((item, i): Scene => {
-    const s = (item ?? {}) as Record<string, unknown>
+    const s = { ...((item ?? {}) as Record<string, unknown>) }
     const fail = (why: string): never => {
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
+    }
+    // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
+    if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
+      s.html = fillPart(s.part, s.fill)
+      s.kind = 'page'
+      if (!line(s.heading, 80)) s.heading = partOf(s.part)?.name ?? ''
+      if (!(typeof s.seconds === 'number' && s.seconds > 0)) s.seconds = partOf(s.part)?.seconds
     }
     if (!SCENE_KINDS.includes(s.kind as Scene['kind']))
       fail(`its kind is one of ${SCENE_KINDS.join(', ')}.`)

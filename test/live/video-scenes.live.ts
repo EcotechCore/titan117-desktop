@@ -6,6 +6,8 @@ import { mkdirSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
+import { VIDEO_PARTS, fillPart } from '../../src/engine/lib/marketing/video-parts'
+
 import { openDb } from '../../src/engine/lib/db'
 import { capturePart, launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
 import { createServer } from 'http'
@@ -223,6 +225,22 @@ describe('designed scenes, live', () => {
     console.log('timeline scene:', result.findings)
     expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
   })
+
+  // Every ready part, filled with its own example, passes the check in every shape (decisions §112.4).
+  for (const part of VIDEO_PARTS)
+    it(`ready part "${part.id}" passes the check in all three shapes`, async () => {
+      const fill = Object.fromEntries(part.slots.map((slot) => [slot.name, slot.example]))
+      const html = fillPart(part.id, fill)
+      for (const format of ['landscape', 'portrait', 'square'] as VideoFormat[]) {
+        const result = await check(html, format, part.seconds)
+        const errors = result.findings.filter((f) => f.level === 'error')
+        if (errors.length || result.findings.length)
+          console.log(`part ${part.id} ${format}:`, result.findings)
+        if (result.sheet)
+          writeFileSync(join(OUT, `part-${part.id}-${format}.jpg`), result.sheet.jpeg)
+        expect(errors).toEqual([])
+      }
+    })
 
   it('draws the same moment the same, whatever was drawn before', async () => {
     const browser = await launchLocalBrowser()

@@ -111,6 +111,28 @@ export function installTimeline(w: TimelineWindow): void {
   }
   const easeOf = (name: unknown): ((p: number) => number) => {
     if (typeof name === 'function') return name as (p: number) => number
+    const curve =
+      typeof name === 'string'
+        ? /^cubic-bezier\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)$/.exec(
+            name.trim()
+          )
+        : null
+    if (curve) {
+      const [x1, y1, x2, y2] = curve.slice(1).map(Number)
+      const at = (a: number, b: number, s: number): number =>
+        3 * a * s * (1 - s) * (1 - s) + 3 * b * s * s * (1 - s) + s * s * s
+      return (p) => {
+        if (p <= 0 || p >= 1) return p <= 0 ? 0 : 1
+        let lo = 0
+        let hi = 1
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2
+          if (at(x1, x2, mid) < p) lo = mid
+          else hi = mid
+        }
+        return at(y1, y2, (lo + hi) / 2)
+      }
+    }
     const text = typeof name === 'string' ? name.replace(/\(.*\)$/, '') : 'power1.out'
     const [family, kind = 'out'] = text.split('.')
     if (family === 'none' || family === 'linear') return (p) => p
@@ -132,21 +154,30 @@ export function installTimeline(w: TimelineWindow): void {
     return [targets as HTMLElement]
   }
 
+  /** Colours in one spelling, so any two can be moved between: rgba(r, g, b, a). */
   const hex = (text: string): string =>
-    text.replace(/#([0-9a-f]{3,8})\b/gi, (whole, h: string) => {
-      const full = h.length <= 4 ? h.replace(/./g, (c) => c + c) : h
-      if (full.length !== 6 && full.length !== 8) return whole
-      const n = (i: number): number => parseInt(full.slice(i, i + 2), 16)
-      return full.length === 8
-        ? `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${Math.round((n(6) / 255) * 1000) / 1000})`
-        : `rgb(${n(0)}, ${n(2)}, ${n(4)})`
-    })
+    text
+      .replace(/#([0-9a-f]{3,8})\b/gi, (whole, h: string) => {
+        const full = h.length <= 4 ? h.replace(/./g, (c) => c + c) : h
+        if (full.length !== 6 && full.length !== 8) return whole
+        const n = (i: number): number => parseInt(full.slice(i, i + 2), 16)
+        const alpha = full.length === 8 ? Math.round((n(6) / 255) * 1000) / 1000 : 1
+        return `rgba(${n(0)}, ${n(2)}, ${n(4)}, ${alpha})`
+      })
+      .replace(/rgb\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)\s*\)/g, 'rgba($1, $2, $3, 1)')
+      .replace(
+        /rgba\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)\s*[,/]\s*([\d.]+)\s*\)/g,
+        'rgba($1, $2, $3, $4)'
+      )
   const NUMBER = /-?\d*\.?\d+(?:e[-+]?\d+)?/gi
   /** Between two values: numbers move; text that matches but for its numbers moves number by number. */
   const between = (from: string | number, to: string | number, p: number): string | number => {
     if (typeof from === 'number' && typeof to === 'number') return from + (to - from) * p
-    const a = hex(String(from))
-    const b = hex(String(to))
+    // A bare number next to a length takes the length's unit: 0 and "6vmin" are 0vmin and 6vmin.
+    const unitOf = (v: string | number): string =>
+      typeof v === 'string' ? (/^-?\d*\.?\d+([a-z%]+)$/i.exec(v.trim())?.[1] ?? '') : ''
+    const a = hex(typeof from === 'number' ? `${from}${unitOf(to)}` : from)
+    const b = hex(typeof to === 'number' ? `${to}${unitOf(from)}` : to)
     const an = a.match(NUMBER) ?? []
     const bn = b.match(NUMBER) ?? []
     if (an.length !== bn.length || a.replace(NUMBER, '#') !== b.replace(NUMBER, '#'))
@@ -369,6 +400,43 @@ export function installTimeline(w: TimelineWindow): void {
   const scene = (w.scene ??= {})
   scene.timeline = (defaults?: { defaults?: Record<string, unknown> } & Record<string, unknown>) =>
     make((defaults?.defaults ?? {}) as Record<string, unknown>)
+  /** A function drawn with the timelines at every moment: for a number that counts or text that types. */
+  scene.onFrame = (fn: (t: number, scene: unknown) => void) => {
+    all.push({ render: (t: number) => fn(t, scene) } as unknown as SceneTimeline)
+  }
+  /** The look's own pace, in seconds, and its ease: what its CSS variables say. */
+  scene.motion = () => {
+    const style = w.getComputedStyle(w.document.documentElement)
+    const seconds = (name: string, or: number): number =>
+      parseFloat(style.getPropertyValue(name)) || or
+    return {
+      move: seconds('--move', 0.45),
+      out: seconds('--out', 0.25),
+      stagger: seconds('--stagger', 0.08),
+      ease: style.getPropertyValue('--ease').trim() || 'power4.out'
+    }
+  }
+  /** Wrap each word (or letter) of an element in its own span, to move them one by one. */
+  scene.split = (target: unknown, by: 'words' | 'letters' = 'words') => {
+    const out: HTMLElement[] = []
+    for (const el of targetsOf(target)) {
+      const text = el.textContent ?? ''
+      el.textContent = ''
+      const pieces = by === 'letters' ? Array.from(text) : text.split(/(\s+)/)
+      for (const piece of pieces) {
+        if (!piece.trim()) {
+          el.appendChild(w.document.createTextNode(piece))
+          continue
+        }
+        const span = w.document.createElement('span')
+        span.textContent = piece
+        span.style.display = 'inline-block'
+        el.appendChild(span)
+        out.push(span)
+      }
+    }
+    return out
+  }
   w.gsap = {
     timeline: scene.timeline,
     to: (targets: unknown, vars: Record<string, unknown>) => loose().to(targets, vars, 0),
