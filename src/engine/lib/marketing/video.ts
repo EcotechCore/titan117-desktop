@@ -11,7 +11,7 @@
  * FFmpeg build with GPL parts; decisions §62). The voiceover is the
  * operating system's own voice (decisions §43.10).
  */
-import type { Browser } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
@@ -588,6 +588,93 @@ export function stageScenes(
 }
 
 /** Draw and encode the video in the laptop's browser, and put the MP4 together. */
+/** A page that can draw any frame of a video: what a review looks at (decisions §112.6). */
+export interface PainterPage {
+  page: Page
+  job: PageJob
+  stage: SceneStage | null
+  /** What a designed scene's page failed on while it was being drawn, if anything. */
+  failure(): string | null
+  close(): Promise<void>
+}
+
+/**
+ * Open the drawing page with the painter ready as `window.__titanPaint(index, t)`,
+ * which draws that moment on `window.__titanCanvas`. Nothing is encoded.
+ */
+export async function openPainter(
+  spec: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<PainterPage> {
+  const job = pageJob(spec, assets)
+  // A review needs no sound: the samples would only be carried to the page and back.
+  job.audio = ''
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  const close = (): Promise<void> => browser.close().catch(() => undefined)
+  try {
+    const designed = stageScenes(assets.timed, assets.images)
+    const stage = designed.size
+      ? await openStage(browser, designed, {
+          width: job.width,
+          height: job.height,
+          fps: job.fps,
+          look: sceneLook(spec.look, assets.logo)
+        })
+      : null
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } })
+    await context.route('**/*', (route) =>
+      route.request().url() === PAGE_URL
+        ? route.fulfill({ contentType: 'text/html', body: PAGE_HTML })
+        : route.abort('blockedbyclient')
+    )
+    const page = await context.newPage()
+    let failure: string | null = null
+    await page.exposeFunction('__titanShot', async (index: number, t: number) => {
+      if (!stage) return ''
+      try {
+        return await stage.shot(index, t)
+      } catch (error) {
+        failure ??= (error as Error).message
+        throw error
+      }
+    })
+    await page.goto(PAGE_URL)
+    await page.evaluate(`window.__titanPainter = ${videoPainter.toString()}`)
+    await page.evaluate(async (pageJob) => {
+      const w = window as unknown as {
+        __titanShot(index: number, t: number): Promise<string>
+        __titanPainter(
+          job: PageJob,
+          canvas: HTMLCanvasElement,
+          shot: PageShot
+        ): Promise<VideoPainter>
+        __titanCanvas: HTMLCanvasElement
+        __titanPaint(index: number, t: number): Promise<void>
+      }
+      const canvas = document.createElement('canvas')
+      const shot: PageShot = async (index, t) => {
+        const data = await w.__titanShot(index, t)
+        if (!data) return null
+        const binary = atob(data)
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+        return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+      }
+      const painter = await w.__titanPainter(pageJob, canvas, shot)
+      w.__titanCanvas = canvas
+      w.__titanPaint = async (index, t) => {
+        await painter.seek(index, t)
+        painter.draw(index, t)
+      }
+    }, job)
+    return { page, job, stage, failure: () => failure, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
 export async function renderVideo(
   spec: VideoSpec,
   assets: VideoAssets,

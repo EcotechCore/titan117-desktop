@@ -103,8 +103,9 @@ export const VIDEO_PARTS: VideoPart[] = [
         `<main class="stage">${f.text('kicker') ? `<div class="kicker">${f.text('kicker')}</div>` : ''}<h1 id="t">${f.text('title')}</h1><div class="bar"></div></main>`,
         `const words = scene.split('#t');const hit = ${f.js('hit')}.toLowerCase();
         for (const w of words) if (hit && w.textContent.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '') === hit) w.className = 'hit';
-        tl.from('.kicker', { opacity: 0, y: '2vmin', duration: m.move * .7 }, 0)
-          .from(words, { opacity: 0, scale: 1.5, y: '3vmin', duration: m.move * .8, ease: 'expo.out', stagger: Math.max(.09, m.stagger * 1.2) }, .12)
+        tl.from('.kicker', { x: '-2vmin', duration: m.move * .7 }, 0)
+          .from(words[0], { scale: 1.7, duration: m.move * .8, ease: 'expo.out' }, 0)
+          .from(words.slice(1), { opacity: 0, scale: 1.5, y: '3vmin', duration: m.move * .8, ease: 'expo.out', stagger: Math.max(.09, m.stagger * 1.2) }, .12)
           .from('.bar', { scaleX: 0, duration: m.move * 1.2, ease: 'expo.out' }, '>-0.1')`
       )
   },
@@ -135,7 +136,8 @@ export const VIDEO_PARTS: VideoPart[] = [
         ``,
         `<main class="stage"><h2 id="t">${f.text('title')}</h2>${f.text('text') ? `<p id="s">${f.text('text')}</p>` : ''}</main>`,
         `const words = scene.split('#t');
-        tl.from(words, { y: '70%', opacity: 0, duration: m.move, stagger: Math.max(.06, m.stagger) }, .1)
+        tl.from(words[0], { y: '70%', duration: m.move }, 0)
+          .from(words.slice(1), { y: '70%', opacity: 0, duration: m.move, stagger: Math.max(.06, m.stagger) }, Math.max(.06, m.stagger))
           .from('#s', { opacity: 0, y: '2.4vmin' }, '>-0.15')`
       )
   },
@@ -171,7 +173,7 @@ export const VIDEO_PARTS: VideoPart[] = [
         const n = document.getElementById('n');const run = Math.min(1.4, scene.seconds * .45);
         scene.onFrame((t) => {const p = Math.min(1, Math.max(0, (t - .15) / run));const v = end * (1 - Math.pow(1 - p, 4));
           n.textContent = v.toLocaleString('en-US', { minimumFractionDigits: places, maximumFractionDigits: places })});
-        tl.from('.n', { scale: .8, opacity: 0, duration: m.move, ease: 'expo.out' }, 0)
+        tl.from('.n', { scale: .8, duration: m.move, ease: 'expo.out' }, 0)
           .from('.rule', { scaleX: 0, duration: m.move, ease: 'expo.out' }, .15 + run - .2)
           .from('#l', { opacity: 0, y: '2vmin' }, '<0.08')`
       )
@@ -221,7 +223,7 @@ export const VIDEO_PARTS: VideoPart[] = [
             (v, i) => `<div class="cell"><b>${v}</b><span>${f.list('labels')[i] ?? ''}</span></div>`
           )
           .join('')}</div></main>`,
-        `tl.from('h2', { opacity: 0, y: '2vmin' }, 0)
+        `tl.from('h2', { y: '3vmin' }, 0)
           .from('.cell', { opacity: 0, y: '5vmin', scale: .92, stagger: Math.max(.1, m.stagger * 1.4) }, .15)`
       )
   },
@@ -257,7 +259,7 @@ export const VIDEO_PARTS: VideoPart[] = [
           )
           .join('')}</ul></main>`,
         `const gap = Math.max(.22, m.stagger * 3);
-        tl.from('h2', { opacity: 0, y: '2.4vmin' }, 0)
+        tl.from('h2', { y: '3vmin' }, 0)
           .from('li', { opacity: 0, x: '-4vmin', stagger: gap }, .25)
           .from('.tick', { scale: 0, ease: 'back.out', stagger: gap }, .3)
           .to('.tick svg', { strokeDashoffset: 0, duration: m.move * .8, ease: 'power2.out', stagger: gap }, .42)`
@@ -327,7 +329,7 @@ export const VIDEO_PARTS: VideoPart[] = [
         const row = rows[at];const cam = document.querySelector('.cam');
         const zoom = Math.max(1.06, Math.min(1.35, (scene.width * .94) / cam.offsetWidth));
         const shift = -((row.offsetTop + row.offsetHeight / 2) - cam.offsetHeight / 2) * zoom;
-        tl.from('.cam', { opacity: 0, y: '6vmin', scale: .94, duration: m.move * 1.2, ease: 'expo.out' }, 0)
+        tl.from('.cam', { y: '6vmin', scale: .94, duration: m.move * 1.2, ease: 'expo.out' }, 0)
           .from('.r', { opacity: 0, x: '-3vmin', stagger: Math.max(.07, m.stagger) }, .15)
           .to('.cam', { scale: zoom, y: shift, duration: Math.max(.9, m.move * 2.2), ease: 'power3.inOut' }, 1)
           .to(row, { backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--primary').trim(), color: getComputedStyle(document.documentElement).getPropertyValue('--on-primary').trim(), duration: m.move * .8 }, 1.25)
@@ -361,8 +363,8 @@ export const VIDEO_PARTS: VideoPart[] = [
         `<main class="stage centre">${f.text('title') ? `<h2>${f.text('title')}</h2>` : ''}<div class="wrap"><div class="btn"><span id="a">${f.text('button')}</span><span id="b">${f.text('after')}</span><i class="ring"></i></div>
         <svg class="cur" viewBox="0 0 24 24"><path d="M5 3l14 8.2-6.2 1.5L16.6 20l-2.9 1.4-3.7-7.2L5 18.6z" fill="#fff" stroke="#101828" stroke-width="1.3" stroke-linejoin="round"/></svg></div></main>`,
         `const press = Math.min(1.5, scene.seconds * .42);
-        tl.from('h2', { opacity: 0, y: '2vmin' }, 0)
-          .from('.btn', { opacity: 0, scale: .86, ease: 'expo.out' }, .1)
+        tl.from('h2', { y: '3vmin' }, 0)
+          .from('.btn', { scale: .86, ease: 'expo.out' }, 0)
           .set('#b', { opacity: 0 }, 0)
           .from('.cur', { x: '46vmin', y: '34vmin', opacity: 0, duration: press - .35, ease: 'power3.out' }, .3)
           .to('.cur', { scale: .82, duration: .09, ease: 'power2.in' }, press)
@@ -407,7 +409,7 @@ export const VIDEO_PARTS: VideoPart[] = [
         `<main class="stage"><div class="col"><div class="ask"><span id="q"></span><i class="caret"></i></div><div class="ans"><b>${f.text('who')}</b><span>${f.text('answer')}</span></div></div></main>`,
         `const text = ${f.js('ask')};const q = document.getElementById('q');const typed = Math.min(1.5, scene.seconds * .34);
         scene.onFrame((t) => {const p = Math.min(1, Math.max(0, (t - .25) / typed));q.textContent = text.slice(0, Math.round(text.length * p))});
-        tl.from('.ask', { opacity: 0, y: '3vmin', scale: .96 }, 0)
+        tl.from('.ask', { y: '3vmin', scale: .96 }, 0)
           .to('.caret', { opacity: 0, duration: .01 }, .3 + typed)
           .to('.ask', { y: '-1vmin', duration: .12, ease: 'power2.out' }, .35 + typed)
           .from('.ans', { opacity: 0, y: '4vmin', scale: .94, ease: 'back.out' }, .6 + typed)`
@@ -457,7 +459,7 @@ export const VIDEO_PARTS: VideoPart[] = [
           .map((item) => `<span>${item}</span>`)
           .join('')}</div></div></main>`,
         `const turn = Math.min(1.7, scene.seconds * .42);
-        tl.from('.old', { opacity: 0, x: '-5vmin' }, 0)
+        tl.from('.old', { x: '-5vmin' }, 0)
           .from('.old span', { opacity: 0, y: '1.6vmin', stagger: m.stagger }, .15)
           .to('.old', { opacity: .6, scale: .96, duration: m.move }, turn)
           .from('.new', { opacity: 0, x: '6vmin', scale: .92, ease: 'expo.out', duration: m.move * 1.2 }, turn)
@@ -516,7 +518,7 @@ export const VIDEO_PARTS: VideoPart[] = [
           .join('')}</div></main>`,
         `const fills = Array.from(document.querySelectorAll('.fill'));const nums = fills.map((el) => Number(el.dataset.v.replace(/[^\\d.]/g, '')) || 0);const top = Math.max(1, ...nums);
         fills.forEach((el, i) => {const share = Math.max(.04, nums[i] / top) * 70;el.style.width = share + '%';el.parentElement.querySelector('.v').style.left = share + '%'});
-        tl.from('h2', { opacity: 0, y: '2vmin' }, 0)
+        tl.from('h2', { y: '3vmin' }, 0)
           .from('.b>span', { opacity: 0, x: '-2vmin', stagger: .12 }, .15)
           .from('.fill', { scaleX: 0, duration: Math.max(.7, m.move * 1.6), ease: 'expo.out', stagger: .12 }, .25)
           .from('.v', { opacity: 0, x: '-2vmin', stagger: .12 }, .6)`
@@ -545,7 +547,7 @@ export const VIDEO_PARTS: VideoPart[] = [
         .by{display:flex;align-items:center;gap:2vmin;font-size:3.8vmin;color:#fff}.by i{width:8vmin;height:.6vmin;background:var(--primary)}`,
         `<main class="stage"><div class="q"><i></i><i></i></div><blockquote id="t">${f.text('text')}</blockquote><div class="by"><i></i><span>${f.text('by')}</span></div></main>`,
         `const words = scene.split('#t');
-        tl.from('.q', { opacity: 0, x: '-3vmin' }, 0)
+        tl.from('.q', { x: '-3vmin' }, 0)
           .from(words, { opacity: 0, y: '1.6vmin', duration: m.move * .8, stagger: Math.min(.07, 1.2 / words.length) }, .15)
           .from('.by', { opacity: 0, x: '-3vmin' }, '>-0.1')`
       )
@@ -570,7 +572,7 @@ export const VIDEO_PARTS: VideoPart[] = [
         `<main class="stage centre"><div class="mark"><i class="halo"></i><img alt="" src="{{logo}}"><i class="dot"></i></div><h1 style="font-size:11vmin">${f.text('name')}</h1>${f.text('text') ? `<p>${f.text('text')}</p>` : ''}</main>`,
         `const img = document.querySelector('.mark img');const dot = document.querySelector('.dot');
         if (img.getAttribute('src')) dot.remove(); else img.remove();
-        tl.from('.mark', { scale: 0, rotation: -24, duration: m.move * 1.3, ease: 'back.out' }, 0)
+        tl.from('.mark', { scale: .4, rotation: -24, duration: m.move * 1.3, ease: 'back.out' }, 0)
           .fromTo('.halo', { scale: .6, opacity: .9 }, { scale: 1.5, opacity: 0, duration: .8, ease: 'power2.out' }, .15)
           .from('h1', { opacity: 0, y: '3vmin', ease: 'expo.out' }, .3)
           .from('p', { opacity: 0, y: '2vmin' }, .45)`
@@ -606,7 +608,8 @@ export const VIDEO_PARTS: VideoPart[] = [
         .where{font-size:4.2vmin;font-weight:600;letter-spacing:.04em;color:#fff}`,
         `<main class="stage centre"><h1 id="t" style="font-size:11vmin">${f.text('title')}</h1><div class="go"><i></i><span>${f.text('button')}</span></div>${f.text('where') ? `<div class="where">${f.text('where')}</div>` : ''}</main>`,
         `const words = scene.split('#t');
-        tl.from(words, { opacity: 0, y: '4vmin', ease: 'expo.out', stagger: Math.max(.07, m.stagger) }, 0)
+        tl.from(words[0], { y: '4vmin', ease: 'expo.out' }, 0)
+          .from(words.slice(1), { opacity: 0, y: '4vmin', ease: 'expo.out', stagger: Math.max(.07, m.stagger) }, Math.max(.07, m.stagger))
           .from('.go', { opacity: 0, scale: .7, ease: 'back.out' }, .45)
           .fromTo('.go i', { scale: 1, opacity: .9 }, { scale: 1.35, opacity: 0, duration: .7, ease: 'power2.out' }, .85)
           .from('.where', { opacity: 0, y: '2vmin' }, .75)`

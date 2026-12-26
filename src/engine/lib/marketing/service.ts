@@ -60,6 +60,7 @@ import {
   checkVideo,
   mixVoice,
   renderVideo,
+  type VideoAssets,
   sceneLook,
   timeline,
   type RenderDeps,
@@ -69,6 +70,7 @@ import {
 } from './video'
 import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
 import { checkScenePage, describeCheck, type SceneCheck } from './scene-check'
+import { reviewVideo, type VideoReview } from './video-review'
 import {
   createScenePreview,
   fixId,
@@ -138,6 +140,16 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /**
+   * Look at a whole video before it is made (decisions §112.6): its beats, its
+   * cuts, its phone size and what to fix. Free: nothing is encoded, no model
+   * is called, and no natural voice is paid for.
+   */
+  review(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<VideoReview>
   /**
    * Check one designed scene (decisions §111.5): drawn at several moments in
    * the boxed browser, with what is wrong and the frames to look at. `load`
@@ -295,13 +307,18 @@ export function createMarketing(deps: {
   async function speak(
     text: string,
     voice: string = LAPTOP_VOICE,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    /** Never pay: a natural voice is used only where it has already read this line. */
+    free = false
   ): Promise<{ samples: Float32Array; voice: string }> {
     const choice = voiceOf(voice)
     if (choice && deps.cloudVoice) {
       const key = lineKey(text, choice.id)
       const known = spoken.get(key)
       if (known) return { samples: known, voice: choice.id }
+    }
+    if (choice && deps.cloudVoice && !free) {
+      const key = lineKey(text, choice.id)
       try {
         const read = await deps.cloudVoice.read(text, choice, signal)
         const samples = resample(read.samples, read.rate, AUDIO_RATE)
@@ -400,6 +417,72 @@ export function createMarketing(deps: {
     return `data:${type};base64,${bytes.toString('base64')}`
   }
 
+  /** Everything a video needs before a frame is drawn: its pictures, its voice and when each scene is. */
+  async function prepare(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    options: { signal?: AbortSignal; free?: boolean } = {}
+  ): Promise<{
+    assets: VideoAssets
+    voices: (Float32Array | null)[]
+    readBy: string[]
+    reader: string
+  }> {
+    const images = new Map<string, string>()
+    const clips = new Map<string, string>()
+    let clipBytes = 0
+    for (const scene of spec.scenes) {
+      if (scene.kind === 'image' && !images.has(scene.image))
+        images.set(scene.image, await dataUrl(scene.image, load))
+      if (scene.kind === 'page')
+        for (const path of scene.images)
+          if (!images.has(path)) images.set(path, await dataUrl(path, load))
+      if (scene.kind === 'clip' && !clips.has(scene.video)) {
+        const bytes = await load(scene.video)
+        clipBytes += bytes.length
+        if (bytes.length > MAX_CLIP_BYTES || clipBytes > MAX_CLIPS_BYTES)
+          throw new MarketingError(
+            `"${scene.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
+          )
+        const type = /\.webm$/i.test(scene.video) ? 'video/webm' : 'video/mp4'
+        clips.set(scene.video, `data:${type};base64,${bytes.toString('base64')}`)
+      }
+    }
+    // A logo that can't be read is left out; a scene's own picture must be there.
+    const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
+
+    const voices: (Float32Array | null)[] = spec.scenes.map(() => null)
+    const readBy: string[] = spec.scenes.map(() => LAPTOP_VOICE)
+    const reader = voiceId(spec.look)
+    if (spec.voiceover && spec.scenes.some((s) => s.say)) {
+      for (const [i, scene] of spec.scenes.entries()) {
+        if (!scene.say) continue
+        if (options.signal?.aborted) throw new MarketingError('The video was stopped.')
+        // A review on a laptop with no voice still runs: the scene keeps the length it was given.
+        const read = options.free
+          ? await speak(scene.say, reader, options.signal, true).catch(() => null)
+          : await speak(scene.say, reader, options.signal)
+        if (!read) continue
+        voices[i] = read.samples
+        readBy[i] = read.voice
+      }
+    }
+    const timed = timeline(
+      spec,
+      voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
+      spec.scenes.map((scene, i) =>
+        voices[i] ? (spokenWords.get(lineKey(scene.say, readBy[i])) ?? null) : null
+      )
+    )
+    const voiced = voices.some(Boolean)
+    return {
+      assets: { images, clips, logo, voice: voiced ? mixVoice(timed, voices) : null, timed },
+      voices,
+      readBy,
+      reader
+    }
+  }
+
   const preview = createScenePreview({ launch: deps.launch })
   const now = deps.now ?? Date.now
   const readScripts = (): VideoScript[] =>
@@ -443,61 +526,26 @@ export function createMarketing(deps: {
       capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
 
     async video(spec, load, options = {}) {
-      const images = new Map<string, string>()
-      const clips = new Map<string, string>()
-      let clipBytes = 0
-      for (const scene of spec.scenes) {
-        if (scene.kind === 'image' && !images.has(scene.image))
-          images.set(scene.image, await dataUrl(scene.image, load))
-        if (scene.kind === 'page')
-          for (const path of scene.images)
-            if (!images.has(path)) images.set(path, await dataUrl(path, load))
-        if (scene.kind === 'clip' && !clips.has(scene.video)) {
-          const bytes = await load(scene.video)
-          clipBytes += bytes.length
-          if (bytes.length > MAX_CLIP_BYTES || clipBytes > MAX_CLIPS_BYTES)
-            throw new MarketingError(
-              `"${scene.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
-            )
-          const type = /\.webm$/i.test(scene.video) ? 'video/webm' : 'video/mp4'
-          clips.set(scene.video, `data:${type};base64,${bytes.toString('base64')}`)
-        }
-      }
-      // A logo that can't be read is left out; a scene's own picture must be there.
-      const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
-
-      const voices: (Float32Array | null)[] = spec.scenes.map(() => null)
-      const readBy: string[] = spec.scenes.map(() => LAPTOP_VOICE)
-      const reader = voiceId(spec.look)
-      if (spec.voiceover && spec.scenes.some((s) => s.say)) {
-        for (const [i, scene] of spec.scenes.entries()) {
-          if (!scene.say) continue
-          if (options.signal?.aborted) throw new MarketingError('The video was stopped.')
-          const read = await speak(scene.say, reader, options.signal)
-          voices[i] = read.samples
-          readBy[i] = read.voice
-        }
-      }
-      const timed = timeline(
-        spec,
-        voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
-        spec.scenes.map((scene, i) =>
-          voices[i] ? (spokenWords.get(lineKey(scene.say, readBy[i])) ?? null) : null
-        )
-      )
+      const { assets, voices, readBy, reader } = await prepare(spec, load, options)
       const voiced = voices.filter(Boolean).length
-      const video = await renderVideo(
-        spec,
-        { images, clips, logo, voice: voiced ? mixVoice(timed, voices) : null, timed },
-        { signal: options.signal, launch: deps.launch }
-      )
+      const video = await renderVideo(spec, assets, {
+        signal: options.signal,
+        launch: deps.launch
+      })
       const readers = [...new Set(readBy.filter((_, i) => voices[i]))]
       return {
         ...video,
         voiced,
         voice: readers.map(voiceLabel).join(' and '),
-        voiceNote: voiced && reader !== LAPTOP_VOICE && readers.includes(LAPTOP_VOICE) ? voiceNote : ''
+        voiceNote:
+          voiced && reader !== LAPTOP_VOICE && readers.includes(LAPTOP_VOICE) ? voiceNote : ''
       }
+    },
+
+    async review(spec, load, options = {}) {
+      // Free: a line the natural voice hasn't read yet is timed with the laptop's voice.
+      const { assets } = await prepare(spec, load, { ...options, free: true })
+      return reviewVideo(spec, assets, { signal: options.signal, launch: deps.launch })
     },
 
     async checkScene(input, load, options = {}) {

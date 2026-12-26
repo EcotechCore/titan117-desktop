@@ -1295,6 +1295,9 @@ export function createPermissionLayer(deps: {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
           },
+          reviewVideo(spec, load) {
+            return market().review(spec, load, { signal: ctx.signal })
+          },
           checkScene(input, load) {
             return market().checkScene(input, load, { signal: ctx.signal })
           },

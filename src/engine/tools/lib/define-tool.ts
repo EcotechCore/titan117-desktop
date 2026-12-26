@@ -161,6 +161,11 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** The whole video looked at before it is made: beats, cuts, phone size, findings (decisions §112.6). */
+  reviewVideo(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video-review').VideoReview>
   /** A designed scene drawn at several moments, with what is wrong with it (decisions §111.5). */
   checkScene(
     input: unknown,

@@ -1208,6 +1208,29 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async video_review() {
+    const scenes = [{ kind: 'title', heading: 'Fresh bread, every morning' }]
+    const none = await bench({ noServices: true }).run({ name: 'video_review', input: { scenes } })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only looks: nobody is asked. A video that isn't one never starts a browser.
+    for (const input of [
+      { scenes: [] },
+      { scenes, format: 'cinema' },
+      { scenes: [{ kind: 'page', html: '<img src="https://example.com/a.png">' }] },
+      { scenes: [{ part: 'headline-slam', fill: {} }] }
+    ])
+      expect((await b.run({ name: 'video_review', input })).status).toBe('refused')
+    // A picture outside the allowed folders is never read.
+    const outside = await b.run({
+      name: 'video_review',
+      input: { scenes: [{ kind: 'image', image: join(b.outside, 'shot.png') }] }
+    })
+    expect(outside.status).not.toBe('done')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async video_fix_propose() {
     const scene = { kind: 'title', heading: 'Fresh bread, every morning' }
     const none = await bench({ noServices: true }).run({

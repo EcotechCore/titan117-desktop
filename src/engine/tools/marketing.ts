@@ -37,6 +37,7 @@ import {
   type VideoFormat
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
+import { describeReview } from '../lib/marketing/video-review'
 import {
   PART_IDS,
   VIDEO_PARTS,
@@ -763,7 +764,10 @@ export const promoVideo = defineTool<VideoInput>({
       look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
       transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
-      voice: { type: 'string', description: 'Who reads it (default: the brand kit’s, else the look’s)' }
+      voice: {
+        type: 'string',
+        description: 'Who reads it (default: the brand kit’s, else the look’s)'
+      }
     },
     required: ['title', 'scenes']
   },
@@ -965,6 +969,88 @@ export const videoParts = defineTool<{ find?: string; part?: string }>({
     }
   }
 })
+
+export const videoReview = defineTool<VideoInput>({
+  name: 'video_review',
+  description: [
+    'Look at a whole promo video before it is made, the way a director does (free: drawn on this laptop, no AI model, no natural voice paid for). Give it what promo_video will get: "scenes", "format" (one shape), "look", "voiceover", "captions", "transition".',
+    'It answers with three pictures: every scene’s beats (start, middle, end), the four frames around every cut, and the video at the size of a phone; and with what it measured, most serious first: an empty first frame, a blank stretch, more than 3 seconds with nothing new, two scenes that look the same, captions drawn over a scene’s own words, the spoken sentence written on screen, a scene that outstays its line, a slow pace.',
+    'Fix everything under "Must fix", weigh the rest, and then judge the pictures yourself: does each cut carry the eye from one scene to the next, can every word be read at phone size, would a stranger know what is offered after three seconds? Review again after the fixes; then promo_video.'
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      scenes: { type: 'array', description: 'The scenes, as for promo_video' },
+      format: {
+        type: 'string',
+        description: `The shape to review (${FORMAT_LIST}; default: the first of "formats", else landscape)`
+      },
+      formats: {
+        type: 'array',
+        description: 'The shapes the video is made in; the first is reviewed'
+      },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
+      voiceover: { type: 'boolean', description: 'As for promo_video' },
+      captions: { type: 'boolean', description: 'As for promo_video' },
+      caption_style: { type: 'string', description: 'As for promo_video' },
+      transition: { type: 'string', description: 'As for promo_video' },
+      voice: { type: 'string', description: 'As for promo_video' }
+    },
+    required: ['scenes']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: () => 'Review a promo video before it is made',
+  assess(input) {
+    // A video that isn't one is sent back before a browser starts.
+    try {
+      const spec = checkVideo(reviewSpec(input))
+      return {
+        risk: 'read',
+        summary: `Review a promo video of ${spec.scenes.length} scene(s) before it is made`
+      }
+    } catch (error) {
+      return { risk: 'read', summary: 'Review a promo video', refuse: (error as Error).message }
+    }
+  },
+  async run(input, ctx) {
+    const spec = ctx.marketing.checkVideo(reviewSpec(input))
+    const review = await ctx.marketing.reviewVideo(spec, (path) =>
+      ctx.files.readBytes(path, 20_000_000)
+    )
+    const must = review.findings.filter((f) => f.rank === 'must').length
+    return {
+      output: [
+        describeReview(review),
+        review.sheets.length
+          ? `The pictures, in order: ${review.sheets.map((s) => (s.name === 'beats' ? 'each scene’s start, middle and end' : s.name === 'cuts' ? 'the four frames around each cut' : 'each scene at the size of a phone')).join('; ')}.`
+          : ''
+      ]
+        .filter(Boolean)
+        .join('\n'),
+      summary: `Reviewed the video: ${must ? `${must} to fix` : review.findings.length ? `${review.findings.length} to weigh` : 'nothing found'}`,
+      pictures: review.sheets.length
+        ? review.sheets.map((sheet) => ({
+            mime: 'image/jpeg',
+            width: sheet.width,
+            height: sheet.height,
+            data: sheet.jpeg
+          }))
+        : undefined
+    }
+  }
+})
+
+/** What a review is given, as the one video it looks at. */
+function reviewSpec(input: VideoInput & { format?: unknown }): Record<string, unknown> {
+  const format = String(
+    input.format ??
+      (Array.isArray(input.formats) && input.formats.length ? input.formats[0] : 'landscape')
+  )
+  const { formats: _formats, ...rest } = withLook(input) as Record<string, unknown>
+  void _formats
+  return { ...rest, title: (rest.title as string) || 'Review', format }
+}
 
 export const videoCheck = defineTool<SceneCheckInput>({
   name: 'video_check',
@@ -1342,6 +1428,7 @@ export const marketingTools = [
   promoVideo,
   videoParts,
   videoCheck,
+  videoReview,
   videoFixPropose,
   postResults,
   campaignReportTool,

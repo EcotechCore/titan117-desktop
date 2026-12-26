@@ -7,6 +7,8 @@ import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
 import { VIDEO_PARTS, fillPart } from '../../src/engine/lib/marketing/video-parts'
+import { describeReview, reviewVideo } from '../../src/engine/lib/marketing/video-review'
+import type { VideoAssets } from '../../src/engine/lib/marketing/video'
 
 import { openDb } from '../../src/engine/lib/db'
 import { capturePart, launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
@@ -800,6 +802,74 @@ describe('designed scenes, live', () => {
     } finally {
       await browser.close()
     }
+  })
+
+  it('reviews a whole video: beats, cuts, phone size, and what to fix (decisions §112.6)', async () => {
+    const good = checkVideo({
+      title: 'Reviewed',
+      format: 'landscape',
+      look: LOOK,
+      captions: false,
+      scenes: [
+        { part: 'headline-slam', fill: { title: 'Your AI team, on your laptop', hit: 'laptop' } },
+        {
+          part: 'ui-window',
+          fill: {
+            title: 'Your team',
+            rows: [
+              'Researcher · reading 12 sources',
+              'Writer · drafting the post',
+              'Designer · making the cover'
+            ],
+            focus: '2'
+          },
+          seconds: 3.5
+        },
+        { part: 'count-up', fill: { value: '9', label: 'specialists, one memory' }, seconds: 2.5 },
+        {
+          part: 'cta-close',
+          fill: { title: 'Get your team today', button: 'Start free', where: 'titan117.com' }
+        }
+      ]
+    })
+    const assets = (spec: ReturnType<typeof checkVideo>): VideoAssets => ({
+      images: new Map<string, string>(),
+      logo: '',
+      voice: null,
+      timed: timeline(
+        spec,
+        spec.scenes.map(() => null)
+      )
+    })
+    const started = Date.now()
+    const review = await reviewVideo(good, assets(good))
+    console.log(`review: ${Date.now() - started} ms\n${describeReview(review)}`)
+    for (const sheet of review.sheets)
+      writeFileSync(join(OUT, `review-${sheet.name}.jpg`), sheet.jpeg)
+    expect(review.sheets.map((s) => s.name)).toEqual(['beats', 'cuts', 'phone'])
+    expect(review.findings.filter((f) => f.rank === 'must')).toEqual([])
+    expect(review.ok).toBe(true)
+    expect(review.scenes).toBe(4)
+
+    // A video with the faults a director sends back: it opens empty, then nothing happens.
+    const EMPTY_THEN_STILL = `<style>h1{position:absolute;left:9vw;top:40vh;font-size:10vmin;margin:0;animation:in .2s 1.2s both}@keyframes in{from{opacity:0}to{opacity:1}}</style><h1>Nothing else happens here</h1>`
+    const bad = checkVideo({
+      title: 'Faults',
+      format: 'landscape',
+      look: LOOK,
+      captions: false,
+      scenes: [
+        { kind: 'page', html: EMPTY_THEN_STILL, seconds: 6 },
+        { kind: 'page', html: EMPTY_THEN_STILL.replace('1.2s', '0s'), seconds: 3 }
+      ]
+    })
+    const faults = await reviewVideo(bad, assets(bad))
+    console.log(describeReview(faults))
+    const codes = faults.findings.map((f) => f.code)
+    expect(codes).toContain('first_frame_empty')
+    expect(codes).toContain('dead_stretch')
+    expect(codes).toContain('same_twice')
+    expect(faults.ok).toBe(false)
   })
 
   it('puts a designed scene in a video between two layouts', async () => {
