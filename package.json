@@ -59,7 +59,7 @@
     "docx": "^9.16.2",
     "electron-updater": "6.8.11",
     "exceljs": "^4.4.0",
-    "fflate": "0.8.3",
+    "fflate": "0.8.4",
     "imapflow": "2.12.2",
     "linkedom": "^0.18.15",
     "lucide": "1.94.0",
