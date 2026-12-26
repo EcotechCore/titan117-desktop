@@ -64,7 +64,7 @@
     "linkedom": "^0.18.15",
     "lucide": "1.94.0",
     "mammoth": "^1.13.0",
-    "marked": "^18.4.0",
+    "marked": "^18.4.4",
     "node-ical": "0.27.7",
     "node-llama-cpp": "3.22.4",
     "pdfjs-dist": "^6.5.438",
