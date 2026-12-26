@@ -24,6 +24,7 @@
     "bench:computer": "node scripts/bench-computer.mjs",
     "bench:computer:live": "vitest run -c vitest.live.config.mts test/live/computer-bench.live.ts",
     "bench:code:live": "vitest run -c vitest.live.config.mts test/live/code-bench.live.ts",
+    "bench:video": "vitest run -c vitest.live.config.mts test/live/video-bench.live.ts",
     "build:unpack": "pnpm build && pnpm build:helper && electron-builder --dir",
     "build:win": "pnpm build && pnpm build:helper && electron-builder --win",
     "build:mac": "electron-vite build && electron-builder --mac",

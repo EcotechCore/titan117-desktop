@@ -1171,8 +1171,8 @@ export async function videoPainter(
       (sub ? sub.lines.length * sub.size * 1.22 + 1.2 * u : 0) +
       5 * u
     const shade = ctx.createLinearGradient(0, 0, 0, height + 6 * u)
-    shade.addColorStop(0, 'rgba(8,10,14,0.86)')
-    shade.addColorStop(0.7, 'rgba(8,10,14,0.6)')
+    shade.addColorStop(0, 'rgba(8,10,14,0.94)')
+    shade.addColorStop(0.72, 'rgba(8,10,14,0.86)')
     shade.addColorStop(1, 'rgba(8,10,14,0)')
     ctx.save()
     ctx.globalAlpha *= ease(t / 0.5)

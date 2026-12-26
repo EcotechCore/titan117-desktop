@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: the video benchmark's harness and its free dry run (decisions §111, batch 6)
+
+- **Four jobs** in `test/bench/video/runs.ts`: the baseline's presentation, fixing one scene of it, a pricing video that moves to each plan, a bakery's promo. Each has named checks on the files, the saved video, the tools called and what was asked.
+- **The harness** is `test/live/video-bench.live.ts` (`pnpm bench:video`). Without `TITAN_BENCH_VIDEO=1` a scripted agent does the jobs, so no model is called. With it, a real model runs, with a stop for the whole benchmark ($2) and for one run ($0.50, 40 steps, 12 minutes).
+- **Dry run:** 4 of 4 runs passed, in real Edge with the Windows voice; report in `test/live/results/video-bench-dry-2026-12-26.md`.
+- **Found by the dry run:** the app ships with the questions off, so the script's approval is not asked there; the benchmark switches them on. On the owner's checklist.
+- **Also:** the heading band over a full-frame picture is darker, and a batch 5 version of the test presentation is in `test/bench/video/batch-5-2026-12-25/video/`.
+- **Not done:** no real model has run. The dry run proves the harness, not the Video maker.
+- **Next:** the paid run, once the owner says yes with a model and a limit.
+
 ### 25 Dec 2026 · Phase 14: page parts, pictures that fill and move, transitions (decisions §111, batch 5)
 
 - **A part of a page:** the new `page_capture` tool saves a picture of the section a heading or a selector names, at twice the size, or the whole page with where each heading is (`capturePart` and `findPart` in `brand.ts`). It asks first, goes through the task's network policy and writes only in the allowed folders.

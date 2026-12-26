@@ -3285,6 +3285,15 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 - **Not in batch 5:** two scenes on screen at once (a true cross-fade or push; each scene leaves, then the next arrives); a transition chosen for one scene only; placing a stop by dragging on the picture (the editor has sliders, and the first stop takes the part marked on the preview); a designed scene (`kind: page`) keeps its own way in and out for Fade and Cut.
 - **Checks:** `test/video-camera.test.ts`, `page_capture` in `test/tool-denials.test.ts`, and in `pnpm eval:video-scenes` (19 now) a long page served from the laptop: its pricing section was captured by its heading and by a selector, a part that isn't there was answered with the page's sections, the camera was on the top at the start and on the pricing when it arrived, and the wipe covered the frame between two scenes.
 
+**Batch 6, the harness as built (26 Dec 2026, titan117-desktop; no paid run yet):**
+
+- **Four jobs for the Video maker** (`test/bench/video/runs.ts`), from two small sites served on the laptop: the baseline's brief (a presentation of Titan117, landscape and portrait); fixing one scene of it; a pricing video that must capture the pricing part and move to each plan; a small bakery's promo video.
+- **Judged by what is left behind, not by what the model says:** the MP4 files and their length, the saved video, the tools called in order and what was asked. Each run has 7 to 12 named checks: the script before the video, the video built from the approved script, exactly one approval for the video, designed scenes checked before the final video, every scene with a line, a fix that changes only its scene and leaves the saved video alone. A result broken on purpose must fail the checks.
+- **The nine areas of the baseline are still scored by eye:** five still frames of every video are kept beside it. The voice needs the owner's ear.
+- **The dry run is free:** `pnpm bench:video` runs the same harness with a scripted agent in place of the model, in the real browser and with the laptop's voice. It proves the harness and the checks, not the Video maker.
+- **A paid run** is the same command with `TITAN_BENCH_VIDEO=1`. No new run starts once the limit is spent (default $2); the engine stops one run at $0.50, 40 model steps or 12 minutes.
+- **The benchmark runs with the questions switched on.** The app ships with them off (§93), and then the script's approval is not asked at all.
+
 **Later, each a decision of its own:** a more natural voice (a service, so guardrails §11b first), music (tracks we may use, §87.9), posting and scheduling for the user (§62 has us never post), analytics of posts, reading competitors' reels, and a presenter (our own 2D avatars could do it).
 
 **To be confirmed:**
