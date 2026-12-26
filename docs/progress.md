@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: a 13-second presentation video made in the app with Claude Fable 5.2 at High effort, $2.48
+
+On the owner's ask: the same request as the 15-second one, with the best model and effort, to see how near HyperFrames it gets. Files in `test/bench/video/demo-fable-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it).
+
+- **What it made:** four designed scenes, 12.8 s, no screenshot scene: the headline lands word by word, "10 agents" with the ten real names snapping in as tiles, the Starter price counting up to €15, a closing call. Read by the natural voice (Liam), its first real call. 22 steps, 4 min 57 s.
+- **It used what was built today:** the parts, `video_check` (three rounds, fixing what it found) and `video_review` (one thing to fix, then nothing).
+- **Faults I see in the frames:** the ending shows `localhost:3100` (it said so itself); the captions repeat the words on screen in scenes 1 and 4; the first scene holds a still headline for about two seconds; the button says "Download" from a capture that was cut off.
+- **Not a clean test:** the message went into the earlier chat, not a new one, so the model had the first attempt and my follow-up in front of it. I did not hear the sound, so the voice's speed is still unverified by ear.
+- **Also seen:** one web read failed with "Too many redirects" and the app showed its error banner; the video was not affected. A task's limit had to be raised from 75 to 600 credits in Settings for this model.
+
 ### 26 Dec 2026 · Phase 14: ready parts, a timeline of our own, a review and matched cuts (decisions §112, batches 4 to 7)
 
 On the owner's "do everything in one branch… create something better". All on `claude/d111-video-bench`, one commit a batch, nothing pushed.
