@@ -2,7 +2,7 @@
 // in the laptop's real Edge or Chrome on the fixed clock, checked, and put in
 // a video beside the fixed layouts. Run with `pnpm eval:video-scenes`. No
 // model and no network are used; what is made is kept in results/video.
-import { mkdirSync, writeFileSync } from 'fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
@@ -137,6 +137,75 @@ describe('designed scenes, live', () => {
     const result = await check(FROM_T)
     expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
     writeFileSync(join(OUT, 'scene-sheet-from-t.jpg'), result.sheet!.jpeg)
+  })
+
+  describe('pictures of the app in a scene', () => {
+    // A real capture of the desktop app, 1920 wide, as an agent is handed one.
+    const capture = `data:image/png;base64,${readFileSync(
+      join(__dirname, '..', 'bench', 'video', 'demo-2026-12-26', '17-editor.png')
+    ).toString('base64')}`
+    const run = (html: string, format: VideoFormat = 'landscape'): Promise<SceneCheck> => {
+      const size = VIDEO_FORMATS[format]
+      return checkScenePage(
+        { html, seconds: 4, images: [capture] },
+        { width: size.width, height: size.height, look: sceneLook(LOOK, '') }
+      )
+    }
+    const codes = (result: SceneCheck): string[] => result.findings.map((f) => f.code)
+    const move = '<style>@keyframes in{from{transform:translateY(3vh)}to{transform:none}}</style>'
+
+    it('finds a label half behind the picture and a capture too small to read', async () => {
+      // The scene a model made on 26 Dec: a small window with its label running under it.
+      const result = await run(`${move}
+        <div style="position:absolute;left:4vw;top:46vh;font:800 5vmin var(--font);letter-spacing:.1em;animation:in .5s both">VIDEO EDITOR</div>
+        <img alt="The video editor" src="{{image:0}}" style="position:absolute;left:21vw;top:14vh;width:58vw;box-shadow:0 2vh 6vh #0008">`)
+      console.log(result.findings.map((f) => `${f.code}: ${f.message}`))
+      expect(result.ok).toBe(false)
+      expect(codes(result)).toContain('text_covered')
+      expect(codes(result)).toContain('picture_too_small')
+      const covered = result.findings.find((f) => f.code === 'text_covered')!
+      expect(covered.message).toMatch(/VIDEO EDITOR/)
+      expect(covered.message).toMatch(/behind img/)
+      writeFileSync(join(OUT, 'scene-sheet-app-small.jpg'), result.sheet!.jpeg)
+    })
+
+    for (const format of ['landscape', 'portrait', 'square'] as VideoFormat[])
+      it(`passes a capture cropped to one part at its own size, in ${format}`, async () => {
+        const result = await run(
+          `${move}
+          <div style="position:absolute;inset:16vh 6vw 8vh;overflow:hidden;border-radius:2vmin;animation:in .5s both">
+            <img alt="The video editor" src="{{image:0}}" style="position:absolute;left:0;top:0;width:1920px;max-width:none">
+          </div>
+          <div style="position:absolute;left:6vw;top:5vh;font:800 5vmin var(--font)">Fix one scene</div>`,
+          format
+        )
+        console.log(
+          format,
+          result.findings.map((f) => `${f.code}: ${f.message}`)
+        )
+        expect(codes(result)).not.toContain('picture_too_small')
+        expect(codes(result)).not.toContain('text_covered')
+      })
+
+    it('passes a capture that starts whole and zooms in to one part', async () => {
+      const result = await run(`
+        <style>@keyframes zoom{from{transform:scale(.5)}to{transform:scale(1)}}</style>
+        <div style="position:absolute;inset:0;overflow:hidden">
+          <img alt="The video editor" src="{{image:0}}" style="position:absolute;left:0;top:0;width:1920px;max-width:none;transform-origin:30% 40%;animation:zoom 1s both cubic-bezier(.2,.8,.2,1)">
+        </div>`)
+      console.log(result.findings.map((f) => `${f.code}: ${f.message}`))
+      expect(codes(result)).not.toContain('picture_too_small')
+    })
+
+    it('does not call a see-through layer or a backdrop a cover', async () => {
+      const result = await run(`${move}
+        <img data-decor alt="" src="{{image:0}}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.25">
+        <h1 style="position:absolute;left:8vw;top:36vh;font:800 9vmin var(--font);margin:0;animation:in .5s both">Your AI team</h1>
+        <div style="position:absolute;inset:0;background:linear-gradient(transparent,rgba(0,0,0,.35));pointer-events:none"></div>`)
+      console.log(result.findings.map((f) => `${f.code}: ${f.message}`))
+      expect(codes(result)).not.toContain('text_covered')
+      expect(codes(result)).not.toContain('picture_too_small')
+    })
   })
 
   for (const [name, { html, finds }] of Object.entries(BAD))

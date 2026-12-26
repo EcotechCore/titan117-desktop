@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: the scene check finds text under a picture and screen captures too small to read
+
+The two gaps the Luna video showed, closed in the check every designed scene must pass (decisions §112.6). No model was called.
+
+- **`text_covered` (must fix):** text that a picture or a filled box is drawn on top of, a quarter of it or more, with the name of what hides it. The scene's page says what is topmost at three points along each line of text (`collectText` in `scene-host.ts`); see-through layers, gradients and anything marked `data-decor` do not count.
+- **`picture_too_small` (must fix):** a screen capture drawn under 70% of its own size, with the height its letters come to. A capture is told from a photo by being mostly flat colour; it is judged at its biggest once things have arrived, so one that zooms in passes. New `pictures()` on the stage and `pictureFindings` in `scene-check.ts`.
+- **Said up front:** the rules for a designed scene (in `promo_video` and `video_check`) now tell agents to crop a capture to the part that matters or zoom in to it, and never to put text under a picture.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,278 pass (3 new); `pnpm eval:video-scenes` 41 of 41 in the real browser (6 new, on a real screenshot of the app: the scene Luna made is refused for both reasons; a cropped capture passes in all three shapes; a zoom passes; a faint backdrop under a gradient passes).
+- **Not covered:** a picture set as a CSS background; the fixed layouts drawn on the canvas. No model has met the new findings yet, so whether one fixes its scene well when told is not known.
+
 ### 26 Dec 2026 · Phase 14: a 13-second video with the real app in it, made in the app with GPT-6 Luna at High effort, $0.039
 
 On the owner's ask ("stop here and switch to Luna"): a new chat, a free hand, four real screenshots of the desktop app in the work folder. Files in `test/bench/video/demo-luna-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it). No Astra run was made: the key's limit still read $40.

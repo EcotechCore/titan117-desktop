@@ -12,7 +12,13 @@
 import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
-import { openStage, type SceneLook, type StageScene, type TextBox } from './scene-host'
+import {
+  openStage,
+  type PictureBox,
+  type SceneLook,
+  type StageScene,
+  type TextBox
+} from './scene-host'
 import { FPS } from '../../../shared/video'
 
 export interface SceneFinding {
@@ -25,6 +31,8 @@ export interface SceneFinding {
     | 'text_cut_off'
     | 'text_off_frame'
     | 'text_overlap'
+    | 'text_covered'
+    | 'picture_too_small'
     | 'low_contrast'
     | 'small_text'
     | 'too_brief'
@@ -51,6 +59,8 @@ export interface Sample {
   /** A moment in the middle of the scene, where things should have arrived. */
   held: boolean
   boxes: TextBox[]
+  /** The pictures shown at that moment; left out by callers that only look at text. */
+  pictures?: PictureBox[]
 }
 
 export interface Frame {
@@ -61,6 +71,14 @@ export interface Frame {
 const VISIBLE = 0.3
 /** Text under 28 px at 1080p is too small to read on a phone. */
 const SMALL = 28 / 1080
+/** A quarter of a text's width under something is enough to lose a word. */
+const COVERED = 0.25
+/** A screen capture drawn under this share of its own size can't be read. */
+const PICTURE_SCALE = 0.7
+/** Mostly flat colour: a screen capture, not a photo. */
+const CAPTURE_FLAT = 0.7
+/** Letters in an app or a web page are about this high, in the capture's own pixels. */
+const CAPTURE_LETTERS = 14
 const quote = (text: string): string => `“${text.length > 60 ? `${text.slice(0, 57)}…` : text}”`
 const secs = (t: number): string => `${t.toFixed(1)} s`
 
@@ -123,6 +141,13 @@ export function layoutFindings(samples: Sample[], frame: Frame): SceneFinding[] 
           message: `${quote(box.text)} (${box.tag}) is cut off by the box it sits in.`,
           fix: 'Give its box more room, or make the text shorter or smaller.'
         }))
+      if ((box.covered ?? 0) >= COVERED)
+        gather(found, `covered:${box.id}`, sample.t, () => ({
+          code: 'text_covered',
+          level: 'error',
+          message: `${quote(box.text)} (${box.tag}) is ${(box.covered ?? 0) >= 0.9 ? 'hidden' : 'partly hidden'} behind ${box.under ? `${box.under}, which is drawn on top of it` : 'something drawn on top of it'}.`,
+          fix: 'Move the text clear of it, make that thing smaller, or put the text on top (later in the page, or a higher z-index). Mark a deliberate overlay with data-decor.'
+        }))
       if (box.size > 0 && box.size < short * SMALL)
         gather(found, `small:${box.id}`, sample.t, () => ({
           code: 'small_text',
@@ -147,6 +172,43 @@ export function layoutFindings(samples: Sample[], frame: Frame): SceneFinding[] 
       }
   }
   return [...found.values()]
+}
+
+/**
+ * A screen capture shown so small that nothing in it can be read. Judged at its
+ * biggest among the moments where things have arrived, so a capture that zooms
+ * in is not blamed for where it started.
+ */
+export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[] {
+  const best = new Map<number, { picture: PictureBox; at: number[] }>()
+  for (const sample of samples) {
+    if (!sample.held) continue
+    for (const picture of sample.pictures ?? []) {
+      const [x, y, w, h] = picture.box
+      const inFrame = x + w > 0 && y + h > 0 && x < frame.width && y < frame.height
+      if (picture.decor || picture.opacity <= VISIBLE || !inFrame) continue
+      const entry = best.get(picture.id)
+      if (!entry) best.set(picture.id, { picture, at: [sample.t] })
+      else {
+        entry.at.push(sample.t)
+        if (picture.scale > entry.picture.scale) entry.picture = picture
+      }
+    }
+  }
+  const findings: SceneFinding[] = []
+  for (const { picture, at } of best.values()) {
+    const [nw, nh] = picture.natural
+    if (Math.max(nw, nh) < 900 || picture.flat < CAPTURE_FLAT) continue
+    if (picture.scale >= PICTURE_SCALE) continue
+    findings.push({
+      code: 'picture_too_small',
+      level: 'error',
+      message: `The screen capture ${quote(picture.name)} (${nw} × ${nh}) is drawn at ${Math.round(picture.scale * 100)}% of its size, so what is written in it is about ${Math.round(CAPTURE_LETTERS * picture.scale)} px high and can’t be read.`,
+      fix: `Show less of it, bigger: at ${Math.round(PICTURE_SCALE * 100)}% of its size or more. Crop to the part that matters (a box with overflow:hidden and the picture inside it at its full size, moved into place), or start whole and zoom in to that part and hold there. Mark a picture that is only a backdrop with data-decor.`,
+      at
+    })
+  }
+  return findings
 }
 
 /** How long each piece of text can be read, from moments `step` seconds apart. */
@@ -430,8 +492,9 @@ export async function checkScenePage(
       for (const i of [0, 3, 1, 4, 2]) {
         const moment = moments[i]
         const boxes = await stage.text(0, moment.t)
+        const pictures = moment.held ? await stage.pictures(0, moment.t) : []
         shots[i] = await stage.shot(0, moment.t)
-        samples[i] = { ...moment, boxes }
+        samples[i] = { ...moment, boxes, pictures }
       }
       // Every piece of text, a few times a second, for how long it can be read.
       const step = Math.max(0.2, scene.seconds / 40)
@@ -511,6 +574,7 @@ export async function checkScenePage(
         })
       findings.push(
         ...layoutFindings(samples, frame),
+        ...pictureFindings(samples, frame),
         ...contrastFindings(samples, looked.behind, frame),
         ...readingFindings(track, step, frame)
       )

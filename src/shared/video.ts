@@ -143,6 +143,10 @@ export interface TextBox {
   opacity: number
   /** Something it sits in cuts part of it off. */
   clipped: boolean
+  /** The share of it (0 to 1) that a picture or a filled box on top of it hides. */
+  covered?: number
+  /** A short name for what hides it, like `img.shot`. */
+  under?: string
   /** The numbers of the text boxes it sits inside. */
   inside: number[]
   /** Marked `data-decor`: decoration, not checked. */
@@ -153,6 +157,26 @@ export interface TextBox {
   was: string
   /** A short name for it, like `h1.title`. */
   tag: string
+}
+
+/** A picture a designed scene shows, as its page measures it. */
+export interface PictureBox {
+  /** The same element keeps its number for as long as the page is open. */
+  id: number
+  /** Its `alt`, or a short name like `img.shot`. */
+  name: string
+  /** Where it is drawn: x, y, width, height in the frame's pixels. */
+  box: [number, number, number, number]
+  /** The picture's own size in pixels. */
+  natural: [number, number]
+  /** Drawn size over own size: 0.5 is half as big as it was taken. */
+  scale: number
+  /** The share of it (0 to 1) that is flat colour, as a screen capture is; -1 when it can't be read. */
+  flat: number
+  /** 0 to 1, with everything it sits in. */
+  opacity: number
+  /** Marked `data-decor`: a backdrop, not checked. */
+  decor: boolean
 }
 
 /** A scene the user pointed at in the editor, and what an agent hands back (decisions §111.6). */

@@ -14,6 +14,7 @@ import {
   contrastFindings,
   describeCheck,
   layoutFindings,
+  pictureFindings,
   readingFindings,
   type Sample
 } from '../src/engine/lib/marketing/scene-check'
@@ -22,6 +23,7 @@ import {
   SCENE_POLICY,
   sceneDocument,
   type SceneInfo,
+  type PictureBox,
   type TextBox
 } from '../src/engine/lib/marketing/scene-host'
 import { checkVideo, pageHtmlProblem, stageScenes } from '../src/engine/lib/marketing/video'
@@ -343,6 +345,75 @@ function box(
   }
 }
 const held = (t: number, boxes: TextBox[]): Sample => ({ t, held: true, boxes })
+
+describe('the check’s reading of what hides text and of small screen captures', () => {
+  const capture = (scale: number, more: Partial<PictureBox> = {}): PictureBox => ({
+    id: 900,
+    name: 'The video editor',
+    box: [400, 200, 1920 * scale, 1200 * scale],
+    natural: [1920, 1200],
+    scale,
+    flat: 0.92,
+    opacity: 1,
+    decor: false,
+    ...more
+  })
+  const shown = (t: number, pictures: PictureBox[], isHeld = true): Sample => ({
+    t,
+    held: isHeld,
+    boxes: [],
+    pictures
+  })
+
+  it('finds text a picture is drawn on top of, and names the picture', () => {
+    const label = box('Video editor', [120, 500, 420, 40], { covered: 0.5, under: 'img.shot' })
+    const clear = box('Start today', [1400, 500, 300, 60], { covered: 0 })
+    const grazed = box('Marketing', [120, 700, 300, 40], { covered: 0.17, under: 'img.shot' })
+    const found = layoutFindings([held(1.5, [label, clear, grazed]), held(2.5, [label])], FRAME)
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'text_covered', level: 'error', at: [1.5, 2.5] })
+    expect(found[0].message).toMatch(/“Video editor” \(h1\) is partly hidden behind img\.shot/)
+    const gone = box('Hidden', [120, 500, 420, 40], { covered: 1 })
+    expect(layoutFindings([held(1.5, [gone])], FRAME)[0].message).toMatch(
+      /is hidden behind something/
+    )
+    // Still arriving, or decoration: not judged.
+    expect(layoutFindings([{ t: 0.1, held: false, boxes: [label] }], FRAME)).toEqual([])
+    expect(layoutFindings([held(1.5, [{ ...label, decor: true }])], FRAME)).toEqual([])
+  })
+
+  it('finds a screen capture drawn too small to read, with the size its letters come to', () => {
+    const found = pictureFindings([shown(1.5, [capture(0.58)]), shown(2.5, [capture(0.58)])], FRAME)
+    expect(found).toHaveLength(1)
+    expect(found[0]).toMatchObject({ code: 'picture_too_small', level: 'error', at: [1.5, 2.5] })
+    expect(found[0].message).toMatch(
+      /“The video editor” \(1920 × 1200\) is drawn at 58% of its size/
+    )
+    expect(found[0].message).toMatch(/about 8 px high/)
+    expect(found[0].fix).toMatch(/70% of its size or more/)
+  })
+
+  it('leaves alone a capture shown big enough, one that zooms in, a photo, a small picture and a backdrop', () => {
+    expect(pictureFindings([shown(1.5, [capture(0.7)])], FRAME)).toEqual([])
+    // Judged at its biggest among the held moments.
+    expect(
+      pictureFindings([shown(1.5, [capture(0.5)]), shown(2.5, [capture(0.95)])], FRAME)
+    ).toEqual([])
+    expect(pictureFindings([shown(1.5, [capture(0.3, { flat: 0.35 })])], FRAME)).toEqual([])
+    expect(pictureFindings([shown(1.5, [capture(0.3, { flat: -1 })])], FRAME)).toEqual([])
+    expect(pictureFindings([shown(1.5, [capture(0.3, { natural: [512, 512] })])], FRAME)).toEqual(
+      []
+    )
+    expect(pictureFindings([shown(1.5, [capture(0.3, { decor: true })])], FRAME)).toEqual([])
+    expect(pictureFindings([shown(1.5, [capture(0.3, { opacity: 0.1 })])], FRAME)).toEqual([])
+    expect(
+      pictureFindings([shown(1.5, [capture(0.3, { box: [4000, 0, 500, 300] })])], FRAME)
+    ).toEqual([])
+    // The start and end of a scene are not judged, and a caller with no pictures is fine.
+    expect(pictureFindings([shown(0.1, [capture(0.3)], false)], FRAME)).toEqual([])
+    expect(pictureFindings([held(1.5, [])], FRAME)).toEqual([])
+  })
+})
 
 describe('the check’s reading of the layout', () => {
   it('finds nothing in a scene that is laid out well', () => {
