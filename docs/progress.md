@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: a 13-second video with the real app in it, made in the app with GPT-6 Luna at High effort, $0.039
+
+On the owner's ask ("stop here and switch to Luna"): a new chat, a free hand, four real screenshots of the desktop app in the work folder. Files in `test/bench/video/demo-luna-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it). No Astra run was made: the key's limit still read $40.
+
+- **What it made:** 12.8 s, four scenes: the headline, the chat with an agent working (full frame), the Marketing screen and the video editor in a window, a closing call beside the editor. Natural voice (Liam), captions. 17 steps, 3 min 20 s.
+- **It used what was built:** `video_script` twice, `video_parts`, `video_check` three times, `video_review` twice.
+- **Faults I see in the frames:** the app pictures in scenes 3 and 4 are too small to read; the labels beside them ("Marketing", "Video editor") are cut off behind the picture, which neither the check nor the review caught; the captions change style in scene 2; the ending shows `localhost:3100`; the pictures do not move in or zoom to the part that matters; the first scene is almost the Fable video's first scene, and the chat shows it searched past tasks first, so it is not an independent start.
+- **For the engine:** two faults to fix in ours, not the model's: text hidden behind a picture is not reported, and a screenshot placed small is not reported as unreadable.
+- **Not verified:** I did not hear the sound.
+
 ### 26 Dec 2026 · Phase 14: the same job on GPT-6.3 Astra in a new chat stopped unfinished at $2.29; no video
 
 On the owner's ask: a new chat, GPT-6.3 Astra at High effort, a free hand, and four real screenshots of the desktop app in the work folder (`app/`) so the video can show the app.
