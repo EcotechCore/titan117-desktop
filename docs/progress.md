@@ -33,6 +33,20 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: ready parts, a timeline of our own, a review and matched cuts (decisions §112, batches 4 to 7)
+
+On the owner's "do everything in one branch… create something better". All on `claude/d111-video-bench`, one commit a batch, nothing pushed.
+
+- **A timeline of our own (`marketing/scene-timeline.ts`, batch 5):** `scene.timeline()` with `to`, `from`, `fromTo`, `set`, labels, `"<"` and `"+="`, `stagger`, the eases by the names models already write and the look's own curve, colours and any CSS value. Worked out from the clock alone, so a moment always draws the same. The common calls answer as `gsap.…` too; nothing of GSAP is used or shipped. Also `scene.onFrame`, `scene.split`, `scene.motion()`.
+- **Thirteen ready parts (`marketing/video-parts.ts`, tool `video_parts`, batch 4):** headline, words that rise, a number that counts, three numbers, a checklist, a product window the camera pushes into, a cursor that clicks, ask and answer, before and after, bars, a quote, the logo, the closing call. A scene is `{"part","fill"}` and the engine writes the page; words that don't fit are sent back with the limit; typed-in words can't become markup or script. All our own code.
+- **The review (`marketing/video-review.ts`, tool `video_review`, batch 6):** the whole video before it is made, free: each scene's beats, four frames around each cut, the phone size, and nine things measured in three ranks. It found a fault in our own parts on its first run (the headline opened on an empty frame), which is fixed: every part now starts on a picture.
+- **Matched cuts (`shared/video.ts`, batch 7):** a sixth scene change, Push (same side, same speed, cut in mid-move; across a wide frame, up a tall one), now the Bold look's own; with Fade a designed scene dips to the ground where it used to jump.
+- **The Video maker's instructions:** parts first (`video_parts` once), its own page when no part fits, then `video_review` on the whole video before `promo_video`.
+- **The dry benchmark** no longer counts a speech call as one of the scripted model's steps (it had failed 0 of 3 since the voice batch, unnoticed until now; 4 of 4 again).
+- **Checked:** typecheck clean; lint 0 errors; `pnpm test` 2,275 pass (38 new: timeline 9, parts 6, review 7, tools 2, and the voice's 10 from batch 3); `pnpm eval:video-scenes` 35 of 35 in the real browser (each part in three shapes, the timeline, the review on a good and a faulty video, Push on a wide and a tall one); dry `pnpm bench:video` 4 of 4. I looked at the frames of the parts, the review's sheets and the cuts.
+- **Not checked:** no real model has used any of this. Whether the Video maker reaches for the parts, reads the review well and makes a better video is unknown until a paid run (owner checklist). The picker's "Hear it" and the natural voice have still not made a real call. The parts were looked at as stills, not watched moving. Push shows a plain strip of the ground at the frame's edge for a fifth of a second.
+- **Not built:** music and sound (batch 8, waits for a source), the zoom through the thing that was clicked (part of batch 7), the measured comparison (batch 9, paid).
+
 ### 26 Dec 2026 · Phase 14: a natural voice reads the video (decisions §112.3, batch 3)
 
 On the owner's "I agree": the user can always choose, there is a default, and the agent picks when nothing is set.

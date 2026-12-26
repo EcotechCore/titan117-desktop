@@ -851,6 +851,24 @@ describe('designed scenes, live', () => {
     expect(review.ok).toBe(true)
     expect(review.scenes).toBe(4)
 
+    // The matched cut (decisions §112.7): around each cut both scenes are in mid-move, the same way.
+    const pushed = checkVideo({ ...good, look: { ...LOOK, transition: 'push' } })
+    const moving = await reviewVideo(pushed, assets(pushed))
+    writeFileSync(
+      join(OUT, 'review-cuts-push.jpg'),
+      moving.sheets.find((s) => s.name === 'cuts')!.jpeg
+    )
+    expect(moving.findings.filter((f) => f.rank === 'must')).toEqual([])
+    const tallSpec = checkVideo({
+      ...good,
+      format: 'portrait',
+      look: { ...LOOK, transition: 'push' }
+    })
+    const tall = await reviewVideo(tallSpec, assets(tallSpec))
+    for (const sheet of tall.sheets)
+      writeFileSync(join(OUT, `review-portrait-${sheet.name}.jpg`), sheet.jpeg)
+    expect(tall.findings.filter((f) => f.rank === 'must')).toEqual([])
+
     // A video with the faults a director sends back: it opens empty, then nothing happens.
     const EMPTY_THEN_STILL = `<style>h1{position:absolute;left:9vw;top:40vh;font-size:10vmin;margin:0;animation:in .2s 1.2s both}@keyframes in{from{opacity:0}to{opacity:1}}</style><h1>Nothing else happens here</h1>`
     const bad = checkVideo({

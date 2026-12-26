@@ -363,14 +363,20 @@ export function focusTimes(
 }
 
 /** How one scene gives way to the next (decisions §111.11); drawn by us on the same canvas. */
-export type TransitionStyle = 'fade' | 'cut' | 'slide' | 'zoom' | 'wipe'
+export type TransitionStyle = 'fade' | 'cut' | 'slide' | 'zoom' | 'wipe' | 'push'
 
 export const TRANSITIONS: Record<TransitionStyle, { label: string; about: string }> = {
   fade: { label: 'Fade', about: 'What a scene shows fades out; the next builds up.' },
   cut: { label: 'Cut', about: 'Straight to the next scene.' },
   slide: { label: 'Slide', about: 'A scene moves off to the left as the next comes in.' },
   zoom: { label: 'Zoom', about: 'A scene comes closer and fades; the next settles in.' },
-  wipe: { label: 'Wipe', about: 'A panel in the brand colour sweeps across between scenes.' }
+  wipe: { label: 'Wipe', about: 'A panel in the brand colour sweeps across between scenes.' },
+  // A matched cut (decisions §112.7): same axis, same direction, same speed, cut in mid-motion.
+  push: {
+    label: 'Push',
+    about:
+      'A scene is thrown off and the next lands from the same side at the same speed, like one fast camera move.'
+  }
 }
 
 export const TRANSITION_LIST = Object.keys(TRANSITIONS) as TransitionStyle[]
@@ -379,7 +385,7 @@ export const TRANSITION_SECONDS = 0.3
 
 const LOOK_TRANSITIONS: Record<LookStyle, TransitionStyle> = {
   clear: 'fade',
-  bold: 'wipe',
+  bold: 'push',
   calm: 'fade',
   lively: 'zoom'
 }
@@ -464,14 +470,70 @@ const ELEVEN = 'elevenlabs/eleven-v4'
  * 26 Dec 2026; the words about each are ElevenLabs' own, to be checked by ear.
  */
 export const VOICES: VoiceChoice[] = [
-  { id: 'brian', name: 'Brian', about: 'deep and steady, American', model: ELEVEN, speaker: 'brian', fits: ['clear'] },
-  { id: 'liam', name: 'Liam', about: 'young and energetic, American', model: ELEVEN, speaker: 'liam', fits: ['bold'] },
-  { id: 'jessica', name: 'Jessica', about: 'bright and upbeat, American', model: ELEVEN, speaker: 'jessica', fits: ['lively'] },
-  { id: 'sarah', name: 'Sarah', about: 'warm and professional, American', model: ELEVEN, speaker: 'sarah', fits: ['calm'] },
-  { id: 'george', name: 'George', about: 'warm, British', model: ELEVEN, speaker: 'george', fits: [] },
-  { id: 'charlie', name: 'Charlie', about: 'relaxed, Australian', model: ELEVEN, speaker: 'charlie', fits: [] },
-  { id: 'alice', name: 'Alice', about: 'clear, British', model: ELEVEN, speaker: 'alice', fits: [] },
-  { id: 'daniel', name: 'Daniel', about: 'formal, British, like a news reader', model: ELEVEN, speaker: 'daniel', fits: [] }
+  {
+    id: 'brian',
+    name: 'Brian',
+    about: 'deep and steady, American',
+    model: ELEVEN,
+    speaker: 'brian',
+    fits: ['clear']
+  },
+  {
+    id: 'liam',
+    name: 'Liam',
+    about: 'young and energetic, American',
+    model: ELEVEN,
+    speaker: 'liam',
+    fits: ['bold']
+  },
+  {
+    id: 'jessica',
+    name: 'Jessica',
+    about: 'bright and upbeat, American',
+    model: ELEVEN,
+    speaker: 'jessica',
+    fits: ['lively']
+  },
+  {
+    id: 'sarah',
+    name: 'Sarah',
+    about: 'warm and professional, American',
+    model: ELEVEN,
+    speaker: 'sarah',
+    fits: ['calm']
+  },
+  {
+    id: 'george',
+    name: 'George',
+    about: 'warm, British',
+    model: ELEVEN,
+    speaker: 'george',
+    fits: []
+  },
+  {
+    id: 'charlie',
+    name: 'Charlie',
+    about: 'relaxed, Australian',
+    model: ELEVEN,
+    speaker: 'charlie',
+    fits: []
+  },
+  {
+    id: 'alice',
+    name: 'Alice',
+    about: 'clear, British',
+    model: ELEVEN,
+    speaker: 'alice',
+    fits: []
+  },
+  {
+    id: 'daniel',
+    name: 'Daniel',
+    about: 'formal, British, like a news reader',
+    model: ELEVEN,
+    speaker: 'daniel',
+    fits: []
+  }
 ]
 export const VOICE_IDS = [LAPTOP_VOICE, ...VOICES.map((v) => v.id)]
 
@@ -1272,15 +1334,23 @@ export async function videoPainter(
     const theme = themeOf(scene, index)
     // How this scene gives way to the next, and takes over from the one before (0 to 1).
     const change = job.transition ?? 'fade'
-    const moves = change === 'slide' || change === 'zoom' || change === 'wipe'
-    const out = last || !moves ? 0 : clamp((t - (scene.seconds - 0.3)) / 0.3)
-    const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / 0.3)
+    const moves = change === 'slide' || change === 'zoom' || change === 'wipe' || change === 'push'
+    // A push is quick: the cut falls in the middle of one move.
+    const span = change === 'push' ? 0.2 : 0.3
+    const out = last || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
+    const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / span)
     if (moves) {
       ctx.fillStyle = c.dark
       ctx.fillRect(0, 0, W, H)
     }
     ctx.save()
     if (change === 'slide') ctx.translate(W * 0.22 * (arriving * arriving - out * out), 0)
+    if (change === 'push') {
+      // Leaving, it speeds up; arriving, it slows down from that same speed, the same way:
+      // across a wide frame, up a tall one (the way a phone is swiped).
+      const far = (tall ? H : W) * 0.6 * (arriving * arriving * arriving - out * out * out)
+      ctx.translate(tall ? 0 : far, tall ? far : 0)
+    }
     if (change === 'zoom') {
       const k = 1 + 0.08 * out * out - 0.06 * arriving * arriving
       ctx.translate(W / 2, H / 2)
@@ -1289,8 +1359,18 @@ export async function videoPainter(
     }
     background(theme, scene.start + t)
     // A designed scene fills the frame itself and decides its own way in and out.
+    // With a fade, a designed scene dips to the ground and the next comes up out of it: never a jump.
     const leaving =
-      last || scene.kind === 'page' || change !== 'fade' ? 1 : clamp((scene.seconds - t) / 0.3)
+      change !== 'fade'
+        ? 1
+        : scene.kind === 'page'
+          ? Math.min(
+              last ? 1 : clamp((scene.seconds - t) / 0.18),
+              index === 0 ? 1 : clamp(t / 0.18)
+            )
+          : last
+            ? 1
+            : clamp((scene.seconds - t) / 0.3)
     ctx.globalAlpha = leaving
     const top = margin + 7 * u
     // Captions get their own band, so they never cover a picture or a point.
