@@ -809,3 +809,17 @@
   grid-column: 3;
   grid-row: 1;
 }
+
+/* Who reads the voiceover (decisions §112.3): the list and "Hear it" on one line. */
+.vt-voice-pick {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.vt-voice-pick select {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

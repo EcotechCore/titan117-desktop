@@ -44,6 +44,7 @@ import { createAgentStore, type AgentStore } from './agents'
 import { createTeamService } from '../team'
 import { createComparer } from '../compare'
 import { createMediaService, type MediaService } from './media'
+import { createCloudVoice } from './marketing/cloud-voice'
 import { createSiteService } from './sites/service'
 import { createMarketing } from './marketing/service'
 import { PROVIDER_HOSTS } from './marketing/mail-providers'
@@ -939,6 +940,15 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
   const marketing = createMarketing({
     db,
     speech,
+    // A natural voice through credits or the user's own key (decisions §112.3).
+    cloudVoice: createCloudVoice({
+      fetch: connectivity.track(
+        engineFetch(options.fetch, () =>
+          account.proxyUrl ? [new URL(account.proxyUrl).origin] : []
+        )
+      ),
+      access: () => cloud()
+    }),
     memory,
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'marketing' }),
@@ -2264,6 +2274,14 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         const out: Awaited<ReturnType<typeof marketing.voice>>[] = []
         for (const text of texts) out.push(await marketing.voice(text).catch(() => null))
         return out
+      },
+      /** One short line in a voice, for the editor's "Hear it": the user's own click. */
+      voiceSample(voice: string) {
+        return marketing.voiceSample(voice)
+      },
+      /** Who would read a video with this look now. */
+      voiceNow(look: unknown) {
+        return marketing.voiceNow((look ?? {}) as { voice?: string })
       },
       /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
       async make(input: unknown, format: string) {

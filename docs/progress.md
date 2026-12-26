@@ -33,6 +33,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: a natural voice reads the video (decisions §112.3, batch 3)
+
+On the owner's "I agree": the user can always choose, there is a default, and the agent picks when nothing is set.
+
+- **The list (`src/shared/video.ts`):** eight ElevenLabs v4 speakers with a few words each, and this laptop's own voice. Every look has a voice of its own (Clear: Brian, Bold: Liam, Lively: Jessica, Calm: Sarah).
+- **The call (`marketing/cloud-voice.ts`):** OpenRouter's speech endpoint through credits or the user's own key, asked for plain sound and the time of each word. The words become the same notes the laptop's voice gives, so captions and camera stops need no other change.
+- **Who reads (`service.ts`):** the video's own voice, else the brand kit's (`videoVoice`), else the look's when the cloud can be asked, else the laptop's. A natural voice that fails (no credits, no internet) falls back to the laptop's and the result says why. Each line is paid for once: the script step's reading is reused when the video is made.
+- **The agent:** `video_script` and `promo_video` take `"voice"`; the approval names the voice and its cost; `brand_save` takes `"video_voice"`.
+- **The editor:** "Read by" with the list and **Hear it** under the Voiceover switch, with who will read and what it costs. Its preview stays on the laptop's free voice, since it re-reads on every change. Seen in the running app with no key (the laptop's voice and the hint).
+- **Credits (web repo):** `POST /api/v1/audio/speech` on the proxy: priced before it runs from the four voices we tried, charged afterwards from OpenRouter's recorded cost, never stored.
+- **Checked:** typecheck and lint clean in both repos; desktop `pnpm test` 2,251 pass (10 new in `test/video-voice.test.ts`); web 34 pass (4 new).
+- **Not checked:** a real call from the engine. The sound is asked as plain PCM, whose sample rate OpenRouter's pages don't state; the code reads it from the answer when given and otherwise takes 24,000. The first real video will show whether that is right (a voice too fast or too slow means it isn't). The proxy route has not run against Convex and OpenRouter.
+
 ### 26 Dec 2026 · Phase 14: four natural voices tried through OpenRouter (decisions §112.3), $0.025
 
 On the owner's yes ("under $1"). One call each, the same 106 characters, with word times.

@@ -437,13 +437,69 @@ export interface VideoLook {
   name: string
   /** A logo inside the allowed folders, or empty. */
   logo: string
+  /** Who reads the voiceover: one of `VOICES`, or the laptop's own voice (decisions §112.3). */
+  voice?: string
+}
+
+/** A natural voice a video can be read in (decisions §112.3). */
+export interface VoiceChoice {
+  id: string
+  name: string
+  /** How it sounds, in a few words. */
+  about: string
+  /** OpenRouter's speech model and its speaker. */
+  model: string
+  speaker: string
+  /** The looks it is the first choice for. */
+  fits: LookStyle[]
+}
+
+/** The laptop's own voice: free, works with no internet, less natural. */
+export const LAPTOP_VOICE = 'laptop'
+/** What a natural voice costs for 1,000 characters read (Eleven v4 through OpenRouter, 26 Dec 2026). */
+export const VOICE_USD_PER_1000 = 0.08
+const ELEVEN = 'elevenlabs/eleven-v4'
+/**
+ * The short list. The owner heard Brian, Sarah, George, Jessica and Charlie on
+ * 26 Dec 2026; the words about each are ElevenLabs' own, to be checked by ear.
+ */
+export const VOICES: VoiceChoice[] = [
+  { id: 'brian', name: 'Brian', about: 'deep and steady, American', model: ELEVEN, speaker: 'brian', fits: ['clear'] },
+  { id: 'liam', name: 'Liam', about: 'young and energetic, American', model: ELEVEN, speaker: 'liam', fits: ['bold'] },
+  { id: 'jessica', name: 'Jessica', about: 'bright and upbeat, American', model: ELEVEN, speaker: 'jessica', fits: ['lively'] },
+  { id: 'sarah', name: 'Sarah', about: 'warm and professional, American', model: ELEVEN, speaker: 'sarah', fits: ['calm'] },
+  { id: 'george', name: 'George', about: 'warm, British', model: ELEVEN, speaker: 'george', fits: [] },
+  { id: 'charlie', name: 'Charlie', about: 'relaxed, Australian', model: ELEVEN, speaker: 'charlie', fits: [] },
+  { id: 'alice', name: 'Alice', about: 'clear, British', model: ELEVEN, speaker: 'alice', fits: [] },
+  { id: 'daniel', name: 'Daniel', about: 'formal, British, like a news reader', model: ELEVEN, speaker: 'daniel', fits: [] }
+]
+export const VOICE_IDS = [LAPTOP_VOICE, ...VOICES.map((v) => v.id)]
+
+export function voiceOf(id: unknown): VoiceChoice | null {
+  return VOICES.find((v) => v.id === id) ?? null
+}
+
+/** The natural voice a look gets when nobody chose one. */
+export function voiceFor(style: LookStyle | undefined): string {
+  return (VOICES.find((v) => v.fits.includes(style ?? 'clear')) ?? VOICES[0]).id
+}
+
+/** A voice's name as the user reads it. */
+export function voiceLabel(id: string | undefined): string {
+  const voice = voiceOf(id)
+  return voice ? `${voice.name} (${voice.about})` : 'this laptop’s voice'
+}
+
+/** What reading `characters` in a natural voice costs, in dollars. */
+export function voiceCost(characters: number): number {
+  return Math.round(characters * VOICE_USD_PER_1000) / 1000
 }
 
 export interface VideoSpec {
   title: string
   format: VideoFormat
   scenes: Scene[]
-  /** Read each scene's "say" aloud with the system voice. */
+  /** Read each scene's "say" aloud, in the look's voice. */
   voiceover: boolean
   /** Show what is said as captions (most people watch without sound). */
   captions: boolean

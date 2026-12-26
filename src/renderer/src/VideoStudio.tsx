@@ -12,6 +12,7 @@ import {
   FPS,
   CAPTION_STYLES,
   CAPTION_STYLE_LIST,
+  LAPTOP_VOICE,
   LOOK_STYLES,
   MAX_FOCUS,
   MAX_SCENES,
@@ -19,12 +20,15 @@ import {
   TRANSITION_LIST,
   VIDEO_FORMATS,
   VIDEO_STYLES,
+  VOICES,
   buildJob,
   captionStyleOf,
   styleOf,
   transitionOf,
   timeScenes,
   videoPainter,
+  voiceCost,
+  voiceOf,
   type FocusStop,
   type Scene,
   type TextBox,
@@ -205,6 +209,10 @@ export function VideoStudio({
   const [voices, setVoices] = useState<Record<string, Voice>>({})
   const [assets, setAssets] = useState<Assets>({})
   const [busy, setBusy] = useState<string | null>(null)
+  // Who will read the video when it is made (decisions §112.3), and the voice being heard.
+  const [reader, setReader] = useState<{ voice: string; natural: boolean } | null>(null)
+  const [hearing, setHearing] = useState<string | null>(null)
+  const [voiceSaid, setVoiceSaid] = useState('')
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
   const [menu, setMenu] = useState<'versions' | 'add' | null>(null)
   // Fix this scene (decisions §111.6): what the user points at, and what comes back.
@@ -313,6 +321,51 @@ export function VideoStudio({
       if (project && next !== project.scenes) change({ ...project, scenes: next }, tag)
     },
     [project, change]
+  )
+
+  // ------------------------------------------------------------ who reads it
+  const lookVoice = project?.look.voice
+  const lookStyle = project?.look.style
+  useEffect(() => {
+    if (!client || !project?.voiceover) return
+    let stale = false
+    client
+      .send<{ voice: string; natural: boolean }>('POST', '/v1/marketing/video-voice-now', {
+        look: { voice: lookVoice, style: lookStyle }
+      })
+      .then((now) => !stale && setReader(now))
+      .catch(() => !stale && setReader(null))
+    return () => {
+      stale = true
+    }
+  }, [client, project?.voiceover, lookVoice, lookStyle])
+
+  /** One short line in the voice that will read the video: the user's own click. */
+  const hear = useCallback(
+    (voice: string): void => {
+      if (!client || hearing) return
+      setHearing(voice)
+      setVoiceSaid('')
+      client
+        .send<{ pcm: string; voice: string; note: string }>(
+          'POST',
+          '/v1/marketing/video-voice-sample',
+          { voice }
+        )
+        .then((sample) => {
+          const buffer = voiceBuffer(sample.pcm)
+          if (buffer) {
+            const source = audio().createBufferSource()
+            source.buffer = buffer
+            source.connect(audio().destination)
+            source.start()
+          }
+          setVoiceSaid(sample.note)
+        })
+        .catch((error: Error) => setVoiceSaid(error.message))
+        .finally(() => setHearing(null))
+    },
+    [client, hearing]
   )
 
   // ------------------------------------------------------------ voices and pictures
@@ -1626,9 +1679,53 @@ export function VideoStudio({
                   onChange={(e) => change({ ...project, voiceover: e.target.checked })}
                 />
                 <span>
-                  Voiceover <span className="faint">read by this laptop’s own voice</span>
+                  Voiceover <span className="faint">each scene’s words, read aloud</span>
                 </span>
               </label>
+              {project.voiceover && (
+                <div className="vt-field">
+                  <span>Read by</span>
+                  <div className="vt-voice-pick">
+                    <select
+                      aria-label="Who reads the voiceover"
+                      value={project.look.voice ?? ''}
+                      onChange={(e) => {
+                        const { voice: _was, ...look } = project.look
+                        void _was
+                        change({
+                          ...project,
+                          look: e.target.value ? { ...look, voice: e.target.value } : look
+                        })
+                      }}
+                    >
+                      <option value="">The look’s own voice</option>
+                      {VOICES.map((v) => (
+                        <option key={v.id} value={v.id}>
+                          {v.name} · {v.about}
+                        </option>
+                      ))}
+                      <option value={LAPTOP_VOICE}>This laptop’s voice · free</option>
+                    </select>
+                    <button
+                      className="btn"
+                      disabled={!reader || hearing !== null}
+                      onClick={() => reader && hear(reader.voice)}
+                    >
+                      {hearing ? 'Reading…' : 'Hear it'}
+                    </button>
+                  </div>
+                  <span className="vt-hint">
+                    {!reader
+                      ? ''
+                      : reader.voice === LAPTOP_VOICE
+                        ? project.look.voice === LAPTOP_VOICE || reader.natural
+                          ? 'This laptop’s voice reads it: free, and less natural.'
+                          : 'This laptop’s voice reads it. A natural voice needs credits or your own OpenRouter key.'
+                        : `${voiceOf(reader.voice)?.name ?? 'A natural voice'} reads it when the video is made: about $${Math.max(0.01, voiceCost(texts.join(' ').length)).toFixed(2)} from your credits or your own key. The preview here uses this laptop’s voice, so lengths can differ a little.`}
+                  </span>
+                  {voiceSaid && <p className="vt-warn">{voiceSaid}</p>}
+                </div>
+              )}
               <label className="vt-check">
                 <input
                   type="checkbox"

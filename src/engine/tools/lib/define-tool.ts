@@ -186,6 +186,8 @@ export interface MarketingAccess {
   ): Promise<import('../../lib/marketing/script').VideoScript>
   /** A video was built from an approved script. */
   scriptBuilt(id: string): void
+  /** Who reads a script approved in this chat, when it names a voice (decisions §112.3). */
+  scriptVoice(id: string): string | undefined
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }

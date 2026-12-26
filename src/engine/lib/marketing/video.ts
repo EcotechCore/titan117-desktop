@@ -38,6 +38,7 @@ import {
   cleanEdits,
   CAPTION_STYLE_LIST,
   TRANSITION_LIST,
+  VOICE_IDS,
   cleanFocus,
   lookColours,
   styleOf,
@@ -237,7 +238,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       accent: colour(look.accent, brand.accent, '#1f2937'),
       font: line(look.font ?? brand.font, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
       name: line(look.name ?? brand.name, 60),
-      logo: LOGO_FILE.test(logo) ? logo : ''
+      logo: LOGO_FILE.test(logo) ? logo : '',
+      // Only when chosen: otherwise the voice follows the look (decisions §112.3).
+      ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
+        ? { voice: String(look.voice ?? brand.voice) }
+        : {})
     }
   }
   const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)

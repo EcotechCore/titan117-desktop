@@ -10,7 +10,14 @@
  */
 import { wordTimes } from './captions'
 import type { SpeechMark } from '../speech'
-import type { WordTime } from '../../../shared/video'
+import {
+  LAPTOP_VOICE,
+  voiceFor,
+  voiceLabel,
+  voiceOf,
+  type LookStyle,
+  type WordTime
+} from '../../../shared/video'
 import {
   cleanScript,
   overLimit,
@@ -24,6 +31,7 @@ import { basename, extname } from 'node:path'
 import { getMeta, setMeta, type Db } from '../db'
 import type { MemoryStore } from '../../memory'
 import { readWav, resample } from '../speech'
+import type { CloudVoice } from './cloud-voice'
 import {
   MarketingError,
   cleanMarketingBrand,
@@ -87,9 +95,16 @@ const IMAGE_TYPES: Record<string, string> = {
   '.svg': 'image/svg+xml'
 }
 
+/** What a voice says when the user asks to hear it. */
+export const VOICE_SAMPLE = 'This is how your video will sound. Short, clear, and ready to post.'
+
 export interface MadeVideo extends RenderedVideo {
   /** How many scenes were read aloud. */
   voiced: number
+  /** Who read them, as the user reads it; empty for a silent video. */
+  voice: string
+  /** Why the chosen voice wasn't used, when it wasn't; else empty. */
+  voiceNote: string
 }
 
 export interface MarketingService {
@@ -177,6 +192,13 @@ export interface MarketingService {
    * laptop has no voice. Kept in memory, so the same words aren't read twice.
    */
   voice(text: string): Promise<{ seconds: number; pcm: string; words: WordTime[] } | null>
+  /**
+   * One short line read by a voice, for the editor's "Hear it" (the user's own click; a natural
+   * voice costs a fraction of a cent, once: it is kept in memory). `voice` is who really read it.
+   */
+  voiceSample(voice: string): Promise<{ seconds: number; pcm: string; voice: string; note: string }>
+  /** Who would read a video with this look now, and whether a natural voice can be asked for. */
+  voiceNow(look: { voice?: string; style?: LookStyle }): { voice: string; natural: boolean }
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -216,6 +238,8 @@ export function createMarketing(deps: {
     /** With when each word starts, where the voice says so (decisions §111.8). */
     synthesizeTimed?(text: string): Promise<{ wav: Buffer; marks: SpeechMark[] }>
   } | null
+  /** A natural voice from the cloud (decisions §112.3); without it the laptop's voice reads. */
+  cloudVoice?: CloudVoice | null
   /** Shared memory: the kit is kept there too, so every agent knows the company (15.1). */
   memory?: MemoryStore
   /** Why nothing may run now (the app is locked), or null. */
@@ -244,9 +268,56 @@ export function createMarketing(deps: {
   const spoken = new Map<string, Float32Array>()
   /** When each word of a line read lately is said, for captions that follow the voice. */
   const spokenWords = new Map<string, WordTime[]>()
-  async function speak(text: string): Promise<Float32Array> {
-    const known = spoken.get(text)
-    if (known) return known
+  /** The line as it is kept: by who reads it and its words. */
+  const lineKey = (text: string, voice: string): string => `${voice}\n${text}`
+  /** Notes for the user about the voice: why a natural one wasn't used last time. */
+  let voiceNote = ''
+  /**
+   * Who reads a video: the voice it names, else the brand's, else the look's
+   * natural voice when the cloud can be asked, else the laptop's.
+   */
+  function voiceId(look: { voice?: string; style?: LookStyle } | undefined): string {
+    const asked = look?.voice || getBrand()?.videoVoice || ''
+    if (asked === LAPTOP_VOICE) return LAPTOP_VOICE
+    if (!deps.cloudVoice?.ready()) return LAPTOP_VOICE
+    return voiceOf(asked)?.id ?? voiceFor(look?.style)
+  }
+  function keep(key: string, text: string, samples: Float32Array, marks: SpeechMark[]): void {
+    spoken.set(key, samples)
+    spokenWords.set(key, wordTimes(text.trim(), samples, AUDIO_RATE, marks).words)
+    if (spoken.size > 160) {
+      const oldest = spoken.keys().next().value!
+      spoken.delete(oldest)
+      spokenWords.delete(oldest)
+    }
+  }
+  /** The line read aloud, and who read it (the laptop's voice when the natural one can't). */
+  async function speak(
+    text: string,
+    voice: string = LAPTOP_VOICE,
+    signal?: AbortSignal
+  ): Promise<{ samples: Float32Array; voice: string }> {
+    const choice = voiceOf(voice)
+    if (choice && deps.cloudVoice) {
+      const key = lineKey(text, choice.id)
+      const known = spoken.get(key)
+      if (known) return { samples: known, voice: choice.id }
+      try {
+        const read = await deps.cloudVoice.read(text, choice, signal)
+        const samples = resample(read.samples, read.rate, AUDIO_RATE)
+        keep(key, text, samples, read.marks)
+        voiceNote = ''
+        return { samples, voice: choice.id }
+      } catch (error) {
+        if (signal?.aborted) throw error
+        // The video is still made: the laptop's voice reads, and the user is told why.
+        voiceNote = `${choice.name}’s voice couldn’t be used (${(error as Error).message.replace(/\.$/, '')}), so this laptop’s voice read it.`
+        deps.onError?.(error, { where: 'cloud voice' })
+      }
+    }
+    const key = lineKey(text, LAPTOP_VOICE)
+    const known = spoken.get(key)
+    if (known) return { samples: known, voice: LAPTOP_VOICE }
     const speech = deps.speech
     if (!speech) throw new MarketingError('There is no voice on this laptop for a voiceover.')
     const read = speech.synthesizeTimed
@@ -254,14 +325,8 @@ export function createMarketing(deps: {
       : { wav: await speech.synthesize(text), marks: [] }
     const wav = readWav(read.wav)
     const samples = resample(wav.samples, wav.rate, AUDIO_RATE)
-    spoken.set(text, samples)
-    spokenWords.set(text, wordTimes(text.trim(), samples, AUDIO_RATE, read.marks).words)
-    if (spoken.size > 80) {
-      const oldest = spoken.keys().next().value!
-      spoken.delete(oldest)
-      spokenWords.delete(oldest)
-    }
-    return samples
+    keep(key, text, samples, read.marks)
+    return { samples, voice: LAPTOP_VOICE }
   }
   /** The brand kit as a video's look. */
   function brandLook(): Partial<VideoLook> {
@@ -273,7 +338,8 @@ export function createMarketing(deps: {
           accent: brand.accent,
           font: brand.headingFont,
           name: brand.name,
-          logo: brand.logo
+          logo: brand.logo,
+          ...(brand.videoVoice ? { voice: brand.videoVoice } : {})
         }
       : {}
   }
@@ -401,17 +467,23 @@ export function createMarketing(deps: {
       const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
 
       const voices: (Float32Array | null)[] = spec.scenes.map(() => null)
+      const readBy: string[] = spec.scenes.map(() => LAPTOP_VOICE)
+      const reader = voiceId(spec.look)
       if (spec.voiceover && spec.scenes.some((s) => s.say)) {
         for (const [i, scene] of spec.scenes.entries()) {
           if (!scene.say) continue
           if (options.signal?.aborted) throw new MarketingError('The video was stopped.')
-          voices[i] = await speak(scene.say)
+          const read = await speak(scene.say, reader, options.signal)
+          voices[i] = read.samples
+          readBy[i] = read.voice
         }
       }
       const timed = timeline(
         spec,
         voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
-        spec.scenes.map((scene, i) => (voices[i] ? (spokenWords.get(scene.say) ?? null) : null))
+        spec.scenes.map((scene, i) =>
+          voices[i] ? (spokenWords.get(lineKey(scene.say, readBy[i])) ?? null) : null
+        )
       )
       const voiced = voices.filter(Boolean).length
       const video = await renderVideo(
@@ -419,7 +491,13 @@ export function createMarketing(deps: {
         { images, clips, logo, voice: voiced ? mixVoice(timed, voices) : null, timed },
         { signal: options.signal, launch: deps.launch }
       )
-      return { ...video, voiced }
+      const readers = [...new Set(readBy.filter((_, i) => voices[i]))]
+      return {
+        ...video,
+        voiced,
+        voice: readers.map(voiceLabel).join(' and '),
+        voiceNote: voiced && reader !== LAPTOP_VOICE && readers.includes(LAPTOP_VOICE) ? voiceNote : ''
+      }
     },
 
     async checkScene(input, load, options = {}) {
@@ -484,14 +562,15 @@ export function createMarketing(deps: {
       async approve(input, task, folder) {
         const draft = cleanScript(input, getBrand()?.videoLook)
         // The voice step: each line is read once, so every scene is as long as its words.
-        let measured = draft.voiceover && !!deps.speech
+        const reader = voiceId({ voice: draft.voice, style: draft.style })
+        let measured = draft.voiceover && (!!deps.speech || reader !== LAPTOP_VOICE)
         const seconds: number[] = []
         const spoken: number[] = []
         for (const line of draft.lines) {
           let took: number | null = null
           if (measured)
             try {
-              took = (await speak(line.say)).length / AUDIO_RATE
+              took = (await speak(line.say, reader)).samples.length / AUDIO_RATE
             } catch {
               // A voice that fails once is not asked again; the words are counted instead.
               measured = false
@@ -507,6 +586,7 @@ export function createMarketing(deps: {
         if (over) throw new MarketingError(over)
         const script: VideoScript = {
           ...draft,
+          voice: reader,
           id: scriptId(),
           task,
           folder,
@@ -657,17 +737,37 @@ export function createMarketing(deps: {
     videos,
     checkProject: (input) => checkProject(input, brandLook()),
 
+    async voiceSample(voice) {
+      const read = await speak(VOICE_SAMPLE, voiceOf(voice)?.id ?? LAPTOP_VOICE)
+      const out = Buffer.alloc(read.samples.length * 2)
+      for (let i = 0; i < read.samples.length; i++)
+        out.writeInt16LE(
+          Math.max(-32768, Math.min(32767, Math.round(read.samples[i] * 32767))),
+          i * 2
+        )
+      return {
+        seconds: read.samples.length / AUDIO_RATE,
+        pcm: out.toString('base64'),
+        voice: read.voice,
+        note: read.voice === voice ? '' : voiceNote
+      }
+    },
+    voiceNow(look) {
+      return { voice: voiceId(look), natural: !!deps.cloudVoice?.ready() }
+    },
+
     async voice(text) {
       const clean = text.replace(/\s+/g, ' ').trim().slice(0, 600)
       if (!clean || !deps.speech) return null
-      const samples = await speak(clean)
+      // The editor asks on every change, so it is the laptop's free voice here; the natural one reads when the video is made.
+      const { samples } = await speak(clean)
       const out = Buffer.alloc(samples.length * 2)
       for (let i = 0; i < samples.length; i++)
         out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
       return {
         seconds: samples.length / AUDIO_RATE,
         pcm: out.toString('base64'),
-        words: spokenWords.get(clean) ?? []
+        words: spokenWords.get(lineKey(clean, LAPTOP_VOICE)) ?? []
       }
     },
 

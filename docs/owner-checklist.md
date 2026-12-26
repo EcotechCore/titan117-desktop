@@ -484,7 +484,8 @@ Nothing here blocks other phases. Merged into `main` (24 Nov 2026); run the desk
 - [ ] **Confirm the plan to go past HyperFrames (decisions §112, 26 Dec 2026):** nine batches; the first two are built (their method in the Video maker's instructions; a length you give is kept). Say if the order is wrong.
 - [x] **Say yes to a paid voice test (decisions §112.3):** done 26 Dec 2026, $0.025.
 - [ ] **Listen to the fourteen voices and pick one (decisions §112.3):** desktop repo, `test/bench/video/voices-2026-12-26/` (fourteen MP3 files, the same lines; $0.088 in all). Inworld's and Microsoft's give no word times, so captions would be timed by estimate with them. Say which, or name another voice to try.
-- [ ] **Decide the natural voice's default (decisions §112.3):** on for paid plans or opt-in, and which voice, after you hear them.
+- [ ] **Confirm the voice rules (decisions §112.3, built 26 Dec 2026):** the natural voice is the default whenever credits or your own key can pay for it (about a cent a short video, named in the script's approval), with the laptop's voice otherwise; each look has its own voice; the brand kit can keep one.
+- [ ] **Allow one real video with the natural voice (decisions §112.3):** the first real call from the engine, about $0.03 with Haiku. It also shows whether the sound's speed is right.
 - [ ] **Decide on GSAP (decisions §112.5):** the plan keeps it out, because its licence isn't open source, and gives scenes a timeline of our own with the same names. Say if you'd rather have a lawyer read its licence.
 - [ ] **Decide where music comes from (decisions §112.8):** tracks with a licence we can ship, the user's own file, or a paid generator.
 - [ ] **Decide the Video maker's default model (decisions §112.9):** a stronger model is about twenty times Haiku's price; the benchmark can compare them once you allow the run.

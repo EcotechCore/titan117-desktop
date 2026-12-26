@@ -12,7 +12,7 @@
  */
 import type { Browser, BrowserContext } from 'playwright-core'
 
-import { styleOf, type LookStyle } from '../../../shared/video'
+import { VOICE_IDS, styleOf, type LookStyle } from '../../../shared/video'
 import { cleanBrand, type BrandKit } from '../apps/starters'
 import { findBrowserChannel } from '../browser'
 import { PermissionError } from '../folders'
@@ -42,6 +42,8 @@ export interface MarketingBrand extends BrandKit {
   headingFont: string
   /** Which of the four video looks the brand keeps (decisions §111.9). */
   videoLook: LookStyle
+  /** Who reads the brand's videos: one of the video voices, or empty for the look's own (decisions §112.3). */
+  videoVoice: string
   updatedAt: number
 }
 
@@ -87,6 +89,7 @@ export function cleanMarketingBrand(input: unknown, now = Date.now()): Marketing
     // A font's name only: letters, numbers, spaces and dashes, so it is safe in a stylesheet.
     headingFont: line(value.headingFont, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
     videoLook: styleOf(value.videoLook),
+    videoVoice: VOICE_IDS.includes(String(value.videoVoice)) ? String(value.videoVoice) : '',
     updatedAt: typeof value.updatedAt === 'number' ? value.updatedAt : now
   }
 }

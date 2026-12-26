@@ -45,7 +45,9 @@ import {
   VIDEO_STYLES,
   type CaptionStyle,
   type TransitionStyle,
-  type LookStyle
+  type LookStyle,
+  VOICES,
+  VOICE_IDS
 } from '../../shared/video'
 import { cleanScript, describeScript, scriptBrief, scriptMismatch } from '../lib/marketing/script'
 import { PermissionError } from '../lib/folders'
@@ -222,6 +224,7 @@ interface BrandInput {
   accent?: string
   heading_font?: string
   video_look?: string
+  video_voice?: string
   logo?: string
 }
 
@@ -249,6 +252,10 @@ export const brandSave = defineTool<BrandInput>({
         type: 'string',
         description: `The look its videos keep: ${LOOK_STYLES.join(', ')}`
       },
+      video_voice: {
+        type: 'string',
+        description: `Who reads its videos: ${VOICE_IDS.join(', ')}`
+      },
       logo: { type: 'string', description: 'The logo file, inside the allowed folders' }
     },
     required: []
@@ -266,6 +273,7 @@ export const brandSave = defineTool<BrandInput>({
       input.accent ? `second colour ${input.accent}` : '',
       input.heading_font ? `font ${String(input.heading_font).slice(0, 40)}` : '',
       input.video_look ? `video look ${String(input.video_look).slice(0, 20)}` : '',
+      input.video_voice ? `video voice ${String(input.video_voice).slice(0, 20)}` : '',
       input.logo ? `logo ${String(input.logo).slice(0, 80)}` : '',
       input.description ? 'what the company does' : '',
       input.audience ? 'its audience' : '',
@@ -284,6 +292,11 @@ export const brandSave = defineTool<BrandInput>({
     if (input.products !== undefined) patch.products = input.products
     if (input.heading_font !== undefined) patch.headingFont = input.heading_font
     if (input.video_look !== undefined) patch.videoLook = input.video_look
+    if (input.video_voice !== undefined) {
+      if (!VOICE_IDS.includes(String(input.video_voice)))
+        throw new PermissionError(`"video_voice" is one of: ${VOICE_IDS.join(', ')}.`)
+      patch.videoVoice = input.video_voice
+    }
     for (const key of ['primary', 'accent'] as const)
       if (input[key] !== undefined) {
         if (!/^#[0-9a-fA-F]{6}$/.test(String(input[key])))
@@ -534,10 +547,10 @@ export const calendarExport = defineTool<{ month?: string; folder?: string }>({
 })
 
 /** A video's "look" by name becomes the look's style; the colours stay the brand kit's. */
-function withLook<T extends { look?: unknown; caption_style?: unknown; transition?: unknown }>(
-  input: T
-): Omit<T, 'look' | 'caption_style' | 'transition'> & { look?: object } {
-  const { look, caption_style: captions, transition, ...rest } = input
+function withLook<
+  T extends { look?: unknown; caption_style?: unknown; transition?: unknown; voice?: unknown }
+>(input: T): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice'> & { look?: object } {
+  const { look, caption_style: captions, transition, voice, ...rest } = input
   const chosen: Record<string, unknown> =
     typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
       ? { style: look }
@@ -546,6 +559,7 @@ function withLook<T extends { look?: unknown; caption_style?: unknown; transitio
         : {}
   if (CAPTION_STYLE_LIST.includes(captions as CaptionStyle)) chosen.captions = captions
   if (TRANSITION_LIST.includes(transition as TransitionStyle)) chosen.transition = transition
+  if (VOICE_IDS.includes(String(voice))) chosen.voice = voice
   return Object.keys(chosen).length ? { ...rest, look: chosen } : rest
 }
 
@@ -561,7 +575,12 @@ interface VideoInput {
   look?: string
   caption_style?: string
   transition?: string
+  /** Who reads the voiceover. */
+  voice?: string
 }
+
+/** The voices as an agent reads them. */
+const VOICE_LIST = `${VOICES.map((v) => `"${v.id}" (${v.about})`).join(', ')}, or "laptop" (this laptop’s own voice: free, less natural)`
 
 const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
   .map((f) => `"${f}" (${VIDEO_FORMATS[f].label})`)
@@ -655,6 +674,7 @@ interface ScriptInput {
   formats?: unknown[]
   look?: string
   voiceover?: boolean
+  voice?: string
   seconds?: number
   folder?: string
 }
@@ -664,7 +684,7 @@ export const videoScript = defineTool<ScriptInput>({
   description: [
     'Show the user the script of a promo video and ask for their go-ahead: the one approval a video needs. Call it once the idea is clear and before writing any scene.',
     '"idea": the video in one line (who it is for and the one thing it says). "lines": one a scene, in order, each {"say": what is said aloud and shown as captions, one or two short sentences, "shows": what the scene shows while it is said, in a few words (a screenshot by its path, three points, a number counting up…)}. The first line is the hook: the benefit in the customer’s words. The last is one call to action.',
-    `"formats": where it will be posted, one or more of ${FORMAT_LIST}. "look": ${LOOK_LIST}; leave it out to use the brand kit's. "voiceover" is on unless false. "seconds": the longest the whole video may be, whenever the user gave a length ("15 seconds", "under a minute"): a script that would run longer is sent back with how much to cut, before the user is asked and again once the voice has read it.`,
+    `"formats": where it will be posted, one or more of ${FORMAT_LIST}. "look": ${LOOK_LIST}; leave it out to use the brand kit's. "voiceover" is on unless false. "voice": who reads it, chosen to fit the video (an energetic voice for a launch, a calm one for a service): ${VOICE_LIST}; leave it out to keep the brand kit’s voice, and say in a line which you chose when you choose. A natural voice costs about a cent for a short video, from the user’s credits or their own key, and the approval says so. "seconds": the longest the whole video may be, whenever the user gave a length ("15 seconds", "under a minute"): a script that would run longer is sent back with how much to cut, before the user is asked and again once the voice has read it.`,
     'When the user approves, you get each line’s length (measured with this laptop’s voice) and the look’s rules, and promo_video then builds that script without asking again. Use only what the site and the user said: never invent numbers, customers or quotes.'
   ].join(' '),
   params: {
@@ -676,6 +696,7 @@ export const videoScript = defineTool<ScriptInput>({
       formats: { type: 'array', description: 'The shapes to make (default ["landscape"])' },
       look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
       voiceover: { type: 'boolean', description: 'Read each line aloud (default true)' },
+      voice: { type: 'string', description: 'Who reads it: one of the voices in the description' },
       seconds: { type: 'number', description: 'The longest the video may be, if the user said' },
       folder: { type: 'string', description: 'Where the video will be saved (default videos)' }
     },
@@ -713,7 +734,7 @@ export const promoVideo = defineTool<VideoInput>({
     `Make a promo video as an MP4 file, drawn on this laptop for free (no AI video model): up to ${MAX_SCENES} scenes and ${MAX_SECONDS} seconds, in the brand kit's colours, font and logo.`,
     'Scenes, in order: {"kind":"title","heading","text"}, {"kind":"points","heading","points":[up to 5 short lines]}, {"kind":"image","image":"a PNG, JPEG or WebP in the allowed folders (a screenshot from brand_from_site, or a picture)","heading","text","frame":"browser" | "phone" | "none","fill": true to fill the whole frame with the picture (best for a part captured with page_capture),"focus":[up to 4 places the camera moves to, each {"x","y": the middle of what to show, 0 to 1 across and down the picture,"zoom": 1 to 4,"when": a word of "say" (the camera arrives as it is said) or "at": seconds}]}, {"kind":"clip","video":"an MP4 or WebM in the allowed folders (a clip from video_create, or the user’s own footage)","from": seconds into the clip,"heading","text"} (it fills the frame; its own sound isn’t used), {"kind":"quote","text","by"}, {"kind":"outro","heading":"the call to action","text","url"}.',
     `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first; a designed scene that doesn’t pass is refused here. ${PAGE_RULES}`,
-    'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud by the system voice when "voiceover" is true, also shown as captions. A scene lasts as long as its voice needs.',
+    'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud when "voiceover" is true (by "voice": the approved script’s, else the brand kit’s), also shown as captions. A scene lasts as long as its voice needs.',
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and each scene’s "say" is the script’s line, in order. "look": one of the four looks for this video (default: the brand kit’s).',
@@ -731,7 +752,8 @@ export const promoVideo = defineTool<VideoInput>({
       script: { type: 'string', description: 'The approved script’s id, like script_3fa9c1d2e4' },
       look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
-      transition: { type: 'string', description: 'How scenes change (default: the look’s)' }
+      transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
+      voice: { type: 'string', description: 'Who reads it (default: the brand kit’s, else the look’s)' }
     },
     required: ['title', 'scenes']
   },
@@ -790,7 +812,11 @@ export const promoVideo = defineTool<VideoInput>({
     ].slice(0, 3)
     const folder = folderOf(input.folder, 'videos')
     // Every format is checked before the first is drawn.
-    const specs = formats.map((format) => ctx.marketing.checkVideo({ ...withLook(input), format }))
+    // Built from a script: read by the voice the user approved with it.
+    const approved =
+      input.script !== undefined ? ctx.marketing.scriptVoice(String(input.script)) : undefined
+    const asked = { ...input, voice: input.voice ?? approved }
+    const specs = formats.map((format) => ctx.marketing.checkVideo({ ...withLook(asked), format }))
     // A designed scene must pass its check in every shape it is made in (decisions §111.5).
     const failed: string[] = []
     for (const spec of specs)
@@ -815,11 +841,11 @@ export const promoVideo = defineTool<VideoInput>({
       const path = `${folder}/${slug(spec.title, 'promo')}-${spec.format}.mp4`
       await ctx.files.writeBytes(path, video.mp4)
       made.push(
-        `${path} (${video.width}×${video.height}, ${Math.round(video.seconds)} s, ${(video.mp4.length / 1_000_000).toFixed(1)} MB${video.sound ? `, voiceover on ${video.voiced} scene(s)` : ', no sound'})`
+        `${path} (${video.width}×${video.height}, ${Math.round(video.seconds)} s, ${(video.mp4.length / 1_000_000).toFixed(1)} MB${video.sound ? `, voiceover on ${video.voiced} scene(s) by ${video.voice}${video.voiceNote ? `. ${video.voiceNote}` : ''}` : ', no sound'})`
       )
     }
     // Its scenes are kept too, so the user can change it in the timeline editor.
-    const saved = ctx.marketing.saveVideo({ ...withLook(input), formats, folder })
+    const saved = ctx.marketing.saveVideo({ ...withLook(asked), formats, folder })
     if (input.script !== undefined) ctx.marketing.scriptBuilt(String(input.script))
     return {
       output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
