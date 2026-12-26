@@ -12,6 +12,7 @@ import {
   SCRIPT_HOURS,
   cleanScript,
   describeScript,
+  overLimit,
   pruneScripts,
   sayingSeconds,
   scriptBrief,
@@ -113,6 +114,46 @@ describe('the script', () => {
   it('counts how long a line takes when there is no voice to measure it', () => {
     expect(sayingSeconds('Download Titan117 today.')).toBeCloseTo(1.6, 1)
     expect(sayingSeconds(Array(26).fill('word').join(' '))).toBeCloseTo(10.4, 1)
+  })
+})
+
+describe('a length the user gave (decisions §112.2)', () => {
+  const short = [
+    { say: 'Your AI team.', shows: 'the headline lands word by word' },
+    { say: 'On your own laptop.', shows: 'a laptop card switches on' },
+    { say: 'Local is free.', shows: 'the price counts down to 0' }
+  ]
+
+  it('is kept with the script and shown to the user', () => {
+    const script = cleanScript({ ...SCRIPT, lines: short, seconds: 15 })
+    expect(script.limit).toBe(15)
+    expect(describeScript(script, 'videos')).toContain('(at most 15)')
+    expect(cleanScript(SCRIPT).limit).toBeUndefined()
+  })
+
+  it('sends back a script that says too much, with how much to cut', () => {
+    expect(() => cleanScript({ ...SCRIPT, seconds: 6 })).toThrow(/asked for at most 6.*Say less/s)
+    expect(() => cleanScript({ ...SCRIPT, seconds: 2 })).toThrow(/5 to 180/)
+    expect(() => cleanScript({ ...SCRIPT, seconds: 'soon' })).toThrow(/5 to 180/)
+  })
+
+  it('counts each scene as its line with the voice’s lead and tail', () => {
+    // Three lines of 3.8 s are 4.65 s scenes: 13.95 s fits 15, and four don’t.
+    expect(overLimit(15, [3.8, 3.8, 3.8])).toBeNull()
+    expect(overLimit(15, [3.8, 3.8, 3.8, 3.8])).toMatch(/would be 18\.\d seconds/)
+    expect(overLimit(undefined, [60, 60])).toBeNull()
+  })
+
+  it('is checked again with the real voice, before the script is kept', async () => {
+    const marketing = createMarketing({
+      db: openDb(':memory:'),
+      // A slow voice: every line takes 5 seconds.
+      speech: { synthesize: async () => wav(5) }
+    })
+    await expect(
+      marketing.scripts.approve({ ...SCRIPT, lines: short, seconds: 15 }, 'task-1', 'videos')
+    ).rejects.toThrow(/asked for at most 15/)
+    expect(marketing.scripts.get('anything', 'task-1')).toBeNull()
   })
 })
 

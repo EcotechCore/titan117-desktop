@@ -572,7 +572,7 @@ const PAGE_RULES = [
   'How to write a designed scene: one page of HTML with its own <style> and, if needed, <script>, filling the frame (the body is the frame; size things in vmin, vw and vh so every shape works).',
   'It can load nothing: no web fonts, CDN scripts or picture addresses. Pictures are given in "images" and used as <img src="{{image:0}}">; the logo is {{logo}}; the brand is in CSS as var(--primary), var(--on-primary), var(--accent), var(--dark), var(--light) and var(--font).',
   'Time: the scene runs on a fixed clock, so every moment must draw the same picture each time. Move things with CSS @keyframes animations that start with the scene (use animation-delay for what arrives later, animation-fill-mode: both), or set everything from t in scene.frame = (t) => {…} (t in seconds; scene.seconds, scene.width, scene.height, scene.images are there). Keep no state between frames; CSS transitions are skipped.',
-  'Design: one idea and one main move a scene; the main thing fills at least 40% of the frame; text at least 28 px at 1080p and on screen long enough to read (half a second plus 0.3 s a word); moves last 0.3 to 0.6 s, what leaves is quicker than what arrives, and things that arrive one after another are 60 to 120 ms apart. The look gives these as var(--move), var(--out), var(--stagger), var(--ease), var(--radius) and var(--heading-weight): use them, so every scene of a video moves the same way. Show real screens of the product only, never a made-up one. Text bled off the frame on purpose is marked data-decor. Leave the bottom fifth clear when the scene has a "say": captions go there.'
+  'Design: one idea and one main move a scene; the main thing fills at least 40% of the frame; text at least 28 px at 1080p and on screen long enough to read (half a second plus 0.3 s a word); moves last 0.3 to 0.6 s, what leaves is quicker than what arrives, and things that arrive one after another are 60 to 120 ms apart. The look gives these as var(--move), var(--out), var(--stagger), var(--ease), var(--radius) and var(--heading-weight): use them, so every scene of a video moves the same way. A piece of the product is rebuilt only from what its capture shows (its real labels, values and colours), larger than life and doing something; never a made-up screen, number or feature. Text bled off the frame on purpose is marked data-decor. Leave the bottom fifth clear when the scene has a "say": captions go there.'
 ].join(' ')
 
 const LOOK_LIST = LOOK_STYLES.map((s) => `"${s}" (${VIDEO_STYLES[s].about})`).join(', ')
@@ -655,6 +655,7 @@ interface ScriptInput {
   formats?: unknown[]
   look?: string
   voiceover?: boolean
+  seconds?: number
   folder?: string
 }
 
@@ -663,7 +664,7 @@ export const videoScript = defineTool<ScriptInput>({
   description: [
     'Show the user the script of a promo video and ask for their go-ahead: the one approval a video needs. Call it once the idea is clear and before writing any scene.',
     '"idea": the video in one line (who it is for and the one thing it says). "lines": one a scene, in order, each {"say": what is said aloud and shown as captions, one or two short sentences, "shows": what the scene shows while it is said, in a few words (a screenshot by its path, three points, a number counting up…)}. The first line is the hook: the benefit in the customer’s words. The last is one call to action.',
-    `"formats": where it will be posted, one or more of ${FORMAT_LIST}. "look": ${LOOK_LIST}; leave it out to use the brand kit's. "voiceover" is on unless false.`,
+    `"formats": where it will be posted, one or more of ${FORMAT_LIST}. "look": ${LOOK_LIST}; leave it out to use the brand kit's. "voiceover" is on unless false. "seconds": the longest the whole video may be, whenever the user gave a length ("15 seconds", "under a minute"): a script that would run longer is sent back with how much to cut, before the user is asked and again once the voice has read it.`,
     'When the user approves, you get each line’s length (measured with this laptop’s voice) and the look’s rules, and promo_video then builds that script without asking again. Use only what the site and the user said: never invent numbers, customers or quotes.'
   ].join(' '),
   params: {
@@ -675,6 +676,7 @@ export const videoScript = defineTool<ScriptInput>({
       formats: { type: 'array', description: 'The shapes to make (default ["landscape"])' },
       look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
       voiceover: { type: 'boolean', description: 'Read each line aloud (default true)' },
+      seconds: { type: 'number', description: 'The longest the video may be, if the user said' },
       folder: { type: 'string', description: 'Where the video will be saved (default videos)' }
     },
     required: ['title', 'idea', 'lines']

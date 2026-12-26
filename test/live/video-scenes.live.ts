@@ -618,6 +618,133 @@ describe('designed scenes, live', () => {
     }
   })
 
+  it('shows a full-frame picture whole when it is wider than the frame, under its heading', async () => {
+    const browser = await launchLocalBrowser()
+    try {
+      const page = await browser.newPage({ viewport: { width: 960, height: 540 } })
+      await page.setContent('<canvas id="c"></canvas>')
+      // A wide section (red at its left edge, green at its right), a long page (red top, green far down)
+      // and a phone's screen (red top).
+      const make = (w: number, h: number, kind: string): Promise<string> =>
+        page.evaluate(
+          ({ w, h, kind }) => {
+            const c = document.createElement('canvas')
+            c.width = w
+            c.height = h
+            const x = c.getContext('2d')!
+            x.fillStyle = '#ffffff'
+            x.fillRect(0, 0, w, h)
+            x.fillStyle = '#ff0000'
+            if (kind === 'wide') x.fillRect(0, 0, w * 0.05, h)
+            else x.fillRect(0, 0, w, h * 0.04)
+            x.fillStyle = '#00ff00'
+            if (kind === 'wide') x.fillRect(w * 0.95, 0, w * 0.05, h)
+            else x.fillRect(0, h * 0.8, w, h * 0.2)
+            return c.toDataURL('image/png')
+          },
+          { w, h, kind }
+        )
+      const pictures = new Map([
+        ['wide.png', await make(2880, 1100, 'wide')],
+        ['long.png', await make(1440, 5000, 'long')],
+        ['phone.png', await make(780, 1688, 'phone')]
+      ])
+      const spec = checkVideo({
+        format: 'landscape',
+        look: { ...LOOK, transition: 'cut' },
+        scenes: [
+          { kind: 'image', image: 'wide.png', heading: 'Three plans', fill: true, seconds: 4 },
+          { kind: 'image', image: 'long.png', heading: 'The page', fill: true, seconds: 4 },
+          { kind: 'image', image: 'phone.png', fill: true, seconds: 4 },
+          {
+            kind: 'image',
+            image: 'wide.png',
+            fill: true,
+            seconds: 4,
+            focus: [{ x: 1, y: 0.5, zoom: 2, at: 2 }]
+          }
+        ]
+      })
+      const job = buildJob(
+        spec,
+        timeline(spec, [null, null, null, null]),
+        { images: pictures, logo: '', audio: '' },
+        0.5
+      )
+      interface Seen {
+        redRow: number[]
+        greenRow: number[]
+        redCol: number[]
+        greenCol: number[]
+        edge: number[]
+      }
+      const at = async (index: number, t: number, name: string): Promise<Seen> => {
+        const read = await page.evaluate(
+          async ({ painter, job, index, t }) => {
+            const canvas = document.getElementById('c') as HTMLCanvasElement
+            const w = window as unknown as { p?: Awaited<ReturnType<typeof videoPainter>> }
+            w.p ??= await (new Function(`return (${painter})`)() as typeof videoPainter)(
+              job,
+              canvas
+            )
+            await w.p.seek(index, t)
+            w.p.draw(index, t)
+            const ctx = canvas.getContext('2d')!
+            const px = (x: number, y: number): number[] =>
+              [...ctx.getImageData(Math.round(x), Math.round(y), 1, 1).data].slice(0, 3)
+            const W = canvas.width
+            const H = canvas.height
+            const is = (c: number[], which: 'red' | 'green'): boolean =>
+              which === 'red'
+                ? c[0] > 200 && c[1] < 60 && c[2] < 60
+                : c[1] > 200 && c[0] < 60 && c[2] < 60
+            // Along a row and a column: where red and green are found, as fractions of the frame.
+            const row = (y: number, which: 'red' | 'green'): number[] =>
+              Array.from({ length: 200 }, (_, i) => i / 200).filter((f) =>
+                is(px(f * W, y * H), which)
+              )
+            const col = (x: number, which: 'red' | 'green'): number[] =>
+              Array.from({ length: 200 }, (_, i) => i / 200).filter((f) =>
+                is(px(x * W, f * H), which)
+              )
+            return {
+              redRow: row(0.6, 'red'),
+              greenRow: row(0.6, 'green'),
+              redCol: col(0.5, 'red'),
+              greenCol: col(0.5, 'green'),
+              edge: px(2, H * 0.6)
+            }
+          },
+          { painter: videoPainter.toString(), job, index, t }
+        )
+        writeFileSync(join(OUT, `${name}.png`), await page.locator('#c').screenshot())
+        return read
+      }
+      // The wide section: both of its edges are in the frame, inside the margins, and nothing is cut.
+      const wide = await at(0, 1.5, 'fill-wide')
+      expect(wide.redRow.length).toBeGreaterThan(3)
+      expect(wide.greenRow.length).toBeGreaterThan(3)
+      expect(wide.redRow[0]).toBeGreaterThan(0.03)
+      expect(wide.greenRow.at(-1)!).toBeLessThan(0.97)
+      // The long page: edge to edge, its top just under the heading, and not yet its far end.
+      const long = await at(1, 0.6, 'fill-long')
+      expect(long.redCol.length).toBeGreaterThan(0)
+      expect(long.redCol[0]).toBeGreaterThan(0.12)
+      expect(long.greenCol).toEqual([])
+      expect(long.edge.every((v) => v > 240)).toBe(true)
+      // A phone's screen: a column in the middle, not a sliver stretched across.
+      const phone = await at(2, 0.6, 'fill-phone')
+      expect(phone.edge.every((v) => v > 240)).toBe(false)
+      expect(phone.redCol.length).toBeGreaterThan(0)
+      // The camera still moves inside a picture shown whole: to its right edge, where the green is.
+      const moved = await at(3, 3, 'fill-wide-moved')
+      expect(moved.redRow).toEqual([])
+      expect(moved.greenRow.length).toBeGreaterThan(8)
+    } finally {
+      await browser.close()
+    }
+  })
+
   it('puts a designed scene in a video between two layouts', async () => {
     const spec = checkVideo({
       title: 'Designed scenes',

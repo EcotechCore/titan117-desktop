@@ -1,0 +1,464 @@
+{
+ "text": "Your AI team. On your own laptop. Nine specialists. One shared memory. Local is free. Get your team today.",
+ "characters": 106,
+ "voices": [
+  {
+   "model": "elevenlabs/eleven-v4",
+   "voice": "brian",
+   "status": 200,
+   "type": "application/json",
+   "ms": 4136,
+   "keys": [
+    "audio",
+    "media_type",
+    "words"
+   ],
+   "media": "audio/mpeg",
+   "bytes": 140477,
+   "words": [
+    {
+     "text": "Your",
+     "start": 0,
+     "end": 0.32
+    },
+    {
+     "text": "AI",
+     "start": 0.48,
+     "end": 0.8
+    },
+    {
+     "text": "team.",
+     "start": 0.88,
+     "end": 1.4
+    },
+    {
+     "text": "On",
+     "start": 1.6,
+     "end": 1.76
+    },
+    {
+     "text": "your",
+     "start": 1.84,
+     "end": 1.92
+    },
+    {
+     "text": "own",
+     "start": 2,
+     "end": 2.16
+    },
+    {
+     "text": "laptop.",
+     "start": 2.24,
+     "end": 2.88
+    },
+    {
+     "text": "Nine",
+     "start": 3.28,
+     "end": 3.52
+    },
+    {
+     "text": "specialists.",
+     "start": 3.6,
+     "end": 4.52
+    },
+    {
+     "text": "One",
+     "start": 4.72,
+     "end": 4.96
+    },
+    {
+     "text": "shared",
+     "start": 5.04,
+     "end": 5.36
+    },
+    {
+     "text": "memory.",
+     "start": 5.44,
+     "end": 6.08
+    },
+    {
+     "text": "Local",
+     "start": 6.32,
+     "end": 6.56
+    },
+    {
+     "text": "is",
+     "start": 6.64,
+     "end": 6.72
+    },
+    {
+     "text": "free.",
+     "start": 6.8,
+     "end": 7.32
+    },
+    {
+     "text": "Get",
+     "start": 7.52,
+     "end": 7.6
+    },
+    {
+     "text": "your",
+     "start": 7.68,
+     "end": 7.84
+    },
+    {
+     "text": "team",
+     "start": 7.92,
+     "end": 8
+    },
+    {
+     "text": "today.",
+     "start": 8.08,
+     "end": 8.8
+    }
+   ],
+   "seconds": 8.8,
+   "costUsd": 0.00848,
+   "usdPer1000Characters": 0.08
+  },
+  {
+   "model": "elevenlabs/eleven-flash-v2.5",
+   "voice": "brian",
+   "status": 200,
+   "type": "application/json",
+   "ms": 590,
+   "keys": [
+    "audio",
+    "media_type",
+    "words"
+   ],
+   "media": "audio/mpeg",
+   "bytes": 112474,
+   "words": [
+    {
+     "text": "Your",
+     "start": 0,
+     "end": 0.197
+    },
+    {
+     "text": "AI",
+     "start": 0.255,
+     "end": 0.476
+    },
+    {
+     "text": "team.",
+     "start": 0.534,
+     "end": 0.824
+    },
+    {
+     "text": "On",
+     "start": 0.882,
+     "end": 1.01
+    },
+    {
+     "text": "your",
+     "start": 1.056,
+     "end": 1.207
+    },
+    {
+     "text": "own",
+     "start": 1.265,
+     "end": 1.416
+    },
+    {
+     "text": "laptop.",
+     "start": 1.474,
+     "end": 2.125
+    },
+    {
+     "text": "Nine",
+     "start": 2.403,
+     "end": 2.659
+    },
+    {
+     "text": "specialists.",
+     "start": 2.693,
+     "end": 3.309
+    },
+    {
+     "text": "One",
+     "start": 3.587,
+     "end": 3.808
+    },
+    {
+     "text": "shared",
+     "start": 3.843,
+     "end": 4.098
+    },
+    {
+     "text": "memory.",
+     "start": 4.156,
+     "end": 4.551
+    },
+    {
+     "text": "Local",
+     "start": 4.76,
+     "end": 5.073
+    },
+    {
+     "text": "is",
+     "start": 5.132,
+     "end": 5.201
+    },
+    {
+     "text": "free.",
+     "start": 5.259,
+     "end": 5.631
+    },
+    {
+     "text": "Get",
+     "start": 5.84,
+     "end": 6.014
+    },
+    {
+     "text": "your",
+     "start": 6.06,
+     "end": 6.165
+    },
+    {
+     "text": "team",
+     "start": 6.211,
+     "end": 6.374
+    },
+    {
+     "text": "today.",
+     "start": 6.443,
+     "end": 6.966
+    }
+   ],
+   "seconds": 6.966,
+   "costUsd": 0.00424,
+   "usdPer1000Characters": 0.04
+  },
+  {
+   "model": "minimax/speech-2.8-hd",
+   "voice": "English_expressive_narrator",
+   "status": 200,
+   "type": "application/json",
+   "ms": 2314,
+   "keys": [
+    "audio",
+    "media_type",
+    "words"
+   ],
+   "media": "audio/mpeg",
+   "bytes": 140013,
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.042666666666666665,
+     "end": 0.17066666666666666
+    },
+    {
+     "text": "AI",
+     "start": 0.21333333333333332,
+     "end": 0.5973333333333333
+    },
+    {
+     "text": "team.",
+     "start": 0.64,
+     "end": 1.1946666666666665
+    },
+    {
+     "text": "On",
+     "start": 1.2373333333333334,
+     "end": 1.4933333333333332
+    },
+    {
+     "text": "your",
+     "start": 1.664,
+     "end": 1.8346666666666667
+    },
+    {
+     "text": "own",
+     "start": 1.8773333333333333,
+     "end": 1.9626666666666666
+    },
+    {
+     "text": "laptop.",
+     "start": 2.005333333333333,
+     "end": 2.56
+    },
+    {
+     "text": "Nine",
+     "start": 2.6026666666666665,
+     "end": 3.1146666666666665
+    },
+    {
+     "text": "specialists.",
+     "start": 3.1573333333333333,
+     "end": 3.925333333333333
+    },
+    {
+     "text": "One",
+     "start": 3.968,
+     "end": 4.437333333333333
+    },
+    {
+     "text": "shared",
+     "start": 4.479999999999999,
+     "end": 4.864
+    },
+    {
+     "text": "memory.",
+     "start": 4.906666666666666,
+     "end": 5.333333333333333
+    },
+    {
+     "text": "Local",
+     "start": 5.3759999999999994,
+     "end": 6.144
+    },
+    {
+     "text": "is",
+     "start": 6.1866666666666665,
+     "end": 6.357333333333333
+    },
+    {
+     "text": "free.",
+     "start": 6.3999999999999995,
+     "end": 6.826666666666666
+    },
+    {
+     "text": "Get",
+     "start": 6.8693333333333335,
+     "end": 7.381333333333333
+    },
+    {
+     "text": "your",
+     "start": 7.4239999999999995,
+     "end": 7.552
+    },
+    {
+     "text": "team",
+     "start": 7.594666666666666,
+     "end": 7.722666666666666
+    },
+    {
+     "text": "today.",
+     "start": 7.765333333333333,
+     "end": 8.362666666666666
+    }
+   ],
+   "seconds": 8.362666666666666,
+   "costUsd": 0.0106,
+   "usdPer1000Characters": 0.1
+  },
+  {
+   "model": "x-ai/grok-voice-tts-1.0",
+   "voice": "rex",
+   "status": 200,
+   "type": "application/json",
+   "ms": 1018,
+   "keys": [
+    "audio",
+    "media_type",
+    "words"
+   ],
+   "media": "audio/mpeg",
+   "bytes": 128640,
+   "words": [
+    {
+     "text": "Your",
+     "start": 0.1,
+     "end": 0.28
+    },
+    {
+     "text": "AI",
+     "start": 0.4,
+     "end": 0.72
+    },
+    {
+     "text": "team.",
+     "start": 0.8,
+     "end": 1.28
+    },
+    {
+     "text": "On",
+     "start": 1.52,
+     "end": 1.6
+    },
+    {
+     "text": "your",
+     "start": 1.64,
+     "end": 1.76
+    },
+    {
+     "text": "own",
+     "start": 1.82,
+     "end": 1.96
+    },
+    {
+     "text": "laptop.",
+     "start": 2.02,
+     "end": 2.73
+    },
+    {
+     "text": "Nine",
+     "start": 2.96,
+     "end": 3.22
+    },
+    {
+     "text": "specialists.",
+     "start": 3.28,
+     "end": 4.16
+    },
+    {
+     "text": "One",
+     "start": 4.37,
+     "end": 4.53
+    },
+    {
+     "text": "shared",
+     "start": 4.59,
+     "end": 4.87
+    },
+    {
+     "text": "memory.",
+     "start": 4.91,
+     "end": 5.47
+    },
+    {
+     "text": "Local",
+     "start": 5.71,
+     "end": 5.99
+    },
+    {
+     "text": "is",
+     "start": 6.03,
+     "end": 6.11
+    },
+    {
+     "text": "free.",
+     "start": 6.17,
+     "end": 6.64
+    },
+    {
+     "text": "Get",
+     "start": 6.87,
+     "end": 6.99
+    },
+    {
+     "text": "your",
+     "start": 7.03,
+     "end": 7.15
+    },
+    {
+     "text": "team",
+     "start": 7.19,
+     "end": 7.39
+    },
+    {
+     "text": "today.",
+     "start": 7.45,
+     "end": 7.99
+    }
+   ],
+   "seconds": 7.99,
+   "costUsd": 0.00159,
+   "usdPer1000Characters": 0.015
+  }
+ ],
+ "total": 0.02491,
+ "note": "Cost read from GET /api/v1/generation?id=<X-Generation-Id>, about 30 s after each call; the key usage rose by the same total."
+}

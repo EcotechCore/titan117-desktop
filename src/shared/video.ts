@@ -1093,7 +1093,7 @@ export async function videoPainter(
     }
     if (scene.focus?.length) {
       // The camera goes where the scene says, inside the frame.
-      const view = cameraView(scene, t, s, iw, ih, false)
+      const view = cameraView(scene, t, s, iw, ih, iw / s.w)
       ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, ix, iy, iw, ih)
       ctx.restore()
       return
@@ -1111,7 +1111,7 @@ export async function videoPainter(
   /**
    * The part of a picture shown at a moment, for a box of `bw` by `bh`: the
    * camera starts on the picture's top, as wide as it goes, and travels to
-   * each stop in turn. `cover` fills the box even when the picture is wider.
+   * each stop in turn. `base` is how large the picture is drawn before any zoom.
    */
   const cameraView = (
     scene: PageScene,
@@ -1119,7 +1119,7 @@ export async function videoPainter(
     s: { w: number; h: number },
     bw: number,
     bh: number,
-    cover: boolean
+    base: number
   ): { sx: number; sy: number; sw: number; sh: number } => {
     const stops = scene.focus ?? []
     const smooth = (x: number): number => {
@@ -1140,7 +1140,6 @@ export async function videoPainter(
         zoom: pose.zoom + (stop.zoom - pose.zoom) * k
       }
     }
-    const base = cover ? Math.max(bw / s.w, bh / s.h) : bw / s.w
     const scale = base * pose.zoom
     const sw = Math.min(s.w, bw / scale)
     const sh = Math.min(s.h, bh / scale)
@@ -1152,38 +1151,63 @@ export async function videoPainter(
     }
   }
 
-  /** A picture over the whole frame, with its heading on a dark band at the top. */
-  const filled = (scene: PageScene, t: number): void => {
+  /**
+   * A picture as large as the frame allows, under its heading (decisions §111.10).
+   * A page longer than the frame fills it edge to edge and is looked down. A
+   * picture wider than the frame (one section of a page) is never cut at its
+   * sides: it is shown whole, as a card, above the captions.
+   */
+  const filled = (scene: PageScene, t: number, theme: Theme, bottom: number): void => {
     const img = images[scene.image]
     if (!img) return
     const s = sizeOf(img)
-    const view = cameraView(scene, t, s, W, H, true)
-    // A picture shorter than the frame is shown whole on the ground, not stretched.
-    const dw = Math.min(W, (view.sw / view.sh) * H)
-    const dh = Math.min(H, (view.sh / view.sw) * W)
-    ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, (W - dw) / 2, (H - dh) / 2, dw, dh)
-    if (!scene.heading && !scene.text) return
-    const head = scene.heading ? fit(scene.heading, inner, 2, 5.2 * u, 3.4 * u, 800) : null
-    const sub = scene.text ? fit(scene.text, inner * 0.9, 2, 3.2 * u, 2.6 * u, 400) : null
-    const height =
-      margin +
-      (head ? head.lines.length * head.size * 1.22 : 0) +
-      (sub ? sub.lines.length * sub.size * 1.22 + 1.2 * u : 0) +
-      5 * u
-    const shade = ctx.createLinearGradient(0, 0, 0, height + 6 * u)
-    shade.addColorStop(0, 'rgba(8,10,14,0.94)')
-    shade.addColorStop(0.72, 'rgba(8,10,14,0.86)')
-    shade.addColorStop(1, 'rgba(8,10,14,0)')
+    // The heading has its own place on the ground, so it never sits on the picture's own words.
+    let top = 0
+    if (scene.heading || scene.text) {
+      let y = margin
+      if (scene.heading) {
+        const head = fit(scene.heading, inner, 2, 5.2 * u, 3.4 * u, 800)
+        y = block(head.lines, W / 2, y, head.size, 800, theme.fg, t / 0.6, 'center') + 1.2 * u
+      }
+      if (scene.text) {
+        const sub = fit(scene.text, inner * 0.9, 2, 3.2 * u, 2.6 * u, 400)
+        y =
+          block(sub.lines, W / 2, y, sub.size, 400, theme.sub, (t - 0.2) / 0.6, 'center') + 1.2 * u
+      }
+      top = y + 1.5 * u
+    }
+    const whole = s.h * (W / s.w) <= H - top
+    // Shown whole: inside the margins and above the captions. Otherwise: to the frame's edges.
+    const box = whole
+      ? { x: margin, y: top || margin, w: inner, h: bottom - (top || margin) }
+      : { x: 0, y: top, w: W, h: H - top }
+    const fitW = box.w / s.w
+    const fitH = box.h / s.h
+    // A phone's screenshot (narrow, and not a long page) in a wide frame would show a sliver at
+    // full width: about two frames of it are shown.
+    const phone = s.w <= 900 && s.h / s.w > 1.2 && s.h / s.w < 2.6 && s.h * fitW > 2.2 * box.h
+    const base = whole ? Math.min(fitW, fitH) : phone ? Math.min(fitW, (2.2 * box.h) / s.h) : fitW
+    const bw = Math.min(box.w, s.w * base)
+    const bh = Math.min(box.h, s.h * base)
+    const view = cameraView(scene, t, s, bw, bh, base)
+    const x = box.x + (box.w - bw) / 2
+    const y = box.y + (box.h - bh) / 2
+    const card = bw < W - 1
     ctx.save()
     ctx.globalAlpha *= ease(t / 0.5)
-    ctx.fillStyle = shade
-    ctx.fillRect(0, 0, W, height + 6 * u)
+    if (card) {
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'
+      ctx.shadowBlur = 6 * u
+      ctx.shadowOffsetY = 2 * u
+      ctx.fillStyle = '#ffffff'
+      rounded(x, y, bw, bh, 1.8 * u)
+      ctx.fill()
+      ctx.shadowColor = 'transparent'
+      rounded(x, y, bw, bh, 1.8 * u)
+      ctx.clip()
+    }
+    ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, x, y, bw, bh)
     ctx.restore()
-    let y = margin
-    if (head)
-      y = block(head.lines, W / 2, y, head.size, 800, '#ffffff', t / 0.6, 'center') + 1.2 * u
-    if (sub)
-      block(sub.lines, W / 2, y, sub.size, 400, 'rgba(255,255,255,0.86)', (t - 0.2) / 0.6, 'center')
   }
 
   /** The picture of the designed scene being drawn, and which scene it is of. */
@@ -1310,7 +1334,7 @@ export async function videoPainter(
           )
       }
     } else if (scene.kind === 'image' && scene.fill) {
-      filled(scene, t)
+      filled(scene, t, theme, bottom)
     } else if (scene.kind === 'image') {
       let y = top
       if (scene.heading) {

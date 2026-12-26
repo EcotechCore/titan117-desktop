@@ -33,6 +33,58 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 26 Dec 2026 · Phase 14: four natural voices tried through OpenRouter (decisions §112.3), $0.025
+
+On the owner's yes ("under $1"). One call each, the same 106 characters, with word times.
+
+- **Result:** `test/bench/video/voices-2026-12-26/` (four MP3 files and `voices.json`). All four returned all 19 word times. Cost for 1,000 characters: Grok Voice $0.015, Eleven Flash v2.5 $0.04, Eleven v4 $0.08, MiniMax 2.8 HD $0.10.
+- **Learned for the proxy:** the answer has no cost in it; it comes from the generation lookup about 30 seconds later.
+- **Ten more, on the owner's ask ($0.063; $0.088 in all):** Eleven v4 with Sarah, George, Jessica and Charlie; MiniMax's magnetic man and upbeat woman; Grok's Eve and Leo; Inworld TTS-2 (Ashley) and MAI-Voice-2.1 (Ethan). The last two give no word times; their refused first requests were not billed. Results in `voices-2.json`.
+- **Not done:** I can't hear the files, so the choice of voice is the owner's. The voice is not wired into the engine yet.
+
+### 26 Dec 2026 · Phase 14: the Video maker works the way HyperFrames does (decisions §112, batches 1 and 2)
+
+On the owner's "copy their exact way of doing it and make it better". HyperFrames (Apache 2.0) was read in the references folder; OpenRouter's speech pages were read. No model was run.
+
+- **Batch 1, their method:** the Video maker's instructions (`agents.ts`) now make designed, moving scenes the default and screenshots the exception; "shows" names what happens; a piece of the product is rebuilt only from its capture; the motion numbers, the things to leave out, pace by the kind of video. The designed-scene guide (`tools/marketing.ts`) says the same. Listed in `SOURCES.md`.
+- **Batch 2, a length is kept:** `video_script` takes `"seconds"`; `overLimit` and `sceneSeconds` in `script.ts`; the service checks again with the real voice before the approval is kept.
+- **Found:** OpenRouter has natural voices with word times (`/audio/speech`); the external-services row is updated. GSAP's licence isn't open source, so the plan has a timeline of our own.
+- **Checked, all free:** typecheck and lint clean (a missing return type in this morning's new live case was fixed); `pnpm test` 2,241 pass (4 new, for the length); `pnpm eval:video-scenes` 20 of 20; the dry benchmark 4 of 4.
+- **Not checked:** whether a model makes a better video with the new instructions. That is a paid run and waits for the owner.
+- **Next:** batch 3 (the natural voice: needs the owner's yes for a paid test under $1), then the ready parts and our timeline.
+
+### 26 Dec 2026 · Phase 14: a 15-second presentation video made in the app, on the owner's ask
+
+The dev app on fresh test data, the Video maker with Claude Haiku 5.5, the website served on this laptop. Cost $0.013.
+
+- **Result:** `test/bench/video/demo-2026-12-26/` (the MP4 stays on this laptop; the app's screens and the video's frames are pictures there). 14 seconds, three scenes: the home page, the agents page, a designed closing scene.
+- **Seen:** the first video was 19 seconds, over the 15 asked for; the Video maker said so and a second message got 14. The closing scene shows "localhost:3100". Captions in the first scene sit on the page's own text. The closing caption repeats the headline above it. No camera stops were used. Nothing was asked, the script included, because the questions are off by default.
+- **Not checked:** the video with sound.
+
+### 26 Dec 2026 · Phase 14: fixes after the first paid run (decisions §111); no model run again
+
+On the owner's "fix and do not rerun".
+
+- **Full-frame pictures (`filled` in `src/shared/video.ts`):** a picture wider than the frame is shown whole as a card, never cut at its sides; the heading sits above the picture, not on it; a phone's screenshot in a wide frame is a column.
+- **The Video maker's instructions (`agents.ts`):** camera stops for a picture whose line names two or more things; at least one designed scene a video; captures before the script; no web address in what is said.
+- **Checked, all free:** typecheck and lint clean; `pnpm test` 2,237 pass; `pnpm eval:video-scenes` 20 of 20 (a new case draws a wide section, a long page and a phone's screen full frame); the dry benchmark 4 of 4.
+- **Not checked:** whether a real model now uses camera stops and designed scenes. That needs a paid run, which the owner has not asked for.
+- **Not changed:** the number of questions one video asks; it is the owner's decision (checklist).
+
+### 26 Dec 2026 · Phase 14: the video benchmark's first paid run (decisions §111, batch 6)
+
+On the owner's yes: Claude Haiku 5.5 and GPT-6 Luna, a stop at $2. **Spent $0.06 in all.**
+
+- **Both passed 3 of 4 jobs.** Haiku: $0.023, 3 minutes, 23 model steps. Luna: $0.035, 3 minutes, 34 steps. A video cost about $0.006 to $0.015.
+- **What worked with a real model:** the five steps in order, the video built from the approved script, fixing one scene as a proposal that leaves the saved video alone, capturing a named part of a page, word-timed captions.
+- **What failed for both:** the pricing job. Neither gave the picture camera stops, so it never moved from plan to plan.
+- **Neither model wrote a designed scene.** Every scene was a layout or a picture, so the designed scenes of batch 1 are still unmeasured with a real model.
+- **An engine fault it showed:** a full-frame picture that is wider than the frame is cut at the sides (plan names lose their first letters) and leaves the lower half empty.
+- **Also seen:** a full-frame scene's heading band sits on the page's own heading; the ending reads the site's address aloud; Luna asked the user up to eight times in one video (each `page_capture` asks), Haiku three.
+- **Scored by eye from still frames, against the baseline's 23 of 45:** Haiku about 26, Luna about 25. Captions and editing went up; layout, showing the product and motion did not, for the reasons above. The stand-in site is not the real one, so this is a rough comparison.
+- **Kept:** `test/live/results/video-bench-live-2026-12-26.md` and `.json`; frame sheets in `test/bench/video/batch-6-2026-12-26/`.
+- **Next:** the fixes are in the entry above; a second paid run waits for the owner.
+
 ### 26 Dec 2026 · Phase 14: the video benchmark's harness and its free dry run (decisions §111, batch 6)
 
 - **Four jobs** in `test/bench/video/runs.ts`: the baseline's presentation, fixing one scene of it, a pricing video that moves to each plan, a bakery's promo. Each has named checks on the files, the saved video, the tools called and what was asked.

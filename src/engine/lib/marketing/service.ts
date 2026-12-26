@@ -11,7 +11,14 @@
 import { wordTimes } from './captions'
 import type { SpeechMark } from '../speech'
 import type { WordTime } from '../../../shared/video'
-import { cleanScript, pruneScripts, sayingSeconds, scriptId, type VideoScript } from './script'
+import {
+  cleanScript,
+  overLimit,
+  pruneScripts,
+  sayingSeconds,
+  scriptId,
+  type VideoScript
+} from './script'
 import { basename, extname } from 'node:path'
 
 import { getMeta, setMeta, type Db } from '../db'
@@ -479,6 +486,7 @@ export function createMarketing(deps: {
         // The voice step: each line is read once, so every scene is as long as its words.
         let measured = draft.voiceover && !!deps.speech
         const seconds: number[] = []
+        const spoken: number[] = []
         for (const line of draft.lines) {
           let took: number | null = null
           if (measured)
@@ -488,8 +496,15 @@ export function createMarketing(deps: {
               // A voice that fails once is not asked again; the words are counted instead.
               measured = false
             }
+          spoken.push(took ?? sayingSeconds(line.say))
           seconds.push(Math.max(2, Math.round((took ?? sayingSeconds(line.say)) * 10) / 10))
         }
+        // A length the user gave is kept: a script that says too much goes back before it is kept.
+        const over = overLimit(
+          draft.limit,
+          measured ? spoken : draft.lines.map((l) => sayingSeconds(l.say))
+        )
+        if (over) throw new MarketingError(over)
         const script: VideoScript = {
           ...draft,
           id: scriptId(),
