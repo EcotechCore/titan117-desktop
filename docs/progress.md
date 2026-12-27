@@ -33,11 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
-### 27 Dec 2026 · Phase 14: a plan for sixty more parts, from ShotCraft's 124 shot cards (decisions §113; nothing built)
+### 27 Dec 2026 · Phase 14: a plan for fifty more parts, from ShotCraft's 124 shot cards (decisions §113; nothing built)
 
 On the owner's ask. video-shotcraft's text folders are in the references folder (`video/video-shotcraft`, commit `ab34074`, Apache 2.0). Read: every card's name, one-line description and length, one card in full, its design rules, pipeline, energy arc and attribution note. Its gallery was not watched and nothing was run.
 
-- **The plan:** moves rebuilt by us on our timeline, no code ported (its code is for Remotion); the engine first (depth in the timeline, a camera over a picture, pictures in parts, four more cuts); then twelve parts that show the real app, twelve for words, fourteen for product pieces and numbers, ten openings and endings; the beat cards wait for music. About fifty cards are left out, with the reason.
+- **The plan:** moves rebuilt by us on our timeline, no code ported (its code is for Remotion); the engine first (depth in the timeline, a camera over a picture, pictures in parts, four more cuts); then thirteen parts that show the real app, twelve for words, fifteen for product pieces and numbers, ten openings and endings; two beat parts wait for music. About sixty cards are left out, with the reason.
 - **To be confirmed** by the owner (checklist). Next step: the owner's yes, then batch 1.
 
 ### 27 Dec 2026 · Phase 14: the licences of eight video repos read on GitHub (research only, nothing built)
