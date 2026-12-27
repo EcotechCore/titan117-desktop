@@ -62,6 +62,7 @@ import {
   VOICES,
   VOICE_IDS
 } from '../../shared/video'
+import { MUSIC_BEDS, MUSIC_BED_IDS } from '../../shared/music'
 import { cleanScript, describeScript, scriptBrief, scriptMismatch } from '../lib/marketing/script'
 import { PermissionError } from '../lib/folders'
 import {
@@ -561,9 +562,17 @@ export const calendarExport = defineTool<{ month?: string; folder?: string }>({
 
 /** A video's "look" by name becomes the look's style; the colours stay the brand kit's. */
 function withLook<
-  T extends { look?: unknown; caption_style?: unknown; transition?: unknown; voice?: unknown }
->(input: T): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice'> & { look?: object } {
-  const { look, caption_style: captions, transition, voice, ...rest } = input
+  T extends {
+    look?: unknown
+    caption_style?: unknown
+    transition?: unknown
+    voice?: unknown
+    music?: unknown
+  }
+>(
+  input: T
+): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice' | 'music'> & { look?: object } {
+  const { look, caption_style: captions, transition, voice, music, ...rest } = input
   const chosen: Record<string, unknown> =
     typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
       ? { style: look }
@@ -573,6 +582,9 @@ function withLook<
   if (CAPTION_STYLE_LIST.includes(captions as CaptionStyle)) chosen.captions = captions
   if (TRANSITION_LIST.includes(transition as TransitionStyle)) chosen.transition = transition
   if (VOICE_IDS.includes(String(voice))) chosen.voice = voice
+  // A video the agent makes has music unless it says "none": the look's own bed when it names none (decisions §114).
+  if (chosen.music === undefined)
+    chosen.music = typeof music === 'string' && music.trim() ? music.trim() : 'auto'
   return Object.keys(chosen).length ? { ...rest, look: chosen } : rest
 }
 
@@ -590,7 +602,12 @@ interface VideoInput {
   transition?: string
   /** Who reads the voiceover. */
   voice?: string
+  /** The music under it: a bed, a sound file, "none"; the look's bed when not given. */
+  music?: string
 }
+
+/** The music as an agent reads it. */
+const MUSIC_LIST = `${MUSIC_BED_IDS.map((id) => `"${id}" (${MUSIC_BEDS[id].about.replace(/\.$/, '').toLowerCase()})`).join(', ')}; these are made by the app, free and ours to use. Or the path of the user’s own sound file in the allowed folders (WAV, MP3, M4A or Ogg), or "none". Left out: the look’s own bed. It plays quietly under the voice, and every cut is moved to the nearest beat`
 
 /** The voices as an agent reads them. */
 const VOICE_LIST = `${VOICES.map((v) => `"${v.id}" (${v.about})`).join(', ')}, or "laptop" (this laptop’s own voice: free, less natural)`
@@ -770,6 +787,7 @@ export const promoVideo = defineTool<VideoInput>({
       look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
       transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
+      music: { type: 'string', description: `The music under the video: ${MUSIC_LIST}.` },
       voice: {
         type: 'string',
         description: 'Who reads it (default: the brand kit’s, else the look’s)'
@@ -1041,6 +1059,7 @@ export const videoReview = defineTool<VideoInput>({
       captions: { type: 'boolean', description: 'As for promo_video' },
       caption_style: { type: 'string', description: 'As for promo_video' },
       transition: { type: 'string', description: 'As for promo_video' },
+      music: { type: 'string', description: 'As for promo_video' },
       voice: { type: 'string', description: 'As for promo_video' }
     },
     required: ['scenes']

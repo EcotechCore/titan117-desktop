@@ -18,6 +18,7 @@ import type { TaskNet } from '../../src/engine/lib/web'
 import { wordTimes } from '../../src/engine/lib/marketing/captions'
 import { createSpeechEngine, readWav } from '../../src/engine/lib/speech'
 import { CAPTION_STYLE_LIST, buildJob, videoPainter } from '../../src/shared/video'
+import { MUSIC_BED_IDS, makeBed } from '../../src/shared/music'
 import { tmpdir } from 'os'
 import { createScenePreview, previewKey } from '../../src/engine/lib/marketing/scene-fix'
 import { createMarketing } from '../../src/engine/lib/marketing/service'
@@ -984,6 +985,85 @@ describe('designed scenes, live', () => {
     expect(codes).toContain('dead_stretch')
     expect(codes).toContain('same_twice')
     expect(faults.ok).toBe(false)
+  })
+
+  // Music (decisions §114): a video with one of our beds has sound, every cut on a beat,
+  // and a part that moves on the beat is told the same beats. A file of the user's (here one
+  // of our beds saved as a WAV, shifted a little) is read and its beat is found.
+  it('makes a video with music, its cuts on the beat, and reads a sound file of the user’s', async () => {
+    const marketing = createMarketing({ db: openDb(':memory:'), onChange: () => undefined })
+    const part = fillPartScene('beat-words', {
+      words: ['Plan.', 'Write.', 'Design.', 'All of it.'],
+      text: 'One team, on your laptop'
+    })
+    const input = {
+      title: 'With music',
+      format: 'landscape',
+      voiceover: false,
+      look: { ...LOOK, style: 'bold', music: 'drive' },
+      scenes: [
+        { kind: 'title', heading: 'Titan117', text: 'Your AI team', seconds: 2.2 },
+        { kind: 'page', html: part.html, heading: 'On the beat', seconds: 4 },
+        { kind: 'outro', heading: 'Download Titan117', url: 'titan117.com', seconds: 2.1 }
+      ]
+    }
+    const none = async (): Promise<Buffer> => {
+      throw new Error('no file is read for a bed')
+    }
+    const video = await marketing.video(checkVideo(input), none)
+    writeFileSync(join(OUT, 'with-music.mp4'), video.mp4)
+    expect(video.sound).toBe(true)
+    // 124 beats a minute: a beat is 0.484 s; the cuts are at beats 5 and 13, the end at 17.
+    const beat = 60 / 124
+    expect(Math.abs(video.seconds - 17 * beat)).toBeLessThan(0.04)
+
+    // Each bed as a file to listen to, and one of them back in as "the user's own file".
+    const wav = (samples: Float32Array): Buffer => {
+      const out = Buffer.alloc(44 + samples.length * 2)
+      out.write('RIFF', 0)
+      out.writeUInt32LE(36 + samples.length * 2, 4)
+      out.write('WAVEfmt ', 8)
+      out.writeUInt32LE(16, 16)
+      out.writeUInt16LE(1, 20)
+      out.writeUInt16LE(1, 22)
+      out.writeUInt32LE(48_000, 24)
+      out.writeUInt32LE(96_000, 28)
+      out.writeUInt16LE(2, 32)
+      out.writeUInt16LE(16, 34)
+      out.write('data', 36)
+      out.writeUInt32LE(samples.length * 2, 40)
+      for (let i = 0; i < samples.length; i++)
+        out.writeInt16LE(Math.round(Math.max(-1, Math.min(1, samples[i])) * 32767), 44 + i * 2)
+      return out
+    }
+    for (const id of MUSIC_BED_IDS)
+      writeFileSync(join(OUT, `music-${id}.wav`), wav(makeBed(id, 16)))
+    const late = new Float32Array(48_000 * 20)
+    late.set(makeBed('steady', 19.7), Math.round(0.3 * 48_000))
+    const file = wav(late)
+    const own = await marketing.music({ music: 'music/ours.wav' }, 12, async (path) => {
+      expect(path).toBe('music/ours.wav')
+      return file
+    })
+    expect(own!.label).toBe('ours.wav')
+    expect(Math.abs(own!.beat!.bpm - 104)).toBeLessThan(0.6)
+    expect(Math.abs(own!.beat!.first - 0.3)).toBeLessThan(0.03)
+    const made = await marketing.video(
+      checkVideo({ ...input, look: { ...LOOK, music: 'music/ours.wav' } }),
+      async () => file
+    )
+    expect(made.sound).toBe(true)
+    // Its cuts follow that file's own beat, which starts 0.3 s in.
+    const every = 60 / own!.beat!.bpm
+    const off = (made.seconds - own!.beat!.first) / every
+    expect(Math.abs(off - Math.round(off))).toBeLessThan(0.08)
+    // A file that isn't sound is refused in words, before anything is drawn.
+    await expect(
+      marketing.video(
+        checkVideo({ ...input, look: { ...LOOK, music: 'music/bad.wav' } }),
+        async () => Buffer.from('not a sound file at all')
+      )
+    ).rejects.toThrow(/couldn’t be read as music/)
   })
 
   it('puts a designed scene in a video between two layouts', async () => {

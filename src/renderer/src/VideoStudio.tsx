@@ -8,6 +8,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import type { EngineClient } from './engine'
 import {
+  MUSIC_ALONE,
+  MUSIC_BEDS,
+  MUSIC_BED_IDS,
+  MUSIC_UNDER_VOICE,
+  beatOfMusic,
+  musicOf,
+  type Beat
+} from '../../shared/music'
+import {
   AUDIO_RATE,
   FPS,
   CAPTION_STYLES,
@@ -212,6 +221,14 @@ export function VideoStudio({
   // Who will read the video when it is made (decisions §112.3), and the voice being heard.
   const [reader, setReader] = useState<{ voice: string; natural: boolean } | null>(null)
   const [hearing, setHearing] = useState<string | null>(null)
+  /** The video's music as the engine made or read it: its sound, its beat and what it is. */
+  const [music, setMusic] = useState<{
+    key: string
+    buffer: AudioBuffer | null
+    beat: Beat | null
+    label: string
+    failed?: string
+  } | null>(null)
   const [voiceSaid, setVoiceSaid] = useState('')
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
   const [menu, setMenu] = useState<'versions' | 'add' | null>(null)
@@ -291,18 +308,58 @@ export function VideoStudio({
     [project, scenes]
   )
   const texts = useMemo(() => (shown ? voiceTexts(shown) : []), [shown])
+  // The music's beat (decisions §114): a bed's is known at once, a file's when the engine has heard it.
+  const musicChoice = project?.look.music
+  const musicStyle = project?.look.style
+  const musicKey = `${musicChoice ?? ''}|${musicStyle ?? ''}`
+  const beat = useMemo<Beat | null>(
+    () =>
+      beatOfMusic(musicChoice, musicStyle) ?? (music && music.key === musicKey ? music.beat : null),
+    [musicChoice, musicStyle, music, musicKey]
+  )
   const timed = useMemo(
     () =>
       shown
         ? timeScenes(
             shown.scenes,
             texts.map((text) => (text ? (voices[text]?.seconds ?? null) : null)),
-            texts.map((text) => (text ? (voices[text]?.words ?? null) : null))
+            texts.map((text) => (text ? (voices[text]?.words ?? null) : null)),
+            beat
           )
         : [],
-    [shown, texts, voices]
+    [shown, texts, voices, beat]
   )
   const total = totalSeconds(timed)
+  // Asked for in steps of twenty seconds, so a scene made longer doesn't fetch it again.
+  const musicSeconds = Math.ceil((total + 8) / 20) * 20
+  useEffect(() => {
+    // With no music asked for, what was fetched before is simply not used: its key no longer matches.
+    if (!client || musicOf(musicChoice, musicStyle).kind === 'none') return
+    let stale = false
+    client
+      .send<{
+        music: { pcm: string; beat: Beat | null; label: string } | null
+      }>('POST', '/v1/marketing/video-music', {
+        look: { music: musicChoice, style: musicStyle },
+        seconds: musicSeconds
+      })
+      .then(({ music: got }) => {
+        if (stale) return
+        setMusic({
+          key: musicKey,
+          buffer: got ? voiceBuffer(got.pcm) : null,
+          beat: got?.beat ?? null,
+          label: got?.label ?? ''
+        })
+      })
+      .catch((error: Error) => {
+        if (!stale)
+          setMusic({ key: musicKey, buffer: null, beat: null, label: '', failed: error.message })
+      })
+    return () => {
+      stale = true
+    }
+  }, [client, musicChoice, musicStyle, musicKey, musicSeconds])
   const problems = useMemo(() => (shown ? projectProblems(shown, timed) : []), [shown, timed])
   const dirty = !!project && !!saved && JSON.stringify(project) !== JSON.stringify(saved.project)
   const scale = zoom ?? fitZoom(total, width - TRACK_PAD * 2)
@@ -587,6 +644,18 @@ export function VideoStudio({
       source.start(context.currentTime + Math.max(0, -offset), Math.max(0, offset))
       sources.current.push(source)
     })
+    // The music under it, as loud as the video will have it.
+    if (music?.buffer && music.key === musicKey && from < music.buffer.duration) {
+      const source = context.createBufferSource()
+      const gain = context.createGain()
+      const spoken = timed.some((scene, i) => scene.voice && texts[i] && voices[texts[i]!]?.buffer)
+      gain.gain.value = spoken ? MUSIC_UNDER_VOICE : MUSIC_ALONE
+      source.buffer = music.buffer
+      source.connect(gain)
+      gain.connect(context.destination)
+      source.start(context.currentTime, from)
+      sources.current.push(source)
+    }
     let frame = 0
     const tick = (): void => {
       const t = from + (performance.now() - started) / 1000
@@ -1779,6 +1848,49 @@ export function VideoStudio({
                   </span>
                 </div>
               )}
+              <div className="vt-field">
+                <span>Music</span>
+                <div className="vt-seg vt-looks" role="group" aria-label="Music under the video">
+                  {['', ...MUSIC_BED_IDS].map((id) => {
+                    const on =
+                      id === ''
+                        ? musicOf(project.look.music).kind === 'none'
+                        : project.look.music === id
+                    return (
+                      <button
+                        key={id || 'none'}
+                        className={`seg${on ? ' on' : ''}`}
+                        aria-pressed={on}
+                        title={id ? MUSIC_BEDS[id].about : 'No music'}
+                        onClick={() => {
+                          const look = { ...project.look }
+                          if (id) look.music = id
+                          else delete look.music
+                          change({ ...project, look })
+                        }}
+                      >
+                        {id ? MUSIC_BEDS[id].label : 'None'}
+                      </button>
+                    )
+                  })}
+                  {musicOf(project.look.music).kind === 'file' && (
+                    <button className="seg on" aria-pressed title={project.look.music}>
+                      Your file
+                    </button>
+                  )}
+                </div>
+                <span className="vt-hint">
+                  {musicOf(project.look.music).kind === 'bed'
+                    ? `${MUSIC_BEDS[project.look.music!].about} Made by the app; scenes change on its beat.`
+                    : musicOf(project.look.music).kind === 'file'
+                      ? music?.failed
+                        ? music.failed
+                        : music && music.key === musicKey
+                          ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
+                          : 'Reading your file…'
+                      : 'No music. Ask the Video maker to use a sound file of yours, or pick one made by the app.'}
+                </span>
+              </div>
               {noVoice && <p className="vt-warn">This laptop has no voice for a voiceover.</p>}
               <p className="vt-hint">
                 Select a scene to change its words. Drag a scene to move it, or its right edge to

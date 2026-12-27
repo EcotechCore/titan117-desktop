@@ -2283,6 +2283,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       voiceNow(look: unknown) {
         return marketing.voiceNow((look ?? {}) as { voice?: string })
       },
+      /** A video's music for the editor's preview; a file of the user's is read from the allowed folders only. */
+      music(look: unknown, seconds: number) {
+        return marketing.music((look ?? {}) as { music?: string }, seconds, async (path) =>
+          readFile(await resolveAllowed(policy(), path))
+        )
+      },
       /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
       async make(input: unknown, format: string) {
         const project = marketing.checkProject({ ...(input as object), formats: [format] })
