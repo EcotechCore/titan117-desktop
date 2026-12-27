@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 27 Dec 2026 · Phase 14: decision 113 built: the engine, fifty more parts (63 in all), parts found by purpose
+
+On the owner's word ("proceed with everything: engine, cursor, everything"). Six commits on `claude/d111-video-bench`, nothing pushed. No model call was made and nothing was paid.
+
+- **Engine** (`scene-timeline.ts`, `src/shared/video.ts`, `video-part-kit.ts`): depth (`rotationX`, `rotationY`, `z`, `perspective`), `blur`, `draw` for SVG lines, a `spring` ease; `scene.camera` over a picture laid out at its own size (areas in percent, "cover", `inside` to stay within the picture); picture and area slots in parts (`fillPartScene`); four more cuts between scenes (doors, iris, whip, flash; ten in all, shown in the editor).
+- **Thirteen parts that show the real app** (`video-parts-app.ts`): `screen-tour` (a cursor flies to up to four areas), `punch-in`, `pull-back`, `one-lit`, `areas-marked`, `freeze-mark`, `before-after-wipe`, `screens-wall`, `tilt-glide`, `through-title`, `scroll-stop`, `three-crops`, `step-closer`.
+- **Twelve for words** (`video-parts-words.ts`), **fifteen for product pieces and numbers** (`video-parts-product.ts`), **ten openings and endings** (`video-parts-brand.ts`). Each names its ShotCraft card in `from`; ShotCraft is in `SOURCES.md` (Apache 2.0, recipes read, no code copied).
+- **Finding by purpose:** `video_parts` names the six groups, lists one group, or hands back the six parts that fit what a scene should show; no tool lists all the ids any more. The Video maker's instructions have the shape of a whole video, "one strong move once", "a name holds a second", and how to give a screenshot part its picture and areas.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,280 pass, 7 skipped; `pnpm eval:video-scenes` 91 of 91 in a real browser (every part in landscape, portrait and square; picture parts with real screenshots of our app).
+- **Not done or not known:** no model has used any of it (a paid run waits for the owner's yes, checklist). Some fast moves were seen only before and after, since the check draws five moments; none was watched as a played video. `name-pressed` and `letters-drawn` open on a nearly empty frame. Parts are tested with their example words only. The two beat parts wait for music.
+- **Next step:** the owner looks at the frame sheets and says yes or no to one paid test video.
+
 ### 27 Dec 2026 · Phase 14: a plan for fifty more parts, from ShotCraft's 124 shot cards (decisions §113; nothing built)
 
 On the owner's ask. video-shotcraft's text folders are in the references folder (`video/video-shotcraft`, commit `ab34074`, Apache 2.0). Read: every card's name, one-line description and length, one card in full, its design rules, pipeline, energy arc and attribution note. Its gallery was not watched and nothing was run.
