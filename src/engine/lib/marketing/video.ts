@@ -16,6 +16,7 @@ import type { Browser, Page } from 'playwright-core'
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
 import { fillPartScene, partOf } from './video-parts'
+import { musicOf, type Beat } from '../../../shared/music'
 import {
   OWN_ORIGIN,
   openStage,
@@ -230,6 +231,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         ? fallback.toLowerCase()
         : last
   const logo = line(look.logo ?? brand.logo, 500)
+  const music = musicOf(look.music ?? value.music, styleOf(look.style ?? brand.style))
   const spec: VideoSpec = {
     title: line(value.title, 80) || 'Promo video',
     format,
@@ -253,7 +255,13 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       // Only when chosen: otherwise the voice follows the look (decisions §112.3).
       ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
         ? { voice: String(look.voice ?? brand.voice) }
-        : {})
+        : {}),
+      // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
+      ...(music.kind === 'bed'
+        ? { music: music.id }
+        : music.kind === 'file'
+          ? { music: music.path }
+          : {})
     }
   }
   const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
@@ -276,9 +284,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
 export function timeline(
   spec: VideoSpec,
   voiceSeconds: (number | null)[],
-  voiceWords: (WordTime[] | null)[] = []
+  voiceWords: (WordTime[] | null)[] = [],
+  /** The music's beat, when the video has music: cuts fall on it. */
+  beat: Beat | null = null
 ): TimedScene[] {
-  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords)
+  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords, beat)
   const last = timed[timed.length - 1]
   const at = last ? last.start + last.seconds : 0
   if (at > MAX_SECONDS + 60)
@@ -521,7 +531,7 @@ export interface VideoAssets {
   clips?: Map<string, string>
   /** The logo as a data URL, or empty. */
   logo: string
-  /** The whole voice track at `AUDIO_RATE`, or null for a silent video. */
+  /** The whole sound track at `AUDIO_RATE` (the voice, with any music under it), or null for a silent video. */
   voice: Float32Array | null
   timed: TimedScene[]
 }
@@ -578,13 +588,14 @@ export function stageScenes(
   images: Map<string, string>
 ): Map<number, StageScene> {
   const scenes = new Map<number, StageScene>()
-  timed.forEach(({ scene, seconds }, i) => {
+  timed.forEach(({ scene, seconds, beats }, i) => {
     if (scene.kind === 'page')
       scenes.set(i, {
         html: scene.html,
         seconds,
         images: scene.images.map((path) => images.get(path) ?? ''),
-        edits: scene.edits
+        edits: scene.edits,
+        ...(beats ? { beats } : {})
       })
   })
   return scenes

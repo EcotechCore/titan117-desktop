@@ -12,6 +12,8 @@ export const VIDEO_FORMATS = {
 } as const
 export type VideoFormat = keyof typeof VIDEO_FORMATS
 
+import { beatTimes, cutOnBeat, type Beat } from './music'
+
 export const FPS = 30
 export const AUDIO_RATE = 48_000
 export const MAX_SCENES = 24
@@ -478,6 +480,11 @@ export interface VideoLook {
   logo: string
   /** Who reads the voiceover: one of `VOICES`, or the laptop's own voice (decisions §112.3). */
   voice?: string
+  /**
+   * The music under the video (decisions §114): one of our beds (`MUSIC_BEDS`
+   * in `music.ts`), a sound file in the allowed folders, or none when not given.
+   */
+  music?: string
 }
 
 /** A natural voice a video can be read in (decisions §112.3). */
@@ -636,6 +643,8 @@ export interface TimedScene {
   scene: Scene
   start: number
   seconds: number
+  /** When the music's beats fall in it, in seconds from its start; none without music. */
+  beats?: number[]
   /**
    * When its voice starts, and how long it speaks; null when it says nothing.
    * `words` is when each word is said, counted from the voice's start, when known.
@@ -757,7 +766,9 @@ export function timeScenes(
   scenes: Scene[],
   voiceSeconds: (number | null)[],
   /** When each word of each scene's voice is said, where it was measured. */
-  voiceWords: (WordTime[] | null | undefined)[] = []
+  voiceWords: (WordTime[] | null | undefined)[] = [],
+  /** The music's beat: with one, every cut falls on a beat (decisions §114). */
+  beat: Beat | null = null
 ): TimedScene[] {
   let at = 0
   return scenes.map((scene, i): TimedScene => {
@@ -767,11 +778,21 @@ export function timeScenes(
         ? scene.seconds
         : Math.min(MAX_SCENE + 30, Math.max(scene.seconds, VOICE_LEAD + spoken + VOICE_TAIL))
     // Whole frames, so scenes never drift from the picture.
-    const rounded = Math.round(seconds * FPS) / FPS
+    let rounded = Math.round(seconds * FPS) / FPS
+    if (beat) {
+      // The scene ends on the beat nearest to where it would have, once its voice is done.
+      const least = at + (spoken === null ? 0 : VOICE_LEAD + spoken + 0.15)
+      rounded = Math.round((cutOnBeat(beat, at, at + rounded, least) - at) * FPS) / FPS
+    }
     const entry: TimedScene = {
       scene,
       start: at,
       seconds: rounded,
+      ...(beat
+        ? {
+            beats: beatTimes(beat, at, at + rounded).map((b) => Math.round((b - at) * 1000) / 1000)
+          }
+        : {}),
       voice:
         spoken === null
           ? null

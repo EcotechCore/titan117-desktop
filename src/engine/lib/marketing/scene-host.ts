@@ -19,6 +19,7 @@ import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core'
 
 import { MarketingError } from './brand'
 import { SCENE_TIMELINE } from './scene-timeline'
+import { DEFAULT_BEAT, beatTimes } from '../../../shared/music'
 import type { PictureBox, SceneEdit, TextBox } from '../../../shared/video'
 
 export type { PictureBox, TextBox } from '../../../shared/video'
@@ -186,6 +187,11 @@ export interface SceneInfo {
   /** Its pictures as data URLs, in the order the scene names them. */
   images: string[]
   look: SceneLook
+  /**
+   * When the beats fall in it, in seconds from its start: the music's, or two
+   * a second when the video has none (decisions §114).
+   */
+  beats: number[]
 }
 
 /**
@@ -631,6 +637,8 @@ export interface StageScene {
   images: string[]
   /** The user's hand edits, put on the page at every moment drawn. */
   edits?: SceneEdit[]
+  /** When the music's beats fall in it; two a second when not given. */
+  beats?: number[]
 }
 
 export interface SceneStage {
@@ -681,7 +689,7 @@ interface OpenScene {
 export async function openStage(
   browser: Browser,
   scenes: Map<number, StageScene>,
-  frame: Omit<SceneInfo, 'seconds' | 'images'>,
+  frame: Omit<SceneInfo, 'seconds' | 'images' | 'beats'>,
   options: { keep?: boolean } = {}
 ): Promise<SceneStage> {
   const context: BrowserContext = await browser.newContext({
@@ -725,7 +733,8 @@ export async function openStage(
         body: sceneDocument(scene.html, {
           ...frame,
           seconds: scene.seconds,
-          images: scene.images
+          images: scene.images,
+          beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
         })
       })
     // Everything else is refused, and the scene is told so in its check.
@@ -765,7 +774,12 @@ export async function openStage(
       (info) => {
         ;(window as unknown as { scene: unknown }).scene = info
       },
-      { ...frame, seconds: scene.seconds, images: scene.images } satisfies SceneInfo
+      {
+        ...frame,
+        seconds: scene.seconds,
+        images: scene.images,
+        beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
+      } satisfies SceneInfo
     )
     // Our own timeline, offered as scene.timeline() (decisions §112.5).
     await page.addInitScript(SCENE_TIMELINE)

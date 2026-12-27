@@ -54,8 +54,11 @@ import {
 } from './posts'
 import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
+import { readMusic } from './music'
+import { mixMusic, type Beat } from '../../../shared/music'
 import {
   AUDIO_RATE,
+  MAX_SECONDS,
   VIDEO_FORMATS,
   checkVideo,
   mixVoice,
@@ -211,6 +214,16 @@ export interface MarketingService {
   voiceSample(voice: string): Promise<{ seconds: number; pcm: string; voice: string; note: string }>
   /** Who would read a video with this look now, and whether a natural voice can be asked for. */
   voiceNow(look: { voice?: string; style?: LookStyle }): { voice: string; natural: boolean }
+  /**
+   * A video's music for the editor's preview (decisions §114): its samples
+   * (16-bit mono at 48 kHz, base64), its beat if it has one, and what it is.
+   * Null when the look asks for none. Free: made or read on this laptop.
+   */
+  music(
+    look: { music?: string; style?: LookStyle },
+    seconds: number,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<{ pcm: string; beat: Beat | null; loop: number; label: string } | null>
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -467,16 +480,31 @@ export function createMarketing(deps: {
         readBy[i] = read.voice
       }
     }
-    const timed = timeline(
-      spec,
-      voices.map((v) => (v ? v.length / AUDIO_RATE : null)),
-      spec.scenes.map((scene, i) =>
-        voices[i] ? (spokenWords.get(lineKey(scene.say, readBy[i])) ?? null) : null
-      )
+    const spoken = voices.map((v) => (v ? v.length / AUDIO_RATE : null))
+    const words = spec.scenes.map((scene, i) =>
+      voices[i] ? (spokenWords.get(lineKey(scene.say, readBy[i])) ?? null) : null
     )
+    // The music (decisions §114): its beat is known before the scenes are timed, so every
+    // cut can fall on it; a few seconds more than the scenes ask for covers the cuts moving.
+    const rough = timeline(spec, spoken, words)
+    const roughEnd = rough.length
+      ? rough[rough.length - 1].start + rough[rough.length - 1].seconds
+      : 0
+    const music = await readMusic(spec.look.music, spec.look.style, roughEnd + 6, load, {
+      launch: deps.launch
+    })
+    const timed = music?.beat ? timeline(spec, spoken, words, music.beat) : rough
+    const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
     const voiced = voices.some(Boolean)
+    const voice = voiced ? mixVoice(timed, voices) : null
     return {
-      assets: { images, clips, logo, voice: voiced ? mixVoice(timed, voices) : null, timed },
+      assets: {
+        images,
+        clips,
+        logo,
+        voice: music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice,
+        timed
+      },
       voices,
       readBy,
       reader
@@ -802,6 +830,17 @@ export function createMarketing(deps: {
     },
     voiceNow(look) {
       return { voice: voiceId(look), natural: !!deps.cloudVoice?.ready() }
+    },
+
+    async music(look, seconds, load) {
+      const length = Math.max(2, Math.min(MAX_SECONDS + 60, Number(seconds) || 0))
+      const music = await readMusic(look?.music, look?.style, length, load, { launch: deps.launch })
+      if (!music) return null
+      const samples = music.samples.subarray(0, Math.round((length + 1) * AUDIO_RATE))
+      const out = Buffer.alloc(samples.length * 2)
+      for (let i = 0; i < samples.length; i++)
+        out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
+      return { pcm: out.toString('base64'), beat: music.beat, loop: music.loop, label: music.label }
     },
 
     async voice(text) {
