@@ -39,11 +39,16 @@ import {
 import { describeCheck } from '../lib/marketing/scene-check'
 import { describeReview } from '../lib/marketing/video-review'
 import {
-  PART_IDS,
   VIDEO_PARTS,
   describePart,
   findParts,
-  partOf
+  partOf,
+  PARTS_SHOWN,
+  PART_GROUPS,
+  describeGroups,
+  groupOf,
+  namePart,
+  type PartGroup
 } from '../lib/marketing/video-parts'
 import {
   CAPTION_STYLES,
@@ -595,7 +600,7 @@ const FORMAT_LIST = (Object.keys(VIDEO_FORMATS) as VideoFormat[])
   .join(', ')
 
 /** The ready parts in one line each: said where a scene can be a part. */
-const PART_RULES = `A scene can also be a ready part, which needs no HTML: {"part": "<id>", "fill": {…}, "say", "seconds"}. The parts: ${PART_IDS.join(', ')}. video_parts tells what each shows and what it takes.`
+const PART_RULES = `A scene can also be a ready part, which needs no HTML: {"part": "<id>", "fill": {…}, "say", "seconds"}. There are ${VIDEO_PARTS.length}, in groups by what a scene is for: ${describeGroups()}. video_parts finds the few that fit a scene and tells what each takes.`
 
 /** How a designed scene is written; said in both tools that take one. */
 const PAGE_RULES = [
@@ -925,17 +930,21 @@ function checkJobs(input: SceneCheckInput): CheckJob[] {
   )
 }
 
-export const videoParts = defineTool<{ find?: string; part?: string }>({
+export const videoParts = defineTool<{ find?: string; group?: string; part?: string }>({
   name: 'video_parts',
   description: [
     'The ready animated parts for a promo video: scenes that are already designed, animated and checked in every shape. You fill in a few words and the engine writes the page, so a scene costs a line instead of a page of HTML.',
-    `With nothing: every part in one line. "find": a few words about what the scene should show ("a number", "the product", "the closing call"). "part": one part’s id, for everything it takes and a scene to copy. The parts: ${PART_IDS.join(', ')}.`,
-    'Use one as a scene in video_check, promo_video or video_fix_propose: {"part": "<id>", "fill": {…}, "say": "…", "seconds": n}. Fill them only with words and numbers that are true for this company. A part takes the look’s pace, colours and type by itself. Write your own designed scene when no part shows what the line says.'
+    `There are ${VIDEO_PARTS.length}, in groups by what a scene is for: ${describeGroups()}. Ask by purpose, one scene at a time: "find": what this scene should show, in a few words ("a tour of the app screenshot", "a number counting up", "the name at the end"); you get the ${PARTS_SHOWN} that fit best, with what each takes. "group" keeps the search to one group, or alone lists that group. "part": one part’s id, for everything it takes and a scene to copy. With nothing: the groups.`,
+    'Use one as a scene in video_check, promo_video or video_fix_propose: {"part": "<id>", "fill": {…}, "say": "…", "seconds": n}. Fill them only with words and numbers that are true for this company. A part in the group "app" takes a real screenshot ("picture": its path in the allowed folders, from page_capture or brand_from_site) and the areas of it to show, each as "left top width height" in percent of the picture ("62 10 30 20"); look at the screenshot to place them. A part takes the look’s pace, colours and type by itself. Write your own designed scene when no part shows what the line says.'
   ].join(' '),
   params: {
     type: 'object',
     properties: {
       find: { type: 'string', description: 'What the scene should show, in a few words' },
+      group: {
+        type: 'string',
+        description: `One group: ${(Object.keys(PART_GROUPS) as string[]).join(', ')}`
+      },
       part: { type: 'string', description: 'One part’s id, for all it takes' }
     },
     required: []
@@ -947,22 +956,59 @@ export const videoParts = defineTool<{ find?: string; part?: string }>({
   async run(input) {
     if (typeof input.part === 'string' && input.part.trim()) {
       const part = partOf(input.part)
-      if (!part)
+      if (!part) {
+        const near = findParts(input.part.replace(/-/g, ' ')).slice(0, PARTS_SHOWN)
         throw new Error(
-          `There is no part "${input.part.slice(0, 40)}". The parts: ${PART_IDS.join(', ')}.`
+          `There is no part "${input.part.slice(0, 40)}". ${near.length ? `Did you mean: ${near.map((p) => p.id).join(', ')}? ` : ''}Ask with "find" and what the scene should show.`
         )
+      }
       return { output: describePart(part, true), summary: `Read the part “${part.name}”` }
     }
-    const asked = typeof input.find === 'string' ? input.find : ''
-    const found = findParts(asked)
-    const shown = found.length ? found : VIDEO_PARTS
+    const asked = typeof input.find === 'string' ? input.find.trim() : ''
+    const wanted = typeof input.group === 'string' ? input.group.trim() : ''
+    const group = groupOf(wanted)
+    if (wanted && !group)
+      throw new Error(
+        `There is no group "${wanted.slice(0, 40)}". The groups: ${describeGroups()}.`
+      )
+    const groups = (Object.keys(PART_GROUPS) as PartGroup[]).map((name) => {
+      const n = VIDEO_PARTS.filter((part) => part.group === name).length
+      return `- "${name}": ${PART_GROUPS[name]} (${n} parts)`
+    })
+    if (!asked && !group)
+      return {
+        output: [
+          `${VIDEO_PARTS.length} ready parts, in groups by what a scene is for:`,
+          ...groups,
+          'Ask with "find" and what one scene should show (“a tour of the app screenshot”, “a number counting up”), or with "group" for one group’s parts.'
+        ].join('\n'),
+        summary: 'Looked up the groups of ready video parts'
+      }
+    if (!asked && group) {
+      const all = findParts('', group)
+      return {
+        output: [
+          `${PART_GROUPS[group]} (${all.length} parts):`,
+          ...all.map((part) => `- ${namePart(part)}`),
+          'Ask with "part" for everything one takes, or with "find" for the few that fit a scene.'
+        ].join('\n'),
+        summary: `Looked up ${all.length} ready video parts`
+      }
+    }
+    const found = findParts(asked, group ?? undefined)
+    const shown = found.slice(0, PARTS_SHOWN)
+    if (!shown.length)
+      return {
+        output: [
+          `No part matches “${asked.slice(0, 60)}”${group ? ` in "${group}"` : ''}. Say what the scene should show in other words, or look through a group:`,
+          ...groups,
+          'No part fits? Write the scene yourself as {"kind":"page","html":…}.'
+        ].join('\n'),
+        summary: 'Found no ready video part'
+      }
     return {
       output: [
-        asked && !found.length
-          ? `Nothing matches “${asked.slice(0, 60)}”. Every part:`
-          : asked
-            ? `Parts for “${asked.slice(0, 60)}”, best first:`
-            : 'Every ready part:',
+        `Parts for “${asked.slice(0, 60)}”, best first${found.length > shown.length ? ` (${shown.length} of ${found.length}; say more to narrow)` : ''}:`,
         ...shown.map((part) => `- ${describePart(part)}`),
         'Ask with "part" for everything one takes. No part fits? Write the scene yourself as {"kind":"page","html":…}.'
       ].join('\n'),

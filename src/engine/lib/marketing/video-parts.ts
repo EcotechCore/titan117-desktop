@@ -10,7 +10,14 @@
  * none of its blocks are copied.
  */
 import { MarketingError } from './brand'
-import { escape, page, type PartSlot, type VideoPart } from './video-part-kit'
+import {
+  PART_GROUPS,
+  escape,
+  page,
+  type PartGroup,
+  type PartSlot,
+  type VideoPart
+} from './video-part-kit'
 import { APP_PARTS } from './video-parts-app'
 import { BRAND_PARTS } from './video-parts-brand'
 import { PRODUCT_PARTS } from './video-parts-product'
@@ -608,26 +615,65 @@ export function describePart(part: VideoPart, full = false): string {
     : `${part.id}: ${part.about} For: ${part.use} Fill: ${slots}.`
 }
 
-/** The parts that fit some words, best first; every part when nothing is asked. */
-export function findParts(query: string): VideoPart[] {
+/** Words that say nothing about what a scene is for. */
+const EMPTY_WORDS = new Set(
+  'the and for with that this from into over what when show shows showing scene video part parts something thing some about our your their its one are was has have how'.split(
+    ' '
+  )
+)
+
+/**
+ * The parts that fit what a scene is for, best first; every part when nothing
+ * is asked. "group" keeps to one group. With sixty parts an agent can't hold
+ * the list in its head, so the tool hands it the few that fit (decisions §113.6).
+ */
+export function findParts(query: string, group?: PartGroup): VideoPart[] {
+  const pool = group ? VIDEO_PARTS.filter((part) => part.group === group) : VIDEO_PARTS
   const words = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length > 2)
-  if (!words.length) return VIDEO_PARTS
-  const scored = VIDEO_PARTS.map((part) => {
-    const hay = [part.id, part.name, part.about, part.use].join(' ').toLowerCase()
-    let score = 0
-    for (const word of words) {
-      if (part.id.includes(word)) score += 4
-      if (part.tags.some((tag) => tag.includes(word) || word.includes(tag))) score += 3
-      else if (hay.includes(word)) score += 1
-    }
-    return { part, score }
-  })
+    .filter((w) => w.length > 2 && !EMPTY_WORDS.has(w))
+  if (!words.length) return pool
+  const scored = pool
+    .map((part, order) => {
+      const hay = [part.name, part.about, part.use, PART_GROUPS[part.group]].join(' ').toLowerCase()
+      let score = 0
+      for (const word of words) {
+        // "counts" finds "count", "screenshots" finds "screenshot".
+        const stem = word.length > 4 ? word.replace(/(ing|es|s)$/, '') : word
+        if (part.id.split('-').includes(word)) score += 4
+        if (part.tags.some((tag) => tag === word || tag === stem)) score += 3
+        else if (part.tags.some((tag) => tag.includes(stem) || stem.includes(tag))) score += 2
+        else if (hay.includes(stem)) score += 1
+      }
+      return { part, score, order }
+    })
     .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => b.score - a.score || a.order - b.order)
   return scored.map((s) => s.part)
+}
+
+/** How many parts an agent is handed to choose from (decisions §113.6). */
+export const PARTS_SHOWN = 6
+
+/** The groups in a line each, with how many parts each has: all an agent is told up front. */
+export function describeGroups(): string {
+  return (Object.keys(PART_GROUPS) as PartGroup[])
+    .map((group) => {
+      const n = VIDEO_PARTS.filter((part) => part.group === group).length
+      return `"${group}" (${PART_GROUPS[group].toLowerCase()}, ${n})`
+    })
+    .join(', ')
+}
+
+/** A part in a few words, for a list of a whole group. */
+export function namePart(part: VideoPart): string {
+  return `${part.id}: ${part.about}`
+}
+
+export function groupOf(value: unknown): PartGroup | null {
+  const name = typeof value === 'string' ? value.trim().toLowerCase() : ''
+  return name in PART_GROUPS ? (name as PartGroup) : null
 }
 
 export function partOf(id: unknown): VideoPart | null {

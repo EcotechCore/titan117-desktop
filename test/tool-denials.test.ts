@@ -1193,7 +1193,20 @@ const DENIALS: Record<string, () => Promise<void>> = {
     // network, so there is nothing to refuse; nobody is asked and no browser starts.
     const all = await b.run({ name: 'video_parts', input: {} })
     expect(all.status).toBe('done')
-    expect(all.output).toContain('headline-slam')
+    // Sixty parts are not listed: it names the groups, and finds the few that fit a scene.
+    expect(all.output).toContain('"app": Show the real product from a screenshot')
+    expect(all.output).not.toContain('headline-slam')
+    const found = await b.run({
+      name: 'video_parts',
+      input: { find: 'a tour of the app screenshot' }
+    })
+    expect(found.output).toContain('- screen-tour:')
+    expect(
+      found.output!.split('\n').filter((line) => line.startsWith('- ')).length
+    ).toBeLessThanOrEqual(6)
+    const group = await b.run({ name: 'video_parts', input: { group: 'app' } })
+    expect(group.output).toContain('- punch-in:')
+    expect((await b.run({ name: 'video_parts', input: { group: 'nope' } })).status).toBe('failed')
     const one = await b.run({ name: 'video_parts', input: { part: 'count-up' } })
     expect(one.output).toContain('"part":"count-up"')
     expect((await b.run({ name: 'video_parts', input: { part: 'nope' } })).status).toBe('failed')
