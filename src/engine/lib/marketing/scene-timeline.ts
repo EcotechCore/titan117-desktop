@@ -475,11 +475,14 @@ export function installTimeline(w: TimelineWindow): void {
   }
   /**
    * A camera over a picture or a page (decisions §113.2): the stage is moved and scaled so
-   * that an area of it fills the frame. An area is "whole", an element or selector inside the
+   * that an area of it fills the frame. An area is "whole", "cover", an element or selector inside the
    * stage, or [x, y, width, height] in percent of the stage. The stage keeps its own size, so
    * a picture laid out at its own pixels stays sharp when the camera is close.
    */
-  scene.camera = (stageTarget: unknown, options: { frame?: unknown; fill?: number } = {}) => {
+  scene.camera = (
+    stageTarget: unknown,
+    options: { frame?: unknown; fill?: number; inside?: boolean } = {}
+  ) => {
     const stage = targetsOf(stageTarget)[0]
     if (!stage) throw new Error('scene.camera: the stage was not found.')
     const frameEl = options.frame ? targetsOf(options.frame)[0] : null
@@ -504,7 +507,7 @@ export function installTimeline(w: TimelineWindow): void {
         const [x, y, rw, rh] = area.map(Number)
         return [(x / 100) * sw, (y / 100) * sh, (rw / 100) * sw, (rh / 100) * sh]
       }
-      if (area && area !== 'whole') {
+      if (area && area !== 'whole' && area !== 'cover') {
         const el = targetsOf(area)[0]
         if (el) {
           let x = 0
@@ -525,8 +528,20 @@ export function installTimeline(w: TimelineWindow): void {
     const view = (stop: Stop): { x: number; y: number; scale: number } => {
       const f = frame()
       const [x, y, rw, rh] = rectOf(stop.area)
-      const scale = Math.min(f.w / Math.max(1, rw), f.h / Math.max(1, rh)) * stop.fill
-      return { x: f.w / 2 - (x + rw / 2) * scale, y: f.h / 2 - (y + rh / 2) * scale, scale }
+      // "cover": the whole stage fills the frame, its edges cut off, as a background does.
+      const fit = stop.area === 'cover' ? Math.max : Math.min
+      const scale = fit(f.w / Math.max(1, rw), f.h / Math.max(1, rh)) * stop.fill
+      let left = f.w / 2 - (x + rw / 2) * scale
+      let top = f.h / 2 - (y + rh / 2) * scale
+      if (options.inside) {
+        // Never look past the stage's edge where the stage is large enough to fill the
+        // frame: an area in a corner is shown off-centre, with no empty ground beside it.
+        const sw = stage.offsetWidth * scale
+        const sh = stage.offsetHeight * scale
+        left = sw >= f.w ? Math.min(0, Math.max(f.w - sw, left)) : (f.w - sw) / 2
+        top = sh >= f.h ? Math.min(0, Math.max(f.h - sh, top)) : (f.h - sh) / 2
+      }
+      return { x: left, y: top, scale }
     }
     const state = (t: number): { x: number; y: number; scale: number } => {
       if (!stops.length) return view({ at: 0, dur: 0, ease: (p) => p, area: 'whole', fill: 1 })

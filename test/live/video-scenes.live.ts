@@ -6,7 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 
-import { VIDEO_PARTS, fillPart } from '../../src/engine/lib/marketing/video-parts'
+import { VIDEO_PARTS, fillPartScene } from '../../src/engine/lib/marketing/video-parts'
 import { describeReview, reviewVideo } from '../../src/engine/lib/marketing/video-review'
 import type { VideoAssets } from '../../src/engine/lib/marketing/video'
 
@@ -110,11 +110,12 @@ const BAD: Record<string, { html: string; finds: string[] }> = {
 async function check(
   html: string,
   format: VideoFormat = 'landscape',
-  seconds = 5
+  seconds = 5,
+  images: string[] = []
 ): Promise<SceneCheck> {
   const size = VIDEO_FORMATS[format]
   return checkScenePage(
-    { html, seconds, images: [] },
+    { html, seconds, images },
     { width: size.width, height: size.height, look: sceneLook(LOOK, '') }
   )
 }
@@ -301,9 +302,24 @@ describe('designed scenes, live', () => {
   for (const part of VIDEO_PARTS)
     it(`ready part "${part.id}" passes the check in all three shapes`, async () => {
       const fill = Object.fromEntries(part.slots.map((slot) => [slot.name, slot.example]))
-      const html = fillPart(part.id, fill)
+      // A part that shows the product is drawn with real screenshots of the app, so the
+      // check's two findings about pictures are met for real (decisions §113.7).
+      const scene = fillPartScene(part.id, fill)
+      const shots = ['17-editor.png', '15-marketing.png', '13-done.png', '16-promo-videos.png']
+      const images = scene.images.map((_, i) => {
+        const file = join(
+          __dirname,
+          '..',
+          'bench',
+          'video',
+          'demo-2026-12-26',
+          shots[i % shots.length]
+        )
+        return `data:image/png;base64,${readFileSync(file).toString('base64')}`
+      })
+      const html = scene.html
       for (const format of ['landscape', 'portrait', 'square'] as VideoFormat[]) {
-        const result = await check(html, format, part.seconds)
+        const result = await check(html, format, part.seconds, images)
         const errors = result.findings.filter((f) => f.level === 'error')
         if (errors.length || result.findings.length)
           console.log(`part ${part.id} ${format}:`, result.findings)

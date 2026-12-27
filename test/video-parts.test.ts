@@ -87,7 +87,8 @@ describe('ready video parts', () => {
 
   it('finds a part by what the scene should show', () => {
     expect(findParts('a number that counts')[0].id).toBe('count-up')
-    expect(findParts('show the product screen')[0].id).toBe('ui-window')
+    expect(findParts('a rebuilt product window')[0].id).toBe('ui-window')
+    expect(findParts('tour of a screenshot of the app')[0].id).toBe('screen-tour')
     expect(findParts('closing call to action')[0].id).toBe('cta-close')
     expect(findParts('customer testimonial')[0].id).toBe('quote-card')
     expect(findParts('')).toHaveLength(VIDEO_PARTS.length)
