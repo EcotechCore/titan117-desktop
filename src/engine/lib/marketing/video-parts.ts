@@ -19,6 +19,7 @@ import {
   type VideoPart
 } from './video-part-kit'
 import { APP_PARTS } from './video-parts-app'
+import { BEAT_PARTS } from './video-parts-beat'
 import { BRAND_PARTS } from './video-parts-brand'
 import { PRODUCT_PARTS } from './video-parts-product'
 import { WORD_PARTS } from './video-parts-words'
@@ -589,7 +590,8 @@ export const VIDEO_PARTS: VideoPart[] = [
   ...APP_PARTS,
   ...WORD_PARTS,
   ...PRODUCT_PARTS,
-  ...BRAND_PARTS
+  ...BRAND_PARTS,
+  ...BEAT_PARTS
 ]
 
 const byId = new Map(VIDEO_PARTS.map((part) => [part.id, part]))
