@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 27 Dec 2026 · Phase 14: the licences of eight video repos read on GitHub (research only, nothing built)
+
+From a video the owner sent ("I Gave Claude 7 GitHub Repos", Cash Kali). Read on GitHub on 27 Dec 2026: each repo's licence field, licence files and README. Not yet in `docs/notes/open-source-references.md`.
+
+- **Code we may copy (with a row in `SOURCES.md`):** video-shotcraft (Apache 2.0; 124 shot recipe cards, but its demos are written for Remotion), pixelfx (MIT), react-three-rapier (MIT), Manim Community (MIT, Python), librosa (ISC, Python), Lemo-Opuscar's code (MIT).
+- **Ideas only:** Lemo-Opuscar's style prompts and every Markdown file (CC BY-NC 4.0, non-commercial); MCP for Blender (GPL 3 from version 2.4.0; MIT up to 2.3.4); Remotion (its own licence: free for people and companies of up to three, a paid company licence above that, and no selling of a derivative).
+- **Seen in passing:** pixelfx is not archived on GitHub, though the video says it was shut down.
+
 ### 26 Dec 2026 · Phase 14: the scene check finds text under a picture and screen captures too small to read
 
 The two gaps the Luna video showed, closed in the check every designed scene must pass (decisions §112.6). No model was called.
