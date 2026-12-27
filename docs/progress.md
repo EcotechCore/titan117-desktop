@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 27 Dec 2026 · Phase 14: music under a video, cuts on its beat, two parts that move on the beat (decisions §114)
+
+On the owner's word ("proceed with the music and the beat"). No model call was made, nothing was paid and nothing was fetched.
+
+- **Music** (`src/shared/music.ts`, `src/engine/lib/marketing/music.ts`): four beds made by our own code (steady, drive, soft, bright; one for each look), or the user's own sound file from the allowed folders (WAV read as it is; MP3, M4A and Ogg opened by the laptop's browser). Mixed quietly under the voice (0.14 of full; 0.42 with no voice), faded in and out.
+- **The beat:** a bed's is known; a file's is found by our own `findBeat`. Every cut is moved to the nearest beat (`timeScenes`), in the engine and in the editor alike. A designed scene is told its beats (`scene.beats`).
+- **Two beat parts** (`video-parts-beat.ts`, 65 parts in all): `beat-words` and `beat-list`.
+- **Tools and editor:** `music` on `promo_video` and `video_review` (on by default with the look's bed; "none" turns it off); the editor has a Music row (None and the four beds), times scenes on the beat and plays the music in its preview (`POST /v1/marketing/video-music`). The Video maker's instructions say how to use it and never to fetch music.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,286 pass, 7 skipped; `pnpm eval:video-scenes` in a real browser, with a new test that makes a video with music, checks its cuts fall on the beat, and reads a sound file back with its tempo and first beat found.
+- **Not done or not known:** nobody has listened to the beds or to a video with them; the beat finder was tried only on our own beds, not on a real song; no sound effects; the editor has no file picker for the user's own music (the Video maker sets it); MP3 reading in the browser was not tried with a real MP3.
+- **Next step:** the owner listens to the four beds and the sample video (checklist).
+
 ### 27 Dec 2026 · Phase 14: decision 113 built: the engine, fifty more parts (63 in all), parts found by purpose
 
 On the owner's word ("proceed with everything: engine, cursor, everything"). Six commits on `claude/d111-video-bench`, nothing pushed. No model call was made and nothing was paid.
