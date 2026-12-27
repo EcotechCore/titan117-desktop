@@ -51,7 +51,7 @@ describe('ready video parts', () => {
   })
 
   it('says what to change when the words don’t fit the part', () => {
-    expect(() => fillPart('nope', {})).toThrow(/no part "nope".*headline-slam/)
+    expect(() => fillPart('nope', {})).toThrow(/no part "nope".*video_parts/)
     expect(() => fillPart('headline-slam', {})).toThrow(/"title" is missing/)
     expect(() =>
       fillPart('headline-slam', {

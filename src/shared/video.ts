@@ -387,7 +387,8 @@ export function focusTimes(
 }
 
 /** How one scene gives way to the next (decisions §111.11); drawn by us on the same canvas. */
-export type TransitionStyle = 'fade' | 'cut' | 'slide' | 'zoom' | 'wipe' | 'push'
+export type TransitionStyle =
+  'fade' | 'cut' | 'slide' | 'zoom' | 'wipe' | 'push' | 'doors' | 'iris' | 'whip' | 'flash'
 
 export const TRANSITIONS: Record<TransitionStyle, { label: string; about: string }> = {
   fade: { label: 'Fade', about: 'What a scene shows fades out; the next builds up.' },
@@ -400,7 +401,15 @@ export const TRANSITIONS: Record<TransitionStyle, { label: string; about: string
     label: 'Push',
     about:
       'A scene is thrown off and the next lands from the same side at the same speed, like one fast camera move.'
-  }
+  },
+  // Four more (decisions §113.2), each closing on one scene and opening on the next.
+  doors: { label: 'Doors', about: 'Two panels close from the sides and open on the next scene.' },
+  iris: { label: 'Iris', about: 'A circle closes to the middle and opens on the next scene.' },
+  whip: {
+    label: 'Whip',
+    about: 'The camera whips sideways, streaked, and stops dead on the next scene.'
+  },
+  flash: { label: 'Flash', about: 'A flash of white at the cut, as a camera’s.' }
 }
 
 export const TRANSITION_LIST = Object.keys(TRANSITIONS) as TransitionStyle[]
@@ -1358,9 +1367,18 @@ export async function videoPainter(
     const theme = themeOf(scene, index)
     // How this scene gives way to the next, and takes over from the one before (0 to 1).
     const change = job.transition ?? 'fade'
-    const moves = change === 'slide' || change === 'zoom' || change === 'wipe' || change === 'push'
-    // A push is quick: the cut falls in the middle of one move.
-    const span = change === 'push' ? 0.2 : 0.3
+    const moves = change !== 'fade' && change !== 'cut'
+    // A push is quick: the cut falls in the middle of one move. A whip and a flash are quicker still.
+    const span =
+      change === 'push'
+        ? 0.2
+        : change === 'whip'
+          ? 0.16
+          : change === 'flash'
+            ? 0.14
+            : change === 'doors' || change === 'iris'
+              ? 0.26
+              : 0.3
     const out = last || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
     const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / span)
     if (moves) {
@@ -1374,6 +1392,13 @@ export async function videoPainter(
       // across a wide frame, up a tall one (the way a phone is swiped).
       const far = (tall ? H : W) * 0.6 * (arriving * arriving * arriving - out * out * out)
       ctx.translate(tall ? 0 : far, tall ? far : 0)
+    }
+    if (change === 'whip') {
+      // Thrown sideways and stretched along the way, so the picture streaks; it lands dead still.
+      const speed = arriving * arriving * arriving - out * out * out
+      ctx.translate(W / 2 + W * 0.9 * speed, H / 2)
+      ctx.scale(1 + 1.4 * Math.abs(speed), 1)
+      ctx.translate(-W / 2, -H / 2)
     }
     if (change === 'zoom') {
       const k = 1 + 0.08 * out * out - 0.06 * arriving * arriving
@@ -1577,6 +1602,34 @@ export async function videoPainter(
       // Into the ground and out of it, so the change of scene is never a jump.
       ctx.globalAlpha = Math.max(out, arriving)
       ctx.fillStyle = c.dark
+      ctx.fillRect(0, 0, W, H)
+      ctx.globalAlpha = 1
+    }
+    if (change === 'doors' && (out > 0 || arriving > 0)) {
+      // Two panels meet in the middle, then part: across a wide frame, down a tall one.
+      const shut = ease(out > 0 ? out : arriving)
+      ctx.fillStyle = c.primary
+      if (tall) {
+        ctx.fillRect(0, 0, W, (H / 2) * shut)
+        ctx.fillRect(0, H - (H / 2) * shut, W, (H / 2) * shut)
+      } else {
+        ctx.fillRect(0, 0, (W / 2) * shut, H)
+        ctx.fillRect(W - (W / 2) * shut, 0, (W / 2) * shut, H)
+      }
+    }
+    if (change === 'iris' && (out > 0 || arriving > 0)) {
+      // Everything outside a circle is covered; the circle closes to nothing, then opens.
+      const open = 1 - ease(out > 0 ? out : arriving)
+      ctx.fillStyle = c.dark
+      ctx.beginPath()
+      ctx.rect(0, 0, W, H)
+      ctx.arc(W / 2, H / 2, Math.hypot(W, H) * 0.5 * open, 0, Math.PI * 2, true)
+      ctx.fill('evenodd')
+    }
+    if (change === 'flash' && (out > 0 || arriving > 0)) {
+      const white = out > 0 ? out * out : arriving * arriving
+      ctx.globalAlpha = Math.min(1, white)
+      ctx.fillStyle = '#ffffff'
       ctx.fillRect(0, 0, W, H)
       ctx.globalAlpha = 1
     }

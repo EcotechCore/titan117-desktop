@@ -15,7 +15,7 @@ import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
-import { fillPart, partOf } from './video-parts'
+import { fillPartScene, partOf } from './video-parts'
 import {
   OWN_ORIGIN,
   openStage,
@@ -121,7 +121,10 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     }
     // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
     if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
-      s.html = fillPart(s.part, s.fill)
+      const made = fillPartScene(s.part, s.fill)
+      s.html = made.html
+      // A part that shows pictures names them itself, from its fill.
+      if (made.images.length) s.images = made.images
       s.kind = 'page'
       if (!line(s.heading, 80)) s.heading = partOf(s.part)?.name ?? ''
       if (!(typeof s.seconds === 'number' && s.seconds > 0)) s.seconds = partOf(s.part)?.seconds

@@ -133,7 +133,18 @@ describe('a picture scene’s camera', () => {
 
 describe('how scenes change', () => {
   it('comes with the look, unless the video chooses', () => {
-    expect(TRANSITION_LIST).toEqual(['fade', 'cut', 'slide', 'zoom', 'wipe', 'push'])
+    expect(TRANSITION_LIST).toEqual([
+      'fade',
+      'cut',
+      'slide',
+      'zoom',
+      'wipe',
+      'push',
+      'doors',
+      'iris',
+      'whip',
+      'flash'
+    ])
     expect(LOOK_STYLES.map((style) => transitionOf({ style }))).toEqual([
       'fade',
       'push',

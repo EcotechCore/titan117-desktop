@@ -10,72 +10,19 @@
  * none of its blocks are copied.
  */
 import { MarketingError } from './brand'
+import { escape, page, type PartSlot, type VideoPart } from './video-part-kit'
+import { APP_PARTS } from './video-parts-app'
+import { BRAND_PARTS } from './video-parts-brand'
+import { PRODUCT_PARTS } from './video-parts-product'
+import { WORD_PARTS } from './video-parts-words'
 
-export interface PartSlot {
-  name: string
-  about: string
-  example: string | string[]
-  /** A list of short lines where true; one line of text otherwise. */
-  list?: true
-  optional?: true
-  /** The most characters a line may have, so the design holds. */
-  max: number
-  /** For a list: how many lines it takes. */
-  count?: [number, number]
-}
+export { PART_GROUPS, type PartGroup, type PartSlot, type VideoPart } from './video-part-kit'
 
-export interface VideoPart {
-  id: string
-  name: string
-  /** What it shows. */
-  about: string
-  /** When to reach for it. */
-  use: string
-  /** Words a search may use for it. */
-  tags: string[]
-  /** How long it wants, in seconds. */
-  seconds: number
-  slots: PartSlot[]
-  html(fill: Filled): string
-}
-
-interface Filled {
-  /** A slot's text, safe to put in HTML; '' when it was left out. */
-  text(name: string): string
-  list(name: string): string[]
-  /** A slot's text as a script string, quotes and all. */
-  js(name: string): string
-}
-
-const escape = (text: string): string => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`)
-
-/** What every part starts from: the frame, the type and a soft light behind. */
-const BASE = `
-  .stage{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;gap:3.2vmin;padding:9vmin 9vw;background:var(--dark);overflow:hidden}
-  .stage::before{content:"";position:absolute;width:120vmax;height:120vmax;left:50%;top:50%;margin:-60vmax;border-radius:50%;background:radial-gradient(closest-side,var(--primary),transparent);opacity:.2;animation:drift 12s linear both}
-  @keyframes drift{from{transform:translate(18vw,-22vh) scale(.9)}to{transform:translate(4vw,-6vh) scale(1.1)}}
-  .stage>*{position:relative}
-  h1{margin:0;font-size:13vmin;line-height:1.12;font-weight:var(--heading-weight);letter-spacing:-.02em;color:#fff;text-wrap:balance}
-  h2{margin:0;font-size:9vmin;line-height:1.16;font-weight:var(--heading-weight);letter-spacing:-.015em;color:#fff;text-wrap:balance}
-  p{margin:0;font-size:4.2vmin;line-height:1.3;color:rgba(255,255,255,.88)}
-  .kicker{font-size:3.4vmin;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff}
-  .hit{background:var(--primary);color:var(--on-primary);padding:0 .22em;border-radius:calc(var(--radius) * .6)}
-  .centre{align-items:center;text-align:center;gap:4.6vmin}
-`
-
-/**
- * Sizes are written in vmin and drawn in a unit of our own: a wide frame has room to spare
- * beside a layout sized by its short side, so there everything is up to 1.3 times larger.
- */
-const sized = (css: string): string =>
-  css.replace(/(-?\d*\.?\d+)vmin/g, (_, n: string) => `calc(${n} * var(--u))`)
-
-const page = (style: string, body: string, script: string): string =>
-  `<style>:root{--u:clamp(1vmin,.72vw,1.3vmin)}${sized(BASE + style)}</style>${sized(body)}<script>(() => {const m = scene.motion();const tl = scene.timeline({ defaults: { duration: m.move, ease: m.ease } });${script}})()</script>`
-
-export const VIDEO_PARTS: VideoPart[] = [
+/** The thirteen parts of decisions §112.4. */
+const FIRST_PARTS: VideoPart[] = [
   {
     id: 'headline-slam',
+    group: 'words',
     name: 'Headline slam',
     about: 'A few big words land one by one, hard, and a bar draws under them.',
     use: 'The opening hook or the one claim of the video.',
@@ -111,6 +58,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'word-rise',
+    group: 'words',
     name: 'Words rise',
     about: 'A sentence comes up word by word from under a line, with a second line after it.',
     use: 'A calmer statement, an explanation, the line after the hook.',
@@ -143,6 +91,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'count-up',
+    group: 'numbers',
     name: 'Number counts up',
     about: 'One huge number counts up to its value, with what it measures under it.',
     use: 'A price, a saving, a count, a result. Only a number that is true.',
@@ -180,6 +129,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'stat-trio',
+    group: 'numbers',
     name: 'Three numbers',
     about: 'Two or three numbers side by side, each with its word, arriving one after another.',
     use: 'A short proof: three facts at a glance.',
@@ -229,6 +179,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'checklist',
+    group: 'words',
     name: 'Checklist',
     about: 'A heading and up to four short lines, each ticked as it arrives.',
     use: 'What you get, what it does, the steps. Never more than four.',
@@ -267,6 +218,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'ui-window',
+    group: 'product',
     name: 'Product window',
     about:
       'A piece of the product rebuilt large: a window with its real rows, and the camera pushes in on the one the line is about.',
@@ -338,6 +290,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'cursor-click',
+    group: 'product',
     name: 'Cursor clicks',
     about: 'A big button, a large cursor comes in and presses it, and the button answers.',
     use: 'An action in the product, or the moment before the result. Name the button as the product does.',
@@ -379,6 +332,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'chat-ask',
+    group: 'product',
     name: 'Ask and answer',
     about: 'A request is typed into a chat box, sent, and the answer comes back.',
     use: 'An AI or chat product: what the user asks for and what they get back, in their real words.',
@@ -417,6 +371,8 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'before-after',
+    uneven: true,
+    group: 'numbers',
     name: 'Before and after',
     about: 'Two sides: the old way dims, the new way lights up.',
     use: 'A contrast the viewer already feels: the old way against yours.',
@@ -468,6 +424,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'bar-chart',
+    group: 'numbers',
     name: 'Bars grow',
     about: 'Two to four bars grow to their values, the last one marked.',
     use: 'A comparison in numbers that are true. The bar to remember goes last.',
@@ -526,6 +483,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'quote-card',
+    group: 'words',
     name: 'Quote',
     about: 'What someone said, large, with who said it.',
     use: 'A real customer’s words. Never invent one.',
@@ -554,6 +512,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'logo-sting',
+    group: 'opening',
     name: 'Logo lands',
     about: 'The logo lands in a ring of light, with the name and one line under it.',
     use: 'The brand moment: the first second or the last scene before the call.',
@@ -580,6 +539,7 @@ export const VIDEO_PARTS: VideoPart[] = [
   },
   {
     id: 'cta-close',
+    group: 'ending',
     name: 'Closing call',
     about: 'The last line, a button that pulses once, and where to go.',
     use: 'The last scene: one thing to do and where.',
@@ -617,6 +577,14 @@ export const VIDEO_PARTS: VideoPart[] = [
   }
 ]
 
+export const VIDEO_PARTS: VideoPart[] = [
+  ...FIRST_PARTS,
+  ...APP_PARTS,
+  ...WORD_PARTS,
+  ...PRODUCT_PARTS,
+  ...BRAND_PARTS
+]
+
 const byId = new Map(VIDEO_PARTS.map((part) => [part.id, part]))
 export const PART_IDS = VIDEO_PARTS.map((part) => part.id)
 
@@ -624,9 +592,12 @@ export const PART_IDS = VIDEO_PARTS.map((part) => part.id)
 export function describePart(part: VideoPart, full = false): string {
   const slots = part.slots
     .map((slot) => {
-      const size = slot.list
-        ? `${slot.count![0]} to ${slot.count![1]} lines, each up to ${slot.max} characters`
-        : `up to ${slot.max} characters`
+      const what = slot.picture
+        ? 'the path of a picture in the allowed folders'
+        : slot.area
+          ? '"left top width height" in percent of the picture (look at the picture to find it)'
+          : `up to ${slot.max} characters`
+      const size = slot.list ? `${slot.count![0]} to ${slot.count![1]} lines, each ${what}` : what
       return full
         ? `  "${slot.name}"${slot.optional ? ' (may be left out)' : ''}: ${slot.about}; ${size}. Like ${JSON.stringify(slot.example)}`
         : `"${slot.name}"${slot.list ? ' (list)' : ''}${slot.optional ? '?' : ''}`
@@ -663,16 +634,38 @@ export function partOf(id: unknown): VideoPart | null {
   return (typeof id === 'string' && byId.get(id.trim().toLowerCase())) || null
 }
 
-/** The page for a part with its words filled in; throws saying what to change. */
-export function fillPart(id: unknown, fill: unknown): string {
+/** "left top width height" in percent of a picture, or what is wrong with it. */
+function areaOf(text: string): number[] | string {
+  const n = text
+    .split(/[\s,;%]+/)
+    .filter(Boolean)
+    .map(Number)
+  if (n.length !== 4 || n.some((v) => !Number.isFinite(v)))
+    return 'is four numbers in percent of the picture: left, top, width, height, like "10 20 40 25"'
+  const [x, y, w, h] = n
+  if (x < 0 || y < 0 || w < 4 || h < 4 || x + w > 100.5 || y + h > 100.5)
+    return 'must lie inside the picture (0 to 100) and be at least 4 wide and 4 high'
+  return n
+}
+const IMAGE_FILE = /\.(png|jpe?g|webp)$/i
+/** No "</script>" and no line ends can get out of a string in the page's script. */
+const scriptSafe = (value: unknown): string =>
+  JSON.stringify(value ?? null).replace(
+    /[<>\u2028\u2029]/g,
+    (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
+  )
+
+/** The page for a part with its words filled in, and the pictures it shows; throws saying what to change. */
+export function fillPartScene(id: unknown, fill: unknown): { html: string; images: string[] } {
   const part = partOf(id)
   if (!part)
     throw new MarketingError(
-      `There is no part "${String(id).slice(0, 40)}". The parts: ${PART_IDS.join(', ')}.`
+      `There is no part "${String(id).slice(0, 40)}". Ask video_parts what there is (for example find: "show the app").`
     )
   const given = (fill && typeof fill === 'object' ? fill : {}) as Record<string, unknown>
   const texts: Record<string, string> = {}
   const lists: Record<string, string[]> = {}
+  const images: string[] = []
   const clean = (value: unknown): string =>
     typeof value === 'string' || typeof value === 'number'
       ? String(value).replace(/\s+/g, ' ').trim()
@@ -680,6 +673,11 @@ export function fillPart(id: unknown, fill: unknown): string {
   for (const slot of part.slots) {
     const value = given[slot.name]
     const where = `Part "${part.id}": "${slot.name}"`
+    const checkArea = (text: string): void => {
+      const area = areaOf(text)
+      if (typeof area === 'string')
+        throw new MarketingError(`${where} (“${text.slice(0, 30)}”) ${area}.`)
+    }
     if (slot.list) {
       const lines = (Array.isArray(value) ? value : []).map(clean).filter(Boolean)
       const [least, most] = slot.count!
@@ -692,6 +690,14 @@ export function fillPart(id: unknown, fill: unknown): string {
         throw new MarketingError(
           `${where}: “${long.slice(0, 60)}” is ${long.length} characters; a line there is at most ${slot.max}, or it won’t fit. Say it shorter.`
         )
+      if (slot.area) lines.forEach(checkArea)
+      if (slot.picture) {
+        const bad = lines.find((line) => !IMAGE_FILE.test(line))
+        if (bad)
+          throw new MarketingError(
+            `${where}: “${bad.slice(0, 60)}” is not a PNG, JPEG or WebP picture in the allowed folders.`
+          )
+      }
       lists[slot.name] = lines
       continue
     }
@@ -702,6 +708,11 @@ export function fillPart(id: unknown, fill: unknown): string {
       throw new MarketingError(
         `${where} is ${text.length} characters; it is at most ${slot.max}, or it won’t fit. Say it shorter.`
       )
+    if (text && slot.area) checkArea(text)
+    if (text && slot.picture && !IMAGE_FILE.test(text))
+      throw new MarketingError(
+        `${where} is the path of a PNG, JPEG or WebP picture in the allowed folders, like "shots/home.png".`
+      )
     texts[slot.name] = text
   }
   const unknown = Object.keys(given).filter((key) => !part.slots.some((s) => s.name === key))
@@ -709,17 +720,35 @@ export function fillPart(id: unknown, fill: unknown): string {
     throw new MarketingError(
       `Part "${part.id}" has no "${unknown[0]}". It takes: ${part.slots.map((s) => s.name).join(', ')}.`
     )
-  const pairs = part.slots.filter((s) => s.list).map((s) => lists[s.name].length)
-  if (part.id !== 'before-after' && new Set(pairs).size > 1)
+  const pairs = part.slots
+    .filter((s) => s.list && !(s.optional && !lists[s.name].length))
+    .map((s) => lists[s.name].length)
+  if (!part.uneven && new Set(pairs).size > 1)
     throw new MarketingError(`Part "${part.id}": its lists must have the same number of lines.`)
-  return part.html({
+  /** A picture's place among the scene's pictures: the same path is one picture. */
+  const src = (path: string): string => {
+    if (!path) return ''
+    let n = images.indexOf(path)
+    if (n < 0) n = images.push(path) - 1
+    return `{{image:${n}}}`
+  }
+  const slotOf = (name: string): PartSlot | undefined => part.slots.find((s) => s.name === name)
+  const html = part.html({
     text: (name) => escape(texts[name] ?? ''),
-    list: (name) => (lists[name] ?? []).map(escape),
-    // In a script inside the page: no "</script>" and no line ends can get out of the string.
-    js: (name) =>
-      JSON.stringify(texts[name] ?? '').replace(
-        /[<>\u2028\u2029]/g,
-        (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
-      )
+    list: (name) =>
+      slotOf(name)?.picture ? (lists[name] ?? []).map(src) : (lists[name] ?? []).map(escape),
+    js: (name) => scriptSafe(texts[name] ?? ''),
+    image: (name) => src(texts[name] ?? ''),
+    areas: (name) =>
+      (slotOf(name)?.list ? (lists[name] ?? []) : texts[name] ? [texts[name]] : []).map(
+        (text) => areaOf(text) as number[]
+      ),
+    json: scriptSafe
   })
+  return { html, images }
+}
+
+/** The page alone, for a part that shows no picture. */
+export function fillPart(id: unknown, fill: unknown): string {
+  return fillPartScene(id, fill).html
 }

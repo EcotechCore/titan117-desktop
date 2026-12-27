@@ -938,6 +938,17 @@ describe('designed scenes, live', () => {
       writeFileSync(join(OUT, `review-portrait-${sheet.name}.jpg`), sheet.jpeg)
     expect(tall.findings.filter((f) => f.rank === 'must')).toEqual([])
 
+    // The four cuts of decisions §113.2: each closes on one scene and opens on the next.
+    for (const transition of ['doors', 'iris', 'whip', 'flash'] as const) {
+      const cut = checkVideo({ ...good, look: { ...LOOK, transition } })
+      const seen = await reviewVideo(cut, assets(cut))
+      writeFileSync(
+        join(OUT, `review-cuts-${transition}.jpg`),
+        seen.sheets.find((s) => s.name === 'cuts')!.jpeg
+      )
+      expect(seen.findings.filter((f) => f.rank === 'must')).toEqual([])
+    }
+
     // A video with the faults a director sends back: it opens empty, then nothing happens.
     const EMPTY_THEN_STILL = `<style>h1{position:absolute;left:9vw;top:40vh;font-size:10vmin;margin:0;animation:in .2s 1.2s both}@keyframes in{from{opacity:0}to{opacity:1}}</style><h1>Nothing else happens here</h1>`
     const bad = checkVideo({

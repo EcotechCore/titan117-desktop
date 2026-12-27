@@ -66,8 +66,15 @@ export function installTimeline(w: TimelineWindow): void {
     rotation: 0,
     rotate: 0,
     skewX: 0,
-    skewY: 0
+    skewY: 0,
+    // Depth (decisions §113.2): turning about the flat axes, and nearer or further.
+    rotationX: 0,
+    rotationY: 0,
+    z: 0,
+    perspective: 0
   }
+  /** Not CSS values of their own: a soft focus in pixels, and how much of a line is drawn (0 to 1). */
+  const SPECIAL: Record<string, number> = { blur: 0, draw: 1 }
   const PX =
     /^(width|height|top|left|right|bottom|margin|padding|fontSize|letterSpacing|borderRadius|borderWidth|gap|maxWidth|maxHeight|minWidth|minHeight)/
   const CONTROL =
@@ -133,6 +140,16 @@ export function installTimeline(w: TimelineWindow): void {
         return at(y1, y2, (lo + hi) / 2)
       }
     }
+    // A spring: overshoots and settles. spring(0.25) bounces once clearly; spring(1) doesn't.
+    const spring =
+      typeof name === 'string' ? /^spring(?:\(\s*([\d.]+)\s*\))?$/.exec(name.trim()) : null
+    if (spring) {
+      const damp = Math.min(1, Math.max(0.05, Number(spring[1] ?? 0.35)))
+      const raw = (p: number): number =>
+        1 - Math.exp(-p * (4 + 8 * damp)) * Math.cos(p * Math.PI * 2 * (1.6 - damp * 1.1))
+      const last = raw(1)
+      return (p) => (p <= 0 ? 0 : p >= 1 ? 1 : raw(p) + (1 - last) * p)
+    }
     const text = typeof name === 'string' ? name.replace(/\(.*\)$/, '') : 'power1.out'
     const [family, kind = 'out'] = text.split('.')
     if (family === 'none' || family === 'linear') return (p) => p
@@ -194,8 +211,10 @@ export function installTimeline(w: TimelineWindow): void {
 
   const cssName = (prop: string): string => prop.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)
   const bases = new Map<HTMLElement, Record<string, string>>()
+  const lengths = new Map<HTMLElement, number>()
   const baseOf = (el: HTMLElement, prop: string): string | number => {
     if (prop in TRANSFORMS) return TRANSFORMS[prop]
+    if (prop in SPECIAL) return SPECIAL[prop]
     let known = bases.get(el)
     if (!known) bases.set(el, (known = {}))
     if (!(prop in known)) {
@@ -207,7 +226,11 @@ export function installTimeline(w: TimelineWindow): void {
   }
   const unit = (prop: string, value: unknown): string | number => {
     if (typeof value === 'number')
-      return prop in TRANSFORMS || prop === 'opacity' || prop === 'autoAlpha' || !PX.test(prop)
+      return prop in TRANSFORMS ||
+        prop in SPECIAL ||
+        prop === 'opacity' ||
+        prop === 'autoAlpha' ||
+        !PX.test(prop)
         ? value
         : `${value}px`
     return String(value)
@@ -246,8 +269,21 @@ export function installTimeline(w: TimelineWindow): void {
       at: unknown,
       instant = false
     ): SceneTimeline => {
+      // Names from habit for things we do offer.
+      for (const source of [from, to])
+        if (source) {
+          if ('transformPerspective' in source) {
+            source.perspective = source.transformPerspective
+            delete source.transformPerspective
+          }
+          if ('drawSVG' in source) {
+            const text = String(source.drawSVG)
+            source.draw = /%/.test(text) ? parseFloat(text) / 100 : Number(text) || 0
+            delete source.drawSVG
+          }
+        }
       const vars = { ...defaults, ...(from ?? {}), ...(to ?? {}) } as Record<string, unknown>
-      for (const key of ['keyframes', 'scrollTrigger', 'motionPath', 'morphSVG', 'drawSVG'])
+      for (const key of ['keyframes', 'scrollTrigger', 'motionPath', 'morphSVG'])
         if (key in vars) throw new Error(`"${key}" isn't offered by the scene's timeline.`)
       if (vars.repeat === -1)
         throw new Error(
@@ -351,13 +387,34 @@ export function installTimeline(w: TimelineWindow): void {
           const px = (name: string): string =>
             typeof out[name] === 'string' ? (out[name] as string) : `${v(name)}px`
           const scale = v('scale')
+          const deep =
+            'rotationX' in out || 'rotationY' in out || 'z' in out || 'perspective' in out
           el.style.transform =
+            (v('perspective') > 0 ? `perspective(${px('perspective')}) ` : '') +
             `translate(${px('x')}, ${px('y')}) translate(${v('xPercent')}%, ${v('yPercent')}%) ` +
+            (deep
+              ? `translateZ(${px('z')}) rotateX(${v('rotationX')}deg) rotateY(${v('rotationY')}deg) `
+              : '') +
             `rotate(${v('rotation')}deg) skew(${v('skewX')}deg, ${v('skewY')}deg) ` +
             `scale(${scale * v('scaleX')}, ${scale * v('scaleY')})`
         }
         for (const [prop, value] of Object.entries(out)) {
           if (prop in TRANSFORMS) continue
+          if (prop === 'blur') {
+            const soft = Math.max(0, Number(value) || 0)
+            el.style.filter = soft > 0.01 ? `blur(${Math.round(soft * 100) / 100}px)` : 'none'
+            continue
+          }
+          if (prop === 'draw') {
+            // A line drawn on: as much of its length as `draw` says, from its start.
+            const line = el as unknown as { getTotalLength?: () => number }
+            const length = lengths.get(el) ?? (line.getTotalLength ? line.getTotalLength() : 0)
+            lengths.set(el, length)
+            const share = Math.min(1, Math.max(0, Number(value) || 0))
+            el.style.strokeDasharray = `${length} ${length}`
+            el.style.strokeDashoffset = String(Math.round(length * (1 - share) * 100) / 100)
+            continue
+          }
           if (prop === 'autoAlpha') {
             el.style.opacity = String(value)
             el.style.visibility = Number(value) <= 0 ? 'hidden' : 'inherit'
@@ -415,6 +472,104 @@ export function installTimeline(w: TimelineWindow): void {
       stagger: seconds('--stagger', 0.08),
       ease: style.getPropertyValue('--ease').trim() || 'power4.out'
     }
+  }
+  /**
+   * A camera over a picture or a page (decisions §113.2): the stage is moved and scaled so
+   * that an area of it fills the frame. An area is "whole", an element or selector inside the
+   * stage, or [x, y, width, height] in percent of the stage. The stage keeps its own size, so
+   * a picture laid out at its own pixels stays sharp when the camera is close.
+   */
+  scene.camera = (stageTarget: unknown, options: { frame?: unknown; fill?: number } = {}) => {
+    const stage = targetsOf(stageTarget)[0]
+    if (!stage) throw new Error('scene.camera: the stage was not found.')
+    const frameEl = options.frame ? targetsOf(options.frame)[0] : null
+    stage.style.transformOrigin = '0 0'
+    interface Stop {
+      at: number
+      dur: number
+      ease: (p: number) => number
+      area: unknown
+      fill: number
+    }
+    const stops: Stop[] = []
+    const frame = (): { w: number; h: number } =>
+      frameEl
+        ? { w: frameEl.clientWidth, h: frameEl.clientHeight }
+        : { w: w.document.documentElement.clientWidth, h: w.document.documentElement.clientHeight }
+    /** The area in the stage's own pixels. */
+    const rectOf = (area: unknown): [number, number, number, number] => {
+      const sw = stage.offsetWidth
+      const sh = stage.offsetHeight
+      if (Array.isArray(area) && area.length === 4) {
+        const [x, y, rw, rh] = area.map(Number)
+        return [(x / 100) * sw, (y / 100) * sh, (rw / 100) * sw, (rh / 100) * sh]
+      }
+      if (area && area !== 'whole') {
+        const el = targetsOf(area)[0]
+        if (el) {
+          let x = 0
+          let y = 0
+          for (
+            let a: HTMLElement | null = el;
+            a && a !== stage;
+            a = a.offsetParent as HTMLElement | null
+          ) {
+            x += a.offsetLeft
+            y += a.offsetTop
+          }
+          return [x, y, el.offsetWidth, el.offsetHeight]
+        }
+      }
+      return [0, 0, sw, sh]
+    }
+    const view = (stop: Stop): { x: number; y: number; scale: number } => {
+      const f = frame()
+      const [x, y, rw, rh] = rectOf(stop.area)
+      const scale = Math.min(f.w / Math.max(1, rw), f.h / Math.max(1, rh)) * stop.fill
+      return { x: f.w / 2 - (x + rw / 2) * scale, y: f.h / 2 - (y + rh / 2) * scale, scale }
+    }
+    const state = (t: number): { x: number; y: number; scale: number } => {
+      if (!stops.length) return view({ at: 0, dur: 0, ease: (p) => p, area: 'whole', fill: 1 })
+      let i = 0
+      for (let k = 0; k < stops.length; k++) if (stops[k].at <= t) i = k
+      const to = view(stops[i])
+      if (i === 0 || stops[i].dur <= 0) return to
+      const from = view(stops[i - 1])
+      const p = stops[i].ease(clamp((t - stops[i].at) / stops[i].dur))
+      // The scale moves evenly to the eye when its logarithm does.
+      const scale = Math.exp(Math.log(from.scale) + (Math.log(to.scale) - Math.log(from.scale)) * p)
+      return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p, scale }
+    }
+    const camera = {
+      /** Be at an area from a moment on; with a duration, fly there from where it was. */
+      to(area: unknown, at = 0, vars: { duration?: number; ease?: unknown; fill?: number } = {}) {
+        stops.push({
+          at: Math.max(0, Number(at) || 0),
+          dur: Math.max(0, Number(vars.duration ?? 0)),
+          ease: easeOf(vars.ease ?? 'power3.inOut'),
+          area,
+          fill: Number(vars.fill ?? options.fill ?? 1) || 1
+        })
+        stops.sort((a, b) => a.at - b.at)
+        return camera
+      },
+      /** Where the camera is at a moment: the stage's shift and scale. */
+      state,
+      /** Where a point of the stage (in percent of it) is in the frame at a moment, in pixels. */
+      point(xPercent: number, yPercent: number, t: number) {
+        const s = state(t)
+        return {
+          x: s.x + (xPercent / 100) * stage.offsetWidth * s.scale,
+          y: s.y + (yPercent / 100) * stage.offsetHeight * s.scale
+        }
+      },
+      render(t: number) {
+        const s = state(t)
+        stage.style.transform = `translate(${Math.round(s.x * 100) / 100}px, ${Math.round(s.y * 100) / 100}px) scale(${Math.round(s.scale * 100000) / 100000})`
+      }
+    }
+    all.push(camera as unknown as SceneTimeline)
+    return camera
   }
   /** Wrap each word (or letter) of an element in its own span, to move them one by one. */
   scene.split = (target: unknown, by: 'words' | 'letters' = 'words') => {

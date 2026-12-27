@@ -25,6 +25,7 @@ function page(names: string[]): {
   }
   const w = {
     document: {
+      documentElement: { clientWidth: 1920, clientHeight: 1080 },
       querySelectorAll: (sel: string) =>
         sel === '.all'
           ? Object.values(els)
@@ -153,6 +154,87 @@ describe('a scene’s timeline', () => {
     expect(els.a.style.transform).toContain('translate(20px, 0px)')
     expect(() => tl.to('#a', { x: 1, repeat: -1 })).toThrow(/can’t repeat for ever/)
     expect(() => tl.to('#a', { keyframes: [] })).toThrow(/isn't offered/)
+  })
+
+  it('turns a thing in depth, softens it, springs it and draws a line on (decisions §113.2)', () => {
+    const { els, scene } = page(['a', 'b', 'c'])
+    const tl = scene.timeline()
+    tl.fromTo(
+      '#a',
+      { rotationX: 60, z: -200, perspective: 900, blur: 12 },
+      { rotationX: 0, z: 0, perspective: 900, blur: 0, duration: 1, ease: 'none' },
+      0
+    )
+    tl.render(0.5)
+    expect(els.a.style.transform).toMatch(/^perspective\(900px\) /)
+    expect(els.a.style.transform).toContain('translateZ(-100px) rotateX(30deg) rotateY(0deg)')
+    expect(els.a.style.filter).toBe('blur(6px)')
+    tl.render(1)
+    expect(els.a.style.filter).toBe('none')
+    // A thing moved flat keeps the flat transform it had before depth was offered.
+    tl.to('#b', { x: 10, duration: 1, ease: 'spring(0.25)' }, 0)
+    tl.render(1)
+    expect(els.b.style.transform).not.toContain('rotateX')
+    expect(els.b.style.transform).toContain('translate(10px, 0px)')
+    let over = 0
+    for (let t = 0; t <= 1; t += 0.02) {
+      tl.render(t)
+      over = Math.max(over, Number(/translate\(([-\d.]+)px/.exec(els.b.style.transform)![1]))
+    }
+    expect(over).toBeGreaterThan(10.3)
+    // A line: as much of its length as asked, by either name.
+    ;(els.c as unknown as { getTotalLength(): number }).getTotalLength = () => 400
+    tl.fromTo('#c', { draw: 0 }, { draw: 1, duration: 1, ease: 'none' }, 0)
+    tl.render(0.25)
+    expect(els.c.style.strokeDasharray).toBe('400 400')
+    expect(els.c.style.strokeDashoffset).toBe('300')
+    const other = page(['c'])
+    ;(other.els.c as unknown as { getTotalLength(): number }).getTotalLength = () => 100
+    const tl2 = other.scene.timeline()
+    tl2.fromTo('#c', { drawSVG: '0%' }, { drawSVG: '100%', duration: 1, ease: 'none' }, 0)
+    tl2.render(0.5)
+    expect(other.els.c.style.strokeDashoffset).toBe('50')
+  })
+
+  it('flies a camera to an area of a stage and holds there (decisions §113.2)', () => {
+    const { els, scene, lines } = page(['shot', 'row'])
+    const w = scene as unknown as {
+      camera(
+        stage: string,
+        o?: object
+      ): {
+        to(area: unknown, at?: number, vars?: object): unknown
+        state(t: number): { x: number; y: number; scale: number }
+        point(x: number, y: number, t: number): { x: number; y: number }
+      }
+    }
+    Object.assign(els.shot, { offsetWidth: 1920, offsetHeight: 1200 })
+    Object.assign(els.row, {
+      offsetWidth: 480,
+      offsetHeight: 270,
+      offsetLeft: 960,
+      offsetTop: 600,
+      offsetParent: els.shot
+    })
+    const cam = w.camera('#shot')
+    cam.to('whole', 0)
+    cam.to([50, 50, 25, 22.5], 1, { duration: 1, ease: 'none' })
+    cam.to('#row', 3)
+    // The whole stage, fitted in a 1920 by 1080 frame.
+    expect(cam.state(0)).toEqual({ x: 96, y: 0, scale: 0.9 })
+    // A quarter of its width fills the frame: four times closer, its middle in the middle.
+    const close = cam.state(2)
+    expect(close.scale).toBeCloseTo(4)
+    expect(close.x).toBeCloseTo(960 - 1200 * 4)
+    expect(close.y).toBeCloseTo(540 - 735 * 4)
+    // Half way there the scale is the geometric middle: even to the eye.
+    expect(cam.state(1.5).scale).toBeCloseTo(Math.sqrt(0.9 * 4))
+    // An element inside the stage is an area too, and a point of the stage can be followed.
+    expect(cam.state(3).scale).toBeCloseTo(4)
+    expect(cam.point(62.5, 61.25, 2)).toEqual({ x: 960, y: 540 })
+    for (const line of lines) line.render(2)
+    expect(els.shot.style.transform).toBe('translate(-3840px, -2400px) scale(4)')
+    expect(els.shot.style.transformOrigin).toBe('0 0')
   })
 
   it('is one piece of script a page can run', () => {
