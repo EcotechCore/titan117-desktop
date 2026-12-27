@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 27 Dec 2026 · Phase 14: one paid test of the Video maker with the 65 parts and music (GPT-6 Luna, $0.042)
+
+The owner said the music stays on by default and asked for a paid test. One run in the app from source: a new chat, Video maker, GPT-6 Luna at High effort, the same free-hand request as on 26 Dec (15 seconds at most, the local website, four real screenshots of the app). 3 min 29 s, 21 steps, $0.042 on the development key. Kept in `test/bench/video/demo-parts-2026-12-27/` (the video, a sheet of 17 frames, two screenshots of the chat).
+
+- **What worked:** it asked `video_parts` four times by purpose and got good answers (`screen-tour` first for an app tour, `fast-three` for a hook, `beat-words` for punchy words); it set the music itself (`drive`, the Bold look's bed); the video shows three real screens of the app; 13.1 s; the review and the check ran and it acted on them.
+- **What did not:** **it used none of the parts.** It never asked for one part's details, and built two plain image scenes, two pages of its own that only hold a screenshot still, and the built-in ending. Nothing moves: no camera, no cursor, no words on the beat. The result is no better than the 26 Dec run.
+- **A fault of ours it ran into:** `video_review` said "the video opens on an empty frame" for a first scene that is a full-frame screenshot (`kind: image`, `fill: true`), twice; the model could not fix it and replaced the scene with its own page. Not looked into yet.
+- **Not known:** how it sounds (nobody has listened); what Astra or Fable would do with the same parts (not run: about $2.50 to $3.50 each).
+- **Next step:** make the parts the path of least effort for a cheap model, with no model cost: the `find` answer should give what is needed to use the best part at once (its fill, ready to copy), a screenshot scene should be offered `screen-tour` by the review, and the empty-first-frame finding on an image scene needs fixing. Then one more Luna run.
+
 ### 27 Dec 2026 · Phase 14: music under a video, cuts on its beat, two parts that move on the beat (decisions §114)
 
 On the owner's word ("proceed with the music and the beat"). No model call was made, nothing was paid and nothing was fetched.
