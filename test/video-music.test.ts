@@ -125,4 +125,28 @@ describe('music for a video', () => {
     expect(timed[0].beats).toEqual([0, 0.5, 1, 1.5, 2])
     expect(timed[1].beats![0]).toBe(0)
   })
+
+  it('cuts spoken scenes close to their last word when the video would run over the length asked for', () => {
+    const scene = (seconds: number): Scene => ({
+      kind: 'title',
+      heading: 'A',
+      text: '',
+      seconds,
+      say: 'x'
+    })
+    const scenes = [scene(2.6), scene(3.3), scene(3.4), scene(2.4)]
+    const spoken = [2.6, 3.3, 3.4, 2.4]
+    const end = (timed: ReturnType<typeof timeScenes>): number =>
+      timed[timed.length - 1].start + timed[timed.length - 1].seconds
+    // As written: each line and 0.85 s around it, 15.1 s.
+    expect(end(timeScenes(scenes, spoken))).toBeGreaterThan(15.05)
+    // Held to 15 s: 0.5 s around each line, and every scene is still there.
+    const fitted = timeScenes(scenes, spoken, [], null, 15)
+    expect(fitted).toHaveLength(4)
+    expect(end(fitted)).toBeLessThan(13.9)
+    for (const [i, s] of fitted.entries())
+      expect(s.seconds).toBeGreaterThanOrEqual(0.35 + spoken[i])
+    // A length it already fits changes nothing.
+    expect(end(timeScenes(scenes, spoken, [], null, 20))).toBeGreaterThan(15.05)
+  })
 })

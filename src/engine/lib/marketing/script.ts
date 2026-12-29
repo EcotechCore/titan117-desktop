@@ -80,7 +80,7 @@ export function overLimit(limit: number | undefined, spoken: number[]): string |
   const each = spoken.map(sceneSeconds)
   const total = each.reduce((sum, s) => sum + s, 0)
   if (total <= limit + 0.05) return null
-  const words = Math.max(4, Math.floor(((limit / each.length - VOICE_LEAD - VOICE_TAIL) * 2.4)))
+  const words = Math.max(4, Math.floor((limit / each.length - VOICE_LEAD - VOICE_TAIL) * 2.4))
   return `The video would be ${total.toFixed(1)} seconds (${each.map((s) => s.toFixed(1)).join(' + ')}), and the user asked for at most ${limit}. Each scene is its line plus ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s. Say less: fewer lines, or about ${words} words a line for ${each.length} lines. Then show the script again.`
 }
 
@@ -160,7 +160,10 @@ export function cleanScript(input: unknown, brandStyle?: LookStyle): ScriptDraft
       throw new MarketingError(
         `"seconds" is the longest the video may be, ${MIN_LIMIT} to ${MAX_SECONDS}.`
       )
-    const over = overLimit(limit, lines.map((l) => sayingSeconds(l.say)))
+    const over = overLimit(
+      limit,
+      lines.map((l) => sayingSeconds(l.say))
+    )
     if (over) throw new MarketingError(over)
   }
   return {
@@ -254,10 +257,12 @@ export function scriptBrief(script: VideoScript): string {
   const look = VIDEO_STYLES[script.style]
   return [
     `The user approved the script (${script.id}). Build it now; don’t ask again.`,
-    `Each line is one scene with that exact "say". ${script.measured ? `Lengths are measured with ${voiceLabel(script.voice)}` : 'Lengths are counted from the words'}; a scene lasts at least as long as its line:`,
+    `Each line is one scene with that exact "say". ${script.measured ? `Lengths are measured with ${voiceLabel(script.voice)}` : 'Lengths are counted from the words'}; a scene lasts its line and ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s around it, and may be given more:`,
     ...script.lines.map(
-      (l, i) => `${i + 1}. ${script.seconds[i].toFixed(1)} s · “${l.say}” · shows: ${l.shows}`
+      (l, i) =>
+        `${i + 1}. ${sceneSeconds(script.seconds[i]).toFixed(1)} s · “${l.say}” · shows: ${l.shows}`
     ),
+    `That is ${script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give video_review and promo_video "seconds": ${script.limit}, and every scene is cut close enough to its last word to fit. Keep all ${script.lines.length} scenes; never drop one to save time`}. With music each cut moves to the nearest beat. A ready part plays at whatever length its scene has.`,
     `The look is ${look.rules} In a designed scene use var(--move) (${look.move}s) and var(--ease) for what arrives, var(--out) (${look.out}s) for what leaves, var(--stagger) (${look.stagger}s) between things arriving one after another, var(--radius) for corners and var(--heading-weight) for headings.`,
     `Then: write the scenes (a layout where one fits, a designed scene where none does), check the designed ones together with video_check ("scenes" and "formats": ${script.formats.join(', ')}), fix what is marked "fix", and call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''} and "voiceover": ${script.voiceover}. It builds without asking while every scene says its line. If the user wants different words, show the changed script with video_script again.`
   ].join('\n')

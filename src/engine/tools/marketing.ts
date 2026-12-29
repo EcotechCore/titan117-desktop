@@ -568,11 +568,14 @@ function withLook<
     transition?: unknown
     voice?: unknown
     music?: unknown
+    seconds?: unknown
   }
 >(
   input: T
-): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice' | 'music'> & { look?: object } {
-  const { look, caption_style: captions, transition, voice, music, ...rest } = input
+): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice' | 'music' | 'seconds'> & {
+  look?: object
+} {
+  const { look, caption_style: captions, transition, voice, music, seconds, ...rest } = input
   const chosen: Record<string, unknown> =
     typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
       ? { style: look }
@@ -583,6 +586,8 @@ function withLook<
   if (TRANSITION_LIST.includes(transition as TransitionStyle)) chosen.transition = transition
   if (VOICE_IDS.includes(String(voice))) chosen.voice = voice
   // A video the agent makes has music unless it says "none": the look's own bed when it names none (decisions §114).
+  // The longest the video may be, when the user said: scenes are then cut closer to fit.
+  if (Number(seconds) >= 5) chosen.fit = Number(seconds)
   if (chosen.music === undefined)
     chosen.music = typeof music === 'string' && music.trim() ? music.trim() : 'auto'
   return Object.keys(chosen).length ? { ...rest, look: chosen } : rest
@@ -602,6 +607,8 @@ interface VideoInput {
   transition?: string
   /** Who reads the voiceover. */
   voice?: string
+  /** The longest the video may be, when the user said. */
+  seconds?: number
   /** The music under it: a bed, a sound file, "none"; the look's bed when not given. */
   music?: string
 }
@@ -788,6 +795,11 @@ export const promoVideo = defineTool<VideoInput>({
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
       transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
       music: { type: 'string', description: `The music under the video: ${MUSIC_LIST}.` },
+      seconds: {
+        type: 'number',
+        description:
+          'The longest the video may be, when the user gave a length: spoken scenes are then cut closer to their last word to fit. A video built from a script keeps the script’s.'
+      },
       voice: {
         type: 'string',
         description: 'Who reads it (default: the brand kit’s, else the look’s)'
@@ -853,7 +865,12 @@ export const promoVideo = defineTool<VideoInput>({
     // Built from a script: read by the voice the user approved with it.
     const approved =
       input.script !== undefined ? ctx.marketing.scriptVoice(String(input.script)) : undefined
-    const asked = { ...input, voice: input.voice ?? approved }
+    const asked = {
+      ...input,
+      voice: input.voice ?? approved,
+      // The length the user approved with the script holds for the video too.
+      seconds: input.seconds ?? ctx.marketing.scriptLimit(String(input.script ?? ''))
+    }
     const specs = formats.map((format) => ctx.marketing.checkVideo({ ...withLook(asked), format }))
     // A designed scene must pass its check in every shape it is made in (decisions §111.5).
     const failed: string[] = []
@@ -1063,6 +1080,7 @@ export const videoReview = defineTool<VideoInput>({
       caption_style: { type: 'string', description: 'As for promo_video' },
       transition: { type: 'string', description: 'As for promo_video' },
       music: { type: 'string', description: 'As for promo_video' },
+      seconds: { type: 'number', description: 'As for promo_video: the longest it may be' },
       voice: { type: 'string', description: 'As for promo_video' }
     },
     required: ['scenes']

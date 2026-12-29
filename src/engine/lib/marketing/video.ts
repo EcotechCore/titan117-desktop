@@ -256,6 +256,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
         ? { voice: String(look.voice ?? brand.voice) }
         : {}),
+      ...(Number(look.fit ?? value.fit) >= 5 && Number(look.fit ?? value.fit) <= MAX_SECONDS
+        ? { fit: Number(look.fit ?? value.fit) }
+        : {}),
       // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
       ...(music.kind === 'bed'
         ? { music: music.id }
@@ -288,7 +291,7 @@ export function timeline(
   /** The music's beat, when the video has music: cuts fall on it. */
   beat: Beat | null = null
 ): TimedScene[] {
-  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords, beat)
+  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords, beat, spec.look.fit)
   const last = timed[timed.length - 1]
   const at = last ? last.start + last.seconds : 0
   if (at > MAX_SECONDS + 60)

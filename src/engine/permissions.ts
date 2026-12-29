@@ -1314,6 +1314,9 @@ export function createPermissionLayer(deps: {
           scriptVoice(id) {
             return market().scripts.get(id, ctx.taskId)?.voice
           },
+          scriptLimit(id) {
+            return id ? market().scripts.get(id, ctx.taskId)?.limit : undefined
+          },
           saveVideo(input) {
             marketWrite()
             const saved = market().videos.save(market().checkProject(input), madeBy())

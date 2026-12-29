@@ -324,7 +324,8 @@ export function VideoStudio({
             shown.scenes,
             texts.map((text) => (text ? (voices[text]?.seconds ?? null) : null)),
             texts.map((text) => (text ? (voices[text]?.words ?? null) : null)),
-            beat
+            beat,
+            shown.look.fit
           )
         : [],
     [shown, texts, voices, beat]

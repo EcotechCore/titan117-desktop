@@ -237,7 +237,12 @@ describe('a video built from an approved script', () => {
     expect(brief).toContain('approved the script (script_0123456789)')
     expect(brief).toContain('measured with this laptop’s voice')
     expect(brief).toContain(
-      '1. 3.0 s · “Your AI team works on your own laptop.” · shows: the home page'
+      '1. 3.9 s · “Your AI team works on your own laptop.” · shows: the home page'
+    )
+    // The lengths are the scenes’, voice and the time around it, and their sum is said.
+    expect(brief).toMatch(/That is \d+\.\d s in all/)
+    expect(scriptBrief({ ...approved, measured: true, limit: 15 })).toContain(
+      'give video_review and promo_video "seconds": 15'
     )
     expect(brief).toContain('Lively: round cards')
     expect(brief).toContain('var(--move) (0.4s)')

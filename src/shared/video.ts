@@ -23,6 +23,8 @@ export const MAX_SCENE = 30
 /** Silence before a scene's voice starts and after it ends. */
 export const VOICE_LEAD = 0.35
 export const VOICE_TAIL = 0.5
+/** The least a scene stays after its last word: used on the beat, and to fit a length asked for. */
+export const VOICE_TIGHT = 0.15
 
 export type Scene =
   | { kind: 'title'; heading: string; text: string; seconds: number; say: string }
@@ -485,6 +487,11 @@ export interface VideoLook {
    * in `music.ts`), a sound file in the allowed folders, or none when not given.
    */
   music?: string
+  /**
+   * The longest the video may be, in seconds, when the user said: scenes with a
+   * voice are then cut closer to their last word if that is what it takes to fit.
+   */
+  fit?: number
 }
 
 /** A natural voice a video can be read in (decisions §112.3). */
@@ -768,7 +775,22 @@ export function timeScenes(
   /** When each word of each scene's voice is said, where it was measured. */
   voiceWords: (WordTime[] | null | undefined)[] = [],
   /** The music's beat: with one, every cut falls on a beat (decisions §114). */
-  beat: Beat | null = null
+  beat: Beat | null = null,
+  /** The longest the video may be: over it, spoken scenes are cut close to their last word. */
+  fit?: number
+): TimedScene[] {
+  const loose = timeOnce(scenes, voiceSeconds, voiceWords, beat, false)
+  const last = loose[loose.length - 1]
+  if (!fit || !last || last.start + last.seconds <= fit + 0.05) return loose
+  return timeOnce(scenes, voiceSeconds, voiceWords, beat, true)
+}
+
+function timeOnce(
+  scenes: Scene[],
+  voiceSeconds: (number | null)[],
+  voiceWords: (WordTime[] | null | undefined)[],
+  beat: Beat | null,
+  tight: boolean
 ): TimedScene[] {
   let at = 0
   return scenes.map((scene, i): TimedScene => {
@@ -776,12 +798,14 @@ export function timeScenes(
     const seconds =
       spoken === null
         ? scene.seconds
-        : Math.min(MAX_SCENE + 30, Math.max(scene.seconds, VOICE_LEAD + spoken + VOICE_TAIL))
+        : tight
+          ? VOICE_LEAD + spoken + VOICE_TIGHT
+          : Math.min(MAX_SCENE + 30, Math.max(scene.seconds, VOICE_LEAD + spoken + VOICE_TAIL))
     // Whole frames, so scenes never drift from the picture.
     let rounded = Math.round(seconds * FPS) / FPS
     if (beat) {
       // The scene ends on the beat nearest to where it would have, once its voice is done.
-      const least = at + (spoken === null ? 0 : VOICE_LEAD + spoken + 0.15)
+      const least = at + (spoken === null ? 0 : VOICE_LEAD + spoken + VOICE_TIGHT)
       rounded = Math.round((cutOnBeat(beat, at, at + rounded, least) - at) * FPS) / FPS
     }
     const entry: TimedScene = {

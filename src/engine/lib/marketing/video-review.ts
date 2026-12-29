@@ -124,6 +124,8 @@ export interface ReviewInput {
   captionTop: number | null
   width: number
   height: number
+  /** The longest the video may be, when the user said. */
+  fit?: number
 }
 
 /** What is wrong with the video as a whole, most serious first. */
@@ -135,6 +137,19 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   const steps = moments
     .map((moment, i) => ({ ...moment, ...measured[i] }))
     .filter((m) => m.use === 'step')
+
+  // Longer than the user asked for, even with every spoken scene cut close to its last word.
+  if (input.fit && total > input.fit + 0.05) {
+    const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
+    found.push({
+      code: 'over_length',
+      rank: 'must',
+      message: `The video is ${total.toFixed(1)} s and the user asked for at most ${input.fit}. Each scene is already cut as close to its last word as it can be.`,
+      fix: `Say ${(total - input.fit).toFixed(1)} s less: shorten the line of scene ${timed.indexOf(longest) + 1} (${longest.seconds.toFixed(1)} s, the longest), about 2.5 words a second, and show the changed script with video_script. Keep every scene; a scene can be as short as 1.5 s.`,
+      at: 0,
+      scene: 0
+    })
+  }
 
   // The first frame is the thumbnail and the first thing seen: it can't be empty.
   const first = steps[0]
@@ -462,6 +477,7 @@ export async function reviewVideo(
       measured: answer.measured,
       text,
       captionTop: captions ? captionTop(painter.job.width, painter.job.height) : null,
+      fit: spec.look.fit,
       width: painter.job.width,
       height: painter.job.height
     })
