@@ -1187,6 +1187,27 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(1)
   },
 
+  async picture_areas() {
+    const none = await bench({ noServices: true }).run({
+      name: 'picture_areas',
+      input: { picture: 'docs/shot.png' }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only reads a picture in the allowed folders: nobody is asked, nothing leaves the laptop.
+    for (const picture of ['', 'docs/note.txt', 'docs/missing.png', join(b.outside, 'shot.png')]) {
+      const bad = await b.run({ name: 'picture_areas', input: { picture } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
+    // A file named like a picture that isn't one is said to be none, and is never read as text.
+    writeFileSync(join(b.allowed, 'docs', 'fake.png'), 'not a picture')
+    const fake = await b.run({ name: 'picture_areas', input: { picture: 'docs/fake.png' } })
+    expect(fake.status).toBe('failed')
+    expect(fake.output ?? fake.error ?? '').not.toContain('not a picture')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async video_parts() {
     const b = bench()
     // It only reads a list that ships with the app: it touches no file, service or
