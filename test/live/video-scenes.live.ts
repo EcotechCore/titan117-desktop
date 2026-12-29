@@ -11,7 +11,7 @@ import { describeReview, reviewVideo } from '../../src/engine/lib/marketing/vide
 import type { VideoAssets } from '../../src/engine/lib/marketing/video'
 
 import { openDb } from '../../src/engine/lib/db'
-import { capturePart, launchLocalBrowser } from '../../src/engine/lib/marketing/brand'
+import { capturePart, launchLocalBrowser, walkPage } from '../../src/engine/lib/marketing/brand'
 import { createServer } from 'http'
 import type { AddressInfo } from 'net'
 import type { TaskNet } from '../../src/engine/lib/web'
@@ -678,6 +678,93 @@ describe('designed scenes, live', () => {
       await browser.close()
     }
   })
+
+  it('clicks through a page, keeps each state, and plays it back as a scene', async () => {
+    // A small app of our own: two tabs, a menu that opens on a click, and a sign-in form.
+    const html = `<!doctype html><meta charset="utf-8"><title>Desk</title>
+      <style>body{margin:0;font-family:Segoe UI,sans-serif;background:#f4f6fb;color:#101828}
+      nav{display:flex;gap:12px;padding:20px 40px;background:#fff;border-bottom:1px solid #d5dbe7}
+      button{font:600 18px Segoe UI;padding:12px 22px;border-radius:10px;border:1px solid #c3cbdb;background:#fff}
+      main{padding:50px 40px;font-size:26px} .card{background:#fff;border-radius:16px;padding:40px;min-height:420px}
+      #menu{display:none;margin-top:24px;padding:24px;background:#e8f0ff;border-radius:12px}</style>
+      <nav><button id="t1">Tasks</button><button id="t2">Reports</button>
+      <form method="post" action="/login" style="margin-left:auto"><input type="password" name="p"><button>Sign in</button></form></nav>
+      <main><div class="card"><h1 id="h">Today’s tasks</h1><p id="b">Three tasks are waiting.</p>
+      <button id="new">New report</button><div id="menu">Weekly summary · Monthly summary</div></div></main>
+      <script>
+        t2.onclick = () => { h.textContent = 'Reports'; b.textContent = 'Two reports were made this week.'; document.querySelector('.card').style.background = '#fff7e0' }
+        t1.onclick = () => { h.textContent = 'Today’s tasks' }
+        document.getElementById('new').onclick = () => { menu.style.display = 'block' }
+      </script>`
+    let posted = 0
+    const server = createServer((req, res) => {
+      if (req.method !== 'GET') posted++
+      res.setHeader('content-type', 'text/html').end(html)
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`
+    const asked: string[] = []
+    const net = {
+      check: async (address: string) => void asked.push(address),
+      fetch,
+      fetchOnce: fetch,
+      sites: () => []
+    } as unknown as TaskNet
+    try {
+      const walk = await walkPage(
+        url,
+        [
+          { does: 'click', words: 'Reports' },
+          { does: 'click', words: 'New report' }
+        ],
+        { net }
+      )
+      expect(asked[0]).toBe(url)
+      expect(walk.shots).toHaveLength(3)
+      expect(walk.steps.map((s) => s.found)).toEqual(['Reports', 'New report'])
+      // Each state is a different picture: the click really changed the page.
+      expect(walk.shots[0].equals(walk.shots[1])).toBe(false)
+      expect(walk.shots[1].equals(walk.shots[2])).toBe(false)
+      // The first click is in the bar at the top, left of the middle; the second lower down.
+      const [first, second] = walk.steps.map((s) => s.area)
+      expect(first[1]).toBeLessThan(10)
+      expect(first[0] + first[2] / 2).toBeLessThan(30)
+      expect(second[1]).toBeGreaterThan(first[1] + 20)
+      for (const area of [first, second]) {
+        expect(area[0]).toBeGreaterThanOrEqual(0)
+        expect(area[0] + area[2]).toBeLessThanOrEqual(100.1)
+        expect(area[2]).toBeGreaterThanOrEqual(16)
+        expect(area[3]).toBeGreaterThanOrEqual(12)
+      }
+      // Nothing that isn’t there, and never a button of a form that asks for a password.
+      await expect(walkPage(url, [{ does: 'click', words: 'Careers' }], { net })).rejects.toThrow(
+        /Nothing to click.*What there is: .*Reports/s
+      )
+      await expect(walkPage(url, [{ does: 'click', words: 'Sign in' }], { net })).rejects.toThrow(
+        /asks for a password/
+      )
+      expect(posted).toBe(0)
+
+      // Played back: the part passes its check with the real pictures, in every shape.
+      const pictures = walk.shots.map((shot) => `data:image/png;base64,${shot.toString('base64')}`)
+      for (const format of ['landscape', 'portrait'] as const) {
+        const scene = fillPartScene('click-through', {
+          pictures: pictures.map((_, i) => `walk-${i + 1}.png`),
+          areas: walk.steps.map((s) => s.area.join(' ')),
+          labels: ['Open Reports', 'Start a report']
+        })
+        const size = VIDEO_FORMATS[format]
+        const result = await checkScenePage(
+          { html: scene.html, seconds: 7, images: pictures },
+          { width: size.width, height: size.height, look: sceneLook(LOOK, '') }
+        )
+        if (result.sheet) writeFileSync(join(OUT, `walk-${format}.jpg`), result.sheet.jpeg)
+        expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
+      }
+    } finally {
+      server.close()
+    }
+  }, 240_000)
 
   it('captures a named part of a page, and moves a picture’s camera to it', async () => {
     // A long page of our own, served from this laptop: a hero, features, and green pricing far down.

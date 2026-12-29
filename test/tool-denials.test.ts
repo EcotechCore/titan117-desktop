@@ -922,6 +922,44 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async page_walk() {
+    const b = bench()
+    const input = { url: 'https://bakery.example/', steps: [{ click: 'Pricing' }] }
+    // It opens a page, clicks in it and saves pictures: it asks; denied, no browser starts.
+    const denied = await b.run({ name: 'page_walk', input }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+    expect(existsSync(join(b.allowed, 'marketing'))).toBe(false)
+    // Not a web address, no steps, a step that is none of the three, too many: refused, no browser.
+    for (const bad of [
+      { url: 'file:///C:/secret', steps: [{ click: 'Pricing' }] },
+      { url: 'https://bakery.example/', steps: [] },
+      { url: 'https://bakery.example/', steps: [{ type: 'hello' }] },
+      { url: 'https://bakery.example/', steps: [{ scroll: 'Pricing' }] },
+      {
+        url: 'https://bakery.example/',
+        steps: Array.from({ length: 6 }, () => ({ click: 'Next' }))
+      }
+    ]) {
+      expect((await b.run({ name: 'page_walk', input: bad }, 'approve')).status).toBe('refused')
+      expect(b.marketingLaunches()).toBe(0)
+    }
+    // A private task: an address carrying private content never leaves.
+    await makePrivate(b, SECRET_TEXT)
+    const leak = await b.run(
+      {
+        name: 'page_walk',
+        input: {
+          url: `https://bakery.example/?q=${encodeURIComponent(SECRET_TEXT)}`,
+          steps: [{ click: 'Pricing' }]
+        }
+      },
+      'approve'
+    )
+    expect(leak.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async brand_save() {
     const b = bench()
     // It changes what every agent says about the company: it asks.

@@ -245,6 +245,130 @@ export const APP_PARTS: VideoPart[] = [
       )
   },
   {
+    id: 'click-through',
+    group: 'app',
+    name: 'Click through',
+    about:
+      'The real product being used: a cursor moves to something on the screen and clicks it, and the screen changes to what that click really opens; then the next click, on the new screen. Each step is numbered and named. The camera goes in for the click and comes back out to show what it did.',
+    use: 'Showing the app in motion from real screens: what happens when you click. Takes the pictures page_walk saves (one of each state, in order) and where each click was. The strongest way to show a product working.',
+    tags: [
+      'app',
+      'screenshot',
+      'cursor',
+      'mouse',
+      'click',
+      'clicks',
+      'flow',
+      'journey',
+      'walk',
+      'walkthrough',
+      'motion',
+      'moving',
+      'live',
+      'real',
+      'using',
+      'demo',
+      'steps',
+      'opens',
+      'navigate'
+    ],
+    seconds: 7,
+    uneven: true,
+    slots: [
+      {
+        name: 'pictures',
+        about:
+          'The screen before each click and after the last, in order: one more than there are clicks, all the same size',
+        example: ['app/walk-1.png', 'app/walk-2.png', 'app/walk-3.png'],
+        list: true,
+        picture: true,
+        max: 300,
+        count: [2, 6]
+      },
+      {
+        name: 'areas',
+        about: 'What is clicked on each screen but the last, in order',
+        example: ['6.3 0 16 12', '61.6 15.7 16 12'],
+        list: true,
+        area: true,
+        max: 30,
+        count: [1, 5]
+      },
+      {
+        name: 'labels',
+        about: 'The step each click is, in two or three words',
+        example: ['Open Marketing', 'Ask the agent'],
+        list: true,
+        max: 24,
+        count: [1, 5]
+      }
+    ],
+    html: (f) =>
+      page(
+        `${CSS}
+        .shot img+img{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0}
+        .glow{position:absolute;border-radius:1.6vmin;background:rgba(255,255,255,.16);box-shadow:0 0 0 .5vmin var(--primary),0 0 6vmin var(--primary);opacity:0}
+        .tip{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1.6vmin;padding:1.3vmin 3vmin 1.3vmin 1.3vmin;border-radius:10vmin;background:var(--primary);color:var(--on-primary);font-size:4.6vmin;font-weight:800;line-height:1.2;white-space:nowrap;box-shadow:0 1.2vmin 4vmin rgba(0,0,0,.5);opacity:0}
+        .tip b{display:grid;place-items:center;width:6.4vmin;height:6.4vmin;border-radius:50%;background:var(--on-primary);color:var(--primary);font-size:4vmin;font-weight:900}
+        .cur{transform-origin:18% 8%}`,
+        `<main class="view"><div class="shot" id="shot">${f
+          .list('pictures')
+          .map((src) => `<img alt="The product" src="${src}">`)
+          .join('')}</div><div class="glow"></div>${f
+          .list('labels')
+          .map((l, i) => `<div class="tip"><b>${i + 1}</b><span>${l}</span></div>`)
+          .join('')}${CURSOR}</main>`,
+        `${kit(f, 'areas')}
+        const shots = [...document.querySelectorAll('#shot img')];
+        // A click for every screen but the last; more areas than that are left out.
+        const n = Math.max(1, Math.min(A.length, shots.length - 1)), lead = Math.min(.5, T * .08), per = (T - lead) / n;
+        const move = Math.min(.8, per * .36), press = move + .1, swap = press + .16;
+        const io3 = (p) => { p = clamp(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+        cam.to('cover', 0);
+        for (let i = 0; i < n; i++) {
+          // In for the click, back out to see what it opened.
+          cam.to(A[i], lead + i * per, { duration: Math.min(.9, per * .4), ease: 'power2.inOut', fill: .36 });
+          cam.to('cover', lead + i * per + swap + .1, { duration: Math.min(.8, per * .3), ease: 'power3.inOut' });
+        }
+        const cur = document.querySelector('.cur'), rip = document.querySelector('.rip'), glow = document.querySelector('.glow');
+        const tips = [...document.querySelectorAll('.tip')];
+        scene.onFrame((t) => {
+          const i = t < lead ? -1 : Math.min(n - 1, Math.floor((t - lead) / per));
+          const j = Math.max(0, i), s = lead + j * per, a = A[j];
+          // Each screen comes in over the one before it, a moment after its click.
+          shots.forEach((img, k) => { if (k) img.style.opacity = k > n ? 0 : round(clamp((t - (lead + (k - 1) * per + swap)) / .14)); });
+          const here = mid(a), prev = j === 0 ? [here[0] > 50 ? 22 : 78, here[1] > 50 ? 24 : 76] : mid(A[j - 1]);
+          const k = i < 0 ? 0 : io3((t - s) / move);
+          const from = cam.point(prev[0], prev[1], t), to = cam.point(here[0], here[1], t);
+          const dx = to.x - from.x, dy = to.y - from.y, bow = Math.sin(Math.PI * k) * .09;
+          const c = (t - (s + press)) / .3;
+          const dip = i < 0 || c < 0 || c > 1 ? 1 : 1 - .22 * Math.sin(Math.PI * c);
+          cur.style.transform = 'translate(' + round(from.x + dx * k - dy * bow) + 'px,' + round(from.y + dy * k + dx * bow) + 'px) scale(' + round(dip) + ')';
+          cur.style.opacity = round(Math.min(clamp((t - .1) / .2), clamp((T - .25 - t) / .2 + 1)));
+          rip.style.opacity = i < 0 || c < 0 || c > 1.6 ? 0 : round((1 - c / 1.6) * .9);
+          rip.style.transform = 'translate(' + round(to.x) + 'px,' + round(to.y) + 'px) scale(' + round(.3 + clamp(c / 1.6) * 1.8) + ')';
+          // What it is over lights up until the click has landed; the new screen has no such thing.
+          box(glow, a, t, unit() * .8);
+          glow.style.opacity = i < 0 ? 0 : round(Math.min(clamp((t - s - move * .7) / .18), clamp((s + swap - t) / .1)));
+          tips.forEach((tip, q) => {
+            if (q >= n) { tip.style.opacity = 0; return; }
+            // A step is named as the cursor arrives and stays while the new screen is looked at.
+            const begin = lead + q * per + move * .8, until = q === n - 1 ? T - .05 : lead + (q + 1) * per + move * .5;
+            const on = Math.min(clamp((t - begin) / .18), clamp((until - t) / .12));
+            tip.style.opacity = round(on);
+            if (!on) return;
+            const p = cam.point(A[q][0], A[q][1], t), r = cam.point(A[q][0] + A[q][2], A[q][1] + A[q][3], t);
+            const w = tip.offsetWidth, h = tip.offsetHeight, u = unit();
+            // Over the thing where there is room: what a click opens is most often under it.
+            const over = p.y - h - 2.4 * u > 3 * u;
+            const left = Math.max(3 * u, Math.min(innerWidth - w - 3 * u, (p.x + r.x) / 2 - w / 2));
+            const top = Math.max(3 * u, Math.min(innerHeight * .8 - h, over ? p.y - h - 2.4 * u : r.y + 2.4 * u));
+            tip.style.transform = 'translate(' + round(left) + 'px,' + round(top + (1 - on) * u) + 'px)';
+          });
+        });`
+      )
+  },
+  {
     id: 'punch-in',
     group: 'app',
     from: 'crash-zoom-punch',

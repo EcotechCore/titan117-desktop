@@ -39,6 +39,9 @@ import {
   hasBrand,
   readSite,
   capturePart,
+  walkPage,
+  type PageWalk,
+  type WalkStep,
   type PartShot,
   type MarketingBrand,
   type SiteBrand,
@@ -135,6 +138,8 @@ export interface MarketingService {
     options: { part?: string; size?: 'desktop' | 'phone' },
     deps: SiteReadDeps
   ): Promise<PartShot>
+  /** Click through a page and keep a picture of each state (decisions §115.7). */
+  walkPage(url: string, steps: WalkStep[], deps: SiteReadDeps): Promise<PageWalk>
   /**
    * Make a video. `load` reads a picture by the path the scene gave: the
    * caller decides what may be read (a tool reads through its file access).
@@ -559,6 +564,8 @@ export function createMarketing(deps: {
       readSite(urls, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
     capturePart: (url, options, readDeps) =>
       capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    walkPage: (url, steps, readDeps) =>
+      walkPage(url, steps, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
 
     async video(spec, load, options = {}) {
       const { assets, voices, readBy, reader } = await prepare(spec, load, options)

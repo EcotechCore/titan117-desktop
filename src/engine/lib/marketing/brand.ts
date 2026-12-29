@@ -694,6 +694,172 @@ export async function capturePart(
   }
 }
 
+/** One thing done on a page while it is walked through. */
+export interface WalkStep {
+  does: 'click' | 'hover' | 'scroll'
+  /** Words the thing shows. */
+  words: string
+}
+export interface PageWalk {
+  url: string
+  /** The size of every picture, in pixels. */
+  width: number
+  height: number
+  /** The page before each click or hover, and after the last one. */
+  shots: Buffer[]
+  /** What was clicked or hovered, each with where it is in its picture (percent: left top width height). */
+  steps: {
+    does: 'click' | 'hover'
+    words: string
+    found: string
+    area: [number, number, number, number]
+  }[]
+}
+export const MAX_WALK_STEPS = 5
+
+/**
+ * Runs in the page: mark the thing that shows these words, or say what there is
+ * to choose from. A button that would send a form with a password in it is
+ * never marked.
+ */
+export function findTarget({ words, any, mark }: { words: string; any: boolean; mark: string }): {
+  found: string | null
+  refused: boolean
+  choices: string[]
+} {
+  const clean = (value: string | null | undefined): string =>
+    (value ?? '').replace(/\s+/g, ' ').trim()
+  const shown = (el: Element): boolean => {
+    const box = el.getBoundingClientRect()
+    const style = getComputedStyle(el)
+    return (
+      box.width > 4 && box.height > 4 && style.visibility !== 'hidden' && style.display !== 'none'
+    )
+  }
+  const text = (el: Element): string =>
+    clean(el.getAttribute('aria-label')) ||
+    clean((el as HTMLElement).innerText) ||
+    clean((el as HTMLInputElement).value)
+  const pool = [
+    ...document.querySelectorAll(
+      any
+        ? 'h1,h2,h3,h4,section,[id],a,button'
+        : 'a,button,summary,[role="button"],[role="tab"],[role="menuitem"],[role="link"],input[type="button"],label'
+    )
+  ].filter(shown)
+  const want = clean(words).toLowerCase()
+  const scored = pool
+    .map((el) => ({ el, said: text(el) }))
+    .filter(({ said }) => said && said.length < 160 && said.toLowerCase().includes(want))
+    // The one that says just this, before one that says it among much else.
+    .sort((a, b) => a.said.length - b.said.length)
+  const choices = [...new Set(pool.map(text).filter((said) => said && said.length < 50))].slice(
+    0,
+    24
+  )
+  const best = scored[0]
+  if (!best) return { found: null, refused: false, choices }
+  const form = best.el.closest('form')
+  if (!any && form && form.querySelector('input[type="password"]'))
+    return { found: best.said, refused: true, choices }
+  document.querySelectorAll(`[${mark}]`).forEach((el) => el.removeAttribute(mark))
+  best.el.setAttribute(mark, '1')
+  return { found: best.said, refused: false, choices }
+}
+
+/**
+ * Walk through a page the way a visitor would (decisions §115.7): click or
+ * hover what is named, and keep a picture of the page before each and after
+ * the last, with where each thing was. A video part then moves a cursor to it
+ * and shows what the click did. It is opened signed out, in a browser of its
+ * own; every request passes the task's network policy, and nothing but a GET
+ * may load a page, so no form is ever sent.
+ */
+export async function walkPage(
+  url: string,
+  steps: WalkStep[],
+  deps: SiteReadDeps
+): Promise<PageWalk> {
+  await deps.net.check(url, null, 'navigate')
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  const MARK = 'data-titan117-walk'
+  try {
+    const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 2 })
+    await gate(context, deps.net)
+    // On top of the policy: a page may be opened, never posted to.
+    await context.route('**/*', async (route) => {
+      const request = route.request()
+      if (request.isNavigationRequest() && request.method() !== 'GET')
+        return route.abort('blockedbyclient')
+      return route.fallback()
+    })
+    const page = await context.newPage()
+    const response = await page.goto(url, { waitUntil: 'load', timeout: 45_000 })
+    if (response && response.status() >= 400)
+      throw new MarketingError(
+        `The page couldn’t be opened: the site answered ${response.status()}.`
+      )
+    await page.waitForTimeout(1200)
+    const shot = (): Promise<Buffer> => page.screenshot({ type: 'png', animations: 'disabled' })
+    const shots: Buffer[] = []
+    const done: PageWalk['steps'] = []
+    for (const step of steps.slice(0, MAX_WALK_STEPS)) {
+      if (deps.signal?.aborted) throw new MarketingError('The walk was stopped.')
+      const words = step.words.trim().slice(0, 120)
+      const target = await page.evaluate(findTarget, {
+        words,
+        any: step.does === 'scroll',
+        mark: MARK
+      })
+      if (target.refused)
+        throw new MarketingError(
+          `“${words.slice(0, 60)}” is in a form that asks for a password; a walk never clicks there.`
+        )
+      if (!target.found)
+        throw new MarketingError(
+          `Nothing to ${step.does} on the page says “${words.slice(0, 60)}” at this point of the walk. ${target.choices.length ? `What there is: ${target.choices.join(' · ')}.` : ''}`
+        )
+      const thing = page.locator(`[${MARK}]`).first()
+      await thing.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined)
+      if (step.does === 'scroll') {
+        await thing.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+        await page.waitForTimeout(500)
+        continue
+      }
+      await page.waitForTimeout(350)
+      const box = await thing.boundingBox()
+      if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
+      shots.push(await shot())
+      // Room around it, never smaller than a camera can frame, and inside the picture.
+      const w = Math.min(DESKTOP.width, Math.max(box.width * 1.6, DESKTOP.width * 0.16))
+      const h = Math.min(DESKTOP.height, Math.max(box.height * 2.2, DESKTOP.height * 0.12))
+      const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), DESKTOP.width - w)
+      const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), DESKTOP.height - h)
+      const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10
+      done.push({
+        does: step.does,
+        words,
+        found: target.found,
+        area: [
+          pct(left, DESKTOP.width),
+          pct(top, DESKTOP.height),
+          pct(w, DESKTOP.width),
+          pct(h, DESKTOP.height)
+        ]
+      })
+      if (step.does === 'hover') await thing.hover({ timeout: 5000 })
+      else await thing.click({ timeout: 5000 })
+      await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
+      await page.waitForTimeout(800)
+    }
+    if (!done.length) throw new MarketingError('A walk needs at least one click or hover.')
+    shots.push(await shot())
+    return { url, width: DESKTOP.width * 2, height: DESKTOP.height * 2, shots, steps: done }
+  } finally {
+    await browser.close().catch(() => undefined)
+  }
+}
+
 /**
  * The logo's bytes. A context's own requests don't pass its routes, so the
  * address is checked against the network policy here, and redirects aren't

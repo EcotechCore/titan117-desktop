@@ -115,6 +115,11 @@ export interface MarketingAccess {
     url: string,
     options?: { part?: string; size?: 'desktop' | 'phone' }
   ): Promise<import('../../lib/marketing/brand').PartShot>
+  /** Click through a page, a picture of each state, through the task's network policy. */
+  walkPage(
+    url: string,
+    steps: import('../../lib/marketing/brand').WalkStep[]
+  ): Promise<import('../../lib/marketing/brand').PageWalk>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]

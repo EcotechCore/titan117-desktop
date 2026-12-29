@@ -694,6 +694,11 @@ export function partClicks(id: string, n: number, seconds: number): number[] {
       Math.min(0.7, T * 0.12),
       (per) => Math.min(0.85, per * 0.5) + 0.1
     )
+  if (id === 'click-through') {
+    const lead = Math.min(0.5, T * 0.08)
+    const per = (T - lead) / n
+    return Array.from({ length: n }, (_, i) => lead + i * per + Math.min(0.8, per * 0.36) + 0.1)
+  }
   if (id === 'screen-tour')
     return each(0.7, Math.min(1, T * 0.16), (per) => Math.min(0.7, per * 0.45) + 0.06)
   return []
