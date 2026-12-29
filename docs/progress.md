@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Dec 2026 · Phase 14: the three weak spots of the Astra video fixed (no cost)
+
+- **A label no longer sits on what is above its area:** in `punch-in` the label is a tab on the ring's own top-left corner (under it when there is no room over).
+- **A click lands on the thing itself:** `picture_areas` and `page_walk` now give tight areas (a little room around the words, at least 6% by 5% of the picture, where it was 16% by 12%).
+- **No scene opens too close:** the camera of every app part never goes closer than three times the whole picture filling the frame (`scene.camera`'s new `max`), and `pull-back` opens less tight.
+- **Seen:** the Astra scenes made again with the tight areas (`demo-astra-2026-12-29/titan117-astra-no-voice-fixed-landscape.mp4`, `frames-fixed.jpg`): the mascot is clear of the label, the cursor's first click is on the address field, the timeline can be read as the editor scene opens. Still no voice. One thing left: the ring cuts the "?" of "What should Titan do?", because the reading of the picture missed the last word.
+- **Checks:** type check clean; unit tests of the video and the areas pass (159); ten camera parts and the page walk pass in a real browser. The whole real-browser run was not repeated.
+
 ### 29 Dec 2026 · Phase 14: the stronger-model test (GPT-6.3 Astra, High effort): $2.19, stopped by the key before the video was made
 
 The one Astra run the owner's list asked for, in a new chat, same free-hand request as the two Luna runs. Files in `test/bench/video/demo-astra-2026-12-29/`.

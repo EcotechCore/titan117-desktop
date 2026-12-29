@@ -41,7 +41,7 @@ const CURSOR = `<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 9-6.6 1.6L
 const kit = (f: Filled, areas: string): string => `
   const A = ${f.json(f.areas(areas))};
   const T = scene.seconds;
-  const cam = scene.camera('#shot', { inside: true });
+  const cam = scene.camera('#shot', { inside: true, max: 3 });
   const mid = (a) => [a[0] + a[2] / 2, a[1] + a[3] / 2];
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const out3 = (p) => 1 - Math.pow(1 - clamp(p), 3);
@@ -391,14 +391,25 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         CSS,
-        view(f, `<div class="ring"></div><div class="tags">${tag(f.text('label'))}</div>`),
+        // The label is a tab on the ring's own corner, so it covers nothing in the middle above the area.
+        view(f, `<div class="ring"></div>${tag(f.text('label'), 'pin')}`),
         `${kit(f, 'area')}
         const hit = Math.min(1.3, T * .38);
+        const pin = document.getElementById('pin');
+        if (pin) pin.style.cssText = 'position:absolute;left:0;top:0;font-size:4.2vmin;white-space:nowrap';
         cam.to('cover', 0).to(A[0], hit, { duration: .24, ease: 'back.out', fill: .55 });
         cam.to(A[0], hit + .3, { duration: Math.max(.1, T - hit - .3), ease: 'none', fill: .62 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .25 }, hit + .2);
         const ring = document.querySelector('.ring');
-        scene.onFrame((t) => { box(ring, A[0], t, unit()); ring.style.opacity = round(clamp((t - hit - .16) / .12)); });`
+        scene.onFrame((t) => {
+          box(ring, A[0], t, unit()); ring.style.opacity = round(clamp((t - hit - .16) / .12));
+          if (!pin) return;
+          const u = unit(), p = cam.point(A[0][0], A[0][1], t), q = cam.point(A[0][0] + A[0][2], A[0][1] + A[0][3], t);
+          const w = pin.offsetWidth, h = pin.offsetHeight, over = p.y - h - 3 * u > 2 * u;
+          const left = Math.max(2 * u, Math.min(innerWidth - w - 2 * u, p.x - u));
+          const top = over ? p.y - h - 2.4 * u : Math.min(innerHeight * .8 - h, q.y + 2.4 * u);
+          pin.style.transform = 'translate(' + round(left) + 'px,' + round(top) + 'px)';
+        });`
       )
   },
   {
@@ -426,7 +437,7 @@ export const APP_PARTS: VideoPart[] = [
         CSS,
         view(f, `<div class="tags">${tag(f.text('label'))}</div>`),
         `${kit(f, 'area')}
-        cam.to(A[0], 0, { fill: .92 }).to(A[0], .01, { duration: T * .34, ease: 'none', fill: .86 });
+        cam.to(A[0], 0, { fill: .7 }).to(A[0], .01, { duration: T * .34, ease: 'none', fill: .64 });
         cam.to('cover', T * .34, { duration: T * .42, ease: 'power2.inOut' });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .3 }, T * .66);`
       )

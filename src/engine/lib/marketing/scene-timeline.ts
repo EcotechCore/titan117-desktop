@@ -481,7 +481,7 @@ export function installTimeline(w: TimelineWindow): void {
    */
   scene.camera = (
     stageTarget: unknown,
-    options: { frame?: unknown; fill?: number; inside?: boolean } = {}
+    options: { frame?: unknown; fill?: number; inside?: boolean; max?: number } = {}
   ) => {
     const stage = targetsOf(stageTarget)[0]
     if (!stage) throw new Error('scene.camera: the stage was not found.')
@@ -530,7 +530,16 @@ export function installTimeline(w: TimelineWindow): void {
       const [x, y, rw, rh] = rectOf(stop.area)
       // "cover": the whole stage fills the frame, its edges cut off, as a background does.
       const fit = stop.area === 'cover' ? Math.max : Math.min
-      const scale = fit(f.w / Math.max(1, rw), f.h / Math.max(1, rh)) * stop.fill
+      let scale = fit(f.w / Math.max(1, rw), f.h / Math.max(1, rh)) * stop.fill
+      // "max": never closer than this many times the whole stage filling the frame, however
+      // small the area: a button is shown with enough around it to know where it is.
+      if (options.max && stop.area !== 'cover' && stop.area !== 'whole') {
+        const cover = Math.max(
+          f.w / Math.max(1, stage.offsetWidth),
+          f.h / Math.max(1, stage.offsetHeight)
+        )
+        scale = Math.min(scale, cover * options.max)
+      }
       let left = f.w / 2 - (x + rw / 2) * scale
       let top = f.h / 2 - (y + rh / 2) * scale
       if (options.inside) {

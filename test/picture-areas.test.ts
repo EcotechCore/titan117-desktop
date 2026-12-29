@@ -74,8 +74,8 @@ describe('the areas of a screenshot', () => {
     for (const {
       area: [x, y, w, h]
     } of areas) {
-      expect(w).toBeGreaterThanOrEqual(16)
-      expect(h).toBeGreaterThanOrEqual(12)
+      expect(w).toBeGreaterThanOrEqual(6)
+      expect(h).toBeGreaterThanOrEqual(5)
       expect(x).toBeGreaterThanOrEqual(0)
       expect(y).toBeGreaterThanOrEqual(0)
       expect(x + w).toBeLessThanOrEqual(100.05)

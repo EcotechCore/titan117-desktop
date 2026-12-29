@@ -830,9 +830,9 @@ export async function walkPage(
       const box = await thing.boundingBox()
       if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
       shots.push(await shot())
-      // Room around it, never smaller than a camera can frame, and inside the picture.
-      const w = Math.min(DESKTOP.width, Math.max(box.width * 1.6, DESKTOP.width * 0.16))
-      const h = Math.min(DESKTOP.height, Math.max(box.height * 2.2, DESKTOP.height * 0.12))
+      // A little room around it, so the cursor and the glow land on the thing itself.
+      const w = Math.min(DESKTOP.width, Math.max(box.width * 1.25, DESKTOP.width * 0.06))
+      const h = Math.min(DESKTOP.height, Math.max(box.height * 1.5, DESKTOP.height * 0.05))
       const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), DESKTOP.width - w)
       const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), DESKTOP.height - h)
       const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10

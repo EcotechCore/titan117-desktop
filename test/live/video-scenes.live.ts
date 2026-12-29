@@ -733,8 +733,8 @@ describe('designed scenes, live', () => {
       for (const area of [first, second]) {
         expect(area[0]).toBeGreaterThanOrEqual(0)
         expect(area[0] + area[2]).toBeLessThanOrEqual(100.1)
-        expect(area[2]).toBeGreaterThanOrEqual(16)
-        expect(area[3]).toBeGreaterThanOrEqual(12)
+        expect(area[2]).toBeGreaterThanOrEqual(6)
+        expect(area[3]).toBeGreaterThanOrEqual(5)
       }
       // Nothing that isn’t there, and never a button of a form that asks for a password.
       await expect(walkPage(url, [{ does: 'click', words: 'Careers' }], { net })).rejects.toThrow(

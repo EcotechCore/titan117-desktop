@@ -104,9 +104,10 @@ export function areasFromWords(words: OcrWord[], width: number, height: number):
     const name = group[0].text.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.!?%)]+$/gu, '').slice(0, 44)
     const kind: PictureArea['kind'] =
       tall > usual * 1.35 ? 'heading' : group[0].count > 5 ? 'text' : 'label'
-    // Room around the words, and never smaller than a camera can frame: a twelfth of the picture.
-    const w = Math.max((x1 - x0) * 1.5, width * 0.16)
-    const h = Math.max((y1 - y0) * 2.2, height * 0.12)
+    // A little room around the words, so a ring or a cursor lands on the thing itself; the
+    // camera of a part keeps its own distance from a small area.
+    const w = Math.max((x1 - x0) * 1.25, width * 0.06)
+    const h = Math.max((y1 - y0) * 1.7, height * 0.05)
     const left = Math.min(Math.max(0, (x0 + x1) / 2 - w / 2), Math.max(0, width - w))
     const top = Math.min(Math.max(0, (y0 + y1) / 2 - h / 2), Math.max(0, height - h))
     return {
