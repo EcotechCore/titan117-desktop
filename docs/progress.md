@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Dec 2026 · Phase 14: a third Luna test on the improved version ($0.079, a finished video with voice)
+
+The owner gave a new OpenRouter key for general use (in the git-ignored `.env`; the one before is kept there as a comment) and asked for a Luna rerun. Same free-hand request, new chat, High effort. Files in `test/bench/video/demo-luna-2026-12-29b/`.
+
+- **2 min 47 s, 28 steps, $0.079** (the key's own count: $0.083). A 14.5 s video with Liam's voice, captions, the `drive` music and the sound effects; every scene a ready part: `through-title`, `cursor-clicks`, `screens-wall`, `cta-close`.
+- **What the new work did:** it called `picture_areas` on all four screenshots and used its tight areas for the cursor's two clicks; the script tool refused a 15.2 s script and it shortened it; the review's pace finding made it try five scenes.
+- **What is still weak:** it reviewed five scenes and then made four other ones (3.6 s a scene, slower than the review wants); the opening word shows the app through its letters too faintly to make out; the ending holds 4 s; the address shown is the test's `localhost:3100`.
+- **The run stopped at the 25-step limit of one task** right after the video was made, so the agent never wrote its closing message. A Video maker task that reads four screenshots, a site and several parts needs most of those steps before it builds anything.
+
 ### 29 Dec 2026 · Phase 14: the three weak spots of the Astra video fixed (no cost)
 
 - **A label no longer sits on what is above its area:** in `punch-in` the label is a tab on the ring's own top-left corner (under it when there is no room over).
