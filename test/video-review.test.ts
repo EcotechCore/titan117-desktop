@@ -129,6 +129,54 @@ describe('the review of a video', () => {
     expect(found[1].fix).toContain('"part":"screen-tour"')
   })
 
+  it('asks for an ending part when the last scene puts words over a picture', () => {
+    const over: Scene = {
+      kind: 'page',
+      html: '<img src="{{image:0}}"><h1>Explore</h1><script>scene.timeline()</script>',
+      images: ['app/a.png'],
+      heading: '',
+      seconds: 3,
+      say: 'Explore Titan117 today.'
+    }
+    const part: Scene = { ...over, heading: 'Closing call' }
+    const found = reviewFindings(
+      input(
+        [
+          { scene: title('One'), seconds: 3 },
+          { scene: over, seconds: 3 }
+        ],
+        lively
+      )
+    )
+    const ending = found.find((f) => f.code === 'own_ending')!
+    expect(ending.rank).toBe('should')
+    expect(ending.scene).toBe(2)
+    expect(ending.fix).toContain('"part":"cta-close"')
+    expect(ending.fix).toContain('"say":"Explore Titan117 today."')
+    expect(
+      codes(
+        input(
+          [
+            { scene: title('One'), seconds: 3 },
+            { scene: part, seconds: 3 }
+          ],
+          lively
+        )
+      )
+    ).not.toContain('own_ending')
+    expect(
+      codes(
+        input(
+          [
+            { scene: over, seconds: 3 },
+            { scene: title('Two'), seconds: 3 }
+          ],
+          lively
+        )
+      )
+    ).not.toContain('own_ending')
+  })
+
   it('finds an empty first frame and a blank stretch, and puts them first', () => {
     const bad = input(
       [

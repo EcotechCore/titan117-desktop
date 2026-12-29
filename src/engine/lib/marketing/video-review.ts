@@ -11,6 +11,7 @@
  */
 import type { TextBox, TimedScene, VideoSpec } from '../../../shared/video'
 import { openPainter, type RenderDeps, type VideoAssets } from './video'
+import { VIDEO_PARTS } from './video-parts'
 
 export type ReviewRank = 'must' | 'should' | 'could'
 
@@ -127,6 +128,11 @@ export interface ReviewInput {
   /** The longest the video may be, when the user said. */
   fit?: number
 }
+
+/** The names a scene made from an ending part carries. */
+const ENDING_NAMES = new Set(
+  VIDEO_PARTS.filter((part) => part.group === 'ending').map((p) => p.name)
+)
 
 /** What is wrong with the video as a whole, most serious first. */
 export function reviewFindings(input: ReviewInput): ReviewFinding[] {
@@ -303,6 +309,24 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       scene: i + 1
     })
   })
+
+  // The last scene is where the viewer is told what to do: words over a picture are the weakest way.
+  const end = timed[timed.length - 1]
+  if (timed.length > 1 && end) {
+    const scene = end.scene
+    const own =
+      scene.kind === 'image' ||
+      (scene.kind === 'page' && scene.images.length > 0 && !ENDING_NAMES.has(scene.heading))
+    if (own)
+      found.push({
+        code: 'own_ending',
+        rank: 'should',
+        message: `The last scene (${timed.length}) puts its words over a picture.`,
+        fix: `End on a ready part: the one thing to do, large, on a plain ground. Replace the scene with ${JSON.stringify({ part: 'cta-close', fill: { title: '<the last line, short>', button: '<what to do, two words>', where: '<the address, short>' }, say: scene.say, seconds: Number(end.seconds.toFixed(1)) })}. video_parts with "group":"ending" lists the others.`,
+        at: end.start,
+        scene: timed.length
+      })
+  }
 
   // Pace: a promo holds a shot for two to four seconds.
   const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])

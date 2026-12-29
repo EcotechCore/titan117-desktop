@@ -535,6 +535,34 @@ describe('the check’s reading of the pictures', () => {
     expect(found[0].message).toMatch(/“Hard to read” has a contrast of 3\.8.*needs 4\.5/)
   })
 
+  it('finds text that lies partly on a part of a picture that is nearly its own colour', () => {
+    const white = box('Explore Titan117', [100, 400, 900, 90], {
+      size: 80,
+      colour: [255, 255, 255, 1]
+    })
+    const dark: [number, number, number] = [40, 46, 60]
+    const pale: [number, number, number] = [226, 230, 236]
+    // Most of what is behind it is dark, so the middle colour passes; a sixth of it is pale.
+    const busy = contrastFindings(
+      [held(1.5, [white])],
+      [{ sample: 0, id: white.id, rgb: dark, light: pale, dark }],
+      FRAME
+    )
+    expect(busy).toHaveLength(1)
+    expect(busy[0]).toMatchObject({ code: 'low_contrast', level: 'error' })
+    expect(busy[0].message).toMatch(/Part of “Explore Titan117” lies on a part of the picture/)
+    expect(busy[0].fix).toContain('cta-close')
+    // On a plain dark ground, or a ground that only shades a little, nothing is found.
+    const shaded: [number, number, number] = [70, 78, 96]
+    expect(
+      contrastFindings(
+        [held(1.5, [white])],
+        [{ sample: 0, id: white.id, rgb: dark, light: shaded, dark }],
+        FRAME
+      )
+    ).toEqual([])
+  })
+
   it('draws a scene near its start, three times in its middle, and near its end', () => {
     const moments = checkMoments(5)
     expect(moments.map((m) => m.held)).toEqual([false, true, true, true, false])

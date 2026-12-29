@@ -260,6 +260,9 @@ export interface Behind {
   id: number
   /** The colour around the text in the picture. */
   rgb: [number, number, number]
+  /** The lightest and the darkest sixth of what is around it: a picture behind text is not one colour. */
+  light?: [number, number, number]
+  dark?: [number, number, number]
 }
 
 /** Text that can't be read against what is behind it (WCAG AA: 4.5, or 3 for large text). */
@@ -270,7 +273,7 @@ export function contrastFindings(
 ): SceneFinding[] {
   const found = new Map<string, SceneFinding>()
   const short = Math.min(frame.width, frame.height)
-  for (const { sample, id, rgb } of behind) {
+  for (const { sample, id, rgb, light, dark } of behind) {
     const moment = samples[sample]
     const box = moment?.boxes.find((b) => b.id === id)
     // Text that is still fading isn't judged, nor text with no plain colour (a gradient fill).
@@ -279,7 +282,20 @@ export function contrastFindings(
     const ratio = contrast(box.colour, rgb)
     const large = box.size >= short * 0.044 || (box.bold && box.size >= short * 0.034)
     const needs = large ? 3 : 4.5
-    if (ratio >= needs) continue
+    if (ratio >= needs) {
+      // Readable against most of what is behind it, but a picture is not one colour: the part of
+      // the text that lies on the picture's lightest (or darkest) sixth must still stand out.
+      const side = luminance(box.colour) > 0.4 ? light : dark
+      const worst = side ? contrast(box.colour, side) : needs
+      if (worst >= (large ? 1.7 : 2.4)) continue
+      gather(found, `busy:${id}`, moment.t, () => ({
+        code: 'low_contrast',
+        level: 'error',
+        message: `Part of ${quote(box.text)} lies on a part of the picture that is nearly its own colour (a contrast of ${worst.toFixed(1)} there).`,
+        fix: 'Text over a picture needs a plain panel behind it, or the picture darkened evenly under all of the text, not only on one side. For a last scene, the ready part "cta-close" needs neither.'
+      }))
+      continue
+    }
     gather(found, `contrast:${id}`, moment.t, () => ({
       code: 'low_contrast',
       level: 'error',
@@ -413,7 +429,16 @@ async function lookInPage(job: LookJob): Promise<LookResult> {
         }
       if (r.length < 8) continue
       const mid = (list: number[]): number => list.sort((p, q) => p - q)[list.length >> 1]
-      behind.push({ sample: ring.sample, id, rgb: [mid(r), mid(g), mid(b)] })
+      // r, g and b are sorted now: a sixth of the way in from each end.
+      const at = (list: number[], share: number): number =>
+        list[Math.floor((list.length - 1) * share)]
+      behind.push({
+        sample: ring.sample,
+        id,
+        rgb: [mid(r), mid(g), mid(b)],
+        light: [at(r, 0.84), at(g, 0.84), at(b, 0.84)],
+        dark: [at(r, 0.16), at(g, 0.16), at(b, 0.16)]
+      })
     }
   }
 
