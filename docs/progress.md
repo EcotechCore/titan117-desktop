@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Dec 2026 · Phase 14: the stronger-model test (GPT-6.3 Astra, High effort): $2.19, stopped by the key before the video was made
+
+The one Astra run the owner's list asked for, in a new chat, same free-hand request as the two Luna runs. Files in `test/bench/video/demo-astra-2026-12-29/`.
+
+- **What it did in 1 min 38 s and 25 steps:** read the brand, called `picture_areas` on all four screenshots, read the site and took six pictures of it, wrote a five-line script (approved), asked `video_parts` five times, and built five scenes all from ready parts: `punch-in`, `cursor-clicks`, `one-lit`, `pull-back`, `cta-close`. `video_check` passed; `video_review` said 5 scenes, 14.4 s, nothing found. It chose the music, the sound effects and the length limit by itself.
+- **Then it stopped:** the next model call was refused by OpenRouter (402, shown as "The OpenRouter account has no credit left"), with $7.60 still on the key. `promo_video` was never called, so the agent made no video. Why a key with $7.60 is refused is not known; one guess is that the service wants more in hand than a long Astra request could cost.
+- **The video in the folder was made afterwards by us, not by the agent:** its last reviewed scenes (`scenes.json`) put through the editor's own make, **without the voice** (no model and no voice service called, nothing spent). 14.4 s, music and sound effects. So it shows what Astra designed, not a finished agent run, and it has no voice or captions.
+- **Looking at its frames:** the real app in every scene but the last, a cursor that clicks twice with numbered steps, an ending part. Weak spots: the "Meet Titan117" label sits on the mascot; "Enter URL" is shown beside a row of tabs, not clearly on the address field; the `pull-back` scene opens so close on the timeline that nothing can be read for its first half.
+- **Cost against Luna:** $2.19 for this much, against $0.056 for a whole Luna run that finished. A full Astra run needs a higher limit on the key, or a way to keep its requests smaller.
+
 ### 29 Dec 2026 · Phase 14: a video that fits its length, shows the app being used, and sounds finished (decisions §115)
 
 The owner, after the second Luna video: "let's do all these changes on the same branch splitted with commits", plus pairs of fonts and text colours, and a cursor that moves over the app and clicks. Ten commits on `claude/d111-video-bench`, nothing pushed.
