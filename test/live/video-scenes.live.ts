@@ -985,6 +985,37 @@ describe('designed scenes, live', () => {
     expect(codes).toContain('dead_stretch')
     expect(codes).toContain('same_twice')
     expect(faults.ok).toBe(false)
+
+    // A video that opens on a full-frame screenshot has it on screen from the first frame,
+    // and the review names a ready part for a screenshot that only stands there.
+    const shot = `data:image/png;base64,${readFileSync(join(__dirname, '..', 'bench', 'video', 'demo-2026-12-26', '17-editor.png')).toString('base64')}`
+    const opens = checkVideo({
+      title: 'Opens on a screenshot',
+      format: 'landscape',
+      look: { ...LOOK, transition: 'cut' },
+      captions: false,
+      scenes: [
+        {
+          kind: 'image',
+          image: 'app.png',
+          heading: 'TITAN117',
+          frame: 'none',
+          fill: true,
+          seconds: 2.6
+        },
+        { kind: 'title', heading: 'Your AI team', text: 'On your laptop', seconds: 2.5 }
+      ]
+    })
+    const opened = await reviewVideo(opens, {
+      ...assets(opens),
+      images: new Map([['app.png', shot]])
+    })
+    const openCodes = opened.findings.map((f) => f.code)
+    expect(openCodes).not.toContain('first_frame_empty')
+    expect(openCodes).toContain('still_screenshot')
+    expect(opened.findings.find((f) => f.code === 'still_screenshot')!.fix).toContain(
+      '"part":"punch-in"'
+    )
   })
 
   // Music (decisions §114): a video with one of our beds has sound, every cut on a beat,

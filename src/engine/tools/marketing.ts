@@ -1028,7 +1028,10 @@ export const videoParts = defineTool<{ find?: string; group?: string; part?: str
       output: [
         `Parts for “${asked.slice(0, 60)}”, best first${found.length > shown.length ? ` (${shown.length} of ${found.length}; say more to narrow)` : ''}:`,
         ...shown.map((part) => `- ${describePart(part)}`),
-        'Ask with "part" for everything one takes. No part fits? Write the scene yourself as {"kind":"page","html":…}.'
+        '',
+        'The best fit, ready to use. Put it in "scenes" as it is, with your own words and pictures in "fill"; it needs no HTML and no video_check of its own:',
+        describePart(shown[0], true),
+        'Ask with "part" for all that another one takes. No part fits? Write the scene yourself as {"kind":"page","html":…}.'
       ].join('\n'),
       summary: `Looked up ${shown.length} ready video part${shown.length === 1 ? '' : 's'}`
     }

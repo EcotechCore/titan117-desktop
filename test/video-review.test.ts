@@ -90,6 +90,45 @@ describe('the review of a video', () => {
     )
   })
 
+  it('names a ready part for a screenshot that stands still, and none for one that moves', () => {
+    const still: Scene = {
+      kind: 'image',
+      image: 'app/chat.png',
+      heading: 'AT WORK',
+      text: '',
+      say: 'Watch it work.'
+    }
+    const own: Scene = {
+      kind: 'page',
+      html: '<img src="{{image:0}}">',
+      images: ['app/editor.png'],
+      heading: 'Editor',
+      say: 'Make it yours.'
+    }
+    const moving: Scene = {
+      kind: 'page',
+      html: '<img src="{{image:0}}"><script>scene.camera("#s")</script>',
+      images: ['app/editor.png'],
+      heading: 'Editor',
+      say: 'Refine.'
+    }
+    const found = reviewFindings(
+      input(
+        [
+          { scene: still, seconds: 2.2 },
+          { scene: own, seconds: 6 },
+          { scene: moving, seconds: 3 }
+        ],
+        lively
+      )
+    ).filter((f) => f.code === 'still_screenshot')
+    expect(found.map((f) => f.scene)).toEqual([1, 2])
+    expect(found[0].rank).toBe('should')
+    expect(found[0].fix).toContain('"part":"punch-in"')
+    expect(found[0].fix).toContain('"picture":"app/chat.png"')
+    expect(found[1].fix).toContain('"part":"screen-tour"')
+  })
+
   it('finds an empty first frame and a blank stretch, and puts them first', () => {
     const bad = input(
       [

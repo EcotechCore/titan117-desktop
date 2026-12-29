@@ -264,6 +264,31 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       })
   })
 
+  // A screenshot that only stands there is the weakest way to show a product: a part moves over it.
+  timed.forEach((entry, i) => {
+    const scene = entry.scene
+    const picture =
+      scene.kind === 'image'
+        ? !scene.focus?.length && scene.image
+        : scene.kind === 'page' &&
+          !/scene\.(timeline|camera|onFrame)|@keyframes|animation\s*:/.test(scene.html) &&
+          scene.images?.[0]
+    if (!picture) return
+    const part = entry.seconds < 4.5 ? 'punch-in' : 'screen-tour'
+    const fill =
+      part === 'punch-in'
+        ? { picture, area: '<left top width height in percent>', label: '<two or three words>' }
+        : { picture, areas: ['<left top width height>', '<…>'], labels: ['<two words>', '<…>'] }
+    found.push({
+      code: 'still_screenshot',
+      rank: 'should',
+      message: `Scene ${i + 1} is a screenshot that stands still.`,
+      fix: `Use a ready part that moves a camera over the same picture; it needs no HTML. Replace the scene with ${JSON.stringify({ part, fill, say: scene.say, seconds: Number(entry.seconds.toFixed(1)) })}, the area being the one thing on the screen the line is about (look at the picture to place it). video_parts with "group":"app" lists the others.`,
+      at: entry.start,
+      scene: i + 1
+    })
+  })
+
   // Pace: a promo holds a shot for two to four seconds.
   const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
   if (timed.length > 1 && total / timed.length > 4.5)

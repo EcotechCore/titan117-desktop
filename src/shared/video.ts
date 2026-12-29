@@ -1384,7 +1384,10 @@ export async function videoPainter(
 
   /** The picture of the designed scene being drawn, and which scene it is of. */
   let pagePicture: { index: number; picture: CanvasImageSource } | null = null
-  const drawScene = (scene: PageScene, index: number, t: number, last: boolean): void => {
+  const drawScene = (scene: PageScene, index: number, at: number, last: boolean): void => {
+    // The first frame of a video is its thumbnail and the first thing seen, so the first
+    // scene starts part of the way into its arrival and gives that lead back within a second.
+    const t = index === 0 && scene.kind !== 'page' ? at + 0.3 * (1 - clamp(at / 1.2)) : at
     const theme = themeOf(scene, index)
     // How this scene gives way to the next, and takes over from the one before (0 to 1).
     const change = job.transition ?? 'fade'

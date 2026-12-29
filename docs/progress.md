@@ -33,6 +33,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Dec 2026 · Phase 14: parts made easy to use, a false finding fixed, and a second paid test (GPT-6 Luna, $0.056)
+
+After the 27 Dec run, where the model found parts and used none. The owner chose "fix, then rerun Luna".
+
+- **The search answer gives the best part ready to use** (`video_parts` with `find`): after the six that fit, everything the first one takes and a scene to copy, so no second question is needed.
+- **The review names a part for a screenshot that stands still** (`still_screenshot`, a "should"): a picture scene with no camera stops, or a designed scene with pictures and no motion, gets the scene to put in its place (`punch-in` under 4.5 s, `screen-tour` above), with its own picture and line already filled in.
+- **The false "opens on an empty frame":** a built-in scene faded in from nothing, so a video that opened on a full-frame screenshot really had an empty first frame, and the model had no way to change it. The first scene of a video now starts part of the way into its arrival (`drawScene` in `src/shared/video.ts`).
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,288 pass, 7 skipped; `pnpm eval:video-scenes` in a real browser, with the review test now also checking a video that opens on a screenshot.
+- **The second run** (same request, new chat, GPT-6 Luna at High): 4 min 1 s, 31 steps, $0.056. Kept in `test/bench/video/demo-parts-2026-12-29/`. **It used parts this time:** it read six parts in full, built four scenes from four parts (`through-title`, `screens-wall`, `tilt-glide`, `cta-close`), found that came to 15.5 s, and cut to three scenes: `through-title`, `screens-wall` and an ending of its own. 11.1 s, with the `drive` bed. The opening now moves: the app is seen through the word TEAM, then the camera goes through it into the real screen.
+- **What is still weak:** the wall of screens is dimmed so far behind its title that the app can hardly be seen for four seconds; the ending is the model's own page, a heading over a pale screenshot that is hard to read, where the `cta-close` part it had dropped would have been clean; the address shown is the test's `localhost:3100`. Three scenes in 11 s is slow for a promo.
+- **Not known:** how it sounds; what a dearer model would do with the same tools.
+- **Next step:** the owner watches the 29 Dec video. Then, with no model cost: let a part be made shorter than it was written for, so a model need not drop one to fit 15 s, and brighten `screens-wall`.
+
 ### 27 Dec 2026 · Phase 14: one paid test of the Video maker with the 65 parts and music (GPT-6 Luna, $0.042)
 
 The owner said the music stays on by default and asked for a paid test. One run in the app from source: a new chat, Video maker, GPT-6 Luna at High effort, the same free-hand request as on 26 Dec (15 seconds at most, the local website, four real screenshots of the app). 3 min 29 s, 21 steps, $0.042 on the development key. Kept in `test/bench/video/demo-parts-2026-12-27/` (the video, a sheet of 17 frames, two screenshots of the chat).
