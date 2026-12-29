@@ -436,7 +436,7 @@ export const APP_PARTS: VideoPart[] = [
     from: 'page-waterfall-wall',
     name: 'Wall of screens',
     about:
-      'Three to five screenshots fill a wall leaning back in depth, its columns sliding past each other, behind a title on a panel.',
+      'Three to five screenshots fill a wall leaning back in depth, its columns sliding past each other: first the wall alone, bright, then a title lands on a panel in the middle of it.',
     use: 'How much there is: many screens, many pages, many things made. The screens are a backdrop, not for reading.',
     tags: [
       'app',
@@ -485,14 +485,17 @@ export const APP_PARTS: VideoPart[] = [
         .lean{position:absolute;inset:-30%;display:flex;gap:2.4vmin;justify-content:center;transform:perspective(160vmin) rotateX(24deg) rotateZ(-9deg)}
         .col{flex:0 0 46vmin;display:flex;flex-direction:column;gap:2.4vmin}
         .col img{display:block;width:100%;border-radius:1.2vmin;box-shadow:0 1vmin 3vmin rgba(0,0,0,.5)}
-        .shade{position:absolute;inset:0;background:radial-gradient(closest-side,rgba(6,8,16,.3),rgba(6,8,16,.72))}
+        .shade{position:absolute;inset:0;background:radial-gradient(closest-side,rgba(6,8,16,.34),rgba(6,8,16,.08) 70%,rgba(6,8,16,.3))}
         .plate{position:relative;max-width:84vw;padding:5vmin 7vmin;border-radius:calc(var(--radius) * 1.4);background:var(--dark);border:.4vmin solid rgba(255,255,255,.18);text-align:center;box-shadow:0 3vmin 9vmin rgba(0,0,0,.6)}
         .plate h2{font-size:8.4vmin}.plate p{margin-top:1.6vmin}`,
         `<main class="view"><div class="lean" data-decor>${[0, 1, 2, 3, 4].map(column).join('')}</div><div class="shade"></div><div class="plate"><div class="in"><h2>${f.text('title')}</h2>${f.text('text') ? `<p>${f.text('text')}</p>` : ''}</div></div></main>`,
         `const T = scene.seconds;
         [0, 1, 2, 3, 4].forEach((k) => tl.fromTo('.c' + k, { y: k % 2 ? '-34vmin' : '-6vmin' }, { y: k % 2 ? '-10vmin' : '-30vmin', duration: T, ease: 'none' }, 0));
-        tl.from('.plate', { scale: 1.12, duration: m.move, ease: 'expo.out' }, 0)
-          .from('.plate p', { opacity: 0, y: '1.5vmin' }, .45);`
+        // The wall alone and bright for the first third, so the screens are seen; then the title.
+        const at = Math.min(1.2, T * .3);
+        tl.from('.shade', { opacity: 0, duration: m.move }, at)
+          .from('.plate', { opacity: 0, scale: 1.12, duration: m.move, ease: 'expo.out' }, at)
+          .from('.plate p', { opacity: 0, y: '1.5vmin' }, at + .35);`
       )
     }
   },
