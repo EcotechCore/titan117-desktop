@@ -330,6 +330,38 @@ describe('designed scenes, live', () => {
       }
     })
 
+  // The pairs of type and the text colours (decisions §115): the parts that are mostly words still
+  // pass with the widest headings in the narrowest shape, and with serif headings in the widest.
+  it('ready parts of words pass the check in other pairs of type and text colours', async () => {
+    const wordy = VIDEO_PARTS.filter(
+      (part) => !part.slots.some((slot) => slot.picture) && part.group !== 'product'
+    )
+    const failed: string[] = []
+    for (const [type, ink, format] of [
+      ['technical', 'brand', 'portrait'],
+      ['editorial', 'warm', 'landscape'],
+      ['condensed', 'cool', 'square']
+    ] as const) {
+      const size = VIDEO_FORMATS[format]
+      for (const part of wordy) {
+        const fill = Object.fromEntries(part.slots.map((slot) => [slot.name, slot.example]))
+        const result = await checkScenePage(
+          { html: fillPartScene(part.id, fill).html, seconds: part.seconds, images: [] },
+          { width: size.width, height: size.height, look: sceneLook({ ...LOOK, type, ink }, '') }
+        )
+        const errors = result.findings.filter((f) => f.level === 'error')
+        if (errors.length) {
+          failed.push(`${part.id} ${type} ${format}: ${errors.map((e) => e.message).join(' | ')}`)
+          if (result.sheet)
+            writeFileSync(join(OUT, `type-${type}-${part.id}-${format}.jpg`), result.sheet.jpeg)
+        }
+        if (part.id === 'headline-slam' && result.sheet)
+          writeFileSync(join(OUT, `type-${type}-${ink}.jpg`), result.sheet.jpeg)
+      }
+    }
+    expect(failed).toEqual([])
+  }, 900_000)
+
   it('draws the same moment the same, whatever was drawn before', async () => {
     const browser = await launchLocalBrowser()
     try {

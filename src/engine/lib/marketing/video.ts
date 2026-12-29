@@ -44,6 +44,8 @@ import {
   cleanFocus,
   lookColours,
   styleOf,
+  textColourOf,
+  typePairOf,
   styleVars,
   timeScenes,
   videoPainter,
@@ -255,6 +257,12 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       // Only when chosen: otherwise the voice follows the look (decisions §112.3).
       ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
         ? { voice: String(look.voice ?? brand.voice) }
+        : {}),
+      ...(typePairOf(look.type ?? brand.type) !== 'plain'
+        ? { type: typePairOf(look.type ?? brand.type) }
+        : {}),
+      ...(textColourOf(look.ink ?? brand.ink) !== 'white'
+        ? { ink: textColourOf(look.ink ?? brand.ink) }
         : {}),
       ...(Number(look.fit ?? value.fit) >= 5 && Number(look.fit ?? value.fit) <= MAX_SECONDS
         ? { fit: Number(look.fit ?? value.fit) }
@@ -578,7 +586,7 @@ export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
 export function sceneLook(look: VideoLook, logo: string): SceneLook {
   return {
     ...lookColours(look),
-    vars: styleVars(look.style),
+    vars: styleVars(look.style, look),
     font: look.font,
     name: look.name,
     logo

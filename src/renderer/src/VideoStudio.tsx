@@ -24,6 +24,12 @@ import {
   LAPTOP_VOICE,
   LOOK_STYLES,
   MAX_FOCUS,
+  TEXT_COLOURS,
+  TEXT_COLOUR_IDS,
+  TYPE_PAIRS,
+  TYPE_PAIR_IDS,
+  textColourOf,
+  typePairOf,
   MAX_SCENES,
   TRANSITIONS,
   TRANSITION_LIST,
@@ -1849,6 +1855,54 @@ export function VideoStudio({
                   </span>
                 </div>
               )}
+              <div className="vt-field">
+                <span>Type</span>
+                <div className="vt-seg vt-looks" role="group" aria-label="The pair of type">
+                  {TYPE_PAIR_IDS.map((id) => (
+                    <button
+                      key={id}
+                      className={`seg${typePairOf(project.look.type) === id ? ' on' : ''}`}
+                      aria-pressed={typePairOf(project.look.type) === id}
+                      title={TYPE_PAIRS[id].about}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        if (id === 'plain') delete look.type
+                        else look.type = id
+                        change({ ...project, look })
+                      }}
+                    >
+                      {TYPE_PAIRS[id].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">
+                  {TYPE_PAIRS[typePairOf(project.look.type)].about} Fonts this laptop already has.
+                </span>
+              </div>
+              <div className="vt-field">
+                <span>Text colour</span>
+                <div className="vt-seg vt-looks" role="group" aria-label="The colour of the words">
+                  {TEXT_COLOUR_IDS.map((id) => (
+                    <button
+                      key={id}
+                      className={`seg${textColourOf(project.look.ink) === id ? ' on' : ''}`}
+                      aria-pressed={textColourOf(project.look.ink) === id}
+                      title={TEXT_COLOURS[id].about}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        if (id === 'white') delete look.ink
+                        else look.ink = id
+                        change({ ...project, look })
+                      }}
+                    >
+                      {TEXT_COLOURS[id].label}
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">
+                  {TEXT_COLOURS[textColourOf(project.look.ink)].about}
+                </span>
+              </div>
               <div className="vt-field">
                 <span>Music</span>
                 <div className="vt-seg vt-looks" role="group" aria-label="Music under the video">

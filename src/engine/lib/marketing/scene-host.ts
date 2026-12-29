@@ -247,7 +247,9 @@ export function sceneDocument(html: string, info: SceneInfo): string {
       .map(([name, value]) => `;${name}:${cssText(value)}`)
       .join('')}}`,
     '*,*::before,*::after{box-sizing:border-box}',
-    'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:#fff;font-family:var(--font)}',
+    'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:var(--text-colour,#fff);font-family:var(--font)}',
+    // The video's pair of type and the colour of its words (decisions §115); a scene may say otherwise.
+    'h1,h2,h3{font-family:var(--font-heading,var(--font));color:var(--heading-colour,#fff)}',
     '</style></head><body>',
     body,
     '</body></html>'

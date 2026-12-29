@@ -345,7 +345,7 @@ describe('the four looks', () => {
     const grounds = LOOK_STYLES.map((style) => lookColours({ ...LOOK, style }).dark)
     expect(new Set(grounds).size).toBe(4)
     expect(lookColours(LOOK)).toEqual(lookColours({ ...LOOK, style: 'clear' }))
-    expect(styleVars('bold')).toEqual({
+    expect(styleVars('bold')).toMatchObject({
       '--move': '0.3s',
       '--out': '0.2s',
       '--stagger': '0.06s',

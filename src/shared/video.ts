@@ -304,15 +304,108 @@ export const VIDEO_STYLES: Record<LookStyle, LookRules> = {
 
 export const LOOK_STYLES = Object.keys(VIDEO_STYLES) as LookStyle[]
 
+/**
+ * Pairs of type for a video (decisions §115): one family for headings, one for
+ * the rest. Every family is one Windows and macOS already have, so nothing is
+ * shipped, fetched or licensed; a laptop without the first takes the next.
+ * Written without quotes: a family name of plain words needs none.
+ */
+export const TYPE_PAIRS = {
+  plain: {
+    label: 'Plain',
+    about: 'One clean sans for everything. Fits most products.',
+    heading: '',
+    body: '',
+    scale: 1
+  },
+  editorial: {
+    label: 'Editorial',
+    about: 'Serif headings over a clean sans: a magazine, a studio, a considered brand.',
+    heading: 'Georgia, Times New Roman, serif',
+    body: '',
+    scale: 0.94
+  },
+  classic: {
+    label: 'Classic',
+    about: 'A bookish serif for headings and text: law, finance, craft, trust.',
+    heading: 'Palatino Linotype, Palatino, Book Antiqua, Georgia, serif',
+    body: 'Georgia, Times New Roman, serif',
+    scale: 0.96
+  },
+  condensed: {
+    label: 'Condensed',
+    about: 'Tall narrow headings that fit more words large: launches, sport, offers.',
+    heading:
+      'Bahnschrift Condensed, Bahnschrift, Arial Narrow, Avenir Next Condensed, Impact, sans-serif',
+    body: '',
+    scale: 1
+  },
+  technical: {
+    label: 'Technical',
+    about: 'Headings in a coding face over a clean sans: developer tools, data, hardware.',
+    heading: 'Cascadia Code, Consolas, SF Mono, Menlo, monospace',
+    body: '',
+    scale: 0.8
+  }
+} as const
+export type TypePair = keyof typeof TYPE_PAIRS
+export const TYPE_PAIR_IDS = Object.keys(TYPE_PAIRS) as TypePair[]
+export const typePairOf = (value: unknown): TypePair =>
+  TYPE_PAIR_IDS.includes(value as TypePair) ? (value as TypePair) : 'plain'
+
+/**
+ * The colour of a video's words on its dark ground (decisions §115). Every one
+ * is light, so nothing a part or a scene shows loses its contrast.
+ */
+export const TEXT_COLOURS = {
+  white: { label: 'White', about: 'White headings and text: the plainest and strongest.' },
+  brand: { label: 'Brand', about: 'Headings in a light tint of the brand colour, text in white.' },
+  warm: { label: 'Warm', about: 'Cream headings and text: softer, for food, craft and people.' },
+  cool: { label: 'Cool', about: 'Ice-grey headings and text: quieter, for tools and data.' }
+} as const
+export type TextColour = keyof typeof TEXT_COLOURS
+export const TEXT_COLOUR_IDS = Object.keys(TEXT_COLOURS) as TextColour[]
+export const textColourOf = (value: unknown): TextColour =>
+  TEXT_COLOUR_IDS.includes(value as TextColour) ? (value as TextColour) : 'white'
+
+/** The colours of headings and of the rest, for a text colour and a brand colour. */
+export function inkOf(colour: unknown, primary: string): { heading: string; text: string } {
+  switch (textColourOf(colour)) {
+    case 'brand':
+      return { heading: mix(primary, '#ffffff', 0.62), text: '#ffffff' }
+    case 'warm':
+      return { heading: '#fff1d6', text: '#fff7e8' }
+    case 'cool':
+      return { heading: '#dfe9f7', text: '#eef3fa' }
+    default:
+      return { heading: '#ffffff', text: '#ffffff' }
+  }
+}
+
 /** A look by its name; anything else is the first one. */
 export function styleOf(value: unknown): LookStyle {
   return LOOK_STYLES.includes(value as LookStyle) ? (value as LookStyle) : 'clear'
 }
 
 /** The look's rules as CSS variables for a designed scene. */
-export function styleVars(style: LookStyle | undefined): Record<string, string> {
+export function styleVars(
+  style: LookStyle | undefined,
+  look?: Pick<VideoLook, 'type' | 'ink' | 'primary' | 'font'>
+): Record<string, string> {
   const s = VIDEO_STYLES[styleOf(style)]
+  const pair = TYPE_PAIRS[typePairOf(look?.type)]
+  const ink = inkOf(look?.ink, look?.primary ?? '#ffffff')
+  const own = (look?.font ?? '').replace(/[^A-Za-z0-9 _-]/g, '')
+  const system = 'Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
   return {
+    // A pair of type other than the plain one wins over the brand's own font for headings.
+    '--font-heading': pair.heading
+      ? `${pair.heading}, ${system}`
+      : `${own ? `${own}, ` : ''}${system}`,
+    ...(pair.body ? { '--font': `${pair.body}, ${system}` } : {}),
+    '--heading-scale': String(pair.scale),
+    '--heading-colour': ink.heading,
+    '--text-colour': ink.text,
     '--move': `${s.move}s`,
     '--out': `${s.out}s`,
     '--stagger': `${s.stagger}s`,
@@ -492,6 +585,10 @@ export interface VideoLook {
    * voice are then cut closer to their last word if that is what it takes to fit.
    */
   fit?: number
+  /** The pair of type: one of `TYPE_PAIRS` ('plain' when not given). */
+  type?: string
+  /** The colour of its words: one of `TEXT_COLOURS` ('white' when not given). */
+  ink?: string
 }
 
 /** A natural voice a video can be read in (decisions §112.3). */
@@ -942,6 +1039,9 @@ export interface PageJob {
   font: string
   /** The weight of headings, from the look (700 when not given). */
   headingWeight?: number
+  /** The families of headings and of the rest, their size against plain type, and their colours. */
+  type?: { heading: string; body: string; scale: number }
+  ink?: { heading: string; text: string }
   /** How captions are drawn ('box' when not given). */
   captionStyle?: CaptionStyle
   /** How scenes change ('fade' when not given). */
@@ -1010,6 +1110,8 @@ export function buildJob(
     name: spec.look.name,
     font: spec.look.font,
     headingWeight: VIDEO_STYLES[styleOf(spec.look.style)].heading,
+    type: TYPE_PAIRS[typePairOf(spec.look.type)],
+    ink: inkOf(spec.look.ink, spec.look.primary),
     captionStyle: captionStyleOf(spec.look),
     transition: transitionOf(spec.look),
     colours: lookColours(spec.look),
@@ -1049,8 +1151,14 @@ export async function videoPainter(
   const ctx = canvas.getContext('2d', { alpha: false })!
   const family = `${job.font ? `"${job.font}", ` : ''}"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`
   // Headings take the look's weight; small print and captions keep their own.
-  const font = (size: number, weight: number): string =>
-    `${weight >= 700 ? (job.headingWeight ?? weight) : weight} ${Math.round(size)}px ${family}`
+  const system = 'Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
+  const bodyFamily = job.type?.body ? `${job.type.body}, ${system}` : family
+  const headFamily = job.type?.heading ? `${job.type.heading}, ${system}` : family
+  // Headings (heavy and large) are set in the pair's heading family, a little smaller when it runs wide.
+  const font = (size: number, weight: number): string => {
+    const heading = weight >= 700 && size >= 4.4 * u
+    return `${weight >= 700 ? (job.headingWeight ?? weight) : weight} ${Math.round(size * (heading ? (job.type?.scale ?? 1) : 1))}px ${heading ? headFamily : bodyFamily}`
+  }
   const clamp = (x: number): number => Math.max(0, Math.min(1, x))
   const ease = (x: number): number => 1 - Math.pow(1 - clamp(x), 3)
 
@@ -1169,7 +1277,7 @@ export async function videoPainter(
   const themes: Record<'dark' | 'light' | 'brand', Theme> = {
     dark: {
       bg: c.dark,
-      fg: '#ffffff',
+      fg: job.ink?.heading ?? '#ffffff',
       sub: 'rgba(255,255,255,0.74)',
       mark: c.primary,
       glow: c.primary

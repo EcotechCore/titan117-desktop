@@ -56,7 +56,13 @@ import {
   CAPTION_STYLES,
   CAPTION_STYLE_LIST,
   LOOK_STYLES,
+  TEXT_COLOURS,
+  TEXT_COLOUR_IDS,
   TRANSITION_LIST,
+  TYPE_PAIRS,
+  TYPE_PAIR_IDS,
+  type TextColour,
+  type TypePair,
   VIDEO_STYLES,
   type CaptionStyle,
   type TransitionStyle,
@@ -563,6 +569,9 @@ export const calendarExport = defineTool<{ month?: string; folder?: string }>({
 })
 
 /** A video's "look" by name becomes the look's style; the colours stay the brand kit's. */
+const TYPE_LIST = TYPE_PAIR_IDS.map((id) => `"${id}" (${TYPE_PAIRS[id].about})`).join(', ')
+const INK_LIST = TEXT_COLOUR_IDS.map((id) => `"${id}" (${TEXT_COLOURS[id].about})`).join(', ')
+
 function withLook<
   T extends {
     look?: unknown
@@ -571,13 +580,28 @@ function withLook<
     voice?: unknown
     music?: unknown
     seconds?: unknown
+    type?: unknown
+    text_colour?: unknown
   }
 >(
   input: T
-): Omit<T, 'look' | 'caption_style' | 'transition' | 'voice' | 'music' | 'seconds'> & {
+): Omit<
+  T,
+  'look' | 'caption_style' | 'transition' | 'voice' | 'music' | 'seconds' | 'type' | 'text_colour'
+> & {
   look?: object
 } {
-  const { look, caption_style: captions, transition, voice, music, seconds, ...rest } = input
+  const {
+    look,
+    caption_style: captions,
+    transition,
+    voice,
+    music,
+    seconds,
+    type,
+    text_colour: ink,
+    ...rest
+  } = input
   const chosen: Record<string, unknown> =
     typeof look === 'string' && LOOK_STYLES.includes(look as LookStyle)
       ? { style: look }
@@ -588,6 +612,8 @@ function withLook<
   if (TRANSITION_LIST.includes(transition as TransitionStyle)) chosen.transition = transition
   if (VOICE_IDS.includes(String(voice))) chosen.voice = voice
   // A video the agent makes has music unless it says "none": the look's own bed when it names none (decisions §114).
+  if (TYPE_PAIR_IDS.includes(type as TypePair)) chosen.type = type
+  if (TEXT_COLOUR_IDS.includes(ink as TextColour)) chosen.ink = ink
   // The longest the video may be, when the user said: scenes are then cut closer to fit.
   if (Number(seconds) >= 5) chosen.fit = Number(seconds)
   if (chosen.music === undefined)
@@ -611,6 +637,9 @@ interface VideoInput {
   voice?: string
   /** The longest the video may be, when the user said. */
   seconds?: number
+  /** The pair of type and the colour of the words. */
+  type?: string
+  text_colour?: string
   /** The music under it: a bed, a sound file, "none"; the look's bed when not given. */
   music?: string
 }
@@ -797,6 +826,11 @@ export const promoVideo = defineTool<VideoInput>({
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
       transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
       music: { type: 'string', description: `The music under the video: ${MUSIC_LIST}.` },
+      type: { type: 'string', description: `The pair of type (default plain): ${TYPE_LIST}.` },
+      text_colour: {
+        type: 'string',
+        description: `The colour of the words on the dark ground (default white): ${INK_LIST}.`
+      },
       seconds: {
         type: 'number',
         description:
@@ -1117,6 +1151,8 @@ export const videoReview = defineTool<VideoInput>({
       transition: { type: 'string', description: 'As for promo_video' },
       music: { type: 'string', description: 'As for promo_video' },
       seconds: { type: 'number', description: 'As for promo_video: the longest it may be' },
+      type: { type: 'string', description: 'As for promo_video: the pair of type' },
+      text_colour: { type: 'string', description: 'As for promo_video: the colour of the words' },
       voice: { type: 'string', description: 'As for promo_video' }
     },
     required: ['scenes']

@@ -75,8 +75,8 @@ export const BASE = `
   .stage::before{content:"";position:absolute;width:120vmax;height:120vmax;left:50%;top:50%;margin:-60vmax;border-radius:50%;background:radial-gradient(closest-side,var(--primary),transparent);opacity:.2;animation:drift 12s linear both}
   @keyframes drift{from{transform:translate(18vw,-22vh) scale(.9)}to{transform:translate(4vw,-6vh) scale(1.1)}}
   .stage>*{position:relative}
-  h1{margin:0;font-size:13vmin;line-height:1.12;font-weight:var(--heading-weight);letter-spacing:-.02em;color:#fff;text-wrap:balance}
-  h2{margin:0;font-size:9vmin;line-height:1.16;font-weight:var(--heading-weight);letter-spacing:-.015em;color:#fff;text-wrap:balance}
+  h1{margin:0;font-size:calc(13vmin * var(--heading-scale,1));line-height:1.12;font-weight:var(--heading-weight);letter-spacing:-.02em;color:var(--heading-colour,#fff);text-wrap:balance}
+  h2{margin:0;font-size:calc(9vmin * var(--heading-scale,1));line-height:1.16;font-weight:var(--heading-weight);letter-spacing:-.015em;color:var(--heading-colour,#fff);text-wrap:balance}
   p{margin:0;font-size:4.2vmin;line-height:1.3;color:rgba(255,255,255,.88)}
   .kicker{font-size:3.4vmin;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#fff}
   .hit{background:var(--primary);color:var(--on-primary);padding:0 .22em;border-radius:calc(var(--radius) * .6)}
