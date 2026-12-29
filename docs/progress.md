@@ -33,6 +33,23 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 29 Dec 2026 · Phase 14: a video that fits its length, shows the app being used, and sounds finished (decisions §115)
+
+The owner, after the second Luna video: "let's do all these changes on the same branch splitted with commits", plus pairs of fonts and text colours, and a cursor that moves over the app and clicks. Ten commits on `claude/d111-video-bench`, nothing pushed.
+
+- **Fits a length** (`look.fit`, `seconds` on `promo_video` and `video_review`): spoken scenes are cut close when the video is over; never a dropped scene. Review finding `over_length`.
+- **The wall of screens** is seen bright and alone first, then its title.
+- **Review:** `own_ending` (a video that ends on a screenshot), `still_screenshot`, and `slow_pace` now from 3.2 s a scene, naming the scene to split. **Scene check:** a title half on a part of a picture of its own colour is found.
+- **`picture_areas`:** reads a screenshot on the laptop and hands each heading, label and button as an area. 1.2 to 4.3 s on three real screenshots.
+- **Cursor parts:** `cursor-clicks` (one screenshot, numbered steps) and `click-through` (a real walk: the screen changes on the click). 67 parts now.
+- **`page_walk`:** clicks through a real page in the laptop's browser, up to five clicks, a picture of each state. Never types, never sends a form, never clicks in a form with a password; asks first; through the network policy.
+- **Type and colour:** five pairs of fonts the laptop already has, four colours of words; in the tools, the editor and the Video maker's instructions.
+- **Sound:** a whoosh on a change of scene and a click on a cursor's click, made by our own code; the music dips under the voice and comes up between lines.
+
+**Checks:** type check clean; lint 0 errors; `pnpm test` 2,305 pass, 7 skipped; `pnpm eval:video-scenes` (every part in a real browser, three shapes): 96 of 98 on the full run; the two that failed (`lead-word`, `four-at-once`: the new busy-picture rule fired on a scene with no picture) were fixed and pass when run again alone. The full run was not repeated after that fix.
+
+**Open:** nobody has listened to the sounds or watched the new parts but the checks; the editor's new rows (type, text colour, sound effects) were not opened in the app; `page_walk` was tried on a small page of our own, not yet on a real site; the pairs of type were looked at on Windows only. Owner checklist has what to watch and decide.
+
 ### 29 Dec 2026 · Phase 14: parts made easy to use, a false finding fixed, and a second paid test (GPT-6 Luna, $0.056)
 
 After the 27 Dec run, where the model found parts and used none. The owner chose "fix, then rerun Luna".

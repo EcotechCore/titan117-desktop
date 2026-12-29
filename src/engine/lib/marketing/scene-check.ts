@@ -269,7 +269,9 @@ export interface Behind {
 export function contrastFindings(
   samples: Sample[],
   behind: Behind[],
-  frame: Frame
+  frame: Frame,
+  /** The scene has a picture in it: only then can words lie on a busy ground. */
+  pictures = true
 ): SceneFinding[] {
   const found = new Map<string, SceneFinding>()
   const short = Math.min(frame.width, frame.height)
@@ -287,7 +289,7 @@ export function contrastFindings(
       // the text that lies on the picture's lightest (or darkest) sixth must still stand out.
       // Only a title: a wide line of large type. A number in a badge or a word on a button has
       // its own ground, and what is around that is not behind the text.
-      const title = large && box.box[2] > frame.width * 0.2
+      const title = pictures && large && box.box[2] > frame.width * 0.2
       const side = luminance(box.colour) > 0.4 ? light : dark
       const worst = side && title ? contrast(box.colour, side) : needs
       if (worst >= (large ? 1.7 : 2.4)) continue
@@ -605,7 +607,7 @@ export async function checkScenePage(
       findings.push(
         ...layoutFindings(samples, frame),
         ...pictureFindings(samples, frame),
-        ...contrastFindings(samples, looked.behind, frame),
+        ...contrastFindings(samples, looked.behind, frame, /<img\b|url\(/i.test(scene.html)),
         ...readingFindings(track, step, frame)
       )
     } finally {
