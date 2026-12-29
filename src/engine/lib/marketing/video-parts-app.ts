@@ -139,6 +139,112 @@ export const APP_PARTS: VideoPart[] = [
       )
   },
   {
+    id: 'cursor-clicks',
+    group: 'app',
+    name: 'Cursor clicks through',
+    about:
+      'A cursor moves over the real screen the way a hand moves a mouse, from one thing to the next: it slows, the thing lights up, it clicks (the cursor dips, a ripple opens), and a numbered step is named beside it. The camera follows, close enough to read and wide enough to see where on the screen it is.',
+    use: 'Showing how to do something in the app, step by step: click here, then here, then here. The clearest way to show a product being used.',
+    tags: [
+      'app',
+      'screenshot',
+      'cursor',
+      'mouse',
+      'pointer',
+      'click',
+      'clicks',
+      'steps',
+      'how',
+      'howto',
+      'tutorial',
+      'demo',
+      'walkthrough',
+      'use',
+      'using',
+      'guide'
+    ],
+    seconds: 7,
+    slots: [
+      PICTURE,
+      {
+        name: 'areas',
+        about: 'What the cursor clicks, in order',
+        example: ['6.3 0 16 12', '78.1 13 16 12', '33.1 87.5 16 12'],
+        list: true,
+        area: true,
+        max: 30,
+        count: [2, 5]
+      },
+      {
+        name: 'labels',
+        about: 'The step each click is, in two or three words',
+        example: ['Open Marketing', 'Pick the shape', 'Edit a scene'],
+        list: true,
+        max: 24,
+        count: [2, 5]
+      }
+    ],
+    html: (f) =>
+      page(
+        `${CSS}
+        .glow{position:absolute;border-radius:1.6vmin;background:rgba(255,255,255,.16);box-shadow:0 0 0 .5vmin var(--primary),0 0 6vmin var(--primary);opacity:0}
+        .tip{position:absolute;left:0;top:0;display:flex;align-items:center;gap:1.6vmin;padding:1.3vmin 3vmin 1.3vmin 1.3vmin;border-radius:10vmin;background:var(--primary);color:var(--on-primary);font-size:4.6vmin;font-weight:800;line-height:1.2;white-space:nowrap;box-shadow:0 1.2vmin 4vmin rgba(0,0,0,.5);opacity:0}
+        .tip b{display:grid;place-items:center;width:6.4vmin;height:6.4vmin;border-radius:50%;background:var(--on-primary);color:var(--primary);font-size:4vmin;font-weight:900}
+        .cur{transform-origin:18% 8%}`,
+        view(
+          f,
+          `<div class="glow"></div>${f
+            .list('labels')
+            .map((l, i) => `<div class="tip"><b>${i + 1}</b><span>${l}</span></div>`)
+            .join('')}${CURSOR}`
+        ),
+        `${kit(f, 'areas')}
+        const n = A.length, lead = Math.min(.6, T * .1), tail = Math.min(.7, T * .12), per = (T - lead - tail) / n;
+        const move = Math.min(.85, per * .5), press = move + .1;
+        const io3 = (p) => { p = clamp(p); return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
+        // The camera follows the hand: near enough to read, wide enough to see where on the screen it is.
+        cam.to('cover', 0);
+        A.forEach((a, i) => cam.to(a, lead + i * per, { duration: Math.min(1, per * .7), ease: 'power2.inOut', fill: .36 }));
+        cam.to('cover', T - tail, { duration: tail * .9, ease: 'power3.inOut' });
+        const cur = document.querySelector('.cur'), rip = document.querySelector('.rip'), glow = document.querySelector('.glow');
+        const tips = [...document.querySelectorAll('.tip')];
+        scene.onFrame((t) => {
+          const i = t < lead ? -1 : Math.min(n - 1, Math.floor((t - lead) / per));
+          const j = Math.max(0, i), s = lead + j * per, a = A[j];
+          const here = mid(a), prev = j === 0 ? [here[0] > 50 ? 22 : 78, here[1] > 50 ? 24 : 76] : mid(A[j - 1]);
+          // A hand's path: it speeds up, slows down as it arrives, and bows a little on the way.
+          const k = i < 0 ? 0 : io3((t - s) / move);
+          const from = cam.point(prev[0], prev[1], t), to = cam.point(here[0], here[1], t);
+          const dx = to.x - from.x, dy = to.y - from.y, bow = Math.sin(Math.PI * k) * .09;
+          const x = from.x + dx * k - dy * bow, y = from.y + dy * k + dx * bow;
+          // The click: the cursor dips and comes back.
+          const c = (t - (s + press)) / .3;
+          const dip = i < 0 || c < 0 || c > 1 ? 1 : 1 - .22 * Math.sin(Math.PI * c);
+          cur.style.transform = 'translate(' + round(x) + 'px,' + round(y) + 'px) scale(' + round(dip) + ')';
+          cur.style.opacity = round(Math.min(clamp((t - .1) / .2), clamp((T - tail * .6 - t) / .2 + 1)));
+          rip.style.opacity = i < 0 || c < 0 || c > 1.6 ? 0 : round((1 - c / 1.6) * .9);
+          rip.style.transform = 'translate(' + round(to.x) + 'px,' + round(to.y) + 'px) scale(' + round(.3 + clamp(c / 1.6) * 1.8) + ')';
+          // What it is over lights up as it arrives, and stays lit until it leaves.
+          box(glow, a, t, unit() * .8);
+          glow.style.opacity = i < 0 ? 0 : round(Math.min(clamp((t - s - move * .7) / .18), clamp((s + per - .06 - t) / .14)));
+          tips.forEach((tip, q) => {
+            // A step is named as the cursor arrives and stays until the next one is clicked, so it can be read.
+            const from = lead + q * per + move * .8, until = q === n - 1 ? T - .05 : lead + (q + 1) * per + press;
+            const on = Math.min(clamp((t - from) / .18), clamp((until - t) / .12));
+            tip.style.opacity = round(on);
+            if (!on) return;
+            const p = cam.point(A[q][0], A[q][1], t), r = cam.point(A[q][0] + A[q][2], A[q][1] + A[q][3], t);
+            const w = tip.offsetWidth, h = tip.offsetHeight, u = unit();
+            // Under what was clicked, or over it when that is low in the frame, and always inside the frame.
+            const low = r.y + h + 3 * u > innerHeight * .8;
+            const left = Math.max(3 * u, Math.min(innerWidth - w - 3 * u, (p.x + r.x) / 2 - w / 2));
+            const top = Math.max(3 * u, low ? p.y - h - 2.4 * u : r.y + 2.4 * u);
+            tip.style.transform = 'translate(' + round(left) + 'px,' + round(top + (1 - on) * u) + 'px)';
+          });
+        });`
+      )
+  },
+  {
     id: 'punch-in',
     group: 'app',
     from: 'crash-zoom-punch',

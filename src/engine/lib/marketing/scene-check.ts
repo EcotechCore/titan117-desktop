@@ -285,8 +285,11 @@ export function contrastFindings(
     if (ratio >= needs) {
       // Readable against most of what is behind it, but a picture is not one colour: the part of
       // the text that lies on the picture's lightest (or darkest) sixth must still stand out.
+      // Only a title: a wide line of large type. A number in a badge or a word on a button has
+      // its own ground, and what is around that is not behind the text.
+      const title = large && box.box[2] > frame.width * 0.2
       const side = luminance(box.colour) > 0.4 ? light : dark
-      const worst = side ? contrast(box.colour, side) : needs
+      const worst = side && title ? contrast(box.colour, side) : needs
       if (worst >= (large ? 1.7 : 2.4)) continue
       gather(found, `busy:${id}`, moment.t, () => ({
         code: 'low_contrast',
@@ -429,16 +432,18 @@ async function lookInPage(job: LookJob): Promise<LookResult> {
         }
       if (r.length < 8) continue
       const mid = (list: number[]): number => list.sort((p, q) => p - q)[list.length >> 1]
-      // r, g and b are sorted now: a sixth of the way in from each end.
-      const at = (list: number[], share: number): number =>
-        list[Math.floor((list.length - 1) * share)]
-      behind.push({
-        sample: ring.sample,
-        id,
-        rgb: [mid(r), mid(g), mid(b)],
-        light: [at(r, 0.84), at(g, 0.84), at(b, 0.84)],
-        dark: [at(r, 0.16), at(g, 0.16), at(b, 0.16)]
-      })
+      // The real pixels a sixth of the way in from the lightest and from the darkest.
+      const byLight = r
+        .map((red, k) => [red, g[k], b[k]] as [number, number, number])
+        .sort(
+          (p, q) =>
+            p[0] * 0.3 + p[1] * 0.59 + p[2] * 0.11 - (q[0] * 0.3 + q[1] * 0.59 + q[2] * 0.11)
+        )
+      const at = (share: number): [number, number, number] =>
+        byLight[Math.floor((byLight.length - 1) * share)]
+      const light = at(0.84)
+      const dark = at(0.16)
+      behind.push({ sample: ring.sample, id, rgb: [mid(r), mid(g), mid(b)], light, dark })
     }
   }
 
