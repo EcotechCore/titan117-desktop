@@ -582,12 +582,21 @@ function withLook<
     seconds?: unknown
     type?: unknown
     text_colour?: unknown
+    sound_effects?: unknown
   }
 >(
   input: T
 ): Omit<
   T,
-  'look' | 'caption_style' | 'transition' | 'voice' | 'music' | 'seconds' | 'type' | 'text_colour'
+  | 'look'
+  | 'caption_style'
+  | 'transition'
+  | 'voice'
+  | 'music'
+  | 'seconds'
+  | 'type'
+  | 'text_colour'
+  | 'sound_effects'
 > & {
   look?: object
 } {
@@ -600,6 +609,7 @@ function withLook<
     seconds,
     type,
     text_colour: ink,
+    sound_effects: effects,
     ...rest
   } = input
   const chosen: Record<string, unknown> =
@@ -612,6 +622,8 @@ function withLook<
   if (TRANSITION_LIST.includes(transition as TransitionStyle)) chosen.transition = transition
   if (VOICE_IDS.includes(String(voice))) chosen.voice = voice
   // A video the agent makes has music unless it says "none": the look's own bed when it names none (decisions §114).
+  // A video the agent makes has the small sounds unless it says no (decisions §115).
+  if (chosen.effects === undefined) chosen.effects = effects !== false
   if (TYPE_PAIR_IDS.includes(type as TypePair)) chosen.type = type
   if (TEXT_COLOUR_IDS.includes(ink as TextColour)) chosen.ink = ink
   // The longest the video may be, when the user said: scenes are then cut closer to fit.
@@ -640,6 +652,8 @@ interface VideoInput {
   /** The pair of type and the colour of the words. */
   type?: string
   text_colour?: string
+  /** Small sounds on cuts and clicks; on unless false. */
+  sound_effects?: boolean
   /** The music under it: a bed, a sound file, "none"; the look's bed when not given. */
   music?: string
 }
@@ -826,6 +840,11 @@ export const promoVideo = defineTool<VideoInput>({
       caption_style: { type: 'string', description: 'How captions look (default: the look’s)' },
       transition: { type: 'string', description: 'How scenes change (default: the look’s)' },
       music: { type: 'string', description: `The music under the video: ${MUSIC_LIST}.` },
+      sound_effects: {
+        type: 'boolean',
+        description:
+          'Small sounds made by the app: a soft whoosh where the scene changes and a click when a part’s cursor clicks (default true; false for none).'
+      },
       type: { type: 'string', description: `The pair of type (default plain): ${TYPE_LIST}.` },
       text_colour: {
         type: 'string',
@@ -1151,6 +1170,7 @@ export const videoReview = defineTool<VideoInput>({
       transition: { type: 'string', description: 'As for promo_video' },
       music: { type: 'string', description: 'As for promo_video' },
       seconds: { type: 'number', description: 'As for promo_video: the longest it may be' },
+      sound_effects: { type: 'boolean', description: 'As for promo_video' },
       type: { type: 'string', description: 'As for promo_video: the pair of type' },
       text_colour: { type: 'string', description: 'As for promo_video: the colour of the words' },
       voice: { type: 'string', description: 'As for promo_video' }

@@ -1812,6 +1812,25 @@ export function VideoStudio({
                   Captions <span className="faint">what is said, for watching without sound</span>
                 </span>
               </label>
+              <label className="vt-check">
+                <input
+                  type="checkbox"
+                  checked={project.look.effects === true}
+                  onChange={(e) => {
+                    const look = { ...project.look }
+                    if (e.target.checked) look.effects = true
+                    else delete look.effects
+                    change({ ...project, look })
+                  }}
+                />
+                <span>
+                  Sound effects{' '}
+                  <span className="faint">
+                    a soft whoosh when the scene changes, a click when a cursor clicks; in the made
+                    video
+                  </span>
+                </span>
+              </label>
               <div className="vt-field">
                 <span>Between scenes</span>
                 <div className="vt-seg vt-looks" role="group" aria-label="How scenes change">

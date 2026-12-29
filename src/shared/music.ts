@@ -346,6 +346,39 @@ export function makeBed(id: string, seconds: number, rate = AUDIO_RATE): Float32
 /** How loud music is under a voice, and with none (decisions §112.8: about 0.14 of full). */
 export const MUSIC_UNDER_VOICE = 0.14
 export const MUSIC_ALONE = 0.42
+/** Between two spoken lines the music comes up to this, and dips again as the voice returns. */
+export const MUSIC_BETWEEN = 0.3
+
+/**
+ * How loud the music is at each moment under a voice: down while it speaks, up
+ * in the gaps between lines. It dips quickly and comes back slowly, so no word
+ * starts under loud music. One value every hundredth of a second.
+ */
+export function duckLevels(voice: Float32Array, rate = AUDIO_RATE): Float32Array {
+  const hop = Math.max(1, Math.round(rate / 100))
+  const n = Math.ceil(voice.length / hop)
+  const speaking = new Uint8Array(n)
+  for (let k = 0; k < n; k++) {
+    let peak = 0
+    for (let i = k * hop; i < Math.min(voice.length, (k + 1) * hop); i++)
+      peak = Math.max(peak, Math.abs(voice[i]))
+    if (peak > 0.02) speaking[k] = 1
+  }
+  // The music is already down a quarter of a second before a word, and stays down as long after one.
+  const wanted = new Float32Array(n).fill(MUSIC_BETWEEN)
+  for (let k = 0; k < n; k++)
+    if (speaking[k])
+      for (let j = Math.max(0, k - 25); j <= Math.min(n - 1, k + 25); j++)
+        wanted[j] = MUSIC_UNDER_VOICE
+  const levels = new Float32Array(n)
+  let now = wanted[0] ?? MUSIC_UNDER_VOICE
+  for (let k = 0; k < n; k++) {
+    // Down in about a tenth of a second, back up in about half a second.
+    now += (wanted[k] - now) * (wanted[k] < now ? 0.25 : 0.05)
+    levels[k] = now
+  }
+  return levels
+}
 
 /**
  * The video's one sound track: the voice, if any, with the music under it.
@@ -365,7 +398,8 @@ export function mixMusic(
   const out = new Float32Array(length)
   if (voice) out.set(voice)
   if (!music.length || !length) return out
-  const level = voice ? MUSIC_UNDER_VOICE : MUSIC_ALONE
+  const levels = voice ? duckLevels(voice, rate) : null
+  const hop = Math.max(1, Math.round(rate / 100))
   const again = Math.max(
     1,
     Math.min(music.length, Math.round((loop ?? music.length / rate) * rate))
@@ -375,8 +409,83 @@ export function mixMusic(
   for (let i = 0; i < length; i++) {
     const sample = i < music.length ? music[i] : music[i % again]
     const fade = Math.min(1, i / rise, (length - 1 - i) / Math.max(1, fall))
+    const level = levels ? (levels[Math.floor(i / hop)] ?? MUSIC_UNDER_VOICE) : MUSIC_ALONE
     const mixed = out[i] + sample * level * Math.max(0, fade)
     out[i] = mixed > 1 ? 1 : mixed < -1 ? -1 : mixed
+  }
+  return out
+}
+
+// ------------------------------------------------------------ sound effects
+
+/** The small sounds a video can have (decisions §115): all made here, none recorded. */
+export type SoundKind = 'whoosh' | 'click'
+export interface SoundCue {
+  /** Seconds into the video. */
+  at: number
+  kind: SoundKind
+}
+/** How loud each is in the mix: under the voice, over the music. */
+export const SOUND_LEVEL: Record<SoundKind, number> = { whoosh: 0.2, click: 0.34 }
+
+/**
+ * A small sound as samples, the same every time. A whoosh is air: hiss whose
+ * brightness rises and falls, for a cut. A click is a mouse button: a tick and
+ * a short knock after it.
+ */
+export function makeSound(kind: SoundKind, rate = AUDIO_RATE): Float32Array {
+  const raw = rawSound(kind, rate)
+  // Each at the same peak, so its level in the mix is what `SOUND_LEVEL` says.
+  let peak = 0
+  for (const v of raw) peak = Math.max(peak, Math.abs(v))
+  if (peak > 0) for (let i = 0; i < raw.length; i++) raw[i] = (raw[i] / peak) * 0.9
+  return raw
+}
+
+function rawSound(kind: SoundKind, rate: number): Float32Array {
+  const hiss = noise(kind === 'whoosh' ? 9173 : 4421)
+  if (kind === 'whoosh') {
+    const n = Math.round(0.34 * rate)
+    const out = new Float32Array(n)
+    let low = 0
+    let lower = 0
+    for (let i = 0; i < n; i++) {
+      const p = i / n
+      // Brighter towards the middle of the move, then away again; loudest a little after the middle.
+      const open = 0.02 + 0.34 * Math.sin(Math.PI * Math.min(1, p * 1.15)) ** 2
+      low += (hiss() - low) * open
+      lower += (low - lower) * 0.02
+      out[i] = (low - lower) * Math.sin(Math.PI * p) ** 2 * 1.6
+    }
+    return out
+  }
+  const n = Math.round(0.07 * rate)
+  const out = new Float32Array(n)
+  for (let i = 0; i < n; i++) {
+    const t = i / rate
+    const tick = hiss() * Math.exp(-t * 900) * 0.5
+    const knock = Math.sin(TAU * 1900 * t) * Math.exp(-t * 160) * 0.5
+    const body =
+      t > 0.012 ? Math.sin(TAU * 620 * (t - 0.012)) * Math.exp(-(t - 0.012) * 110) * 0.4 : 0
+    out[i] = tick + knock + body
+  }
+  return out
+}
+
+/** The track with each small sound added where it is cued; a new track, never louder than full. */
+export function mixSounds(track: Float32Array, cues: SoundCue[], rate = AUDIO_RATE): Float32Array {
+  const out = Float32Array.from(track)
+  const made = new Map<SoundKind, Float32Array>()
+  for (const cue of cues) {
+    if (!(cue.at >= 0)) continue
+    if (!made.has(cue.kind)) made.set(cue.kind, makeSound(cue.kind, rate))
+    const sound = made.get(cue.kind)!
+    // A whoosh is centred on its cut; a click starts on its moment.
+    const start = Math.round(cue.at * rate) - (cue.kind === 'whoosh' ? sound.length >> 1 : 0)
+    for (let i = Math.max(0, -start); i < sound.length && start + i < out.length; i++) {
+      const mixed = out[start + i] + sound[i] * SOUND_LEVEL[cue.kind]
+      out[start + i] = mixed > 1 ? 1 : mixed < -1 ? -1 : mixed
+    }
   }
   return out
 }

@@ -15,8 +15,8 @@ import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
-import { fillPartScene, partOf } from './video-parts'
-import { musicOf, type Beat } from '../../../shared/music'
+import { fillPartScene, partClicks, partOf } from './video-parts'
+import { musicOf, type Beat, type SoundCue } from '../../../shared/music'
 import {
   OWN_ORIGIN,
   openStage,
@@ -45,6 +45,7 @@ import {
   lookColours,
   styleOf,
   textColourOf,
+  transitionOf,
   typePairOf,
   styleVars,
   timeScenes,
@@ -131,6 +132,8 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       s.kind = 'page'
       if (!line(s.heading, 80)) s.heading = partOf(s.part)?.name ?? ''
       if (!(typeof s.seconds === 'number' && s.seconds > 0)) s.seconds = partOf(s.part)?.seconds
+      const areas = (s.fill as Record<string, unknown> | null)?.areas
+      s.cue = { part: partOf(s.part)!.id, n: Array.isArray(areas) ? areas.length : 1 }
     }
     if (!SCENE_KINDS.includes(s.kind as Scene['kind']))
       fail(`its kind is one of ${SCENE_KINDS.join(', ')}.`)
@@ -196,6 +199,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         if (images.some((p) => !IMAGE_FILE.test(p)))
           fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
         const edits = cleanEdits(s.edits)
+        const cue = s.cue as { part?: unknown; n?: unknown } | undefined
         return {
           kind,
           html,
@@ -203,6 +207,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           heading: line(s.heading, 80),
           seconds,
           say,
+          ...(cue && partOf(cue.part) && Number(cue.n) >= 1 && Number(cue.n) <= 8
+            ? { cue: { part: partOf(cue.part)!.id, n: Math.round(Number(cue.n)) } }
+            : {}),
           ...(edits.length ? { edits } : {})
         }
       }
@@ -258,6 +265,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
         ? { voice: String(look.voice ?? brand.voice) }
         : {}),
+      ...((look.effects ?? value.effects) === true ? { effects: true } : {}),
       ...(typePairOf(look.type ?? brand.type) !== 'plain'
         ? { type: typePairOf(look.type ?? brand.type) }
         : {}),
@@ -307,6 +315,24 @@ export function timeline(
       `With its voiceover the video would be ${Math.round(at)} seconds. Shorten what is said.`
     )
   return timed
+}
+
+/**
+ * The small sounds of a video (decisions §115): a whoosh where a scene changes
+ * with a move, and a click where a part's cursor clicks.
+ */
+export function soundCues(spec: VideoSpec, timed: TimedScene[]): SoundCue[] {
+  if (!spec.look.effects) return []
+  const cues: SoundCue[] = []
+  const soft = transitionOf(spec.look) === 'fade'
+  timed.forEach(({ scene, start, seconds }, i) => {
+    // A fade makes no sound of its own; every other change of scene is a move of air.
+    if (i > 0 && !soft) cues.push({ at: start, kind: 'whoosh' })
+    if (scene.kind === 'page' && scene.cue)
+      for (const at of partClicks(scene.cue.part, scene.cue.n, seconds))
+        cues.push({ at: start + at, kind: 'click' })
+  })
+  return cues
 }
 
 /** One sound track for the whole video: each scene's voice where its scene starts. */

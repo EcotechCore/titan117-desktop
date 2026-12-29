@@ -75,6 +75,8 @@ export type Scene =
       heading: string
       seconds: number
       say: string
+      /** The ready part it was made from and how many areas it visits: where its clicks fall. */
+      cue?: { part: string; n: number }
       /**
        * What the user changed by hand (decisions §111.7): kept beside the page,
        * not in it, and applied again after every rewrite while the text it
@@ -585,6 +587,8 @@ export interface VideoLook {
    * voice are then cut closer to their last word if that is what it takes to fit.
    */
   fit?: number
+  /** Small sounds made by the app: a whoosh on a cut, a click when a cursor clicks. Off when not given. */
+  effects?: boolean
   /** The pair of type: one of `TYPE_PAIRS` ('plain' when not given). */
   type?: string
   /** The colour of its words: one of `TEXT_COLOURS` ('white' when not given). */

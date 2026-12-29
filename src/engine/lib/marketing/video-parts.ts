@@ -678,6 +678,27 @@ export function groupOf(value: unknown): PartGroup | null {
   return name in PART_GROUPS ? (name as PartGroup) : null
 }
 
+/**
+ * When a part's cursor clicks, in seconds into its scene: the same sums the
+ * part's own script does, so the sound falls on the picture.
+ */
+export function partClicks(id: string, n: number, seconds: number): number[] {
+  const T = seconds
+  const each = (lead: number, tail: number, after: (per: number) => number): number[] => {
+    const per = (T - lead - tail) / n
+    return Array.from({ length: n }, (_, i) => lead + i * per + after(per))
+  }
+  if (id === 'cursor-clicks')
+    return each(
+      Math.min(0.6, T * 0.1),
+      Math.min(0.7, T * 0.12),
+      (per) => Math.min(0.85, per * 0.5) + 0.1
+    )
+  if (id === 'screen-tour')
+    return each(0.7, Math.min(1, T * 0.16), (per) => Math.min(0.7, per * 0.45) + 0.06)
+  return []
+}
+
 export function partOf(id: unknown): VideoPart | null {
   return (typeof id === 'string' && byId.get(id.trim().toLowerCase())) || null
 }

@@ -18,7 +18,7 @@ import type { TaskNet } from '../../src/engine/lib/web'
 import { wordTimes } from '../../src/engine/lib/marketing/captions'
 import { createSpeechEngine, readWav } from '../../src/engine/lib/speech'
 import { CAPTION_STYLE_LIST, buildJob, videoPainter } from '../../src/shared/video'
-import { MUSIC_BED_IDS, makeBed } from '../../src/shared/music'
+import { MUSIC_BED_IDS, makeBed, makeSound, mixMusic, mixSounds } from '../../src/shared/music'
 import { tmpdir } from 'os'
 import { createScenePreview, previewKey } from '../../src/engine/lib/marketing/scene-fix'
 import { createMarketing } from '../../src/engine/lib/marketing/service'
@@ -1101,6 +1101,30 @@ describe('designed scenes, live', () => {
     }
     for (const id of MUSIC_BED_IDS)
       writeFileSync(join(OUT, `music-${id}.wav`), wav(makeBed(id, 16)))
+    // The small sounds (decisions §115), alone and as they sit in a video: a voice-shaped tone
+    // that speaks and pauses, the music dipping under it, a whoosh on each cut and three clicks.
+    writeFileSync(join(OUT, 'sound-whoosh.wav'), wav(makeSound('whoosh')))
+    writeFileSync(join(OUT, 'sound-click.wav'), wav(makeSound('click')))
+    const talk = new Float32Array(48_000 * 10)
+    for (const [from, to] of [
+      [0.4, 2.6],
+      [4.2, 6.4],
+      [7.6, 9.4]
+    ])
+      for (let i = Math.round(from * 48_000); i < to * 48_000; i++)
+        talk[i] = 0.25 * Math.sin(i / 34) * (0.6 + 0.4 * Math.sin(i / 2400))
+    writeFileSync(
+      join(OUT, 'sound-demo.wav'),
+      wav(
+        mixSounds(mixMusic(talk, makeBed('drive', 10), 10), [
+          { at: 3.4, kind: 'whoosh' },
+          { at: 7, kind: 'whoosh' },
+          { at: 4.6, kind: 'click' },
+          { at: 5.4, kind: 'click' },
+          { at: 6.1, kind: 'click' }
+        ])
+      )
+    )
     const late = new Float32Array(48_000 * 20)
     late.set(makeBed('steady', 19.7), Math.round(0.3 * 48_000))
     const file = wav(late)

@@ -55,13 +55,14 @@ import {
 import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
 import { readMusic } from './music'
-import { mixMusic, type Beat } from '../../../shared/music'
+import { mixMusic, mixSounds, type Beat } from '../../../shared/music'
 import {
   AUDIO_RATE,
   MAX_SECONDS,
   VIDEO_FORMATS,
   checkVideo,
   mixVoice,
+  soundCues,
   renderVideo,
   type VideoAssets,
   sceneLook,
@@ -497,12 +498,18 @@ export function createMarketing(deps: {
     const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
     const voiced = voices.some(Boolean)
     const voice = voiced ? mixVoice(timed, voices) : null
+    const mixed = music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice
+    // The small sounds go over the music and under the voice (decisions §115).
+    const cues = soundCues(spec, timed)
+    const sounded = cues.length
+      ? mixSounds(mixed ?? new Float32Array(Math.ceil(end * AUDIO_RATE)), cues)
+      : mixed
     return {
       assets: {
         images,
         clips,
         logo,
-        voice: music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice,
+        voice: sounded,
         timed
       },
       voices,
