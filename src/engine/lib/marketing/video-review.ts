@@ -129,6 +129,9 @@ export interface ReviewInput {
   fit?: number
 }
 
+/** Above this many seconds a scene on average, a promo is slow. */
+export const SLOW_SCENE = 3.2
+
 /** The names a scene made from an ending part carries. */
 const ENDING_NAMES = new Set(
   VIDEO_PARTS.filter((part) => part.group === 'ending').map((p) => p.name)
@@ -330,15 +333,19 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
 
   // Pace: a promo holds a shot for two to four seconds.
   const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
-  if (timed.length > 1 && total / timed.length > 4.5)
+  const each = total / Math.max(1, timed.length)
+  if (timed.length > 1 && each > SLOW_SCENE) {
+    const at = timed.indexOf(longest)
+    const said = longest.scene.say.split(/(?<=[.!?])\s+/).filter(Boolean)
     found.push({
       code: 'slow_pace',
-      rank: 'could',
-      message: `A scene lasts ${(total / timed.length).toFixed(1)} s on average; the longest is ${longest.seconds.toFixed(1)} s.`,
-      fix: 'A promo holds a shot for 2 to 4 seconds. Say less in each line, or split a long line into two scenes.',
-      at: 0,
-      scene: 0
+      rank: each > 4.5 ? 'should' : 'could',
+      message: `${timed.length} scenes in ${total.toFixed(1)} s: ${each.toFixed(1)} s a scene on average; the longest is scene ${at + 1} (${longest.seconds.toFixed(1)} s).`,
+      fix: `A promo changes what it shows every 2 to 3 seconds; this length wants about ${Math.max(timed.length + 1, Math.round(total / 2.6))} scenes. Split scene ${at + 1} into two${said.length > 1 ? ` (“${said[0].slice(0, 50)}” and “${said.slice(1).join(' ').slice(0, 50)}”)` : ', each saying half of its line'}, each with its own picture or part, and show the changed script with video_script.`,
+      at: longest.start,
+      scene: at + 1
     })
+  }
 
   const order: ReviewRank[] = ['must', 'should', 'could']
   return found.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank) || a.at - b.at)

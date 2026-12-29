@@ -129,6 +129,33 @@ describe('the review of a video', () => {
     expect(found[1].fix).toContain('"part":"screen-tour"')
   })
 
+  it('says when a video is slow, and which scene to split', () => {
+    const long = { ...title('Two'), say: 'Chat, marketing, video. One app.' } as Scene
+    const slow = reviewFindings(
+      input(
+        [
+          { scene: title('One'), seconds: 3.4 },
+          { scene: long, seconds: 4.3 },
+          { scene: title('Three'), seconds: 3.4 }
+        ],
+        lively
+      )
+    ).find((f) => f.code === 'slow_pace')!
+    expect(slow.rank).toBe('could')
+    expect(slow.scene).toBe(2)
+    expect(slow.message).toMatch(/3 scenes in 11\.1 s: 3\.7 s a scene/)
+    expect(slow.fix).toContain('about 4 scenes')
+    expect(slow.fix).toContain('“Chat, marketing, video.” and “One app.”')
+    const fast = input(
+      [
+        { scene: title('One'), seconds: 2.5 },
+        { scene: title('Two'), seconds: 3 }
+      ],
+      lively
+    )
+    expect(codes(fast)).not.toContain('slow_pace')
+  })
+
   it('asks for an ending part when the last scene puts words over a picture', () => {
     const over: Scene = {
       kind: 'page',
@@ -204,10 +231,10 @@ describe('the review of a video', () => {
       (t) => ({ ink: 0.08, grey: frame(40, t < 1 ? Math.round(t * 100) : 200) })
     )
     const found = reviewFindings(still)
-    expect(found.map((f) => f.code)).toEqual(['dead_stretch', 'same_twice'])
+    expect(found.map((f) => f.code)).toEqual(['dead_stretch', 'same_twice', 'slow_pace'])
     expect(found[0].message).toMatch(/Nothing changes on screen from 1\.0 s to 7\.5 s/)
     expect(found[1].message).toBe('Scenes 1 and 2 look the same.')
-    expect(found.every((f) => f.rank === 'should')).toBe(true)
+    expect(found.slice(0, 2).every((f) => f.rank === 'should')).toBe(true)
   })
 
   it('finds a designed scene’s words under our captions, only while it speaks', () => {
@@ -261,12 +288,12 @@ describe('the review of a video', () => {
     )
     expect(found.map((f) => `${f.rank}:${f.code}:${f.scene}`)).toEqual([
       'should:says_it_twice:1',
-      'could:slow_pace:0',
+      'should:slow_pace:1',
       'could:long_tail:1'
     ])
     const told = describeReview({ ok: true, seconds: 11, scenes: 2, findings: found, sheets: [] })
     expect(told).toContain('Should fix:\n- Scene 1 shows the sentence that is being said. Fix: ')
-    expect(told).toContain('Could be better:\n- A scene lasts 5.5 s on average')
+    expect(told).toContain('- 2 scenes in 11.0 s: 5.5 s a scene on average')
   })
 
   it('compares two frames by how much of them changed', () => {
