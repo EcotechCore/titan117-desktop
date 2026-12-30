@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · CI on the desktop pull request (#157): the audit fixed, the docs check waits on web
+
+- **Licences, vulnerable dependencies, pinned actions** failed on `pnpm audit`: two new high advisories in `tar` (GHSA-q6pp-gp3x-fc7h, GHSA-qxp6-2fh7-hvwj), a package inside electron-builder, node-gyp and cmake-js that this branch did not touch. The override in `pnpm-workspace.yaml` moves from 8.0.5 to 8.1.12 (same licence, BlueOak 1.0.0), and the exception to the release-age rule for 8.0.5 is gone, since 8.1.12 is nine days old. Locally: the audit has no high finding, the licence check and the pinned-actions check pass, `pnpm test` 2,307 pass.
+- **Docs copy is current** fails by design until the web pull request (#134) is merged: it compares this repo's `docs/` with `titan117-web`'s main branch, and the shared docs of this branch are only on web's branch so far. Nothing to change here; merge web first, then run this check again.
+- **Not checked:** the packaged build with the newer `tar` (it is used when the installer is built, not in the app); CI's build job will show it.
+
 ### 30 Dec 2026 · Phase 14: the whole real-browser check after all of this batch: 98 of 98
 
 `pnpm eval:video-scenes`, run whole after the last change (commit `fbe0a03`): all 98 tests pass, every one of the 67 parts in its three shapes among them. It is the first whole run since 29 Dec (96 of 98 then); every change since had been checked only part by part.

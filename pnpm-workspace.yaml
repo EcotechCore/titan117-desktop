@@ -10,8 +10,6 @@ allowBuilds:
   tesseract.js: false
 # Fixed versions of packages inside our dependencies, for known advisories
 # (CI fails on high ones, guardrails §11):
-minimumReleaseAgeExclude:
-  - tar@8.0.5
 overrides:
   # GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr (high), inside PptxGenJS; only used for images in slides.
   image-size: 2.0.3
@@ -21,8 +19,9 @@ overrides:
   fast-uri: 3.1.9
   # GHSA-ghv9-86vm-4v8m (critical), inside ESLint and other tools.
   cross-spawn: 7.1.2
-  # GHSA-7c32-79xj-j3jp and about twenty more (high), inside electron-builder, node-gyp and cmake-js.
-  tar: 8.0.5
+  # GHSA-7c32-79xj-j3jp and about twenty more (high), inside electron-builder, node-gyp and cmake-js;
+  # GHSA-q6pp-gp3x-fc7h and GHSA-qxp6-2fh7-hvwj (high, 30 Dec 2026) need 8.1.5 or later.
+  tar: 8.1.12
   # GHSA-hrxw-jjj6-2g2j (high), inside Mermaid; diagrams in answers.
   dompurify: 3.5.1
   # GHSA-2756-j7rr-9464 (high), Zip Slip inside ExcelJS's streaming reader, which Titan doesn't use.
