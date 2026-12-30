@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: a video in the shape of one the user likes (decisions §117.8, no cost)
+
+- **A new tool, `video_like`.** It takes an MP4 or WebM in the allowed folders (100 MB at most, the first 180 seconds) and asks nobody: it only reads. A link is refused; nothing is fetched and no model is called.
+- **How it reads.** The laptop's Edge or Chrome opens the file in a page of ours that reaches nothing and looks at it every tenth of a second. Only a picture of 24 by 14 pixels and four measures a look leave the page, and the sound as one channel. No frame of the original is kept.
+- **What it answers,** in about 500 tokens for a short video: the cuts, and for each shot its length, movement, light, main colours and kind (words or shapes on a plain ground, a screen, a photo or footage, or unsure); the sound's beat and whether speech is likely; then the lines of a script in that shape, each with how many words fit and one of our parts. `video_script` makes them scenes, so the user still approves the script. Every answer says that only the shape is taken.
+- **Checks:** `pnpm test` "Tests  2383 passed | 7 skipped (2390)"; `pnpm eval:video-scenes` "Tests  150 passed (150)", with the new `test/live/video-like.live.ts`: a 9.5-second video made by our renderer with three cuts is read back in the real browser (the test takes about 26 seconds with the making of the video), every cut found at its tenth of a second, the beat of 120 a minute heard, four lines handed back. Typecheck passes; lint is clean on the changed files.
+- **Not done or not checked:** no real advert, screen recording or talking person was tried, so the kind of a shot and "speech likely" are unproven on real files (owner checklist). No sheet of frames and no count of words on screen, which the decision named (noted there). No button in the editor: it has no way to start a request. No model was run, so it is not shown that a cheap model follows the script it is handed.
+
 ### 30 Dec 2026 · Phase 14: a product behind a sign-in, shown by the user (decisions §117.6, no cost)
 
 - **A new tool, `app_show`.** One question naming the site, answered on the laptop only. A visible Edge or Chrome window opens on a profile of the task's own; the user signs in themself and presses **I’m signed in** on a card in the app. Titan types nothing there and reads nothing typed there.
