@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: a fourth Luna test, without the step limit ($0.055, finished by itself)
+
+Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30/`.
+
+- **6 min 14 s, 24 steps, $0.055** (the key's own count: $0.061). A 13.1 s video with Liam's voice, captions, music and sound effects. The agent wrote its closing message this time.
+- **It did what the review said:** the first review found four scenes too slow (3.4 s a scene) and named the scene to split; it rewrote the script, reviewed five scenes twice with nothing found, and made those same five: `through-title`, `punch-in`, `screens-wall`, `punch-in`, `cta-close`. 2.6 s a scene.
+- **What is still weak, seen in the frames:** the opening word still shows the app through its letters too faintly; the captions (white letters with an outline) are hard to read where they lie on a screenshot's own text; the ring cuts the "?" of "What should Titan do?"; the last app scene goes in on a small line of the activity list, not on something a viewer cares about; the address is the test's `localhost:3100`. No cursor scene this time.
+- **Not done:** nobody has listened to it. It took 6 minutes against 2 min 47 s the day before; why was not looked into.
+
 ### 30 Dec 2026 · Engine: no limit on steps, money is the limit; a page walk may type (decisions §116)
 
 The owner: "let's do like Claude Code and remove that 25 steps limit ... we should limit by the user's money; it should be able to type of course."
