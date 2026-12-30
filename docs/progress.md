@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the paid benchmark with GPT-6 Luna and Claude Opus 5.5, on the owner's yes ($1.77)
+
+- **GPT-6 Luna: 4 of 4 jobs**, $0.095, 62 model steps, 17 minutes (presentation 612 s, fix-scene 31 s, pricing 128 s, bakery 229 s). Videos of 31 to 41 seconds for 2 to 4 cents, with caption files. On 26 Dec it was 3 of 4; the pricing job (a picture that fills the frame and moves to each plan) now passes.
+- **Claude Opus 5.5: 0 of 3**, $1.67. Each run ended as "stopped" at the benchmark's $0.50 a run: presentation ($0.57) and bakery ($0.59) before a video, pricing ($0.51) just after its video (11 of 13 checks; it used no picture with camera stops). Fix-scene was skipped, having no presentation to fix. Not a fault of the build: the model costs about sixty times Luna for what it reads.
+- **The self-fix loop with a real model:** every video sent back came back changed (the check passed in all seven runs that built). Tool calls refused along the way and then put right: a part's word one letter too long, a capture named by words not on the page, a walk with no step.
+- **By eye (five frames a video, `test/live/results/video/bench-live-117/`):** readable and tidy; plain. Scenes of one line of words on a dark ground, words on screen that repeat the voice, no picture of the bakery in the bakery's video. Nobody has watched them play or listened.
+- **What it says to do next:** fewer steps and less read at each one (parts for every scene found in one call), and a review that sends back a video that is mostly words.
+- Report: `test/live/results/video-bench-live-117-2026-12-30.md` and `.json`.
+
 ### 30 Dec 2026 · Phase 14: 35 more ready parts, 102 in all (decisions §117.7, no cost)
 
 - **Two new groups:** proof (`review-card`, `toast-drop`, `chat-thread`, `stars-score`, `quote-wall`, `phrase-swap`, `name-pills`, `post-card`, `award-stamp`) and steps (`steps-in-turn`, `roadmap-line`, `calendar-pick`, `reasons-count`, `ask-answer`, `cross-out-list`, `them-us`).
