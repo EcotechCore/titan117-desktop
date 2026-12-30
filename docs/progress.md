@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: 35 more ready parts, 102 in all (decisions §117.7, no cost)
+
+- **Two new groups:** proof (`review-card`, `toast-drop`, `chat-thread`, `stars-score`, `quote-wall`, `phrase-swap`, `name-pills`, `post-card`, `award-stamp`) and steps (`steps-in-turn`, `roadmap-line`, `calendar-pick`, `reasons-count`, `ask-answer`, `cross-out-list`, `them-us`).
+- **Numbers:** `ring-percent`, `bar-race`, `plans-side`, `one-figure`, `progress-steps`, `ticks-table`, `pie-slices`, `count-down`. **A screenshot in a device (group app):** `phone-frame`, `laptop-frame`, `browser-tabs`, `phone-and-laptop`, `screen-slide`, `screen-cards`. **Code (group product):** `terminal-run`, `code-lit`, `diff-lines`, `api-call`, `command-palette`.
+- All our own code; nothing copied, so `SOURCES.md` is unchanged. The Video maker's instructions name the new groups.
+- **Checks:** the parts' unit tests 9 of 9; `pnpm eval:video-scenes` 133 of 133, every part in landscape, portrait and square in the real browser; `pnpm typecheck` passes.
+- **Not done, not known:** no model has used them (the paid run of the same day says whether one reaches for them). Nobody has looked at the frame sheets; `plans-side`, `bar-race`, `them-us`, `roadmap-line`, `terminal-run`, `steps-in-turn` and `quote-wall` were made larger just before the last run. The parts for footage wait for §117.4.
+
 ### 30 Dec 2026 · Phase 14: what a video can be saved as: caption files, 60 frames a second, 4K, a GIF and pictures with no ground (decisions §117.3, no cost)
 
 - **Caption files:** `promo_video` writes a `.vtt` and a `.srt` beside each MP4 when something is read aloud and captions are on (`caption_files: false` for none): the same groups of words as on screen, at the same moments. The editor saves them beside the MP4 under the name chosen in the save window and says so.
