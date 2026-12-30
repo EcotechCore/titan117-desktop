@@ -670,6 +670,48 @@ describe('designed scenes, live', () => {
         writeFileSync(join(OUT, `captions-${captions}.png`), await page.locator('#c').screenshot())
       }
       console.log(`brand-coloured caption pixels: ${JSON.stringify(seen)}`)
+      // Over a white screenshot a style with no box still gets a dark plate, so it can be read.
+      {
+        const white =
+          'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC'
+        const spec = checkVideo({
+          format: 'landscape',
+          voiceover: true,
+          look: { ...LOOK, captions: 'pop' },
+          scenes: [{ kind: 'image', image: 'app.png', heading: '', fill: true, frame: 'none', say }]
+        })
+        const timed = timeline(spec, [samples.length / rate], [words])
+        const job = buildJob(
+          spec,
+          timed,
+          { images: new Map([['app.png', white]]), logo: '', audio: '' },
+          0.5
+        )
+        const t = timed[0].voice!.at + (team.from + team.to) / 2
+        const dark = await page.evaluate(
+          async ({ painter, job, t }) => {
+            const canvas = document.getElementById('c') as HTMLCanvasElement
+            const make = new Function(`return (${painter})`)() as typeof videoPainter
+            const p = await make(job, canvas)
+            await p.seek(0, t)
+            p.draw(0, t)
+            const area = canvas
+              .getContext('2d')!
+              .getImageData(0, canvas.height * 0.7, canvas.width, canvas.height * 0.25).data
+            let n = 0
+            for (let i = 0; i < area.length; i += 4)
+              if (area[i] < 130 && area[i + 1] < 130 && area[i + 2] < 130) n++
+            return n
+          },
+          { painter: videoPainter.toString(), job, t }
+        )
+        writeFileSync(
+          join(OUT, 'captions-pop-on-picture.png'),
+          await page.locator('#c').screenshot()
+        )
+        console.log(`dark plate pixels under a caption on a white picture: ${dark}`)
+        expect(dark).toBeGreaterThan(5000)
+      }
       // Only "pop" puts the word being said on the brand colour.
       expect(seen.pop).toBeGreaterThan(300)
       expect(seen.plain).toBeLessThan(seen.pop / 10)

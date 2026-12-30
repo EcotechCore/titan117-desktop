@@ -804,10 +804,20 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         `${CSS}.paper{position:absolute;inset:0;background:var(--light);display:flex;align-items:center;justify-content:center}
+        .paper.night{background:var(--dark)}.paper.night .word{-webkit-text-stroke-color:rgba(255,255,255,.9)}
         .word{font-weight:900;letter-spacing:-.02em;line-height:1;white-space:nowrap;color:transparent;-webkit-background-clip:text;background-clip:text;background-size:cover;-webkit-text-stroke:.5vmin var(--primary);paint-order:stroke fill}
         .full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;opacity:0}`,
         `<main class="view"><div class="paper"><div class="grow" data-decor><div class="word" style="font-size:min(34vmin, ${Math.round(128 / Math.max(3, f.text('word').length))}vw);background-image:url('${f.image('picture')}')">${f.text('word')}</div></div></div><img class="full" alt="${f.text('word')}" src="${f.image('picture')}"><div class="tags">${tag(f.text('label'))}</div></main>`,
         `const T = scene.seconds, go = T * .52;
+        // A light screenshot can't be seen through letters on a light ground: the ground goes dark for it.
+        try {
+          const pic = document.querySelector('.full'), can = document.createElement('canvas');
+          can.width = 32; can.height = 18;
+          const g = can.getContext('2d'); g.drawImage(pic, 0, 0, 32, 18);
+          const d = g.getImageData(0, 0, 32, 18).data; let sum = 0;
+          for (let i = 0; i < d.length; i += 4) sum += d[i] * .3 + d[i + 1] * .59 + d[i + 2] * .11;
+          if (sum / (d.length / 4) > 150) document.querySelector('.paper').classList.add('night');
+        } catch (e) {}
         tl.fromTo('.word', { backgroundPosition: '20% 30%' }, { backgroundPosition: '70% 45%', duration: go + .6, ease: 'none' }, 0)
           .from('.grow', { scale: 1.12, duration: m.move, ease: 'expo.out' }, 0)
           .to('.grow', { scale: .94, duration: .22, ease: 'power2.out' }, go - .22)

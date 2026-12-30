@@ -1847,8 +1847,11 @@ export async function videoPainter(
       const boxH = lines.length * lineH + 2.4 * u
       const boxW = Math.max(...lines.map((l) => l.width)) + 5 * u
       const by = H - (tall ? 16 : 9) * u - boxH
-      if (boxed) {
-        ctx.fillStyle = 'rgba(10,12,16,0.72)'
+      // A style with no box still gets a soft dark plate over a picture, a clip or a designed
+      // scene: a screenshot has words of its own, and an edge alone is lost among them.
+      const busy = scene.kind === 'page' || scene.kind === 'image' || scene.kind === 'clip'
+      if (boxed || busy) {
+        ctx.fillStyle = boxed ? 'rgba(10,12,16,0.72)' : 'rgba(10,12,16,0.62)'
         rounded(W / 2 - boxW / 2, by, boxW, boxH, 1.6 * u)
         ctx.fill()
       }

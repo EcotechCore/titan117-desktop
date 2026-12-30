@@ -47,12 +47,15 @@ export function phrases(words: OcrWord[], width: number, height: number): OcrWor
   const good = words
     .filter((word) => {
       const [x0, y0, x1, y1] = word.box
-      // Unsure readings and specks (an icon read as a letter) are no name for anything.
+      // Specks (an icon read as a letter) are no name for anything. An unsure reading is kept
+      // for now: it can end a phrase, never start one.
       return (
-        word.sure >= 55 && x1 - x0 >= 4 && y1 - y0 >= 6 && y1 - y0 < height * 0.3 && x1 - x0 < width
+        word.sure >= 20 && x1 - x0 >= 4 && y1 - y0 >= 6 && y1 - y0 < height * 0.3 && x1 - x0 < width
       )
     })
-    .sort((a, b) => a.box[1] - b.box[1] || a.box[0] - b.box[0])
+    // Left to right: words of one row differ by a pixel in height, so the top is no order to
+    // take them in (a last word a pixel higher would come before the one it follows).
+    .sort((a, b) => a.box[0] - b.box[0] || a.box[1] - b.box[1])
   const rows: OcrWord[][] = []
   for (const word of good) {
     const tall = word.box[3] - word.box[1]
@@ -68,8 +71,9 @@ export function phrases(words: OcrWord[], width: number, height: number): OcrWor
         word.box[0] - last.box[2] > -Math.max(h, tall)
       )
     })
+    // A short last word ("do?") is often read unsurely; left out, a ring would cut the heading.
     if (row) row.push(word)
-    else rows.push([word])
+    else if (word.sure >= 55) rows.push([word])
   }
   return rows.filter((row) => letters(row.map((w) => w.text).join('')) >= 3)
 }

@@ -57,6 +57,28 @@ describe('the areas of a screenshot', () => {
     ])
   })
 
+  it('keeps a heading whole when its words are a pixel apart in height or its last word is unsure', () => {
+    // As read from a real screenshot: "Titan" one pixel lower than "do?" after it.
+    const rows = phrases(
+      [
+        word('What', 1056, 340, 78, 25, 94),
+        word('should', 1143, 340, 95, 25, 96),
+        word('Titan', 1248, 341, 70, 24, 96),
+        word('do?', 1329, 340, 51, 25, 96),
+        // An unsure short word ends a phrase; alone it starts none.
+        word('Sign', 200, 700, 50, 20),
+        word('in?', 256, 700, 30, 20, 30),
+        word('zq', 900, 900, 30, 20, 30)
+      ],
+      2560,
+      1440
+    )
+    expect(rows.map((r) => r.map((w) => w.text).join(' ')).sort()).toEqual([
+      'Sign in?',
+      'What should Titan do?'
+    ])
+  })
+
   it('gives each phrase an area a camera can frame, inside the picture, in reading order', () => {
     const areas = areasFromWords(
       [

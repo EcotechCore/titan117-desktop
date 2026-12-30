@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: three weak spots of the fourth Luna video fixed (no cost)
+
+- **The opening word shows the app:** `through-title` looks at its picture, and for a light one (a screenshot of a white app) the ground goes dark, so the app is seen clearly through the letters.
+- **Captions can be read over a screenshot:** the two caption styles with no box (`pop`, `follow`) get a soft dark plate over a picture, a clip or a designed scene. On our own plain scenes they stay as they were.
+- **A ring holds the whole heading:** `picture_areas` took words top to bottom, so a last word one pixel higher than the word before it ("do?" after "Titan") was handled too early and dropped. Words are now taken left to right. An unsurely read short word can also end a phrase, never start one.
+- **Seen:** Luna's scenes made again without a voice (`demo-luna-2026-12-30/titan117-luna-fixed-no-voice-landscape.mp4`, `frames-fixed.jpg`): "TEAM" on a dark ground with the app in its letters, the ring around all of "What should Titan do?". The caption plate is seen in `caption-on-picture.png` (drawn by the video's own painter with this laptop's voice), not in a made video, since a made video with captions needs the paid voice.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,307 pass, 7 skipped; in a real browser the captions test (with the new picture case), `through-title` and `punch-in` pass. The whole real-browser run was not repeated.
+
 ### 30 Dec 2026 · Phase 14: a fourth Luna test, without the step limit ($0.055, finished by itself)
 
 Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30/`.
