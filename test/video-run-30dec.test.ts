@@ -159,7 +159,7 @@ describe('the plan an approved script hands back', () => {
     )
   })
 
-  it('moves one camera over a picture that one line names several areas of', () => {
+  it('visits each area of a picture that one line names several of', () => {
     // The first run's pricing line: three plans, one picture.
     const plan = planScenes([
       { say: 'Titan117 pricing is simple, and local is free.', shows: 'the name, large' },
@@ -170,13 +170,16 @@ describe('the plan an approved script hands back', () => {
       { say: 'Pick a plan and download Titan117.', shows: 'the ending' }
     ])
     finishPictures(plan, new Map([[PRICING, CARDS]]))
-    const scene = sceneOf(plan[1]) as Extract<Scene, { kind: 'image' }> & {
-      focus: { when?: string }[]
+    // Three plans side by side fill the picture's width: the camera can't go closer to one
+    // without cutting the next, so each is marked in turn on the whole picture, as said.
+    const scene = sceneOf(plan[1]) as {
+      part: string
+      fill: { picture: string; areas: string[]; labels: string[] }
     }
-    expect(scene.kind).toBe('image')
-    expect(scene.fill).toBe(true)
-    expect(scene.image).toBe(PRICING)
-    expect(scene.focus.map((f) => f.when)).toEqual(['starter', 'pro', 'team'])
+    expect(scene.part).toBe('areas-marked')
+    expect(scene.fill.picture).toBe(PRICING)
+    expect(scene.fill.areas).toEqual(['4 40 28 30', '36 40 28 30', '68 40 28 30'])
+    expect(scene.fill.labels).toEqual(['Starter €15', 'Pro €25 a month', 'Team €20 a seat'])
     expect(unfilled(plan[1])).toEqual([])
     // What comes back is a video promo_video takes as it is.
     expect(() => checkVideo({ title: 'T', scenes: [scene] })).not.toThrow()
@@ -211,7 +214,6 @@ describe('the plan an approved script hands back', () => {
     expect(stops[1]).toBeLessThan(stops[2])
     const families = plan.map(familyOf)
     families.slice(1).forEach((family, i) => expect(family).not.toBe(families[i]))
-    expect(families.filter((f) => f === 'camera').length).toBeGreaterThan(0)
     // The ending is the brand's own name and address, with nothing left to write.
     const end = plan[4]
     expect(end.part.id).toBe('ring-to-name')
@@ -259,16 +261,15 @@ describe('the plan an approved script hands back', () => {
     const scene = cameraScene(plan[0], CARDS) as { focus: { x: number; y: number; zoom: number }[] }
     // Not so close that the frame's side cuts the plans beside it (the third plan's card was
     // cut at the edge in the videos of 30 Dec 2026): all three are whole in the frame.
-    expect(scene.focus).toEqual([{ x: 0.5, y: 0.55, zoom: 1.09, when: 'pro' }])
-    expect(100 / scene.focus[0].zoom).toBeGreaterThan(91)
+    expect(scene.focus).toEqual([{ x: 0.5, y: 0.55, zoom: 1, when: 'pro' }])
     // A heading two thirds of the picture wide is not zoomed past its own edges.
     const wide = planScenes([
       { say: 'Simple pricing, and local is free.', shows: `the heading in ${PRICING}` },
       { say: 'Done.', shows: 'the ending' }
     ])
     const head = cameraScene(wide[0], CARDS) as { focus: { zoom: number }[] }
-    expect(head.focus[0].zoom).toBe(1.33)
-    expect(100 / head.focus[0].zoom).toBeGreaterThan(60)
+    // With the plans under it in the frame, the heading is shown with them, whole.
+    expect(head.focus[0].zoom).toBe(1)
   })
 })
 

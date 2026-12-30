@@ -214,16 +214,24 @@ export function wholeZoom(area: PlanArea, areas: PlanArea[]): number {
   const [l, t, w, h] = area.area
   const cx = l + w / 2
   const cy = t + h / 2
-  const beside = areas.filter(
-    (other) => other !== area && Math.abs(other.area[1] + other.area[3] / 2 - cy) < 22
-  )
-  for (let zoom = Math.max(1, Math.min(1.33, 100 / (w + 10))); zoom > 1.001; zoom -= 0.03) {
+  // What is written stands in a box a little wider than its words (a card's edge).
+  const edge = 3
+  // Hardly closer is not worth a move: the picture is shown whole.
+  const least = 1.15
+  for (let zoom = Math.max(1, Math.min(1.33, 100 / (w + 10))); zoom >= least; zoom -= 0.03) {
     const wide = 100 / zoom
     const left = Math.max(0, Math.min(100 - wide, cx - wide / 2))
     const right = left + wide
-    const cut = beside.some(({ area: [ol, , ow] }) => {
-      const or = ol + ow
-      return (ol < left - 0.5 && or > left + 0.5) || (ol < right - 0.5 && or > right + 0.5)
+    const top = Math.max(0, Math.min(100 - wide, cy - wide / 2))
+    const bottom = top + wide
+    const cut = areas.some((other) => {
+      if (other === area) return false
+      const [ol, ot, ow, oh] = other.area
+      // Only what is in the frame at this distance can be cut by its sides.
+      if (ot + oh < top || ot > bottom) return false
+      const a = ol - edge
+      const b = ol + ow + edge
+      return (a < left && b > left + edge) || (a < right - edge && b > right)
     })
     if (!cut) return zoom
   }
@@ -342,7 +350,15 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
       for (const other of [...many, ...single]) {
         if (!fits(other, named.length || 1, read.length)) continue
         swapPart(one, other)
-        placeNamed(one, named.length ? named.map((r) => r.area) : read.slice(0, 1))
+        placeNamed(
+          one,
+          named.length
+            ? saidOrder(
+                one,
+                named.map((r) => r.area)
+              )
+            : read.slice(0, 1)
+        )
         if (!unfilled(one).length) {
           done = true
           break
@@ -359,7 +375,17 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
   }
 }
 
-/** Words that say something is pressed: a cursor shows it. */
+/** Areas in the order a line says them: "Starter, Pro and Team" is left to right as said. */
+function saidOrder(planned: PlannedScene, areas: PlanArea[]): PlanArea[] {
+  const said = plainWords(planned.scene.say)
+  const at = (area: PlanArea): number => {
+    const word = plainWords(area.name).find((w) => !SMALL_WORDS.has(w) && said.includes(w))
+    return word ? said.indexOf(word) : Infinity
+  }
+  return [...areas].sort((a, b) => at(a) - at(b))
+}
+
+/** Words that say something is pressed: a circle shows it. */
 const BUTTON_WORDS = /\b(click|clicks|press|tap|button|order|sign up|buy|book|start|try)\b/i
 
 /** Whether a part can show `n` named areas of a picture that has `all` areas. */

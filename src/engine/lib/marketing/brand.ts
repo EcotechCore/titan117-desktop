@@ -789,8 +789,8 @@ export function findPart(part: string): {
     const x1 = Math.min(whole.right, right + margin)
     let y0 = Math.max(whole.top, top - margin)
     let y1 = Math.min(whole.bottom, bottom + margin)
-    // Never a thin strip: a frame shows a picture up to a little over twice as wide as high.
-    const least = (x1 - x0) / 2.2
+    // Never a thin strip: a picture up to about three times as wide as high.
+    const least = (x1 - x0) / 3
     if (y1 - y0 < least) {
       const grow = (least - (y1 - y0)) / 2
       y0 = Math.max(whole.top, y0 - grow)
@@ -873,7 +873,8 @@ export async function capturePart(
             : 'It has no headings to name a part by. Leave "part" out for the whole page'
         }`
       )
-    const pad = 16
+    // The part's own box and nothing of what stands around it: its margin is inside it.
+    const pad = 0
     const clip = look.found
       ? {
           x: Math.max(0, look.found.x - pad),

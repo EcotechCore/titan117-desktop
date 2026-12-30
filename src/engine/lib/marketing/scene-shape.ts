@@ -135,8 +135,8 @@ export function mapStop(
   return {
     x: three((l + w / 2) / 100),
     y: three((t + h / 2) / 100),
-    // A phone's page is narrow: its words are read with the whole width in the frame.
-    zoom: three(Math.max(1, Math.min(1.25, 100 / (w + 16)))),
+    // A phone's page is narrow: its whole width stays in the frame, and the camera goes down it.
+    zoom: 1,
     ...(stop.when ? { when: stop.when } : {})
   }
 }

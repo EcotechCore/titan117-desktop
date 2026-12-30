@@ -1272,6 +1272,9 @@ export async function videoPainter(
   const u = Math.min(W, H) / 100
   const wide = W > H
   const tall = H > W
+  // Kept in step with WIDE_SHARE: this function runs in a page by its own text, so it can name
+  // nothing outside itself.
+  const wideShare = 0.62
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d', { alpha: false })!
@@ -1479,7 +1482,7 @@ export async function videoPainter(
     const availH = bottom - top
     // The frame keeps a shape that suits it; the picture fills it from its top.
     // In an upright frame a desktop capture is shown three fifths of its width at a time.
-    const share = tall && !phone && s.w >= 900 && s.w / s.h > 1.25 ? WIDE_SHARE : 1
+    const share = tall && !phone && s.w >= 900 && s.w / s.h > 1.25 ? wideShare : 1
     const shape = phone ? 9 / 19 : Math.max(Math.min((s.w * share) / s.h, 2.2), tall ? 0.7 : 1.3)
     let w = availW
     let h = (w - pad * 2) / shape + bar + pad * 2
@@ -1729,7 +1732,7 @@ export async function videoPainter(
     // videos of 30 Dec 2026): about three fifths of its width are shown, and the camera crosses it.
     const band = tall && whole && s.w >= 900 && s.w / s.h > 1.25
     const base = band
-      ? Math.min(fitH, fitW / WIDE_SHARE)
+      ? Math.min(fitH, fitW / wideShare)
       : whole
         ? Math.min(fitW, fitH)
         : phone

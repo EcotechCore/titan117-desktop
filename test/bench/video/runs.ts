@@ -875,11 +875,21 @@ export function judge(run: BenchRun, facts: RunFacts): Finding[] {
       !!capture && String(capture.input.part ?? '').trim().length > 0,
       'page_capture was not called with a part'
     )
-    const moving = scenes.find((s) => s.kind === 'image' && s.fill && (s.focus?.length ?? 0) >= 2)
+    // The camera on a picture that fills the frame, or a ready part that visits each area of
+    // it in turn (a marker or a cursor): three plans side by side fill a picture's width, and a
+    // camera that went closer to one would cut the next (the third run of 30 Dec 2026).
+    const moving = scenes.find(
+      (s) =>
+        (s.kind === 'image' && s.fill && (s.focus?.length ?? 0) >= 2) ||
+        (s.kind === 'page' &&
+          !!s.cue &&
+          s.cue.n >= 2 &&
+          ['areas-marked', 'cursor-clicks', 'screen-tour', 'three-crops'].includes(s.cue.part))
+    )
     add(
-      'A picture fills the frame and moves to at least two places',
+      'A picture fills the frame and something moves to at least two places of it',
       !!moving,
-      'no image scene with "fill" and two "focus" stops'
+      'no image scene with "fill" and two "focus" stops, and no part that visits two areas'
     )
   }
   return out
