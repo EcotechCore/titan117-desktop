@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the second paid benchmark, GPT-6 Luna only, on the owner's yes ($0.10)
+
+- **Result:** 3 of 4 jobs, $0.096, 61 steps, 17 minutes (`test/live/results/video-bench-live-117b-2026-12-30.md`). Cost, steps and time are the same as the first run: the one-call path is there but Luna mostly did not take it.
+- **Failed:** the pricing job, one check of 13 (no camera stops on the pricing picture); it passed in the first run.
+- **By eye:** real pages are now in the videos, but captures are cut off at the frame's edge or sit small in an empty frame.
+- **Faults found, not fixed:** `page_capture` refuses a section it then lists; `promo_video` fails with a file not found; a part's length limit is reported one field a build.
+- **Next:** fix those three, and make the script's handed-back scenes the thing the model sends on.
+
 ### 30 Dec 2026 · Phase 14: a video in the shape of one the user likes (decisions §117.8, no cost)
 
 - **A new tool, `video_like`.** It takes an MP4 or WebM in the allowed folders (100 MB at most, the first 180 seconds) and asks nobody: it only reads. A link is refused; nothing is fetched and no model is called.
