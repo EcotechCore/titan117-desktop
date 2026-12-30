@@ -33,6 +33,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: a fifth Luna test, with all the fixes ($0.043)
+
+Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30b/`.
+
+- **3 min 26 s, 26 steps, $0.043** (the key's own count: $0.048). A 13.1 s video with Liam's voice, captions, music and sound effects; four ready parts: `through-title`, `screen-tour` (a cursor that clicks twice), `punch-in`, `cta-close`. It finished by itself, one step past the old limit of 25.
+- **The fixes, seen in its frames:** the captions sit on a dark plate and can be read over every screenshot; the opening word is on a dark ground.
+- **What is weak:**
+  - With an eight-letter word ("TITAN117") the letters are too thin for the app to be made out in them; the fix helps a short word, not a long one.
+  - Four scenes again (3.3 s a scene); the review's advice on pace was not followed this time.
+  - **A fault of ours:** as `screen-tour` flies back from its last area to the whole screen, the camera looks past the edge of the screenshot for a moment (dark empty ground on the right and under it, at about 6.9 s). The camera is kept inside the picture at each stop but not on the way between two stops. Not fixed yet.
+  - The address is the test's `localhost:3100`.
+- **Not done:** nobody has listened to it.
+
 ### 30 Dec 2026 · Phase 14: three weak spots of the fourth Luna video fixed (no cost)
 
 - **The opening word shows the app:** `through-title` looks at its picture, and for a light one (a screenshot of a white app) the ground goes dark, so the app is seen clearly through the letters.

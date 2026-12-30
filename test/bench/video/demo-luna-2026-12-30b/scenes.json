@@ -1,0 +1,65 @@
+{
+ "title": "Titan117 app presentation",
+ "scenes": [
+  {
+   "part": "through-title",
+   "fill": {
+    "picture": "app/video-editor.png",
+    "word": "TITAN117"
+   },
+   "seconds": 3.5,
+   "say": "Your AI team. On your laptop."
+  },
+  {
+   "part": "screen-tour",
+   "fill": {
+    "picture": "app/new-chat.png",
+    "areas": [
+     "27.6 32 71.5 5",
+     "64.8 92.9 28.8 5"
+    ],
+    "labels": [
+     "On your laptop",
+     "Approval built in"
+    ]
+   },
+   "seconds": 3.9,
+   "say": "Ask Titan. Your work stays here."
+  },
+  {
+   "part": "punch-in",
+   "fill": {
+    "picture": "app/marketing-screen.png",
+    "area": "60 23.9 15.7 5",
+    "label": "Website to promo video"
+   },
+   "seconds": 3.1,
+   "say": "Turn your site into a promo video."
+  },
+  {
+   "part": "cta-close",
+   "fill": {
+    "title": "Your AI team, here",
+    "button": "Try Titan117",
+    "where": "localhost:3100"
+   },
+   "seconds": 2.9,
+   "say": "Try Titan117."
+  }
+ ],
+ "formats": [
+  "landscape"
+ ],
+ "voiceover": true,
+ "captions": true,
+ "folder": "videos",
+ "script": "script_6f942edeaa",
+ "look": "bold",
+ "transition": "cut",
+ "music": "drive",
+ "sound_effects": true,
+ "type": "plain",
+ "text_colour": "white",
+ "voice": "liam",
+ "seconds": 15
+}
