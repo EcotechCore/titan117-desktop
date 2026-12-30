@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: livelier videos after the third paid run (decisions §117.1, no cost, no model)
+
+- **Portrait:** `page_capture` saves a phone-size twin with every desktop capture, and an upright video shows the twin by itself, its areas and camera stops moved to the same words (`scene-shape.ts`).
+- **Empty space:** a captured part is cut to its content and taken no wider than 2,000 points; the camera, in a plan and in a part, never cuts what stands beside the thing shown.
+- **Variety:** layout families; never one twice in a row; one picture shown several ways; areas marked in turn; the site's photos in scenes of only words.
+- **Review:** `same_layout` and `capture_words_small`, each with the scene to copy.
+- **Checks:** `pnpm test` 2416 passed; `pnpm eval:video-scenes` 153 passed and 1 failed in the whole run (the reference-video test found one cut too many; alone it passes, 2 of 2); dry benchmark 6 of 6 (presentation 6 steps, nothing sent back).
+- **Still poor:** the laptop part cuts a capture at its sides; a site with no phone layout is small in an upright video; the editor's upright preview uses the desktop picture. Not run with a model.
+
 ### 30 Dec 2026 · Phase 14: the third paid benchmark, GPT-6 Luna only, on the owner's yes ($0.05)
 
 - **Result:** 4 of 4 jobs, $0.048, 34 steps, 7 minutes (`test/live/results/video-bench-live-117c-2026-12-30.md`); the second run was 3 of 4, $0.096, 61 steps, 17 minutes.
