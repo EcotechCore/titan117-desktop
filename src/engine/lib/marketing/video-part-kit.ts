@@ -21,13 +21,16 @@ export interface PartSlot {
 }
 
 /** What a part is for: how an agent finds one among many (decisions §113.6). */
-export type PartGroup = 'app' | 'words' | 'product' | 'numbers' | 'opening' | 'ending'
+export type PartGroup =
+  'app' | 'words' | 'product' | 'numbers' | 'proof' | 'steps' | 'opening' | 'ending'
 
 export const PART_GROUPS: Record<PartGroup, string> = {
   app: 'Show the real product from a screenshot',
   words: 'Say something in words that move',
   product: 'Show a piece of the product, rebuilt',
   numbers: 'Show a number, a chart or a comparison',
+  proof: 'Show what customers say: a review, a message, a rating',
+  steps: 'Show steps, a plan, a date or a choice',
   opening: 'Open the video',
   ending: 'Close the video'
 }
@@ -35,7 +38,7 @@ export const PART_GROUPS: Record<PartGroup, string> = {
 export interface VideoPart {
   id: string
   group: PartGroup
-  /** The ShotCraft recipe card the move was rebuilt from (Apache 2.0, SOURCES.md); none for our own. */
+  /** The recipe card or catalogue block the idea came from (Apache 2.0, SOURCES.md); none for our own. */
   from?: string
   name: string
   /** What it shows. */
@@ -100,3 +103,26 @@ export const SHOT = `
   .shot img{display:block;max-width:none}
   .cap{position:absolute;left:0;right:0;top:0;padding:4.5vmin 6vw 7vmin;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0));color:#fff;font-size:5.2vmin;font-weight:var(--heading-weight);letter-spacing:-.01em;text-wrap:balance;text-shadow:0 .3vmin 1.2vmin rgba(0,0,0,.5)}
 `
+
+/**
+ * Small sums the scripts of the later parts share (decisions §117.7): the frame's unit in
+ * pixels (as `--u` in the page), the scene's length, whether the frame is not wide, and
+ * three curves. Everything is worked out from the moment alone.
+ */
+export const SUMS = `const vm = Math.min(scene.width, scene.height) / 100;const u = Math.min(Math.max(vm, scene.width * .0072), vm * 1.3);const S = scene.seconds;const narrow = scene.width < scene.height * 1.1;
+  const cl = (v) => Math.max(0, Math.min(1, v));const o3 = (p) => 1 - Math.pow(1 - cl(p), 3);const io = (p) => {p = cl(p);return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2};
+  const r2 = (v) => Math.round(v * 100) / 100;const $ = (s) => document.querySelector(s);const $$ = (s) => Array.from(document.querySelectorAll(s));`
+
+/** The look's two colours, read from the page, for a thing that takes the brand's colour as it moves. */
+export const COLOURS = `const look = getComputedStyle(document.documentElement);const primary = look.getPropertyValue('--primary').trim();const onPrimary = look.getPropertyValue('--on-primary').trim();`
+
+/** The colour of words on a light card. */
+export const INK = '#101828'
+
+/**
+ * When one thing gives way to the next, as shares of the scene, for two to five things in
+ * turn: each change falls clear of the moments the scene check looks at (30%, 50% and 75%).
+ */
+export const TURNS = `const TURNS = { 1: [], 2: [.4], 3: [.38, .62], 4: [.22, .42, .63], 5: [.2, .36, .56, .8] };
+  const turnOf = (n, t) => {const b = TURNS[n] || [];let i = 0;for (const k of b) if (t >= k * scene.seconds) i++;return i};
+  const startOf = (n, i) => i <= 0 ? 0 : (TURNS[n] || [])[i - 1] * scene.seconds;`
