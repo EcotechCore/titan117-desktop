@@ -90,6 +90,10 @@ interface Row {
   videos: { name: string; seconds: number; width: number; height: number; mb: number }[]
   /** What each failed tool call answered. */
   errors: string[]
+  /** What the build answered each time it sent the video back (in the JSON, for reading a run). */
+  sentBack?: string[]
+  /** How many characters the tools answered in all: what the model reads again at every later step. */
+  resultChars?: number
   said: string
 }
 
@@ -333,6 +337,10 @@ async function runOne(
         ? [`${m.name}: ${m.output.replace(/\s+/g, ' ').slice(0, 300)}`]
         : []
     ),
+    sentBack: calls
+      .filter((c) => c.name === 'promo_video' && (c.output ?? '').includes('NOT made'))
+      .map((c) => (c.output ?? '').slice(0, 6000)),
+    resultChars: messages.reduce((sum, m) => sum + (m.role === 'tool' ? m.output.length : 0), 0),
     said: last && last.role === 'assistant' ? last.text.replace(/\s+/g, ' ').slice(0, 300) : ''
   }
 }

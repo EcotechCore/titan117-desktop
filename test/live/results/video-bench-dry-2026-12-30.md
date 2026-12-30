@@ -10,10 +10,10 @@ Each run is judged by its files, its saved video and what was asked. The nine ar
 
 | Run | Result | Checks | Steps | Cost | Time | Asked | Videos |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| presentation | pass | 15/15 | 7 | $0.000 | 241s | brand_from_site, brand_save, video_script | 1920×1080 38s, 1080×1920 38s |
+| presentation | pass | 15/15 | 8 | $0.000 | 228s | brand_from_site, brand_save, video_script | 1920×1080 40s, 1080×1920 40s |
 | fix-scene | pass | 9/9 | 2 | $0.000 | 0s | nothing | none |
-| pricing | pass | 15/15 | 6 | $0.000 | 85s | page_capture, video_script | 1920×1080 20s |
-| bakery | pass | 15/15 | 6 | $0.000 | 116s | brand_from_site, brand_save, video_script | 1920×1080 18s, 1080×1920 18s |
+| pricing | pass | 15/15 | 6 | $0.000 | 62s | page_capture, video_script | 1920×1080 20s |
+| bakery | pass | 15/15 | 5 | $0.000 | 136s | brand_from_site, brand_save, video_script | 1920×1080 17s, 1080×1920 17s |
 
 ### presentation: The baseline’s brief: a presentation of Titan117
 
@@ -77,7 +77,7 @@ It said: The pricing video is made.
 
 ### bakery: A small company’s site becomes a promo video
 
-Tools, in order: brand_from_site → brand_save → video_script → promo_video → promo_video.
+Tools, in order: brand_from_site → brand_save → video_script → promo_video.
 
 - pass · The task finished
 - pass · The script was shown before the video was made
@@ -92,7 +92,7 @@ Tools, in order: brand_from_site → brand_save → video_script → promo_video
 - pass · Every scene has a line that is said
 - pass · It has a voiceover and captions
 - pass · A video sent back was changed before it was sent again
-- pass · The build sent the video back 1 time(s)
+- pass · The build sent the video back 0 time(s)
 - pass · The video was made with nothing left that must be fixed
 
 It said: The promo video is made in landscape and portrait.

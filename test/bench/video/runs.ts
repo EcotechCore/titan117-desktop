@@ -72,11 +72,27 @@ export const TITAN_SITE: Record<string, string> = {
   )
 }
 
+/**
+ * The bakery's own picture, drawn here so the site loads nothing: loaves on a shelf.
+ * A site like this one has photos, and a video about it should show one (decisions §117.1).
+ */
+const LOAVES = `data:image/svg+xml,${encodeURIComponent(
+  `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640"><defs><linearGradient id="w" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f6e7cf"/><stop offset="1" stop-color="#e3c79c"/></linearGradient><radialGradient id="l" cx=".4" cy=".3" r=".8"><stop offset="0" stop-color="#e0a458"/><stop offset="1" stop-color="#8a4b14"/></radialGradient></defs><rect width="1200" height="640" fill="url(#w)"/><rect y="470" width="1200" height="34" fill="#6b3f1d"/><rect y="504" width="1200" height="136" fill="#4a2a12"/>${[
+    150, 450, 750, 1050
+  ]
+    .map(
+      (x, i) =>
+        `<ellipse cx="${x}" cy="${400 - (i % 2) * 14}" rx="${128 - (i % 2) * 16}" ry="${84 + (i % 2) * 10}" fill="url(#l)"/>${[-50, 0, 50].map((d) => `<path d="M${x + d - 22} ${352 - (i % 2) * 14}l44 34" stroke="#f3d7a6" stroke-width="9" stroke-linecap="round"/>`).join('')}`
+    )
+    .join('')}</svg>`
+)}`
+
 /** A small company's site: the customer's case. */
 export const BAKERY_SITE: Record<string, string> = {
   '/': bakery(
     'Fresh bread, every morning',
     `<section><h1>Fresh bread, every morning</h1><p>We bake at five, so your bread is warm at eight. Sourdough, rye and rolls, from flour milled nearby.</p><a class="btn" href="/order">Order for tomorrow</a></section>
+     <section><img alt="Warm loaves on the shelf" src="${LOAVES}" width="900" height="480" style="display:block;border-radius:14px"></section>
      <section><h2>Why people come back</h2><p>Three kinds of flour, a starter that is twelve years old, and no shortcuts.</p></section>`
   ),
   '/order': bakery(
@@ -133,14 +149,19 @@ const DESIGNED_LOW = DESIGNED.replace(
 function lastResult(body: Record<string, unknown>): string {
   const last = ((body['messages'] ?? []) as { content?: unknown }[]).at(-1)
   const content = last?.content
-  if (typeof content === 'string') return content
-  if (Array.isArray(content))
-    return content
-      .map((item) =>
-        typeof item === 'string' ? item : String((item as { text?: unknown })?.text ?? '')
-      )
-      .join('\n')
-  return ''
+  const text =
+    typeof content === 'string'
+      ? content
+      : Array.isArray(content)
+        ? content
+            .map((item) =>
+              typeof item === 'string' ? item : String((item as { text?: unknown })?.text ?? '')
+            )
+            .join('\n')
+        : ''
+  // A long task is handed to the model as one record of everything so far: the last answer in it.
+  const record = text.lastIndexOf('\nTOOL ANSWER (')
+  return record < 0 ? text : text.slice(record)
 }
 
 /** The JSON object that starts at `from` in a text, or null. */
@@ -219,7 +240,10 @@ export function obey(
           fill: Object.fromEntries(
             Object.entries(scene.fill as Record<string, unknown>).map(([name, value]) => [
               name,
-              Array.isArray(value) ? value.map(real) : real(value)
+              // A list says what one item is once: "<another>" is one more of the first.
+              Array.isArray(value)
+                ? value.map((item) => real(item === '<another>' ? value[0] : item))
+                : real(value)
             ])
           )
         }
@@ -302,12 +326,27 @@ function titanScenes(): Record<string, unknown>[] {
   ]
 }
 
-const BAKERY_LINES = [
-  ['Warm bread at eight, every morning.', 'a title'],
-  ['We bake at five, from flour milled nearby.', 'the home page'],
-  ['Order by six in the evening, collect from eight.', 'the order page'],
-  ['Order for tomorrow at Ana’s Bakery.', 'the ending']
-] as const
+/** The bakery's script names each picture by its path, so the approval hands the scenes back (§117.1). */
+const bakeryLines = (photo: string): (readonly [string, string])[] => [
+  ['Warm bread at eight, every morning.', `the bakery’s photo ${photo}`],
+  [
+    'We bake at five, from flour milled nearby.',
+    'the home page marketing/brand/shots/home-desktop.png'
+  ],
+  ['Order by six in the evening, collect from eight.', 'three steps of the order'],
+  ['Order for tomorrow at Ana’s Bakery.', 'the ending: the name and a button']
+]
+
+/** The scenes an approved script hands back, one a numbered line, as they are written. */
+export function plannedScenes(told: string): Record<string, unknown>[] {
+  return told
+    .split('\n')
+    .map((line) => {
+      const at = /^\d+\. (?=\{)/.exec(line)
+      return at ? objectAt(line, at[0].length) : null
+    })
+    .filter((scene): scene is Record<string, unknown> => !!scene)
+}
 
 const PRICING_LINES = [
   ['Titan117 pricing is simple, and local is free.', 'a title'],
@@ -343,36 +382,6 @@ const PRICING_SCENES: Record<string, unknown>[] = [
     text: '',
     url: 'titan117.com',
     say: PRICING_LINES[2][0]
-  }
-]
-
-const BAKERY_SCENES: Record<string, unknown>[] = [
-  {
-    kind: 'title',
-    heading: 'Warm bread at eight',
-    text: 'Ana’s Bakery',
-    say: BAKERY_LINES[0][0]
-  },
-  {
-    kind: 'image',
-    image: 'marketing/brand/shots/home-desktop.png',
-    heading: 'Baked at five',
-    frame: 'browser',
-    say: BAKERY_LINES[1][0]
-  },
-  {
-    kind: 'image',
-    image: 'marketing/brand/shots/order-phone.png',
-    heading: 'Order by six',
-    frame: 'phone',
-    say: BAKERY_LINES[2][0]
-  },
-  {
-    kind: 'outro',
-    heading: 'Order for tomorrow',
-    text: 'Ana’s Bakery',
-    url: '',
-    say: BAKERY_LINES[3][0]
   }
 ]
 
@@ -523,14 +532,12 @@ export const RUNS: BenchRun[] = [
     named: 'Ana',
     brief: (base) =>
       `Our website is ${base} . Read it (the home, order and about pages), save our brand kit from it, then make a 20 to 35 second promo video called "Ana’s Bakery promo" in landscape and portrait with a voiceover. Show me the script first; after I approve it, decide the rest yourself.`,
-    // Two screenshots that stand still: sent back once with a part for each, then made.
-    sentBack: { times: 1, left: false },
+    // The one-call path (decisions §117.1): the approved script hands back every scene matched
+    // to a part, the agent puts words in and builds. Nothing to look up, nothing sent back.
+    sentBack: { times: 0, left: false },
     dry: (base) => {
       const formats: VideoFormat[] = ['landscape', 'portrait']
-      const build = builder(
-        { title: 'Ana’s Bakery promo', voiceover: true, formats, scenes: BAKERY_SCENES },
-        'The promo video is made in landscape and portrait.'
-      )
+      let build: ((body: Record<string, unknown>) => ScriptedTurn) | null = null
       return (body, step) => {
         if (step === 0) return calls('brand_from_site', { url: base, pages: ['order', 'about'] })
         if (step === 1)
@@ -547,9 +554,19 @@ export const RUNS: BenchRun[] = [
           return scriptCall(
             'Ana’s Bakery promo',
             'For the neighbourhood: warm bread ready at eight, ordered the evening before.',
-            BAKERY_LINES,
+            // The site's own picture, where brand_from_site said it saved it.
+            bakeryLines(found(body, /marketing\/brand\/photos\/[\w-]+\.png/g)),
             formats
           )
+        build ??= builder(
+          {
+            title: 'Ana’s Bakery promo',
+            voiceover: true,
+            formats,
+            scenes: obey(plannedScenes(lastResult(body)), '', 'Ana’s Bakery')
+          },
+          'The promo video is made in landscape and portrait.'
+        )
         return build(body)
       }
     }
