@@ -588,10 +588,25 @@ function registerArtifacts(): void {
   })
 
   // A file the engine converted (Word, Excel, PowerPoint, Markdown, ...).
-  ipcMain.handle('artifacts:save', async (event, name: unknown, base64: unknown) => {
-    if (!fromOurPage(event) || typeof base64 !== 'string') throw new Error('Refused.')
-    return saveAs(event, safeName(name, 'Artifact'), Buffer.from(base64, 'base64'))
-  })
+  ipcMain.handle(
+    'artifacts:save',
+    async (event, name: unknown, base64: unknown, beside: unknown) => {
+      if (!fromOurPage(event) || typeof base64 !== 'string') throw new Error('Refused.')
+      const path = await saveAs(event, safeName(name, 'Artifact'), Buffer.from(base64, 'base64'))
+      // A video's caption files go beside it, under the name the user chose (decisions §117.3):
+      // the same folder, the same name, and only these two kinds of file.
+      if (path && Array.isArray(beside))
+        for (const item of beside.slice(0, 2)) {
+          const { ext, base64: more } = (item ?? {}) as { ext?: unknown; base64?: unknown }
+          if ((ext !== 'vtt' && ext !== 'srt') || typeof more !== 'string') continue
+          await writeChosenFile(
+            path.replace(/\.[^.\\/]*$/, '') + `.${ext}`,
+            Buffer.from(more, 'base64')
+          )
+        }
+      return path
+    }
+  )
 }
 
 function registerBridge(): void {

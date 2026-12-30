@@ -204,7 +204,12 @@ declare global {
         /** Print to PDF and ask where to save; the path, or null if cancelled. */
         pdf(html: string, name: string, pageSize: 'A4' | 'Letter'): Promise<string | null>
         png(html: string, name: string): Promise<string | null>
-        save(name: string, base64: string): Promise<string | null>
+        /** `beside`: a video's caption files, written next to it under the name the user chose. */
+        save(
+          name: string,
+          base64: string,
+          beside?: { ext: 'vtt' | 'srt'; base64: string }[]
+        ): Promise<string | null>
       }
       /** Remote control (decisions §64). Never a key. */
       remote: {

@@ -2289,27 +2289,68 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
           readFile(await resolveAllowed(policy(), path))
         )
       },
-      /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
-      async make(input: unknown, format: string) {
+      /**
+       * One shape of a video, drawn on this laptop; the window asks the user where to save it.
+       * `kind`: the MP4 (with its caption files), a GIF, or its designed scenes with no ground
+       * (decisions §117.3).
+       */
+      async make(input: unknown, format: string, kind = 'mp4') {
         const project = marketing.checkProject({ ...(input as object), formats: [format] })
         const { formats } = project
-        const video = await marketing.video(
-          {
-            title: project.title,
-            format: formats[0],
-            scenes: project.scenes,
-            voiceover: project.voiceover,
-            captions: project.captions,
-            look: project.look
-          },
-          async (path) => readFile(await resolveAllowed(policy(), path))
-        )
+        const spec = {
+          title: project.title,
+          format: formats[0],
+          scenes: project.scenes,
+          voiceover: project.voiceover,
+          captions: project.captions,
+          look: project.look
+        }
+        const load = async (path: string): Promise<Buffer> =>
+          readFile(await resolveAllowed(policy(), path))
         const name = project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'promo'
+        const base = `${name.slice(0, 60)}-${formats[0]}`
+        if (kind === 'gif') {
+          const gif = await marketing.gif(spec, load)
+          return {
+            name: `${base}.gif`,
+            base64: gif.gif.toString('base64'),
+            seconds: gif.seconds,
+            sound: false,
+            note: gif.cut ? 'A GIF holds 30 seconds, so only the start is in it.' : '',
+            more: []
+          }
+        }
+        if (kind === 'overlay') {
+          const overlay = await marketing.overlay(spec, load)
+          return {
+            name: `${base}-overlay.zip`,
+            base64: overlay.zip.toString('base64'),
+            seconds: overlay.frames / overlay.fps,
+            sound: false,
+            note: `${overlay.frames} pictures of designed scene(s) ${overlay.scenes.join(', ')}.${overlay.others ? ` The other ${overlay.others} scene(s) are not designed scenes and are not in it.` : ''}${overlay.dropped ? ` ${overlay.dropped} left out: a sequence holds 30 seconds.` : ''}`,
+            more: []
+          }
+        }
+        const video = await marketing.video(spec, load)
         return {
-          name: `${name.slice(0, 60)}-${formats[0]}.mp4`,
+          name: `${base}.mp4`,
           base64: video.mp4.toString('base64'),
           seconds: video.seconds,
-          sound: video.sound
+          sound: video.sound,
+          note: video.fell,
+          // The captions as files, saved beside the MP4 when the user wants them.
+          more: video.captions
+            ? [
+                {
+                  name: `${base}.vtt`,
+                  base64: Buffer.from(video.captions.vtt, 'utf8').toString('base64')
+                },
+                {
+                  name: `${base}.srt`,
+                  base64: Buffer.from(video.captions.srt, 'utf8').toString('base64')
+                }
+              ]
+            : []
         }
       }
     },

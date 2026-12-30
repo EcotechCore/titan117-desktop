@@ -111,7 +111,8 @@ contextBridge.exposeInMainWorld('titan117', {
     pdf: (html: string, name: string, pageSize: 'A4' | 'Letter') =>
       ipcRenderer.invoke('artifacts:pdf', html, name, pageSize),
     png: (html: string, name: string) => ipcRenderer.invoke('artifacts:png', html, name),
-    save: (name: string, base64: string) => ipcRenderer.invoke('artifacts:save', name, base64)
+    save: (name: string, base64: string, beside?: { ext: 'vtt' | 'srt'; base64: string }[]) =>
+      ipcRenderer.invoke('artifacts:save', name, base64, beside)
   },
   remote: {
     status: () => ipcRenderer.invoke('remote:status'),

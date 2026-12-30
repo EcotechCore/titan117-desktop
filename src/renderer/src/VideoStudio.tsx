@@ -17,6 +17,12 @@ import {
   type Beat
 } from '../../shared/music'
 import {
+  FPS_CHOICES,
+  GIF_LIMITS,
+  VIDEO_SIZES,
+  fpsOf,
+  sizeOf,
+  type VideoSize,
   AUDIO_RATE,
   FPS,
   CAPTION_STYLES,
@@ -237,7 +243,7 @@ export function VideoStudio({
   } | null>(null)
   const [voiceSaid, setVoiceSaid] = useState('')
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
-  const [menu, setMenu] = useState<'versions' | 'add' | null>(null)
+  const [menu, setMenu] = useState<'versions' | 'add' | 'files' | null>(null)
   // Fix this scene (decisions §111.6): what the user points at, and what comes back.
   const [fixes, setFixes] = useState<VideoFix[]>([])
   const [fixWords, setFixWords] = useState('')
@@ -757,22 +763,47 @@ export function VideoStudio({
     }
   }, [client, id, project, onProblem])
 
-  async function make(): Promise<void> {
+  /** Make the video, or another file of it: a GIF, or its designed scenes with no ground. */
+  async function make(kind: 'mp4' | 'gif' | 'overlay' = 'mp4'): Promise<void> {
+    setMenu(null)
     if (!client || !project) return
     setPlaying(false)
     const current = dirty ? await save() : saved
     if (!current) return
+    const what = kind === 'gif' ? 'GIF' : kind === 'overlay' ? 'pictures with no ground' : 'video'
     try {
+      const said: string[] = []
+      let captions = false
       for (const shape of current.project.formats) {
-        setBusy(`Drawing the ${FORMAT_LABEL[shape].toLowerCase()} video on this laptop…`)
-        const file = await client.send<{ name: string; base64: string }>(
-          'POST',
-          '/v1/marketing/video-make',
-          { project: current.project, format: shape }
-        )
-        await window.titan117.artifacts.save(file.name, file.base64)
+        setBusy(`Drawing the ${FORMAT_LABEL[shape].toLowerCase()} ${what} on this laptop…`)
+        const file = await client.send<{
+          name: string
+          base64: string
+          note: string
+          more: { name: string; base64: string }[]
+        }>('POST', '/v1/marketing/video-make', { project: current.project, format: shape, kind })
+        // The caption files go beside the MP4, under the name chosen in the dialog.
+        const beside = file.more.flatMap((m) => {
+          const ext = /\.(vtt|srt)$/.exec(m.name)?.[1] as 'vtt' | 'srt' | undefined
+          return ext ? [{ ext, base64: m.base64 }] : []
+        })
+        const path = await window.titan117.artifacts.save(file.name, file.base64, beside)
+        if (path && beside.length) captions = true
+        if (file.note && !said.includes(file.note)) said.push(file.note)
       }
-      setNote({ text: 'The video is made.' })
+      setNote({
+        text: [
+          kind === 'gif'
+            ? 'The GIF is made.'
+            : kind === 'overlay'
+              ? 'The pictures are made, in one ZIP file.'
+              : 'The video is made.',
+          captions ? 'Its captions were saved beside it as .vtt and .srt files.' : '',
+          ...said
+        ]
+          .filter(Boolean)
+          .join(' ')
+      })
     } catch (error) {
       onProblem(error)
     } finally {
@@ -1175,6 +1206,43 @@ export function VideoStudio({
         >
           Save
         </button>
+        <div className="vt-menu-wrap">
+          <button
+            className="btn"
+            disabled={!!busy || !!problems.length}
+            aria-expanded={menu === 'files'}
+            onClick={() => setMenu(menu === 'files' ? null : 'files')}
+          >
+            Other files
+            <Icon name="chevron" />
+          </button>
+          {menu === 'files' && (
+            <div className="vt-menu vt-versions" role="menu">
+              <p className="vt-menu-note">
+                The MP4 comes with its captions as .vtt and .srt files. These are extra.
+              </p>
+              <button role="menuitem" onClick={() => void make('gif')}>
+                <strong>A GIF</strong>
+                <span>
+                  No sound, {GIF_LIMITS.fps} pictures a second, {GIF_LIMITS.width} pixels wide, the
+                  first {GIF_LIMITS.seconds} seconds
+                </span>
+              </button>
+              <button
+                role="menuitem"
+                disabled={!project.scenes.some((s) => s.kind === 'page')}
+                onClick={() => void make('overlay')}
+              >
+                <strong>Pictures with no ground</strong>
+                <span>
+                  {project.scenes.some((s) => s.kind === 'page')
+                    ? 'The designed scenes as PNG pictures in a ZIP, to lay over footage in another editor'
+                    : 'Only designed scenes can be saved without their ground; this video has none'}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
         <button
           className="btn btn-primary"
           disabled={!!busy || !!problems.length}
@@ -1831,6 +1899,48 @@ export function VideoStudio({
                   </span>
                 </span>
               </label>
+              <div className="vt-field">
+                <span>Size and smoothness</span>
+                <div
+                  className="vt-seg vt-looks"
+                  role="group"
+                  aria-label="The size of the made video"
+                >
+                  {(Object.keys(VIDEO_SIZES) as VideoSize[]).map((size) => (
+                    <button
+                      key={size}
+                      className={`seg${sizeOf(project.look) === size ? ' on' : ''}`}
+                      aria-pressed={sizeOf(project.look) === size}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        delete look.size
+                        change({ ...project, look: size === '4k' ? { ...look, size } : look })
+                      }}
+                    >
+                      {VIDEO_SIZES[size].label}
+                    </button>
+                  ))}
+                  {FPS_CHOICES.map((fps) => (
+                    <button
+                      key={fps}
+                      className={`seg${fpsOf(project.look) === fps ? ' on' : ''}`}
+                      aria-pressed={fpsOf(project.look) === fps}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        delete look.fps
+                        change({ ...project, look: fps === 60 ? { ...look, fps } : look })
+                      }}
+                    >
+                      {fps} a second
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">
+                  {sizeOf(project.look) === '4k' || fpsOf(project.look) === 60
+                    ? `${sizeOf(project.look) === '4k' ? '4K takes several times longer to make, and is made at 1080p where this laptop can’t encode it. ' : ''}${fpsOf(project.look) === 60 ? '60 pictures a second takes about twice as long to make. ' : ''}The preview here stays the same.`
+                    : '1080p at 30 pictures a second fits every platform and is the quickest to make.'}
+                </span>
+              </div>
               <div className="vt-field">
                 <span>Between scenes</span>
                 <div className="vt-seg vt-looks" role="group" aria-label="How scenes change">
