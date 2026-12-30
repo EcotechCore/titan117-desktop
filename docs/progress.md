@@ -33,6 +33,10 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the whole real-browser check after all of this batch: 98 of 98
+
+`pnpm eval:video-scenes`, run whole after the last change (commit `fbe0a03`): all 98 tests pass, every one of the 67 parts in its three shapes among them. It is the first whole run since 29 Dec (96 of 98 then); every change since had been checked only part by part.
+
 ### 30 Dec 2026 · Phase 14: the camera stays inside the picture in flight; a long opening word is larger (no cost)
 
 - **The camera fault of the fifth Luna video is fixed** (`scene-timeline.ts`): a camera told to stay inside its picture was held there at each stop but not between two stops, so flying back from a close area to the whole screen showed the ground beside the screenshot. It is now held inside at every moment. This is the camera of every app part.
