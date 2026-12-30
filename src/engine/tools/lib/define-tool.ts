@@ -166,6 +166,15 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** The same video as a small silent GIF, and its designed scenes with no ground (decisions §117.3). */
+  videoGif(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video').RenderedGif>
+  videoOverlay(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video').RenderedOverlay>
   /** The whole video looked at before it is made: beats, cuts, phone size, findings (decisions §112.6). */
   reviewVideo(
     spec: import('../../lib/marketing/video').VideoSpec,

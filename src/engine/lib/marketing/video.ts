@@ -14,6 +14,9 @@
 import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
+import { zipSync, type Zippable } from 'fflate'
+
+import { gifEncoder, type GifEncoder } from './gif'
 import { writeMp4, type Mp4Sample } from './mp4'
 import { fillPartScene, partClicks, partOf } from './video-parts'
 import { musicOf, type Beat, type SoundCue } from '../../../shared/music'
@@ -27,6 +30,10 @@ import {
 import {
   AUDIO_RATE,
   DEFAULT_SECONDS,
+  GIF_LIMITS,
+  VIDEO_SIZES,
+  fpsOf,
+  sizeOf,
   MAX_PAGES_HTML,
   MAX_PAGE_HTML,
   MAX_PAGE_IMAGES,
@@ -275,6 +282,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(Number(look.fit ?? value.fit) >= 5 && Number(look.fit ?? value.fit) <= MAX_SECONDS
         ? { fit: Number(look.fit ?? value.fit) }
         : {}),
+      // Only when chosen: 30 frames a second and 1080p otherwise (decisions §117.3).
+      ...(fpsOf({ fps: look.fps ?? value.fps }) === 60 ? { fps: 60 as const } : {}),
+      ...(sizeOf({ size: look.size ?? value.size }) === '4k' ? { size: '4k' as const } : {}),
       // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
       ...(music.kind === 'bed'
         ? { music: music.id }
@@ -433,7 +443,7 @@ async function renderInPage(job: PageJob): Promise<PageResult> {
     }
 
     const config: VideoEncoderConfig = {
-      codec: 'avc1.640028',
+      codec: job.codec ?? 'avc1.640028',
       width: W,
       height: H,
       bitrate: job.bitrate,
@@ -578,7 +588,48 @@ export interface RenderedVideo {
   seconds: number
   width: number
   height: number
+  fps: number
   sound: boolean
+  /** Why it isn't the size or the frames a second that were asked for, when it isn't; else empty. */
+  fell: string
+}
+
+/**
+ * The H.264 profile and level a picture needs (High profile): level 4.0 holds
+ * 1080p at 30 frames a second, 4.2 at 60; 4K needs 5.1, and 5.2 at 60.
+ */
+export function h264Codec(width: number, height: number, fps: number): string {
+  const blocks = Math.ceil(width / 16) * Math.ceil(height / 16)
+  const level = blocks > 8192 ? (fps > 30 ? 0x34 : 0x33) : fps > 30 ? 0x2a : 0x28
+  return `avc1.6400${level.toString(16)}`
+}
+
+/** Runs in the drawing page: whether this browser can encode such a video. Self-contained. */
+async function canEncode(job: {
+  codec: string
+  width: number
+  height: number
+  bitrate: number
+  fps: number
+}): Promise<boolean> {
+  for (const hardwareAcceleration of ['prefer-software', 'no-preference'] as const) {
+    try {
+      const answer = await VideoEncoder.isConfigSupported({
+        codec: job.codec,
+        width: job.width,
+        height: job.height,
+        bitrate: job.bitrate,
+        framerate: job.fps,
+        latencyMode: 'quality',
+        avc: { format: 'avc' },
+        hardwareAcceleration
+      })
+      if (answer.supported) return true
+    } catch {
+      // Asked in a way this browser doesn't know: the same as no.
+    }
+  }
+  return false
 }
 
 export interface RenderDeps {
@@ -600,13 +651,18 @@ function pcm16(samples: Float32Array): string {
 
 /** What the page is asked to draw: the timed scenes with their pictures and captions. */
 export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
-  return buildJob(spec, assets.timed, {
+  const job = buildJob(spec, assets.timed, {
     images: assets.images,
     clips: assets.clips,
     logo: assets.logo,
     audio: assets.voice ? pcm16(assets.voice) : ''
   })
+  job.codec = h264Codec(job.width, job.height, job.fps)
+  return job
 }
+
+/** How many times its own size a video's designed scenes are drawn: 2 for 4K. */
+const densityOf = (spec: VideoSpec): number => VIDEO_SIZES[sizeOf(spec.look)].times
 
 /** The brand's look as a designed scene's page gets it. */
 export function sceneLook(look: VideoLook, logo: string): SceneLook {
@@ -658,6 +714,8 @@ export async function openPainter(
   assets: VideoAssets,
   deps: RenderDeps = {}
 ): Promise<PainterPage> {
+  // Looked at, not kept: always at 1080p, whatever size the video will be made in.
+  spec = { ...spec, look: { ...spec.look, size: 'hd' } }
   const job = pageJob(spec, assets)
   // A review needs no sound: the samples would only be carried to the page and back.
   job.audio = ''
@@ -665,10 +723,12 @@ export async function openPainter(
   const close = (): Promise<void> => browser.close().catch(() => undefined)
   try {
     const designed = stageScenes(assets.timed, assets.images)
+    const density = densityOf(spec)
     const stage = designed.size
       ? await openStage(browser, designed, {
-          width: job.width,
-          height: job.height,
+          width: job.width / density,
+          height: job.height / density,
+          density,
           fps: job.fps,
           look: sceneLook(spec.look, assets.logo)
         })
@@ -727,11 +787,13 @@ export async function openPainter(
 }
 
 export async function renderVideo(
-  spec: VideoSpec,
+  asked: VideoSpec,
   assets: VideoAssets,
   deps: RenderDeps = {}
 ): Promise<RenderedVideo> {
-  const job = pageJob(spec, assets)
+  let spec = asked
+  let job = pageJob(spec, assets)
+  let fell = ''
   const browser = await (deps.launch ?? launchLocalBrowser)()
   const video: Mp4Sample[] = []
   const audio: Mp4Sample[] = []
@@ -739,14 +801,6 @@ export async function renderVideo(
   deps.signal?.addEventListener('abort', stop, { once: true })
   let stage: SceneStage | null = null
   try {
-    const designed = stageScenes(assets.timed, assets.images)
-    if (designed.size)
-      stage = await openStage(browser, designed, {
-        width: job.width,
-        height: job.height,
-        fps: job.fps,
-        look: sceneLook(spec.look, assets.logo)
-      })
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } })
     // Our own page and nothing else: every request to the network is refused.
     await context.route('**/*', (route) =>
@@ -755,6 +809,38 @@ export async function renderVideo(
         : route.abort('blockedbyclient')
     )
     const page = await context.newPage()
+    await page.goto(PAGE_URL)
+    // 4K and 60 frames a second only where this browser can encode them (decisions §117.3):
+    // otherwise the video is made at 1080p, then at 30 frames a second, and says so.
+    const able = (j: PageJob): Promise<boolean> =>
+      page.evaluate(canEncode, {
+        codec: j.codec ?? h264Codec(j.width, j.height, j.fps),
+        width: j.width,
+        height: j.height,
+        bitrate: j.bitrate,
+        fps: j.fps
+      })
+    if (sizeOf(spec.look) === '4k' && !(await able(job))) {
+      spec = { ...spec, look: { ...spec.look, size: 'hd' } }
+      job = pageJob(spec, assets)
+      fell = 'This laptop’s browser can’t encode 4K video, so it was made at 1080p.'
+    }
+    if (fpsOf(spec.look) === 60 && !(await able(job))) {
+      spec = { ...spec, look: { ...spec.look, fps: 30 } }
+      job = pageJob(spec, assets)
+      fell = `${fell ? `${fell} ` : ''}It can’t encode 60 frames a second at this size, so it was made at 30.`
+    }
+    const designed = stageScenes(assets.timed, assets.images)
+    if (designed.size) {
+      const density = densityOf(spec)
+      stage = await openStage(browser, designed, {
+        width: job.width / density,
+        height: job.height / density,
+        density,
+        fps: job.fps,
+        look: sceneLook(spec.look, assets.logo)
+      })
+    }
     await page.exposeFunction('__titanOut', (batch: PageOut) => {
       const target = batch.kind === 'audio' ? audio : video
       for (const sample of batch.samples)
@@ -770,7 +856,6 @@ export async function renderVideo(
         throw error
       }
     })
-    await page.goto(PAGE_URL)
     // The painter goes in as text, the same way `renderInPage` does.
     await page.evaluate(`window.__titanPainter = ${videoPainter.toString()}`)
     const result = await page.evaluate(renderInPage, job)
@@ -799,7 +884,9 @@ export async function renderVideo(
       seconds: job.seconds,
       width: job.width,
       height: job.height,
-      sound: audio.length > 0
+      fps: job.fps,
+      sound: audio.length > 0,
+      fell
     }
   } catch (error) {
     if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
@@ -807,5 +894,263 @@ export async function renderVideo(
   } finally {
     deps.signal?.removeEventListener('abort', stop)
     await browser.close().catch(() => undefined)
+  }
+}
+
+// ---------------------------------------------------------------- a GIF
+
+export interface RenderedGif {
+  gif: Buffer
+  width: number
+  height: number
+  seconds: number
+  frames: number
+  /** The video is longer than a GIF may be: only its start is in it. */
+  cut: boolean
+}
+
+/** Runs in the painter's page: draws the video small, frame by frame, into our GIF writer. Self-contained. */
+async function gifInPage(plan: {
+  width: number
+  height: number
+  fps: number
+  seconds: number
+  scenes: { start: number; seconds: number }[]
+}): Promise<{ frames: number; error: string | null }> {
+  const w = window as unknown as {
+    __titanCanvas: HTMLCanvasElement
+    __titanPaint(index: number, t: number): Promise<void>
+    __titanGif(width: number, height: number, fps: number): GifEncoder
+    __titanBytes(data: string): Promise<void>
+  }
+  try {
+    const small = document.createElement('canvas')
+    small.width = plan.width
+    small.height = plan.height
+    const ctx = small.getContext('2d', { willReadFrequently: true })!
+    ctx.imageSmoothingQuality = 'high'
+    const encoder = w.__titanGif(plan.width, plan.height, plan.fps)
+    const total = Math.max(1, Math.round(plan.seconds * plan.fps))
+    const frame = async (f: number): Promise<Uint8ClampedArray> => {
+      const now = f / plan.fps
+      let index = 0
+      while (
+        index < plan.scenes.length - 1 &&
+        now >= plan.scenes[index].start + plan.scenes[index].seconds - 1e-6
+      )
+        index++
+      await w.__titanPaint(index, now - plan.scenes[index].start)
+      ctx.drawImage(w.__titanCanvas, 0, 0, plan.width, plan.height)
+      return ctx.getImageData(0, 0, plan.width, plan.height).data
+    }
+    // The palette is found from a frame in every five, and the middle of each scene.
+    for (let f = 0; f < total; f += 5) encoder.sample(await frame(f))
+    for (const scene of plan.scenes) {
+      const mid = Math.round((scene.start + scene.seconds / 2) * plan.fps)
+      if (mid < total) encoder.sample(await frame(mid))
+    }
+    const send = async (): Promise<void> => {
+      for (const part of encoder.take()) {
+        let binary = ''
+        for (let i = 0; i < part.length; i += 0x8000)
+          binary += String.fromCharCode(...part.subarray(i, i + 0x8000))
+        await w.__titanBytes(btoa(binary))
+      }
+    }
+    for (let f = 0; f < total; f++) {
+      encoder.add(await frame(f))
+      if (f % 10 === 9) await send()
+    }
+    encoder.finish()
+    await send()
+    return { frames: encoder.frames(), error: null }
+  } catch (error) {
+    return { frames: 0, error: String((error as Error)?.message ?? error).slice(0, 300) }
+  }
+}
+
+/**
+ * The video as a GIF (decisions §117.3): no sound, 15 frames a second, 720
+ * pixels wide at most, its first 30 seconds. Drawn by the same painter.
+ */
+export async function renderGif(
+  asked: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<RenderedGif> {
+  // A GIF is small: it is drawn from the 1080p picture whatever the video's own size.
+  const spec: VideoSpec = { ...asked, look: { ...asked.look, size: 'hd', fps: 30 } }
+  const painter = await openPainter(spec, assets, deps)
+  const stop = (): void => void painter.close()
+  deps.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const { job, page } = painter
+    const k = Math.min(1, GIF_LIMITS.width / job.width)
+    // Even numbers, so nothing is half a pixel.
+    const width = Math.max(2, Math.round((job.width * k) / 2) * 2)
+    const height = Math.max(2, Math.round((job.height * k) / 2) * 2)
+    const seconds = Math.min(job.seconds, GIF_LIMITS.seconds)
+    const parts: Buffer[] = []
+    await page.exposeFunction('__titanBytes', (data: string) => {
+      parts.push(Buffer.from(data, 'base64'))
+    })
+    await page.evaluate(`window.__titanGif = ${gifEncoder.toString()}`)
+    const result = await page.evaluate(gifInPage, {
+      width,
+      height,
+      fps: GIF_LIMITS.fps,
+      seconds,
+      scenes: job.scenes.map((s) => ({ start: s.start, seconds: s.seconds }))
+    })
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    const failure = painter.failure()
+    if (failure) throw new MarketingError(`The GIF couldn’t be made. ${failure}`)
+    if (result.error) throw new MarketingError(`The GIF couldn’t be made: ${result.error}`)
+    return {
+      gif: Buffer.concat(parts),
+      width,
+      height,
+      seconds,
+      frames: result.frames,
+      cut: job.seconds > GIF_LIMITS.seconds + 0.05
+    }
+  } catch (error) {
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    throw error
+  } finally {
+    deps.signal?.removeEventListener('abort', stop)
+    await painter.close()
+  }
+}
+
+// ---------------------------------------------------------------- a transparent sequence
+
+/** The most a sequence holds: half a minute of designed scenes at 30 frames a second. */
+export const OVERLAY_LIMITS = { seconds: 30, fps: 30, bytes: 400_000_000 }
+
+export interface RenderedOverlay {
+  zip: Buffer
+  width: number
+  height: number
+  fps: number
+  frames: number
+  /** The designed scenes in it, by their number in the video (from 1), and how many were left out for length. */
+  scenes: number[]
+  dropped: number
+  /** How many scenes of the video are not designed scenes, and so are not in it. */
+  others: number
+}
+
+/**
+ * A video's designed scenes with no ground (decisions §117.3): numbered PNG
+ * files that keep what is see-through, in one ZIP, for laying over footage in
+ * another editor. Layout scenes, clips, captions and the progress line are
+ * drawn on our canvas, not by a page, and are left out.
+ */
+export async function renderOverlay(
+  spec: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<RenderedOverlay> {
+  const designed = stageScenes(assets.timed, assets.images)
+  if (!designed.size)
+    throw new MarketingError(
+      'This video has no designed scene, so there is nothing to make see-through. Only designed scenes ("kind":"page" or a ready part) can be saved without their ground.'
+    )
+  const size = VIDEO_FORMATS[spec.format]
+  const fps = OVERLAY_LIMITS.fps
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  const stop = (): void => void browser.close().catch(() => undefined)
+  deps.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const stage = await openStage(browser, designed, {
+      width: size.width,
+      height: size.height,
+      fps,
+      look: sceneLook(spec.look, assets.logo),
+      clear: true
+    })
+    const files: Zippable = {}
+    const kept: number[] = []
+    const notes: string[] = []
+    let frames = 0
+    let bytes = 0
+    let left = Math.round(OVERLAY_LIMITS.seconds * fps)
+    let dropped = 0
+    for (const [index, scene] of designed) {
+      const count = Math.round(scene.seconds * fps)
+      if (count > left) {
+        dropped++
+        continue
+      }
+      left -= count
+      const name = `scene-${String(index + 1).padStart(2, '0')}`
+      for (let f = 0; f < count; f++) {
+        if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+        const png = Buffer.from(await stage.shot(index, f / fps, 1, true), 'base64')
+        // A PNG is packed already: stored as it is.
+        files[`${name}/${name}-${String(f + 1).padStart(4, '0')}.png`] = [png, { level: 0 }]
+        frames++
+        bytes += png.length
+        if (bytes > OVERLAY_LIMITS.bytes)
+          throw new MarketingError(
+            `The pictures with no ground come to more than ${OVERLAY_LIMITS.bytes / 1_000_000} MB. Scenes that fill the frame make large pictures: save fewer or shorter designed scenes this way.`
+          )
+      }
+      const problem = stage.problems(index)[0]
+      if (problem) throw new MarketingError(`Scene ${index + 1} couldn’t be drawn. ${problem}`)
+      kept.push(index + 1)
+      const at = assets.timed[index]?.start ?? 0
+      notes.push(
+        `${name}: ${count} pictures, ${scene.seconds.toFixed(2)} s; in the video it starts at ${at.toFixed(2)} s.`
+      )
+    }
+    if (!frames)
+      throw new MarketingError(
+        `Each designed scene is longer than the ${OVERLAY_LIMITS.seconds} seconds a sequence holds.`
+      )
+    files['read-me.txt'] = Buffer.from(
+      [
+        `${spec.title}: its designed scenes with no ground.`,
+        `PNG pictures with transparency, ${size.width} x ${size.height}, ${fps} pictures a second.`,
+        'Each folder is one scene; its pictures are numbered in order. Lay a folder over your footage as an image sequence at that rate.',
+        'Not in here: scenes that are not designed scenes, clips, captions, the progress line and the sound.',
+        '',
+        ...notes,
+        ''
+      ].join('\r\n'),
+      'utf8'
+    )
+    return {
+      zip: Buffer.from(zipSync(files)),
+      width: size.width,
+      height: size.height,
+      fps,
+      frames,
+      scenes: kept,
+      dropped,
+      others: assets.timed.length - designed.size
+    }
+  } catch (error) {
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    throw error
+  } finally {
+    deps.signal?.removeEventListener('abort', stop)
+    await browser.close().catch(() => undefined)
+  }
+}
+
+/** Runs in a page of our own: whether this browser's VP9 encoder keeps transparency. Self-contained. */
+export async function vp9KeepsAlpha(): Promise<boolean> {
+  try {
+    const answer = await VideoEncoder.isConfigSupported({
+      codec: 'vp09.00.10.08',
+      width: 1280,
+      height: 720,
+      alpha: 'keep'
+    })
+    return answer.supported === true
+  } catch {
+    return false
   }
 }

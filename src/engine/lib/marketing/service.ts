@@ -67,7 +67,11 @@ import {
   checkVideo,
   mixVoice,
   soundCues,
+  renderGif,
+  renderOverlay,
   renderVideo,
+  type RenderedGif,
+  type RenderedOverlay,
   type VideoAssets,
   sceneLook,
   timeline,
@@ -89,7 +93,7 @@ import {
   type SceneFrame,
   type VideoFix
 } from './scene-fix'
-import { FPS, type Scene, type VideoFormat } from '../../../shared/video'
+import { FPS, captionFiles, type Scene, type VideoFormat } from '../../../shared/video'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -109,6 +113,8 @@ const IMAGE_TYPES: Record<string, string> = {
 export const VOICE_SAMPLE = 'This is how your video will sound. Short, clear, and ready to post.'
 
 export interface MadeVideo extends RenderedVideo {
+  /** What is said as caption files, the same groups as on screen; null when nothing is said or captions are off. */
+  captions: { vtt: string; srt: string; lines: number } | null
   /** How many scenes were read aloud. */
   voiced: number
   /** Who read them, as the user reads it; empty for a silent video. */
@@ -150,6 +156,18 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /** The video as a small silent GIF (decisions §117.3). Free: drawn on this laptop, no natural voice paid for. */
+  gif(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<RenderedGif>
+  /** Its designed scenes with no ground, as PNG pictures in a ZIP (decisions §117.3). Free, as above. */
+  overlay(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<RenderedOverlay>
   /**
    * Look at a whole video before it is made (decisions §112.6): its beats, its
    * cuts, its phone size and what to fix. Free: nothing is encoded, no model
@@ -590,11 +608,23 @@ export function createMarketing(deps: {
       const readers = [...new Set(readBy.filter((_, i) => voices[i]))]
       return {
         ...video,
+        captions: voiced ? captionFiles(spec, assets.timed) : null,
         voiced,
         voice: readers.map(voiceLabel).join(' and '),
         voiceNote:
           voiced && reader !== LAPTOP_VOICE && readers.includes(LAPTOP_VOICE) ? voiceNote : ''
       }
+    },
+
+    async gif(spec, load, options = {}) {
+      // The picture only: lines are timed as the video's are, with voices already read or the laptop's.
+      const { assets } = await prepare(spec, load, { ...options, free: true })
+      return renderGif(spec, assets, { signal: options.signal, launch: deps.launch })
+    },
+
+    async overlay(spec, load, options = {}) {
+      const { assets } = await prepare(spec, load, { ...options, free: true })
+      return renderOverlay(spec, assets, { signal: options.signal, launch: deps.launch })
     },
 
     async review(spec, load, options = {}) {

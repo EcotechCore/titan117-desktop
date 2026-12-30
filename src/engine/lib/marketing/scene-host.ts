@@ -192,6 +192,11 @@ export interface SceneInfo {
    * a second when the video has none (decisions §114).
    */
   beats: number[]
+  /**
+   * Drawn with no ground, for laying over footage (decisions §117.3): the page's
+   * own ground and a part's are left out; mark a ground of your own `data-ground`.
+   */
+  clear?: boolean
 }
 
 /**
@@ -252,6 +257,11 @@ export function sceneDocument(html: string, info: SceneInfo): string {
     'h1,h2,h3{font-family:var(--font-heading,var(--font));color:var(--heading-colour,#fff)}',
     '</style></head><body>',
     body,
+    // Last, so it wins: with no ground, only what the scene shows is drawn.
+    info.clear
+      ? // A part's soft glow behind everything is its ground too.
+        '<style>html,body,.stage,.view,[data-ground]{background:transparent!important}.stage::before{display:none!important}</style>'
+      : '',
     '</body></html>'
   ].join('')
 }
@@ -644,8 +654,11 @@ export interface StageScene {
 }
 
 export interface SceneStage {
-  /** A scene's picture at `t` seconds into it, as a base64 JPEG; `scale` 0.5 gives half the size. */
-  shot(index: number, t: number, scale?: number): Promise<string>
+  /**
+   * A scene's picture at `t` seconds into it, as a base64 JPEG; `scale` 0.5 gives half the size.
+   * With `png` it is a PNG, which keeps what is see-through on a stage opened `clear`.
+   */
+  shot(index: number, t: number, scale?: number, png?: boolean): Promise<string>
   /** Change a scene's hand edits without opening its page again. */
   setEdits(index: number, edits: SceneEdit[]): void
   /** Move a scene to `t` and read the text it shows there. */
@@ -691,12 +704,15 @@ interface OpenScene {
 export async function openStage(
   browser: Browser,
   scenes: Map<number, StageScene>,
-  frame: Omit<SceneInfo, 'seconds' | 'images' | 'beats'>,
+  /** `width` and `height` are the page's own size; `density` 2 draws it twice as large (4K). */
+  given: Omit<SceneInfo, 'seconds' | 'images' | 'beats'> & { density?: number },
   options: { keep?: boolean } = {}
 ): Promise<SceneStage> {
+  const { density: asked, ...frame } = given
+  const density = asked === 2 ? 2 : 1
   const context: BrowserContext = await browser.newContext({
     viewport: { width: frame.width, height: frame.height },
-    deviceScaleFactor: 1,
+    deviceScaleFactor: density,
     serviceWorkers: 'block',
     acceptDownloads: false
   })
@@ -793,6 +809,11 @@ export async function openStage(
     )
     await within(page.evaluate(sceneReady), STEP_MS, `${name}’s page never got ready.`)
     const cdp = await context.newCDPSession(page)
+    // With no ground, the browser's own white behind the page is taken away too.
+    if (frame.clear)
+      await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
+        color: { r: 0, g: 0, b: 0, a: 0 }
+      })
     const entry: OpenScene = { page, cdp, at: null, edited: false }
     open.set(index, entry)
     return entry
@@ -827,13 +848,14 @@ export async function openStage(
       const scene = scenes.get(index)
       if (scene) scene.edits = edits
     },
-    async shot(index, t, scale = 1) {
+    async shot(index, t, scale = 1, png = false) {
       const scene = await move(index, t)
       const { data } = await within(
         scene.cdp.send('Page.captureScreenshot', {
-          format: 'jpeg',
-          quality: scale === 1 ? 92 : 80,
-          optimizeForSpeed: true,
+          // A PNG is kept, so it is packed well; a JPEG is looked at once, so it is made fast.
+          ...(png
+            ? { format: 'png' as const }
+            : { format: 'jpeg' as const, quality: scale === 1 ? 92 : 80, optimizeForSpeed: true }),
           ...(scale === 1
             ? {}
             : { clip: { x: 0, y: 0, width: frame.width, height: frame.height, scale } })

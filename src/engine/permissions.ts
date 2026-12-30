@@ -1300,6 +1300,14 @@ export function createPermissionLayer(deps: {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
           },
+          videoGif(spec, load) {
+            marketWrite()
+            return market().gif(spec, load, { signal: ctx.signal })
+          },
+          videoOverlay(spec, load) {
+            marketWrite()
+            return market().overlay(spec, load, { signal: ctx.signal })
+          },
           reviewVideo(spec, load) {
             return market().review(spec, load, { signal: ctx.signal })
           },

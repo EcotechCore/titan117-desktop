@@ -15,6 +15,7 @@ import { createHash } from 'crypto'
 import { recognizeWords } from '../lib/ocr'
 import { areasFromWords, describeAreas, pictureSize } from '../lib/marketing/picture-areas'
 import {
+  MarketingError,
   describeBrand,
   hasBrand,
   MAX_SHOT_PAGES,
@@ -67,6 +68,7 @@ import {
   type PartGroup
 } from '../lib/marketing/video-parts'
 import {
+  GIF_LIMITS,
   CAPTION_STYLES,
   CAPTION_STYLE_LIST,
   LOOK_STYLES,
@@ -597,6 +599,8 @@ function withLook<
     type?: unknown
     text_colour?: unknown
     sound_effects?: unknown
+    fps?: unknown
+    size?: unknown
   }
 >(
   input: T
@@ -611,6 +615,8 @@ function withLook<
   | 'type'
   | 'text_colour'
   | 'sound_effects'
+  | 'fps'
+  | 'size'
 > & {
   look?: object
 } {
@@ -624,6 +630,8 @@ function withLook<
     type,
     text_colour: ink,
     sound_effects: effects,
+    fps,
+    size,
     ...rest
   } = input
   const chosen: Record<string, unknown> =
@@ -642,6 +650,9 @@ function withLook<
   if (TEXT_COLOUR_IDS.includes(ink as TextColour)) chosen.ink = ink
   // The longest the video may be, when the user said: scenes are then cut closer to fit.
   if (Number(seconds) >= 5) chosen.fit = Number(seconds)
+  // 60 frames a second and 4K only when asked for (decisions §117.3).
+  if (Number(fps) === 60) chosen.fps = 60
+  if (String(size ?? '').toLowerCase() === '4k') chosen.size = '4k'
   if (chosen.music === undefined)
     chosen.music = typeof music === 'string' && music.trim() ? music.trim() : 'auto'
   return Object.keys(chosen).length ? { ...rest, look: chosen } : rest
@@ -670,6 +681,14 @@ interface VideoInput {
   sound_effects?: boolean
   /** The music under it: a bed, a sound file, "none"; the look's bed when not given. */
   music?: string
+  /** 60 for 60 frames a second; 30 when not given. */
+  fps?: number
+  /** "4k" for twice the size; "hd" when not given. */
+  size?: string
+  /** Other files to make beside the MP4: "gif", "overlay". */
+  also?: unknown[]
+  /** Caption files (.vtt and .srt) beside the MP4; on unless false. */
+  caption_files?: boolean
 }
 
 /** The music as an agent reads it. */
@@ -1004,6 +1023,14 @@ function mergeFindings(reviews: { format: string; findings: ReviewFinding[] }[])
   return all.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank))
 }
 
+/** The other files asked for beside the MP4. */
+export function alsoOf(input: unknown): { gif: boolean; overlay: boolean } {
+  const asked = (Array.isArray(input) ? input : typeof input === 'string' ? [input] : []).map((v) =>
+    String(v).toLowerCase().trim()
+  )
+  return { gif: asked.includes('gif'), overlay: asked.includes('overlay') }
+}
+
 export const promoVideo = defineTool<VideoInput>({
   name: 'promo_video',
   description: [
@@ -1014,6 +1041,7 @@ export const promoVideo = defineTool<VideoInput>({
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
+    'Beside each MP4 it writes the captions as two files (.vtt and .srt) when something is said. Only when the user asks: "fps": 60, "size": "4k" (made at 1080p where this laptop can’t encode 4K), and "also": ["gif"] for a small silent GIF or ["overlay"] for the designed scenes with no ground, as PNG pictures in a ZIP to lay over footage in another editor.',
     'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy: change exactly that and call it again. It sends a video back twice at most, then makes it.',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
   ].join(' '),
@@ -1049,6 +1077,17 @@ export const promoVideo = defineTool<VideoInput>({
       voice: {
         type: 'string',
         description: 'Who reads it (default: the brand kit’s, else the look’s)'
+      },
+      fps: { type: 'number', description: 'Frames a second: 30 (default) or 60' },
+      size: { type: 'string', description: '"hd" (1080p, default) or "4k"' },
+      also: {
+        type: 'array',
+        description:
+          'More files beside the MP4: "gif" (silent, 15 frames a second, 720 px wide, 30 s at most), "overlay" (designed scenes with no ground, PNG pictures in a ZIP)'
+      },
+      caption_files: {
+        type: 'boolean',
+        description: 'Write the captions as .vtt and .srt beside the MP4 (default true)'
       }
     },
     required: ['title', 'scenes']
@@ -1171,13 +1210,42 @@ export const promoVideo = defineTool<VideoInput>({
       return { output: decision.output.slice(0, 8000), summary: decision.summary }
     }
     const made: string[] = []
+    const also = alsoOf(input.also)
+    const mb = (bytes: number): string => (bytes / 1_000_000).toFixed(1)
     for (const spec of specs) {
       const video = await ctx.marketing.video(spec, load)
-      const path = `${folder}/${slug(spec.title, 'promo')}-${spec.format}.mp4`
+      const base = `${folder}/${slug(spec.title, 'promo')}-${spec.format}`
+      const path = `${base}.mp4`
       await ctx.files.writeBytes(path, video.mp4)
       made.push(
-        `${path} (${video.width}×${video.height}, ${Math.round(video.seconds)} s, ${(video.mp4.length / 1_000_000).toFixed(1)} MB${video.sound ? `, voiceover on ${video.voiced} scene(s) by ${video.voice}${video.voiceNote ? `. ${video.voiceNote}` : ''}` : ', no sound'})`
+        `${path} (${video.width}×${video.height}${video.fps === 60 ? ', 60 frames a second' : ''}, ${Math.round(video.seconds)} s, ${mb(video.mp4.length)} MB${video.sound ? `, voiceover on ${video.voiced} scene(s) by ${video.voice}${video.voiceNote ? `. ${video.voiceNote}` : ''}` : ', no sound'})${video.fell ? `. ${video.fell}` : ''}`
       )
+      // The captions as files too, for the platforms that take them (decisions §117.3).
+      if (video.captions && input.caption_files !== false) {
+        await ctx.files.writeBytes(`${base}.vtt`, Buffer.from(video.captions.vtt, 'utf8'))
+        await ctx.files.writeBytes(`${base}.srt`, Buffer.from(video.captions.srt, 'utf8'))
+        made.push(`${base}.vtt and ${base}.srt (the captions, ${video.captions.lines} lines)`)
+      }
+      if (also.gif) {
+        const gif = await ctx.marketing.videoGif(spec, load)
+        await ctx.files.writeBytes(`${base}.gif`, gif.gif)
+        made.push(
+          `${base}.gif (${gif.width}×${gif.height}, ${Math.round(gif.seconds)} s, ${mb(gif.gif.length)} MB, no sound${gif.cut ? `; a GIF holds ${GIF_LIMITS.seconds} seconds, so only the start is in it` : ''})`
+        )
+      }
+      if (also.overlay) {
+        // A video with no designed scene has nothing to make see-through: said, not thrown.
+        try {
+          const overlay = await ctx.marketing.videoOverlay(spec, load)
+          await ctx.files.writeBytes(`${base}-overlay.zip`, overlay.zip)
+          made.push(
+            `${base}-overlay.zip (${overlay.frames} PNG pictures with no ground, ${overlay.width}×${overlay.height}, ${overlay.fps} a second, ${mb(overlay.zip.length)} MB; designed scene(s) ${overlay.scenes.join(', ')}${overlay.others ? `; the other ${overlay.others} scene(s), the captions and the sound are not in it` : '; the captions and the sound are not in it'}${overlay.dropped ? `; ${overlay.dropped} scene(s) left out, a sequence holds 30 seconds` : ''})`
+          )
+        } catch (error) {
+          if (!(error instanceof MarketingError)) throw error
+          made.push(`No overlay for ${spec.format}: ${error.message}`)
+        }
+      }
     }
     // Its scenes are kept too, so the user can change it in the timeline editor.
     const saved = ctx.marketing.saveVideo({ ...withLook(asked), formats, folder })

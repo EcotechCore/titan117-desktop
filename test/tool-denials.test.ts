@@ -2,7 +2,8 @@
 // permission, it refuses. The coverage test fails for any built-in tool that
 // has no entry here, so a new tool can't ship without one.
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { MarketingError } from '../src/engine/lib/marketing/brand'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
 
@@ -1152,6 +1153,9 @@ const DENIALS: Record<string, () => Promise<void>> = {
         seconds: 3,
         width: 1920,
         height: 1080,
+        fps: 30,
+        fell: '',
+        captions: null,
         sound: false,
         voiced: 0,
         voice: '',
@@ -1212,6 +1216,90 @@ const DENIALS: Record<string, () => Promise<void>> = {
       'approve'
     )
     expect(other.output).toContain('time 1 of 2')
+
+    // What a video is saved as (decisions §117.3): the caption files beside the MP4 unless
+    // told not to, and a GIF or the pictures with no ground only when asked for.
+    const d = bench()
+    d.marketing.review = async () => ({ ok: true, seconds: 3, scenes: 1, sheets: [], findings: [] })
+    let specSeen: { fps?: number; size?: string } = {}
+    d.marketing.video = async (spec) => {
+      specSeen = spec.look
+      return {
+        mp4: Buffer.from('not a real video'),
+        seconds: 3,
+        width: 1920,
+        height: 1080,
+        fps: spec.look.fps ?? 30,
+        fell:
+          spec.look.size === '4k'
+            ? 'This laptop’s browser can’t encode 4K video, so it was made at 1080p.'
+            : '',
+        captions: { vtt: 'WEBVTT\n\n1\n', srt: '1\n', lines: 1 },
+        sound: true,
+        voiced: 1,
+        voice: 'this laptop’s voice',
+        voiceNote: ''
+      }
+    }
+    let gifs = 0
+    d.marketing.gif = async () => {
+      gifs++
+      return {
+        gif: Buffer.from('GIF89a'),
+        width: 720,
+        height: 406,
+        seconds: 3,
+        frames: 45,
+        cut: false
+      }
+    }
+    d.marketing.overlay = async () => {
+      throw new MarketingError(
+        'This video has no designed scene, so there is nothing to make see-through.'
+      )
+    }
+    const out = (name: string): string => join(d.allowed, 'videos', name)
+    const plain = await d.run(
+      {
+        name: 'promo_video',
+        input: { title: 'Bakery', scenes: [{ kind: 'title', heading: 'Bread' }] }
+      },
+      'approve'
+    )
+    expect(plain.output).toContain('Made the video:')
+    expect(plain.output).toContain(
+      'bakery-landscape.vtt and videos/bakery-landscape.srt (the captions, 1 lines)'
+    )
+    expect(readFileSync(out('bakery-landscape.vtt'), 'utf8')).toBe('WEBVTT\n\n1\n')
+    expect(existsSync(out('bakery-landscape.srt'))).toBe(true)
+    // Nothing else was asked for, so nothing else is made; the usual size and rate.
+    expect(gifs).toBe(0)
+    expect(existsSync(out('bakery-landscape.gif'))).toBe(false)
+    expect(specSeen.fps).toBeUndefined()
+    expect(specSeen.size).toBeUndefined()
+    const more = await d.run(
+      {
+        name: 'promo_video',
+        input: {
+          title: 'Bakery two',
+          scenes: [{ kind: 'title', heading: 'Bread' }],
+          fps: 60,
+          size: '4k',
+          also: ['gif', 'overlay'],
+          caption_files: false
+        }
+      },
+      'approve'
+    )
+    expect(specSeen).toMatchObject({ fps: 60, size: '4k' })
+    expect(more.output).toContain('60 frames a second')
+    expect(more.output).toContain('so it was made at 1080p')
+    expect(more.output).toContain('bakery-two-landscape.gif (720×406, 3 s')
+    expect(readFileSync(out('bakery-two-landscape.gif')).toString('latin1')).toBe('GIF89a')
+    // A video with nothing to make see-through says so and is still made.
+    expect(more.output).toContain('No overlay for landscape: This video has no designed scene')
+    expect(existsSync(out('bakery-two-landscape-overlay.zip'))).toBe(false)
+    expect(existsSync(out('bakery-two-landscape.vtt'))).toBe(false)
   },
 
   async video_script() {

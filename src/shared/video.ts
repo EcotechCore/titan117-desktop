@@ -15,6 +15,21 @@ export type VideoFormat = keyof typeof VIDEO_FORMATS
 import { beatTimes, cutOnBeat, type Beat } from './music'
 
 export const FPS = 30
+/** A video can also be drawn at 60 frames a second, and at twice the size (decisions §117.3). */
+export const FPS_CHOICES = [30, 60] as const
+export const VIDEO_SIZES = {
+  hd: { label: 'HD (1080p)', times: 1 },
+  '4k': { label: '4K (2160p)', times: 2 }
+} as const
+export type VideoSize = keyof typeof VIDEO_SIZES
+/** The frames a second of a look: 60 only when it says so. */
+export const fpsOf = (look: { fps?: unknown } | null | undefined): 30 | 60 =>
+  Number(look?.fps) === 60 ? 60 : 30
+/** The size of a look: 4K only when it says so. */
+export const sizeOf = (look: { size?: unknown } | null | undefined): VideoSize =>
+  String(look?.size ?? '').toLowerCase() === '4k' ? '4k' : 'hd'
+/** A GIF of a video: small, short and silent. */
+export const GIF_LIMITS = { fps: 15, width: 720, seconds: 30 }
 export const AUDIO_RATE = 48_000
 export const MAX_SCENES = 24
 export const MAX_SECONDS = 180
@@ -593,6 +608,10 @@ export interface VideoLook {
   type?: string
   /** The colour of its words: one of `TEXT_COLOURS` ('white' when not given). */
   ink?: string
+  /** Frames a second: 60 when chosen, else 30 (decisions §117.3). */
+  fps?: 30 | 60
+  /** '4k' draws every shape at twice the size; 'hd' when not given. */
+  size?: VideoSize
 }
 
 /** A natural voice a video can be read in (decisions §112.3). */
@@ -961,6 +980,47 @@ export function captionsFor(
   })
 }
 
+/** A caption file's clock: `00:00:01.250` for WebVTT, `00:00:01,250` for SRT. */
+function captionClock(seconds: number, comma: boolean): string {
+  const ms = Math.max(0, Math.round(seconds * 1000))
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}${comma ? ',' : '.'}${pad(ms % 1000, 3)}`
+}
+
+/**
+ * What is said in a video as caption files (decisions §117.3): the same groups
+ * of words the video shows, timed the same way. Null when nothing is said or
+ * the video has no captions.
+ */
+export function captionFiles(
+  spec: Pick<VideoSpec, 'captions' | 'voiceover'>,
+  timed: TimedScene[]
+): { vtt: string; srt: string; lines: number } | null {
+  if (!spec.captions || !spec.voiceover) return null
+  const groups = timed.flatMap(({ scene, voice }) =>
+    voice && scene.say ? captionGroups(scene.say, voice.at, voice.seconds, voice.words) : []
+  )
+  const cues = groups
+    .map((g) => ({ text: g.text.replace(/\s+/g, ' ').trim(), from: g.from, to: g.to }))
+    .filter((c) => c.text && c.to > c.from)
+  if (!cues.length) return null
+  // A caption file's text is plain: what would read as a tag or a timing line is taken out.
+  const plain = (text: string): string => text.replace(/-->/g, '→').replace(/[<>]/g, '')
+  const vtt = `WEBVTT\n\n${cues
+    .map(
+      (c, i) =>
+        `${i + 1}\n${captionClock(c.from, false)} --> ${captionClock(c.to, false)}\n${plain(c.text)}`
+    )
+    .join('\n\n')}\n`
+  const srt = `${cues
+    .map(
+      (c, i) =>
+        `${i + 1}\n${captionClock(c.from, true)} --> ${captionClock(c.to, true)}\n${plain(c.text)}`
+    )
+    .join('\n\n')}\n`
+  return { vtt, srt, lines: cues.length }
+}
+
 function rgb(hex: string): { r: number; g: number; b: number } {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim())
   return m
@@ -1033,6 +1093,8 @@ export interface PageJob {
   fps: number
   seconds: number
   bitrate: number
+  /** The H.264 codec string for this size and rate; level 4.0 when not given. */
+  codec?: string
   scenes: PageScene[]
   images: string[]
   /** Video clips as data URLs. */
@@ -1072,19 +1134,25 @@ export function buildJob(
   spec: VideoSpec,
   timed: TimedScene[],
   media: JobMedia,
-  /** The editor's preview draws smaller: 0.5 gives half the width and height. */
-  scale = 1
+  /**
+   * The editor's preview draws smaller: 0.5 gives half the width and height.
+   * Given, it is the size drawn; left out, the video's own size decides (twice for 4K).
+   */
+  scale?: number
 ): PageJob {
   const size = VIDEO_FORMATS[spec.format]
+  const fps = fpsOf(spec.look)
+  const times = scale ?? VIDEO_SIZES[sizeOf(spec.look)].times
   const last = timed[timed.length - 1]
   const order = [...media.images.keys()]
   const clipOrder = [...(media.clips?.keys() ?? [])]
   return {
-    width: Math.round(size.width * scale),
-    height: Math.round(size.height * scale),
-    fps: FPS,
+    width: Math.round(size.width * times),
+    height: Math.round(size.height * times),
+    fps,
     seconds: last ? last.start + last.seconds : 0,
-    bitrate: 6_000_000,
+    // More pictures a second and more of each: about half as much again for 60, four times for 4K.
+    bitrate: Math.round(6_000_000 * (fps === 60 ? 1.5 : 1) * (times >= 2 ? 4 : 1)),
     scenes: timed.map(({ scene, start, seconds, voice }): PageScene => ({
       kind: scene.kind,
       start,
