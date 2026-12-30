@@ -696,9 +696,11 @@ export async function capturePart(
 
 /** One thing done on a page while it is walked through. */
 export interface WalkStep {
-  does: 'click' | 'hover' | 'scroll'
-  /** Words the thing shows. */
+  does: 'click' | 'hover' | 'scroll' | 'type'
+  /** Words the thing shows; for typing, the field's label or the words shown in it while empty. */
   words: string
+  /** What is typed into the field (decisions §116). */
+  text?: string
 }
 export interface PageWalk {
   url: string
@@ -709,7 +711,7 @@ export interface PageWalk {
   shots: Buffer[]
   /** What was clicked or hovered, each with where it is in its picture (percent: left top width height). */
   steps: {
-    does: 'click' | 'hover'
+    does: 'click' | 'hover' | 'type'
     words: string
     found: string
     area: [number, number, number, number]
@@ -722,7 +724,17 @@ export const MAX_WALK_STEPS = 5
  * to choose from. A button that would send a form with a password in it is
  * never marked.
  */
-export function findTarget({ words, any, mark }: { words: string; any: boolean; mark: string }): {
+export function findTarget({
+  words,
+  any,
+  mark,
+  field
+}: {
+  words: string
+  any: boolean
+  mark: string
+  field?: boolean
+}): {
   found: string | null
   refused: boolean
   choices: string[]
@@ -740,6 +752,42 @@ export function findTarget({ words, any, mark }: { words: string; any: boolean; 
     clean(el.getAttribute('aria-label')) ||
     clean((el as HTMLElement).innerText) ||
     clean((el as HTMLInputElement).value)
+  if (field) {
+    // A field to type into, named by its label, by the words it shows while empty, or by its name.
+    const fields = [
+      ...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+        'input:not([type]),input[type="text"],input[type="search"],input[type="email"],input[type="url"],input[type="tel"],input[type="number"],input[type="password"],textarea,[contenteditable="true"],[role="textbox"],[role="searchbox"],[role="combobox"]'
+      )
+    ].filter(shown)
+    const nameOf = (el: Element): string =>
+      [
+        el.getAttribute('aria-label'),
+        (el as HTMLInputElement).labels?.[0]?.innerText,
+        el.getAttribute('placeholder'),
+        el.getAttribute('name'),
+        el.id
+      ]
+        .map(clean)
+        .filter(Boolean)
+        .join(' · ')
+    const wanted = clean(words).toLowerCase()
+    const names = fields.map((el) => ({ el, said: nameOf(el) }))
+    const hit =
+      names.find(({ said }) => said.toLowerCase().includes(wanted)) ??
+      (fields.length === 1 ? names[0] : undefined)
+    const list = [...new Set(names.map((n) => n.said.split(' · ')[0]).filter(Boolean))].slice(0, 24)
+    if (!hit) return { found: null, refused: false, choices: list }
+    // Never a password, a card or a one-time code, and never a field of a form that signs in.
+    const secret = (el: Element): boolean =>
+      (el as HTMLInputElement).type === 'password' ||
+      /password|cc-|one-time-code/.test(el.getAttribute('autocomplete') ?? '')
+    const inForm = hit.el.closest('form')
+    if (secret(hit.el) || (inForm && [...inForm.querySelectorAll('input')].some(secret)))
+      return { found: hit.said, refused: true, choices: list }
+    document.querySelectorAll(`[${mark}]`).forEach((el) => el.removeAttribute(mark))
+    hit.el.setAttribute(mark, '1')
+    return { found: hit.said.split(' · ')[0] || 'the field', refused: false, choices: list }
+  }
   const pool = [
     ...document.querySelectorAll(
       any
@@ -771,9 +819,11 @@ export function findTarget({ words, any, mark }: { words: string; any: boolean; 
  * Walk through a page the way a visitor would (decisions §115.7): click or
  * hover what is named, and keep a picture of the page before each and after
  * the last, with where each thing was. A video part then moves a cursor to it
- * and shows what the click did. It is opened signed out, in a browser of its
- * own; every request passes the task's network policy, and nothing but a GET
- * may load a page, so no form is ever sent.
+ * and shows what the click did. It may type into an ordinary field (a search
+ * box, a name), never into a password, a card or a sign-in form (decisions
+ * §116). It is opened signed out, in a browser of its own; every request passes
+ * the task's network policy, and nothing but a GET may load a page, so no form
+ * is ever sent by a page load.
  */
 export async function walkPage(
   url: string,
@@ -809,11 +859,12 @@ export async function walkPage(
       const target = await page.evaluate(findTarget, {
         words,
         any: step.does === 'scroll',
-        mark: MARK
+        mark: MARK,
+        field: step.does === 'type'
       })
       if (target.refused)
         throw new MarketingError(
-          `“${words.slice(0, 60)}” is in a form that asks for a password; a walk never clicks there.`
+          `“${words.slice(0, 60)}” is ${step.does === 'type' ? 'a password, a card number or a sign-in field; a walk never types there' : 'in a form that asks for a password; a walk never clicks there'}.`
         )
       if (!target.found)
         throw new MarketingError(
@@ -848,11 +899,19 @@ export async function walkPage(
         ]
       })
       if (step.does === 'hover') await thing.hover({ timeout: 5000 })
-      else await thing.click({ timeout: 5000 })
+      else if (step.does === 'type') {
+        const typed = (step.text ?? '').slice(0, 200)
+        // What is typed goes to the site: it passes the task's network policy first, as a
+        // request carrying it would (a private task's content never leaves).
+        await deps.net.check(page.url(), typed, 'resource')
+        await thing.click({ timeout: 5000 })
+        await thing.pressSequentially(typed, { delay: 12, timeout: 15_000 })
+      } else await thing.click({ timeout: 5000 })
       await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
       await page.waitForTimeout(800)
     }
-    if (!done.length) throw new MarketingError('A walk needs at least one click or hover.')
+    if (!done.length)
+      throw new MarketingError('A walk needs at least one click, hover or thing typed.')
     shots.push(await shot())
     return { url, width: DESKTOP.width * 2, height: DESKTOP.height * 2, shots, steps: done }
   } finally {

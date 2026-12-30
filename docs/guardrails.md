@@ -64,7 +64,7 @@ Enforced by: CI (1, 2), the pull request checklist (§15) and review (3 to 7).
 - **External actions ask** (publish, send, post, push code when "Ask before Titan changes or sends anything" is on; **pay, order and delete by default**, decisions §93), whatever the agent's settings. *Enforced by:* the risk level in `defineTool` and tests.
 - **Files only inside allowed folders.** Paths are resolved and checked after following links, so `../` and symlinks can't escape. *Enforced by:* tests with escape attempts.
 - **Shell commands run sandboxed**, in their own process, with a timeout, in an allowed folder; risky commands (delete, install, network, system changes) need approval. *Enforced by:* tests.
-- **Budgets and limits on every task**: credits, steps, time and loop detection. *Enforced by:* tests.
+- **Budgets and limits on every task**: credits, time and loop detection. No limit on steps (decisions §116): an agent takes as many as the work needs, and the user's money is what stops it. *Enforced by:* tests.
 - **The user's own cost limits** (a task, a scheduled run, a day; decisions §72) are checked before every paid call. What tools a model is shown never changes what it may run. *Enforced by:* `test/cost.test.ts`.
 - **Free actions** (decisions §73) match only the user's own whole sentence, go through the permission layer, and are never carried on by AI after a refusal; their answers never reach a model without the untrusted frame. *Enforced by:* `test/actions.test.ts`.
 - **Learned tasks** (decisions §74) hold only listed tools and no approvals; what a step finds never fills a command, a script's code or a call that reaches the network. *Enforced by:* `test/learn.test.ts`.

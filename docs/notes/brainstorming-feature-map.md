@@ -100,7 +100,7 @@ Example tasks for Titan: sort the downloads folder; build an Excel report from a
 | 4.5 | Approvals before anything external | V1 | Publish, send, post, delete always ask |
 | 4.6 | Agents working together | V1 | A manager agent hands parts of a task to others |
 | 4.7 | Shared memory and a message bus between agents | V1 | |
-| 4.8 | Budgets and limits | V1 | Credit cap per task, step limits, loop detection |
+| 4.8 | Budgets and limits | V1 | Credit cap per task, time limit, loop detection; no step limit (decisions §116) |
 | 4.9 | Web content treated as data, never instructions | V1 | Against prompt injection and memory poisoning |
 | 4.10 | **Scripts that call Titan's tools** | V1 | For bulk work (500 invoices, 200 pages), the agent writes one script that calls Titan's tools directly (files, browser, search, connectors) through a local tool API, and only the summary returns to the model: faster and much cheaper. The script runs in the sandbox with the same permissions and approvals as the agent; built-in Python (1.15) or Node (decisions §34) |
 

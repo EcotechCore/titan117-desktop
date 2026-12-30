@@ -934,6 +934,7 @@ const DENIALS: Record<string, () => Promise<void>> = {
     for (const bad of [
       { url: 'file:///C:/secret', steps: [{ click: 'Pricing' }] },
       { url: 'https://bakery.example/', steps: [] },
+      // Typing needs what to type.
       { url: 'https://bakery.example/', steps: [{ type: 'hello' }] },
       { url: 'https://bakery.example/', steps: [{ scroll: 'Pricing' }] },
       {

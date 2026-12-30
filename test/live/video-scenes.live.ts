@@ -690,11 +690,13 @@ describe('designed scenes, live', () => {
       <nav><button id="t1">Tasks</button><button id="t2">Reports</button>
       <form method="post" action="/login" style="margin-left:auto"><input type="password" name="p"><button>Sign in</button></form></nav>
       <main><div class="card"><h1 id="h">Today’s tasks</h1><p id="b">Three tasks are waiting.</p>
+      <input id="q" placeholder="Search tasks" style="font:20px Segoe UI;padding:10px;margin:0 16px;width:320px"><span id="hits"></span>
       <button id="new">New report</button><div id="menu">Weekly summary · Monthly summary</div></div></main>
       <script>
         t2.onclick = () => { h.textContent = 'Reports'; b.textContent = 'Two reports were made this week.'; document.querySelector('.card').style.background = '#fff7e0' }
         t1.onclick = () => { h.textContent = 'Today’s tasks' }
         document.getElementById('new').onclick = () => { menu.style.display = 'block' }
+        q.oninput = () => { hits.textContent = q.value ? '2 found for ' + q.value : '' }
       </script>`
     let posted = 0
     const server = createServer((req, res) => {
@@ -743,6 +745,21 @@ describe('designed scenes, live', () => {
       await expect(walkPage(url, [{ does: 'click', words: 'Sign in' }], { net })).rejects.toThrow(
         /asks for a password/
       )
+      // It types into an ordinary field, and the page answers; never into a password.
+      const typed = await walkPage(
+        url,
+        [{ does: 'type', words: 'Search tasks', text: 'invoice' }],
+        {
+          net
+        }
+      )
+      expect(typed.steps[0]).toMatchObject({ does: 'type', found: 'Search tasks' })
+      expect(typed.shots).toHaveLength(2)
+      expect(typed.shots[0].equals(typed.shots[1])).toBe(false)
+      writeFileSync(join(OUT, 'walk-typed.png'), typed.shots[1])
+      await expect(
+        walkPage(url, [{ does: 'type', words: 'p', text: 'hunter2' }], { net })
+      ).rejects.toThrow(/never types there/)
       expect(posted).toBe(0)
 
       // Played back: the part passes its check with the real pictures, in every shape.

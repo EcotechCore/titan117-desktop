@@ -52,7 +52,6 @@ import {
 import { contextLimitOf } from './context-limit'
 import {
   COMPUTER_SECONDS,
-  COMPUTER_STEPS,
   createBudgetMeter,
   DEFAULT_BUDGET,
   RESEARCH_BUDGET,
@@ -1265,7 +1264,6 @@ export function createRuntime(deps: {
         instants.set(taskId, instant)
         steers.set(taskId, steer)
         meter.widen({
-          maxSteps: COMPUTER_STEPS,
           maxSeconds: COMPUTER_SECONDS,
           maxCostUsd: ownCap
         })

@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Engine: no limit on steps, money is the limit; a page walk may type (decisions §116)
+
+The owner: "let's do like Claude Code and remove that 25 steps limit ... we should limit by the user's money; it should be able to type of course."
+
+- **Step limits removed** from every task (`src/engine/budgets.ts`, `lib/code/service.ts`, `runtime.ts`): 25 ordinary, 60 research, 150 code and desktop. `Budget.maxSteps` is now optional and only a caller's (tests, the benchmark). The cost limit, the time limit and loop detection are unchanged.
+- **`page_walk` types** into ordinary fields: `{"type": the field, "text": what to type}`. Never a password, a card number, a one-time code, or any field of a form with a password in it. What is typed passes the task's network policy first.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,306 pass, 7 skipped (new: 500 steps on the default budget with the money still stopping it; a desktop task that runs 160 steps until its money limit); the page walk in a real browser types into a search box, the page answers, and a password field is refused.
+- **Open:** the time limits stay (our choice, in the owner checklist); typing was tried on a page of our own only; no agent run was made after this change, so a Video maker task past 25 steps has not been watched.
+
 ### 29 Dec 2026 · Phase 14: a third Luna test on the improved version ($0.079, a finished video with voice)
 
 The owner gave a new OpenRouter key for general use (in the git-ignored `.env`; the one before is kept there as a comment) and asked for a Luna rerun. Same free-hand request, new chat, High effort. Files in `test/bench/video/demo-luna-2026-12-29b/`.

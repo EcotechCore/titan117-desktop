@@ -50,9 +50,8 @@ import {
 } from './worktrees'
 import type { Effort } from '../../../shared/protocol'
 
-/** A coding job takes many small steps: more than a chat task, still capped. */
+/** A coding job takes many small steps: more time and money than a chat task. */
 export const CODE_BUDGET: Budget = {
-  maxSteps: 150,
   // Time waiting for approvals doesn't count; the model steps are what's limited.
   maxSeconds: 60 * 60,
   maxCostUsd: 3,

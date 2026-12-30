@@ -1,12 +1,17 @@
 /**
- * Budgets and limits on every task (guardrails §4, feature 4.8): steps, time,
- * cost and loop detection. When one is reached the task stops and says why;
- * the user decides whether to carry on. Credits replace dollars in phase 2.
+ * Budgets and limits on every task (guardrails §4, feature 4.8): time, cost
+ * and loop detection. When one is reached the task stops and says why; the
+ * user decides whether to carry on. Credits replace dollars in phase 2.
+ *
+ * No limit on steps (decisions §116): an agent takes as many as the work needs,
+ * and what stops a task is the user's money. A caller may still give one (a
+ * test, a benchmark).
  */
 import { CREDITS_PER_USD, type ToolCall } from '../shared/protocol'
 
 export interface Budget {
-  maxSteps: number
+  /** Only when a caller sets one; no task has one by default (decisions §116). */
+  maxSteps?: number
   maxSeconds: number
   /** Provider cost in US dollars; local models cost nothing. */
   maxCostUsd: number
@@ -15,15 +20,13 @@ export interface Budget {
 }
 
 export const DEFAULT_BUDGET: Budget = {
-  maxSteps: 25,
   maxSeconds: 15 * 60,
   maxCostUsd: 0.5,
   maxRepeats: 3
 }
 
-/** Deep research (16.8, decisions §44): many searches and pages, so a bigger budget. */
+/** Deep research (16.8, decisions §44): many searches and pages, so more time and money. */
 export const RESEARCH_BUDGET: Budget = {
-  maxSteps: 60,
   maxSeconds: 30 * 60,
   maxCostUsd: 2,
   maxRepeats: 3
@@ -31,10 +34,9 @@ export const RESEARCH_BUDGET: Budget = {
 
 /**
  * A task that uses the desktop (decisions §89.8): every click is a step, so it gets more
- * steps and more time. What it may spend is the user's limit for one computer-use task
+ * time. What it may spend is the user's limit for one computer-use task
  * ($1 unless they chose another), asked about when it is reached, on top of §72's limits.
  */
-export const COMPUTER_STEPS = 150
 export const COMPUTER_SECONDS = 45 * 60
 
 export interface BudgetMeter {
@@ -43,8 +45,8 @@ export interface BudgetMeter {
   addCost(usd: number): void
   /** Call for each tool call. Returns why the task must stop, or null. */
   onToolCall(call: ToolCall): string | null
-  /** The task turned out to need more room (it uses the desktop): steps and time only grow. */
-  widen(more: { maxSteps: number; maxSeconds: number; maxCostUsd: number }): void
+  /** The task turned out to need more room (it uses the desktop): time only grows. */
+  widen(more: { maxSeconds: number; maxCostUsd: number }): void
   /** Time spent waiting for the user doesn't count. */
   pause(): void
   resume(): void
@@ -77,7 +79,7 @@ export function createBudgetMeter(from: Budget, now: () => number = Date.now): B
 
   return {
     beforeStep() {
-      if (steps >= budget.maxSteps)
+      if (budget.maxSteps !== undefined && steps >= budget.maxSteps)
         return `Stopped after ${budget.maxSteps} steps, the limit for one task.`
       if (elapsed() > budget.maxSeconds * 1000)
         return `Stopped after ${Math.round(budget.maxSeconds / 60)} minutes, the time limit for one task.`
@@ -100,7 +102,6 @@ export function createBudgetMeter(from: Budget, now: () => number = Date.now): B
     widen(more) {
       budget = {
         ...budget,
-        maxSteps: Math.max(budget.maxSteps, more.maxSteps),
         maxSeconds: Math.max(budget.maxSeconds, more.maxSeconds),
         maxCostUsd: more.maxCostUsd
       }

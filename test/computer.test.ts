@@ -830,11 +830,12 @@ describe('what a computer-use task may spend (decisions §89.8)', () => {
     expect(done.costUsd).toBeCloseTo(1.5)
   })
 
-  it('gets more steps than a task that only reads and writes', async () => {
-    const done = await spend(0.001, ['approve'])
-    expect(done.note).toMatch(/Stopped after 150 steps/)
-    expect(done.steps).toBe(150)
-  }, 60_000)
+  it('has no limit on steps: it goes on until the money stops it (decisions §116)', async () => {
+    // 120 credits are $0.80; at half a cent a step that is 160 steps, past the old limit of 150.
+    const done = await spend(0.005, ['approve'], { task: 120 })
+    expect(done.note).toMatch(/the cost limit for one task/)
+    expect(done.steps).toBeGreaterThan(150)
+  }, 120_000)
 })
 
 describe('a locked laptop, Store apps and several screens (decisions §89.5)', () => {
