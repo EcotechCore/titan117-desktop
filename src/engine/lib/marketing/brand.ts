@@ -743,7 +743,63 @@ export function findPart(part: string): {
     }
   }
   if (!el) return { found: null, headings, page }
-  const r = el.getBoundingClientRect()
+  const whole = el.getBoundingClientRect()
+  // The part is cut to what it shows (the videos of 30 Dec 2026 had a heading and one line in
+  // a card that was mostly blank): its words as they are inked, its pictures and buttons, and
+  // the boxes drawn around them, with a margin. The empty ground of the section is left out.
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const take = (b: DOMRect): void => {
+    if (b.width < 2 || b.height < 2) return
+    left = Math.min(left, Math.max(b.left, whole.left))
+    top = Math.min(top, Math.max(b.top, whole.top))
+    right = Math.max(right, Math.min(b.right, whole.right))
+    bottom = Math.max(bottom, Math.min(b.bottom, whole.bottom))
+  }
+  const clear = (colour: string): boolean =>
+    !colour || colour === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(colour)
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(), n = 0; node && n < 4000; node = walker.nextNode(), n++) {
+    if (!node.nodeValue?.trim() || !node.parentElement || !shown(node.parentElement)) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    for (const b of range.getClientRects()) take(b)
+  }
+  for (const e of [el, ...el.querySelectorAll('*')].slice(0, 4000)) {
+    if (!shown(e)) continue
+    const b = e.getBoundingClientRect()
+    if (/^(IMG|SVG|VIDEO|CANVAS|BUTTON|INPUT|SELECT|TEXTAREA|PICTURE)$/i.test(e.tagName)) take(b)
+    else if (e !== el && b.width < whole.width * 0.98) {
+      // A card: something smaller than the section with its own ground or line around it.
+      const st = getComputedStyle(e)
+      if (
+        !clear(st.backgroundColor) ||
+        parseFloat(st.borderTopWidth) > 0 ||
+        st.boxShadow !== 'none'
+      )
+        take(b)
+    }
+  }
+  let r = { left: whole.left, top: whole.top, width: whole.width, height: whole.height }
+  if (right > left && bottom > top) {
+    const margin = Math.max(24, Math.min(64, (right - left) * 0.07))
+    const x0 = Math.max(whole.left, left - margin)
+    const x1 = Math.min(whole.right, right + margin)
+    let y0 = Math.max(whole.top, top - margin)
+    let y1 = Math.min(whole.bottom, bottom + margin)
+    // Never a thin strip: a frame shows a picture up to a little over twice as wide as high.
+    const least = (x1 - x0) / 2.2
+    if (y1 - y0 < least) {
+      const grow = (least - (y1 - y0)) / 2
+      y0 = Math.max(whole.top, y0 - grow)
+      y1 = Math.min(whole.bottom, y1 + grow)
+    }
+    // Cut only when it leaves out a fair share of blank ground.
+    if ((x1 - x0) * (y1 - y0) < whole.width * whole.height * 0.85)
+      r = { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }
+  }
   return {
     found: {
       x: r.left + window.scrollX,
@@ -757,6 +813,9 @@ export function findPart(part: string): {
     page
   }
 }
+
+/** The widest picture of a part taken at twice its size. */
+const MAX_PART_WIDTH = 2000
 
 /** The tallest picture of a page that is kept: about six screens. */
 const MAX_PAGE_HEIGHT = 6000
@@ -825,18 +884,22 @@ export async function capturePart(
       : { x: 0, y: 0, width: look.page.width, height: Math.min(look.page.height, MAX_PAGE_HEIGHT) }
     clip.width = Math.max(40, Math.min(clip.width, look.page.width - clip.x))
     clip.height = Math.max(40, Math.min(clip.height, look.page.height - clip.y))
+    // A wide part at twice the size is wider than any frame, and a picture must be drawn near
+    // its own size to be read: past about 2,000 points it is taken at the page's own size.
+    const sharp = clip.width * density <= MAX_PART_WIDTH ? density : 1
     const image = await page.screenshot({
       type: 'png',
       fullPage: true,
       clip,
-      animations: 'disabled'
+      animations: 'disabled',
+      scale: sharp === density ? 'device' : 'css'
     })
     return {
       url,
       size,
       image,
-      width: Math.round(clip.width * density),
-      height: Math.round(clip.height * density),
+      width: Math.round(clip.width * sharp),
+      height: Math.round(clip.height * sharp),
       found: look.found?.text ?? '',
       ...(look.took ? { took: look.took } : {}),
       headings,

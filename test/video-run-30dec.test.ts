@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { FIRST_TOOLS, agentMayUse, BUILT_IN_AGENTS } from '../src/engine/lib/agents'
 import {
   cameraScene,
+  familyOf,
   finishPictures,
   labelFrom,
   planScenes,
@@ -191,15 +192,26 @@ describe('the plan an approved script hands back', () => {
     ]
     const plan = planScenes(lines, { name: 'Titan117', website: 'https://titan117.com/' })
     finishPictures(plan, new Map([[PRICING, CARDS]]))
+    // Each line shows its own plan only ("a month" is on two cards), and never the same way
+    // twice in a row: the camera, then a part that marks the plan, then the camera again.
     const stops = plan.slice(1, 4).map((p) => {
-      const scene = sceneOf(p) as { kind: string; focus: { x: number; when?: string }[] }
-      expect(scene.kind).toBe('image')
-      // "a month" is on two cards: the line still stops on its own plan only.
-      expect(scene.focus).toHaveLength(1)
-      return scene.focus[0].x
+      const scene = sceneOf(p) as {
+        kind?: string
+        focus?: { x: number }[]
+        fill?: { area?: string }
+      }
+      if (scene.kind === 'image') {
+        expect(scene.focus).toHaveLength(1)
+        return scene.focus![0].x * 100
+      }
+      const [left, , width] = String(scene.fill?.area).split(' ').map(Number)
+      return left + width / 2
     })
     expect(stops[0]).toBeLessThan(stops[1])
     expect(stops[1]).toBeLessThan(stops[2])
+    const families = plan.map(familyOf)
+    families.slice(1).forEach((family, i) => expect(family).not.toBe(families[i]))
+    expect(families.filter((f) => f === 'camera').length).toBeGreaterThan(0)
     // The ending is the brand's own name and address, with nothing left to write.
     const end = plan[4]
     expect(end.part.id).toBe('ring-to-name')
@@ -245,7 +257,10 @@ describe('the plan an approved script hands back', () => {
       { say: 'Done.', shows: 'the ending' }
     ])
     const scene = cameraScene(plan[0], CARDS) as { focus: { x: number; y: number; zoom: number }[] }
-    expect(scene.focus).toEqual([{ x: 0.5, y: 0.55, zoom: 1.33, when: 'pro' }])
+    // Not so close that the frame's side cuts the plans beside it (the third plan's card was
+    // cut at the edge in the videos of 30 Dec 2026): all three are whole in the frame.
+    expect(scene.focus).toEqual([{ x: 0.5, y: 0.55, zoom: 1.09, when: 'pro' }])
+    expect(100 / scene.focus[0].zoom).toBeGreaterThan(91)
     // A heading two thirds of the picture wide is not zoomed past its own edges.
     const wide = planScenes([
       { say: 'Simple pricing, and local is free.', shows: `the heading in ${PRICING}` },

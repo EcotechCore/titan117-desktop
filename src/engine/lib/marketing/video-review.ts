@@ -11,7 +11,9 @@
  */
 import {
   MIN_SCENE,
+  VIDEO_FORMATS,
   VOICE_TAIL,
+  WIDE_SHARE,
   footageOf,
   type TextBox,
   type TimedScene,
@@ -19,7 +21,7 @@ import {
 } from '../../../shared/video'
 import { openPainter, type RenderDeps, type VideoAssets } from './video'
 import { VIDEO_PARTS, findParts, partOf, partsNamedBy } from './video-parts'
-import { blankFill, onlyWords, rankAreas } from './scene-plan'
+import { blankFill, familyOfPart, onlyWords, rankAreas } from './scene-plan'
 
 export type ReviewRank = 'must' | 'should' | 'could'
 
@@ -709,6 +711,107 @@ export function wordsFindings(
       scene: i + 1
     }
   })
+}
+
+/** How a scene is laid out, for telling the same layout scene after scene. */
+export function layoutOf(scene: TimedScene['scene']): string {
+  if (scene.kind === 'page')
+    return scene.cue ? familyOfPart(scene.cue.part) : `page:${scene.heading}`
+  if (scene.kind === 'image') return scene.fill ? 'camera' : `picture:${scene.frame}`
+  return scene.kind
+}
+
+/**
+ * The same layout scene after scene (the videos of 30 Dec 2026 were one card, three times):
+ * three in a row of one family, or two in a row that show the same picture the same way.
+ * The fix is another part for the scene, written out to copy.
+ */
+export function layoutFindings(scenes: TimedScene['scene'][]): ReviewFinding[] {
+  const found: ReviewFinding[] = []
+  const layouts = scenes.map(layoutOf)
+  let run = 1
+  for (let i = 1; i < scenes.length; i++) {
+    run = layouts[i] === layouts[i - 1] ? run + 1 : 1
+    const scene = scenes[i]
+    const picture = pictureOfScene(scene)
+    const same = run >= 2 && !!picture && picture === pictureOfScene(scenes[i - 1])
+    if (run < 3 && !same) continue
+    // One finding a run: the scene in its middle is the one to change.
+    if (found.some((f) => f.scene === i || f.scene === i + 1)) continue
+    const others = (
+      picture && !/\/photos\//.test(picture)
+        ? ['one-lit', 'step-closer', 'laptop-frame', 'freeze-mark', 'punch-in']
+        : ['stat-trio', 'checklist', 'steps-in-turn', 'quote-wall', 'word-rise']
+    )
+      .map((id) => partOf(id))
+      .filter((part): part is NonNullable<typeof part> => !!part)
+      .filter((part) => familyOfPart(part.id) !== layouts[i])
+    const part = others[0]
+    found.push({
+      code: 'same_layout',
+      rank: 'should',
+      message: same
+        ? `Scenes ${i} and ${i + 1} show the same picture the same way: it reads as one scene that stands still.`
+        : `Scenes ${i + 2 - run} to ${i + 1} are laid out the same way, ${run} in a row.`,
+      fix: part
+        ? `Put this in place of scene ${i + 1}, another way to show it: ${JSON.stringify({ part: part.id, fill: blankFill(part, picture ?? undefined), say: scene.say })}. Keep "say" as it is.${picture ? ' picture_areas gives the "area" by the words it shows.' : ''} ${PLACEHOLDER_RULE}`
+        : `Make scene ${i + 1} another part than the scenes around it: video_parts with {"find": ${JSON.stringify(scene.say.slice(0, 60))}}.`,
+      at: 0,
+      scene: i + 1,
+      ...(picture ? { picture } : {})
+    })
+  }
+  return found
+}
+
+/** The least a screen capture is drawn at, of its own size, for its words to be read. */
+export const CAPTURE_READ_SCALE = 0.6
+
+/**
+ * A picture scene whose screen capture is drawn so small that its words can't be read
+ * (a desktop page as a band in an upright video, 30 Dec 2026). `sizeOf` gives a picture's
+ * size in points; the sums are the renderer's own (`drawFrame` in shared/video.ts).
+ */
+export function smallCaptureFindings(
+  scenes: TimedScene['scene'][],
+  format: VideoSpec['format'],
+  sizeOf: (path: string) => { width: number; height: number } | undefined
+): ReviewFinding[] {
+  const frame = VIDEO_FORMATS[format]
+  const tall = frame.height > frame.width
+  const inner = frame.width * 0.88
+  const found: ReviewFinding[] = []
+  scenes.forEach((scene, i) => {
+    if (scene.kind !== 'image') return
+    const size = sizeOf(scene.image)
+    // A photo is not read; a narrow picture is a phone's and is drawn large.
+    if (!size || size.width < 900 || /\/photos\//.test(scene.image)) return
+    const wide = size.width / size.height > 1.25
+    const band = tall && wide
+    const whole = size.height * (frame.width / size.width) <= frame.height
+    const base = band
+      ? inner / (WIDE_SHARE * size.width)
+      : whole || !scene.fill
+        ? inner / size.width
+        : frame.width / size.width
+    const zoom = Math.max(1, ...(scene.focus ?? []).map((stop) => stop.zoom || 1))
+    const most = band ? 1 : Math.max(1, 1 / 0.75)
+    const scale = base * Math.min(zoom, most)
+    if (scale >= CAPTURE_READ_SCALE) return
+    const letters = Math.round(32 * scale)
+    found.push({
+      code: 'capture_words_small',
+      rank: 'should',
+      message: `Scene ${i + 1} (${format}) draws the screen capture at ${Math.round(scale * 100)}% of its size: its words are about ${letters} px high and can’t be read.`,
+      fix: tall
+        ? `Capture the part the line is about with page_capture {"url","part"}: a part is saved cut to its content with a phone-size twin, which an upright video shows by itself. Then name that picture in scene ${i + 1}.`
+        : `Show less of it, bigger: capture the part the line is about with page_capture {"url","part"} and name that picture in scene ${i + 1}, or put {"part":"punch-in","fill":{"picture":${JSON.stringify(scene.image)},"area":"<from picture_areas>","label":"<two or three words>"},"say":${JSON.stringify(scene.say)}} in its place.`,
+      at: 0,
+      scene: i + 1,
+      picture: scene.image
+    })
+  })
+  return found
 }
 
 /**

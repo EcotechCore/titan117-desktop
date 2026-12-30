@@ -519,6 +519,9 @@ export function cleanFocus(input: unknown): FocusStop[] {
     })
 }
 
+/** How much of a desktop capture's width an upright frame shows at a time. */
+export const WIDE_SHARE = 0.62
+
 /**
  * When the camera arrives at each stop, in seconds into the scene: the time
  * given, or when its word is said, or spread evenly over the scene.
@@ -1475,7 +1478,9 @@ export async function videoPainter(
     const availW = inner
     const availH = bottom - top
     // The frame keeps a shape that suits it; the picture fills it from its top.
-    const shape = phone ? 9 / 19 : Math.max(Math.min(s.w / s.h, 2.2), tall ? 0.7 : 1.3)
+    // In an upright frame a desktop capture is shown three fifths of its width at a time.
+    const share = tall && !phone && s.w >= 900 && s.w / s.h > 1.25 ? WIDE_SHARE : 1
+    const shape = phone ? 9 / 19 : Math.max(Math.min((s.w * share) / s.h, 2.2), tall ? 0.7 : 1.3)
     let w = availW
     let h = (w - pad * 2) / shape + bar + pad * 2
     if (h > availH) {
@@ -1520,18 +1525,21 @@ export async function videoPainter(
     }
     if (scene.focus?.length) {
       // The camera goes where the scene says, inside the frame.
-      const view = cameraView(scene, t, s, iw, ih, iw / s.w, img)
+      const view = cameraView(scene, t, s, iw, ih, iw / (s.w * share), img)
       ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, ix, iy, iw, ih)
       ctx.restore()
       return
     }
     // A slow push in, and a slow look down a page that is longer than its frame.
     const zoom = 1 + 0.045 * clamp(t / Math.max(scene.seconds, 1))
-    const scale = (iw / s.w) * zoom
+    const scale = (iw / (s.w * share)) * zoom
     const drawnH = s.h * scale
     const extra = Math.max(0, drawnH - ih)
-    const scroll = Math.min(extra, ih * 0.5) * ease((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
-    ctx.drawImage(img, ix - (s.w * scale - iw) / 2, iy - scroll, s.w * scale, drawnH)
+    const travel = ease((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
+    const scroll = Math.min(extra, ih * 0.5) * travel
+    // Shown in part: from its left edge, where its words start, across to its right.
+    const across = share < 1 ? travel : 0.5
+    ctx.drawImage(img, ix - (s.w * scale - iw) * across, iy - scroll, s.w * scale, drawnH)
     ctx.restore()
   }
 
@@ -1654,10 +1662,14 @@ export async function videoPainter(
       return k * k * (3 - 2 * k)
     }
     // With nowhere to go, a slow push in keeps the picture alive.
+    // Shown in part with nowhere to go (a desktop capture in an upright frame): the camera
+    // starts on its left edge, where its words start, and crosses to its right.
+    const part = Math.min(1, bw / (base * s.w))
+    const cross = smooth((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
     let pose = {
-      x: 0.5,
+      x: part < 0.98 ? part / 2 + (stops.length ? 0 : (1 - part) * cross) : 0.5,
       y: 0,
-      zoom: 1 + (stops.length ? 0 : 0.06 * clamp(t / Math.max(scene.seconds, 1)))
+      zoom: 1 + (stops.length || part < 0.98 ? 0 : 0.06 * clamp(t / Math.max(scene.seconds, 1)))
     }
     for (const stop of stops) {
       const k = smooth((t - (stop.at - 0.9)) / 0.9)
@@ -1713,7 +1725,16 @@ export async function videoPainter(
     // A phone's screenshot (narrow, and not a long page) in a wide frame would show a sliver at
     // full width: about two frames of it are shown.
     const phone = s.w <= 900 && s.h / s.w > 1.2 && s.h / s.w < 2.6 && s.h * fitW > 2.2 * box.h
-    const base = whole ? Math.min(fitW, fitH) : phone ? Math.min(fitW, (2.2 * box.h) / s.h) : fitW
+    // A desktop capture in an upright frame, whole, is a band of words too small to read (the
+    // videos of 30 Dec 2026): about three fifths of its width are shown, and the camera crosses it.
+    const band = tall && whole && s.w >= 900 && s.w / s.h > 1.25
+    const base = band
+      ? Math.min(fitH, fitW / WIDE_SHARE)
+      : whole
+        ? Math.min(fitW, fitH)
+        : phone
+          ? Math.min(fitW, (2.2 * box.h) / s.h)
+          : fitW
     const bw = Math.min(box.w, s.w * base)
     const bh = Math.min(box.h, s.h * base)
     const view = cameraView(scene, t, s, bw, bh, base, img)

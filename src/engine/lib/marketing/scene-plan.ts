@@ -55,6 +55,38 @@ export function pictureIn(shows: string): string | null {
   return path.replace(/\\/g, '/').replace(/^["'“(]+/, '') || null
 }
 
+/**
+ * How a scene is laid out, by the part it is made from: two scenes of one family in a row
+ * look like the same scene twice (the videos of 30 Dec 2026 were the same card, scene
+ * after scene). Parts not named here are of their group's family.
+ */
+const FAMILIES: Record<string, string> = {
+  'punch-in': 'move',
+  'pull-back': 'move',
+  'tilt-glide': 'move',
+  'scroll-stop': 'move',
+  'step-closer': 'move',
+  'through-title': 'move',
+  'one-lit': 'mark',
+  'areas-marked': 'mark',
+  'freeze-mark': 'mark',
+  'screen-tour': 'cursor',
+  'cursor-clicks': 'cursor',
+  'click-through': 'cursor',
+  'phone-frame': 'device',
+  'laptop-frame': 'device',
+  'browser-tabs': 'device',
+  'phone-and-laptop': 'device',
+  'photo-band': 'photo'
+}
+/** The family of a part, by its id; of a picture scene with a camera: "camera". */
+export const familyOfPart = (id: string): string => FAMILIES[id] ?? partOf(id)?.group ?? 'other'
+/** The family of a planned scene. */
+export const familyOf = (planned: PlannedScene): string =>
+  planned.plain ? 'camera' : familyOfPart(planned.part.id)
+/** The most scenes of one family a plan of `n` scenes holds: a third, and never fewer than two. */
+export const familyLimit = (n: number): number => Math.max(2, Math.ceil(n / 3))
+
 /** A scene that is only words: nothing of the product, no number, no picture. */
 export const onlyWords = (part: VideoPart): boolean => part.group === 'words'
 
@@ -173,6 +205,32 @@ export function namedAreas(
 }
 
 /**
+ * How close the camera goes to an area: close enough to read, never so close that the area
+ * itself is cut (a heading two thirds of the picture wide is shown whole, with a little
+ * around it), and never so that the frame's side cuts through what stands beside it: the
+ * third plan's card was cut at the edge in the videos of 30 Dec 2026.
+ */
+export function wholeZoom(area: PlanArea, areas: PlanArea[]): number {
+  const [l, t, w, h] = area.area
+  const cx = l + w / 2
+  const cy = t + h / 2
+  const beside = areas.filter(
+    (other) => other !== area && Math.abs(other.area[1] + other.area[3] / 2 - cy) < 22
+  )
+  for (let zoom = Math.max(1, Math.min(1.33, 100 / (w + 10))); zoom > 1.001; zoom -= 0.03) {
+    const wide = 100 / zoom
+    const left = Math.max(0, Math.min(100 - wide, cx - wide / 2))
+    const right = left + wide
+    const cut = beside.some(({ area: [ol, , ow] }) => {
+      const or = ol + ow
+      return (ol < left - 0.5 && or > left + 0.5) || (ol < right - 0.5 && or > right + 0.5)
+    })
+    if (!cut) return zoom
+  }
+  return 1
+}
+
+/**
  * A picture scene that fills the frame, its camera stopping on each area the line is about
  * in the order they are said (decisions §111.10). With no area: the picture, slowly pushed in.
  */
@@ -195,9 +253,7 @@ export function cameraScene(planned: PlannedScene, areas: PlanArea[]): Record<st
           focus: chosen.map(({ area, word }) => ({
             x: three((area.area[0] + area.area[2] / 2) / 100),
             y: three((area.area[1] + area.area[3] / 2) / 100),
-            // Close enough to read, and never so close that the area itself is cut: a heading
-            // two thirds of the picture wide is shown whole, with a little around it.
-            zoom: three(Math.max(1, Math.min(1.33, 100 / (area.area[2] + 10)))),
+            zoom: three(wholeZoom(area, areas)),
             ...(word ? { when: word } : {})
           }))
         }
@@ -251,12 +307,120 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     }
     // Several lines on one picture, or one line that names several of its areas alike
     // ("Starter is fifteen, Pro is twenty-five"): the camera moves over the one picture.
-    const named = namedAreas(one, read).length
-    if ((uses.get(one.picture) ?? 0) > 1 || named > 1) {
+    const named = namedAreas(one, read)
+    if ((uses.get(one.picture) ?? 0) > 1 || named.length > 1) {
+      const at = planned.indexOf(one)
+      const before = at > 0 ? familyOf(planned[at - 1]) : ''
+      // Parts already in the plan: of the scenes before this one, and of later scenes that keep theirs.
+      const taken = new Set(
+        planned
+          .filter(
+            (p, n) => p !== one && !p.plain && (n < at || (uses.get(p.picture ?? '') ?? 0) <= 1)
+          )
+          .map((p) => p.part.id)
+      )
+      const free = (ids: string[]): VideoPart[] =>
+        ids
+          .map((id) => partOf(id))
+          .filter((p): p is VideoPart => !!p && !taken.has(p.id) && familyOfPart(p.id) !== before)
+      const still = named.every((r) => wholeZoom(r.area, read) <= 1.02)
+      // Several areas the camera can't go closer to (three plans side by side fill the
+      // picture's width): each is marked in turn, or a cursor visits each, on the whole picture.
+      const many = named.length > 1 && still ? free(['areas-marked', 'cursor-clicks']) : []
+      // One area, and the scene before is the same picture with a camera: another way to
+      // show it, so the same card doesn't stand there twice.
+      const single =
+        named.length <= 1 && (before === 'camera' || still)
+          ? free(
+              BUTTON_WORDS.test(about(one))
+                ? ['freeze-mark', 'one-lit', 'step-closer', 'punch-in']
+                : ['one-lit', 'step-closer', 'freeze-mark', 'punch-in', 'laptop-frame']
+            )
+          : []
+      const kept = { part: one.part, scene: one.scene }
+      let done = false
+      for (const other of [...many, ...single]) {
+        if (!fits(other, named.length || 1, read.length)) continue
+        swapPart(one, other)
+        placeNamed(one, named.length ? named.map((r) => r.area) : read.slice(0, 1))
+        if (!unfilled(one).length) {
+          done = true
+          break
+        }
+      }
+      if (done) continue
+      // What couldn't be filled from the picture goes back to the camera.
+      one.part = kept.part
+      one.scene = kept.scene
       one.plain = cameraScene(one, read)
       continue
     }
     placeAreas(one, read)
+  }
+}
+
+/** Words that say something is pressed: a cursor shows it. */
+const BUTTON_WORDS = /\b(click|clicks|press|tap|button|order|sign up|buy|book|start|try)\b/i
+
+/** Whether a part can show `n` named areas of a picture that has `all` areas. */
+function fits(part: VideoPart, n: number, all: number): boolean {
+  const list = part.slots.find((slot) => slot.area && slot.list && !slot.optional)
+  if (!list) return true
+  // A part that visits several areas takes the ones named, and others of the picture to make up its least.
+  return all >= list.count![0] && n <= list.count![1]
+}
+
+/**
+ * Put the areas a line names into a part's fill, in the order they are said, each with its
+ * own words as the label. A part that needs more areas than are named takes the picture's next.
+ */
+export function placeNamed(planned: PlannedScene, areas: PlanArea[]): void {
+  const { part, scene } = planned
+  if (!areas.length) return
+  for (const slot of part.slots) {
+    if (!slot.area || slot.optional) continue
+    if (!slot.list) {
+      scene.fill[slot.name] = place(areas[0])
+      const named = part.slots.find((s) => s.name === 'label' && !s.list && !s.picture)
+      if (named && !named.optional) scene.fill.label = label(areas[0], named.max)
+      continue
+    }
+    const [least, most] = slot.count!
+    if (areas.length < least) return
+    const chosen = areas.slice(0, most)
+    scene.fill[slot.name] = chosen.map(place)
+    for (const other of part.slots) {
+      if (!other.list || other.optional || other === slot || other.picture) continue
+      if (other.name === 'labels') scene.fill.labels = chosen.map((a) => label(a, other.max))
+    }
+  }
+  // A single label left to write is the area's own words.
+  for (const slot of part.slots) {
+    if (slot.name !== 'label' || slot.optional || slot.list) continue
+    if (/^<.*>$/.test(String(scene.fill.label ?? ''))) scene.fill.label = label(areas[0], slot.max)
+  }
+}
+
+/**
+ * The site's own photos in a plan that has none (the bakery's video of 30 Dec 2026 showed
+ * no bread): a scene of only words that names no picture shows a photo with its title,
+ * two at most, never the first scene or the ending, and never beside another photo.
+ */
+export function usePhotos(planned: PlannedScene[], photos: string[]): void {
+  const band = partOf('photo-band')
+  if (!band || planned.length < 3) return
+  const shown = new Set(planned.map((p) => p.picture).filter(Boolean))
+  const free = photos.filter((path) => !shown.has(path))
+  let put = planned.filter((p) => !p.plain && p.part.id === 'photo-band').length
+  for (let i = 1; i < planned.length - 1 && free.length && put < 2; i++) {
+    const one = planned[i]
+    if (one.plain || one.picture || !onlyWords(one.part)) continue
+    if (familyOf(planned[i - 1]) === 'photo' || familyOf(planned[i + 1]) === 'photo') continue
+    const photo = free.shift()!
+    one.picture = photo
+    swapPart(one, band)
+    one.scene.fill.title = titleFromFile(photo, 34)
+    put++
   }
 }
 
@@ -352,14 +516,22 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
     const name = (brand.name ?? '').trim()
     const closing =
       last && name && name.length <= 14 ? (partOf('ring-to-name') ?? undefined) : undefined
+    // Not the family of the scene before, and no family in more than a third of the scenes,
+    // when another part fits as well.
+    const count = (family: string): number => planned.filter((p) => familyOf(p) === family).length
+    const fresh = (part: VideoPart): boolean =>
+      (!before || familyOfPart(part.id) !== familyOf(before)) &&
+      count(familyOfPart(part.id)) < familyLimit(lines.length)
     const best =
       closing ??
       (before && onlyWords(before.part) && !last
-        ? (free.find((part) => !onlyWords(part)) ??
+        ? (free.find((part) => !onlyWords(part) && fresh(part)) ??
+          free.find((part) => !onlyWords(part)) ??
           VIDEO_PARTS.find(
             (part) => shows(part) && part.group !== 'ending' && part.group !== 'opening'
           ))
         : undefined) ??
+      (last ? undefined : free.find(fresh)) ??
       free[0] ??
       partOf('word-rise')!
     used.add(best.id)
