@@ -33,6 +33,15 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: a product behind a sign-in, shown by the user (decisions §117.6, no cost)
+
+- **A new tool, `app_show`.** One question naming the site, answered on the laptop only. A visible Edge or Chrome window opens on a profile of the task's own; the user signs in themself and presses **I’m signed in** on a card in the app. Titan types nothing there and reads nothing typed there.
+- **Then the agent walks it** (`steps`, as in `page_walk`), where every request but a GET is refused, **or the user shows it:** each of their clicks, up to 10, is held, its screen pictured, and made again at the same spot. A click in a form with a password, into a field, or made with the keyboard is left alone and not kept.
+- **What comes back** is what `page_walk` gives: the pictures (in `marketing/brand/app`), where each click was, and `click-through` scenes to copy, two of them for more than five clicks. The agent is told to say that the names and figures on screen will be in the video. The task turns private.
+- **The profile** is `show-profiles/<task>` under the app's data: kept for the task, deleted when the task ends, and every one left is deleted when the engine starts.
+- **Checked:** `pnpm test` "Tests  2367 passed | 7 skipped (2374)"; `pnpm eval:video-scenes` (the real browser) "Tests  148 passed (148)"; typecheck passes; lint has no error in these files. The live test serves a small site with a sign-in page and plays the user with its own code: the sign-in is the only thing sent during the agent's walk, its click on "Delete all" sends nothing, a password field is refused, and three clicks by the user come back as three steps and four pictures.
+- **Not checked:** a real product, a visible window with a person at it, a sign-in through Google, a second tab or a pop-up. On the owner checklist.
+
 ### 30 Dec 2026 · Phase 14: the user's own footage, and file buttons in the editor (decisions §117.4 and §117.5, no cost)
 
 - **A clip keeps its sound.** `"sound": "keep"` (the music dips under it as under a voice), `"quiet"` (under the voiceover) or `"off"`. The laptop's own browser opens the clip's sound, as it does a music file; our code mixes it into the one track. No FFmpeg.
