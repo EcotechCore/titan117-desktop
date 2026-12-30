@@ -6,20 +6,20 @@ Each run is judged by its files, its saved video and what was asked. The nine ar
 
 ## test/model
 
-**6 of 6 runs passed**, $0.000, 5 min, 28 model steps, 0k tokens read.
+**6 of 6 runs passed**, $0.000, 10 min, 28 model steps, 0k tokens read.
 
 | Run | Result | Checks | Steps | Cost | Time | Asked | Videos |
 | --- | --- | ---: | ---: | ---: | ---: | --- | --- |
-| presentation | pass | 15/15 | 7 | $0.000 | 123s | brand_from_site, brand_save, page_capture, video_script | 1920×1080 33s, 1080×1920 33s |
-| fix-scene | pass | 9/9 | 2 | $0.000 | 0s | nothing | none |
-| pricing | pass | 15/15 | 4 | $0.000 | 22s | page_capture, video_script | 1920×1080 17s |
-| bakery | pass | 15/15 | 5 | $0.000 | 65s | brand_from_site, brand_save, video_script | 1920×1080 17s, 1080×1920 17s |
-| mended | pass | 15/15 | 5 | $0.000 | 95s | video_script | 1920×1080 36s, 1080×1920 36s |
-| stubborn | pass | 13/13 | 5 | $0.000 | 23s | video_script | 1920×1080 18s |
+| presentation | pass | 15/15 | 6 | $0.000 | 200s | brand_from_site, brand_save, page_capture, video_script | 1920×1080 31s, 1080×1920 31s |
+| fix-scene | pass | 9/9 | 3 | $0.000 | 4s | nothing | none |
+| pricing | pass | 15/15 | 4 | $0.000 | 57s | page_capture, video_script | 1920×1080 17s |
+| bakery | pass | 15/15 | 5 | $0.000 | 123s | brand_from_site, brand_save, video_script | 1920×1080 17s, 1080×1920 17s |
+| mended | pass | 15/15 | 5 | $0.000 | 154s | video_script | 1920×1080 36s, 1080×1920 36s |
+| stubborn | pass | 13/13 | 5 | $0.000 | 35s | video_script | 1920×1080 18s |
 
 ### presentation: The baseline’s brief: a presentation of Titan117
 
-Tools, in order: brand_from_site → brand_save → page_capture → video_script → promo_video → promo_video.
+Tools, in order: brand_from_site → brand_save → page_capture → video_script → promo_video.
 
 - pass · The task finished
 - pass · The script was shown before the video was made
@@ -34,7 +34,7 @@ Tools, in order: brand_from_site → brand_save → page_capture → video_scrip
 - pass · Every scene has a line that is said
 - pass · It has a voiceover and captions
 - pass · A video sent back was changed before it was sent again
-- pass · The build sent the video back 1 time(s)
+- pass · The build sent the video back 0 time(s)
 - pass · The video was made with nothing left that must be fixed
 
 It said: The video is made in landscape and portrait.
@@ -71,7 +71,7 @@ Tools, in order: page_capture → video_script → promo_video.
 - pass · It has a voiceover and captions
 - pass · A video sent back was changed before it was sent again
 - pass · A named part of the page was captured
-- pass · A picture fills the frame and moves to at least two places
+- pass · A picture fills the frame and something moves to at least two places of it
 - pass · The build sent the video back 0 time(s)
 - pass · The video was made with nothing left that must be fixed
 

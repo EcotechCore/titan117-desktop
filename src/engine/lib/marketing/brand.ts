@@ -861,6 +861,12 @@ export async function capturePart(
     })
     await page.waitForTimeout(300)
     const look = await page.evaluate(findPart, part)
+    // A page that is wider than a phone's screen was not made for one: its picture at that
+    // size is cut at the side by the page itself, and is worse than the desktop one.
+    if (size === 'phone' && look.page.width > viewport.width * 1.05)
+      throw new MarketingError(
+        `The page is not laid out for a phone: at ${viewport.width} points wide it is ${Math.round(look.page.width)} wide and runs off the side. Use its desktop picture.`
+      )
     const headings = look.headings.map((h) => h.text)
     if (part && !look.found)
       throw new MarketingError(

@@ -849,10 +849,12 @@ describe('designed scenes, live', () => {
       const part = await capturePart(url, { part: 'pricing' }, { net })
       writeFileSync(join(OUT, 'part-pricing.png'), part.image)
       expect(part.found.startsWith('Pricing')).toBe(true)
-      // The section and no more, at twice the size so it can be read.
-      expect(part.width).toBeGreaterThan(2400)
-      expect(part.height).toBeGreaterThan(1200)
-      expect(part.height).toBeLessThan(1900)
+      // The section's words and no more (it is 700 high on the page, mostly blank), at twice
+      // the size so they can be read, and never a thin strip.
+      expect(part.width).toBeGreaterThan(700)
+      expect(part.width).toBeLessThanOrEqual(2000)
+      expect(part.height).toBeLessThan(900)
+      expect(part.width / part.height).toBeLessThanOrEqual(3.1)
       expect(part.headings).toEqual([
         'Fresh bread, every morning',
         'How it works',
@@ -1017,7 +1019,9 @@ describe('designed scenes, live', () => {
           { net }
         )
         const phone = await capturePart(`${site.url}/titan/`, { size: 'phone' }, { net })
-        expect(desktop.width).toBeGreaterThan(2400)
+        // Cut to its content, and no wider than 2,000 points.
+        expect(desktop.width).toBeGreaterThan(900)
+        expect(desktop.width).toBeLessThanOrEqual(2000)
         expect(phone.height).toBeGreaterThan(phone.width)
         writeFileSync(join(OUT, 'run30-capture-desktop.png'), desktop.image)
         writeFileSync(join(OUT, 'run30-capture-phone.png'), phone.image)
@@ -1102,7 +1106,7 @@ describe('designed scenes, live', () => {
         // And a capture drawn far too close is found too.
         const close = await checkScenePage(
           {
-            html: `<style>@keyframes in{from{opacity:.2}to{opacity:1}}</style><main style="position:absolute;inset:0;overflow:hidden;background:var(--dark)"><img alt="The about page" src="{{image:0}}" style="position:absolute;left:-40vw;top:-30vh;width:${Math.round(bakery.width * 2.5)}px;max-width:none;animation:in .5s both"></main>`,
+            html: `<style>@keyframes in{from{opacity:.2}to{opacity:1}}</style><main style="position:absolute;inset:0;overflow:hidden;background:var(--dark)"><img alt="The about page" src="{{image:0}}" style="position:absolute;left:-40vw;top:-30vh;width:${Math.max(4200, Math.round(bakery.width * 2.5))}px;max-width:none;animation:in .5s both"></main>`,
             seconds: 4,
             images: [data(bakery.image)]
           },

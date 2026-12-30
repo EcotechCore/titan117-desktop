@@ -159,6 +159,33 @@ export function labelFrom(name: string, max: number): string {
 }
 const label = (area: PlanArea, max: number): string => labelFrom(area.name, max)
 
+/**
+ * A label for an area in a scene that says its words aloud: the first two words only,
+ * since the build sends back a scene that shows the sentence being said.
+ */
+function labelUnsaid(area: PlanArea, max: number, say: string): string {
+  const whole = label(area, max)
+  const said = new Set(plainWords(say))
+  const own = plainWords(whole)
+  if (own.length <= 3 || own.filter((w) => said.has(w)).length < own.length * 0.6) return whole
+  return labelFrom(whole.split(' ').slice(0, 2).join(' '), max)
+}
+
+/** Areas that stand one right under another are one thing: the upper names it. */
+function apart(areas: PlanArea[]): PlanArea[] {
+  return areas.filter(
+    (area, i) =>
+      !areas.some((other, j) => {
+        if (j === i) return false
+        const [al, at, aw] = area.area
+        const [ol, ot, ow, oh] = other.area
+        const across = Math.min(al + aw, ol + ow) - Math.max(al, ol)
+        // Under the other, close to it, and in its column.
+        return at > ot && at - (ot + oh) < 6 && across > Math.min(aw, ow) * 0.5
+      })
+  )
+}
+
 /** The words a line is about: what it says, and what the script said it shows (without the picture's path). */
 const about = (planned: PlannedScene): string =>
   `${planned.scene.say} ${(planned.shows ?? '').replace(PICTURE_PATH, ' ')}`
@@ -315,7 +342,9 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     }
     // Several lines on one picture, or one line that names several of its areas alike
     // ("Starter is fifteen, Pro is twenty-five"): the camera moves over the one picture.
-    const named = namedAreas(one, read)
+    const hit = namedAreas(one, read)
+    const kept = apart(hit.map((r) => r.area))
+    const named = hit.filter((r) => kept.includes(r.area))
     if ((uses.get(one.picture) ?? 0) > 1 || named.length > 1) {
       const at = planned.indexOf(one)
       const before = at > 0 ? familyOf(planned[at - 1]) : ''
@@ -345,7 +374,7 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
                 : ['one-lit', 'step-closer', 'freeze-mark', 'punch-in', 'laptop-frame']
             )
           : []
-      const kept = { part: one.part, scene: one.scene }
+      const was = { part: one.part, scene: one.scene }
       let done = false
       for (const other of [...many, ...single]) {
         if (!fits(other, named.length || 1, read.length)) continue
@@ -366,8 +395,8 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
       }
       if (done) continue
       // What couldn't be filled from the picture goes back to the camera.
-      one.part = kept.part
-      one.scene = kept.scene
+      one.part = was.part
+      one.scene = was.scene
       one.plain = cameraScene(one, read)
       continue
     }
@@ -408,7 +437,7 @@ export function placeNamed(planned: PlannedScene, areas: PlanArea[]): void {
     if (!slot.list) {
       scene.fill[slot.name] = place(areas[0])
       const named = part.slots.find((s) => s.name === 'label' && !s.list && !s.picture)
-      if (named && !named.optional) scene.fill.label = label(areas[0], named.max)
+      if (named && !named.optional) scene.fill.label = labelUnsaid(areas[0], named.max, scene.say)
       continue
     }
     const [least, most] = slot.count!
@@ -423,7 +452,8 @@ export function placeNamed(planned: PlannedScene, areas: PlanArea[]): void {
   // A single label left to write is the area's own words.
   for (const slot of part.slots) {
     if (slot.name !== 'label' || slot.optional || slot.list) continue
-    if (/^<.*>$/.test(String(scene.fill.label ?? ''))) scene.fill.label = label(areas[0], slot.max)
+    if (/^<.*>$/.test(String(scene.fill.label ?? '')))
+      scene.fill.label = labelUnsaid(areas[0], slot.max, scene.say)
   }
 }
 
@@ -521,7 +551,7 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
     }
     const fallback =
       picture && !last
-        ? ['punch-in', 'laptop-frame', 'browser-tabs', 'pull-back', 'tilt-glide']
+        ? ['punch-in', 'pull-back', 'tilt-glide', 'one-lit', 'laptop-frame', 'browser-tabs']
         : last
           ? ['cta-close', 'logo-sting']
           : i === 0

@@ -207,13 +207,8 @@ export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[]
     const [vx, vy, vw, vh] = picture.seen ?? picture.box
     // Seen in the videos of 30 Dec 2026 (decisions §117.1): a capture so close that the frame
     // cuts through its headline, and a phone's capture standing in a wide frame with empty sides.
-    if (
-      Math.max(nw, nh) >= 1800 &&
-      picture.scale > CLOSE_SCALE &&
-      bx < 0 &&
-      bx + bw > frame.width &&
-      frame.width / bw < 0.5
-    )
+    // Any screen capture: a part is now saved cut to its content, 900 to 2,000 points wide.
+    if (picture.scale > CLOSE_SCALE && bx < 0 && bx + bw > frame.width && frame.width / bw < 0.5)
       findings.push({
         code: 'picture_cut_off',
         level: 'warning',

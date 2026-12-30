@@ -76,7 +76,7 @@
           "why": ""
         },
         {
-          "check": "The build sent the video back 1 time(s)",
+          "check": "The build sent the video back 0 time(s)",
           "pass": true,
           "why": ""
         },
@@ -87,10 +87,10 @@
         }
       ],
       "status": "done",
-      "steps": 7,
-      "tokensIn": 70,
+      "steps": 6,
+      "tokensIn": 60,
       "costUsd": 0,
-      "seconds": 123,
+      "seconds": 200,
       "asked": [
         "brand_from_site",
         "brand_save",
@@ -102,31 +102,28 @@
         "brand_save",
         "page_capture",
         "video_script",
-        "promo_video",
         "promo_video"
       ],
       "videos": [
         {
           "name": "titan117-presentation-landscape.mp4",
-          "seconds": 33.472,
+          "seconds": 30.570667,
           "width": 1920,
           "height": 1080,
-          "mb": 9.1
+          "mb": 8.6
         },
         {
           "name": "titan117-presentation-portrait.mp4",
-          "seconds": 33.472,
+          "seconds": 30.570667,
           "width": 1080,
           "height": 1920,
-          "mb": 6.7
+          "mb": 8
         }
       ],
       "errors": [],
       "said": "The video is made in landscape and portrait.",
-      "sentBack": [
-        "The video was NOT made yet. 1 thing would make it better; this is said once.\n- Scene 1: nothing changes on screen from 1.0 s to 5.5 s (4.5 s). (in portrait) Do this: Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Meet Titan117.\" and no \"seconds\". Second, new, as it is: {\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.325,\"y\":0.216,\"zoom\":1.33,\"when\":\"your\"},{\"x\":0.238,\"y\":0.327,\"zoom\":1.33,\"when\":\"your\"}],\"say\":\"An AI team for small companies, on your own laptop.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet.\nThe scenes as they are now, to copy into \"scenes\" with those changes made (leave \"words\" out):\n[{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.074,\"y\":0.039,\"zoom\":1.33,\"when\":\"titan117\"},{\"x\":0.325,\"y\":0.216,\"zoom\":1.33,\"when\":\"team\"},{\"x\":0.638,\"y\":0.215,\"zoom\":1.33,\"when\":\"laptop\"}],\"say\":\"Meet Titan117. An AI team for small companies, on your own laptop.\",\"seconds\":7.7},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/agents-meet-the-agents-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.183,\"y\":0.298,\"zoom\":1.33,\"when\":\"titan\"}],\"say\":\"Titan runs the team and hands each part of a job to a specialist.\",\"seconds\":5.3},{\"part\":\"freeze-mark\",\"fill\":{\"picture\":\"marketing/brand/shots/home-safe-by-default-desktop.png\",\"area\":\"10 23 44 5\",\"label\":\"on your laptop, and nothing\"},\"say\":\"Your data stays on your laptop, and nothing goes out without your OK.\",\"seconds\":5.9},{\"part\":\"laptop-frame\",\"fill\":{\"picture\":\"marketing/brand/shots/pricing-simple-pricing-local-is-free-desktop.png\"},\"say\":\"Local models are free, and credits pay only for cloud models.\",\"seconds\":5.6},{\"part\":\"ring-to-name\",\"fill\":{\"name\":\"Titan117\",\"text\":\"127.0.0.1:54199\"},\"say\":\"Download Titan117, and hand over your first task in minutes.\",\"seconds\":6.1}]"
-      ],
-      "resultChars": 7640
+      "sentBack": [],
+      "resultChars": 5737
     },
     {
       "model": "test/model",
@@ -182,10 +179,10 @@
         }
       ],
       "status": "done",
-      "steps": 2,
-      "tokensIn": 20,
+      "steps": 3,
+      "tokensIn": 30,
       "costUsd": 0,
-      "seconds": 0,
+      "seconds": 4,
       "asked": [],
       "tools": [
         "video_fix_propose"
@@ -264,7 +261,7 @@
           "why": ""
         },
         {
-          "check": "A picture fills the frame and moves to at least two places",
+          "check": "A picture fills the frame and something moves to at least two places of it",
           "pass": true,
           "why": ""
         },
@@ -283,7 +280,7 @@
       "steps": 4,
       "tokensIn": 40,
       "costUsd": 0,
-      "seconds": 22,
+      "seconds": 57,
       "asked": [
         "page_capture",
         "video_script"
@@ -299,13 +296,13 @@
           "seconds": 16.746667,
           "width": 1920,
           "height": 1080,
-          "mb": 4.9
+          "mb": 3.3
         }
       ],
       "errors": [],
       "said": "The pricing video is made.",
       "sentBack": [],
-      "resultChars": 2782
+      "resultChars": 2711
     },
     {
       "model": "test/model",
@@ -394,7 +391,7 @@
       "steps": 5,
       "tokensIn": 50,
       "costUsd": 0,
-      "seconds": 65,
+      "seconds": 123,
       "asked": [
         "brand_from_site",
         "brand_save",
@@ -412,20 +409,20 @@
           "seconds": 16.746667,
           "width": 1920,
           "height": 1080,
-          "mb": 4.4
+          "mb": 4.7
         },
         {
           "name": "ana-s-bakery-promo-portrait.mp4",
           "seconds": 16.746667,
           "width": 1080,
           "height": 1920,
-          "mb": 3.6
+          "mb": 5.1
         }
       ],
       "errors": [],
       "said": "The promo video is made in landscape and portrait.",
       "sentBack": [],
-      "resultChars": 4801
+      "resultChars": 4775
     },
     {
       "model": "test/model",
@@ -514,7 +511,7 @@
       "steps": 5,
       "tokensIn": 50,
       "costUsd": 0,
-      "seconds": 95,
+      "seconds": 154,
       "asked": [
         "video_script"
       ],
@@ -530,14 +527,14 @@
           "seconds": 35.776,
           "width": 1920,
           "height": 1080,
-          "mb": 7.4
+          "mb": 7.3
         },
         {
           "name": "titan117-tour-portrait.mp4",
           "seconds": 35.776,
           "width": 1080,
           "height": 1920,
-          "mb": 6.6
+          "mb": 5.7
         }
       ],
       "errors": [],
@@ -545,7 +542,7 @@
       "sentBack": [
         "The video was NOT made. 2 things must be fixed first (time 1 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- Scene 4 is only words on a ground: 2 of the 5 scenes are, and the video reads as slides. Do this: Replace scene 4 with this, as it is: {\"part\":\"screen-tour\",\"fill\":{\"picture\":\"marketing/brand/shots/about-desktop.png\",\"areas\":[\"0 22 52 5\",\"0 12 66 10\"],\"labels\":[\"Ana and her\",\"A family bakery\"]},\"say\":\"Your data stays on your laptop, and nothing goes out without your OK.\",\"seconds\":6}. The areas were read from the picture.\n- Scene 2: the captions are drawn over “One team on your laptop”. Do this: The captions fill the bottom 25% of the frame. In scene 2’s html add body{padding-bottom:27vh;box-sizing:border-box} and place nothing with bottom: under 27vh.\nFix these in the same go:\n- 5 scenes in 30.0 s: 6.0 s a scene on average; the longest is scene 1 (7.5 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 12 scenes. Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Meet Titan117.\" and no \"seconds\". Second, new: {\"part\":\"name-pills\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"names\":[\"<three to six names of one or two words, up to 16 characters>\",\"<another>\",\"<another>\"]},\"say\":\"An AI team for small companies, on your own laptop.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 1: nothing changes on screen from 1.0 s to 5.5 s (4.5 s). Do this: the same change as written above for scene 1.\n- Scene 2 fills 5% of the frame at its fullest; the rest is empty ground. Do this: In scene 2’s html make the main thing at least 40% of the frame (its words at font-size 11vw or more in a wide frame, or a card, a chart or a picture beside them), or put this ready part in its place: {\"part\":\"card-deal\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"cards\":[\"<four to six labels of one or two words, up to 16 characters>\",\"<another>\",\"<another>\",\"<another>\"]},\"say\":\"Titan runs the team, with nine specialists behind it.\"}. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 2: nothing changes on screen from 9.0 s to 12.5 s (3.5 s). (in portrait) Do this: Put two scenes in place of scene 2. First: scene 2 as it is, with \"say\": \"Titan runs the team,\" and no \"seconds\". Second, new: {\"part\":\"checklist\",\"fill\":{\"title\":\"<the heading, up to 40 characters>\",\"items\":[\"<two to four lines of two to five words, up to 34 characters>\",\"<another>\"]},\"say\":\"with nine specialists behind it.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet."
       ],
-      "resultChars": 7482
+      "resultChars": 7281
     },
     {
       "model": "test/model",
@@ -624,7 +621,7 @@
       "steps": 5,
       "tokensIn": 50,
       "costUsd": 0,
-      "seconds": 23,
+      "seconds": 35,
       "asked": [
         "video_script"
       ],
@@ -640,7 +637,7 @@
           "seconds": 18.474667,
           "width": 1920,
           "height": 1080,
-          "mb": 4.4
+          "mb": 3.6
         }
       ],
       "errors": [],

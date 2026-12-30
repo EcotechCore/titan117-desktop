@@ -466,10 +466,9 @@ export const RUNS: BenchRun[] = [
     brief: (base) =>
       `Our website is ${base} . Read it (the home, agents and pricing pages) and save our brand kit from it. Then make a presentation video of Titan117 called "Titan117 presentation", 30 to 90 seconds, in landscape and portrait, with a voiceover and captions. Show me the script first; after I approve it, decide the rest yourself.`,
     // The short path (decisions §117.1): brand, every capture in one call, the script, then the
-    // one call the approval wrote out. Nothing is looked up. The build sends it back once (in
-    // portrait the first picture holds still too long) with the scenes and the split written
-    // whole, and the second call makes it.
-    sentBack: { times: 1, left: false },
+    // one call the approval wrote out. Nothing is looked up and nothing is sent back: in
+    // portrait the first picture is the capture's phone twin, which the camera goes down.
+    sentBack: { times: 0, left: false },
     dry: (base) => {
       const formats: VideoFormat[] = ['landscape', 'portrait']
       const build = shortBuilder('Titan117', 'The video is made in landscape and portrait.')

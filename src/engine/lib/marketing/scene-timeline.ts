@@ -659,12 +659,13 @@ export function installTimeline(w: TimelineWindow): void {
         const whole = Math.min(f.w / sw, f.h / sh)
         const cover = Math.max(f.w / sw, f.h / sh)
         const lo = Math.max(sw, sh) >= 900 ? 0.72 : 0
-        const hi = Math.max(
-          lo,
-          Math.min(1.6, f.w / (0.75 * sw)),
-          whole,
-          cover <= whole * 1.25 ? cover : 0
-        )
+        // A capture whose whole width can be read in the frame is never shown closer than
+        // that: closer only cuts what stands beside the thing shown (the third plan's card,
+        // 30 Dec 2026). What is shown is then lit, ringed or pointed at, not zoomed to.
+        const wide = lo > 0 && f.w / sw >= lo
+        const hi = wide
+          ? Math.max(f.w / sw, whole)
+          : Math.max(lo, Math.min(1.6, f.w / (0.75 * sw)), whole, cover <= whole * 1.25 ? cover : 0)
         const area = stop.area !== 'cover' && stop.area !== 'whole'
         scale = Math.min(hi, area ? Math.max(lo, scale) : scale)
       }
