@@ -1540,6 +1540,34 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async video_like() {
+    const none = await bench({ noServices: true }).run({
+      name: 'video_like',
+      input: { video: 'docs/ad.mp4' }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // A link is never fetched, and only a video file in the allowed folders is read.
+    for (const video of [
+      '',
+      'https://example.com/ad.mp4',
+      'docs/note.txt',
+      'docs/missing.mp4',
+      join(b.outside, 'ad.mp4')
+    ]) {
+      const bad = await b.run({ name: 'video_like', input: { video } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
+    expect(b.marketingLaunches()).toBe(0)
+    // A file in the allowed folders goes to the laptop's browser (there is none in tests): nobody is asked.
+    writeFileSync(join(b.allowed, 'docs', 'ad.mp4'), 'not a video')
+    const tried = await b.run({ name: 'video_like', input: { video: 'docs/ad.mp4' } })
+    expect(tried.status).not.toBe('done')
+    expect(tried.output ?? tried.error ?? '').not.toContain('not a video')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(1)
+  },
+
   async video_parts() {
     const b = bench()
     // It only reads a list that ships with the app: it touches no file, service or

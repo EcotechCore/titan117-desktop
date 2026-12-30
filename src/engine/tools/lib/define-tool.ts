@@ -120,6 +120,11 @@ export interface MarketingAccess {
     url: string,
     steps: import('../../lib/marketing/brand').WalkStep[]
   ): Promise<import('../../lib/marketing/brand').PageWalk>
+  /** The shape of a video file (decisions §117.8): read on this laptop, no model, nothing fetched. */
+  videoShape(
+    bytes: Buffer,
+    type: string
+  ): Promise<import('../../lib/marketing/video-like').VideoShape>
   /**
    * An app behind a sign-in (decisions §117.6): a window the user signs in to themself, then
    * walked (`steps`, reads only) or shown by the user. The two callbacks ask the user in the app.

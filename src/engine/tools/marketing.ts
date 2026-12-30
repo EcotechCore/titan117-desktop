@@ -26,6 +26,12 @@ import {
 } from '../lib/marketing/brand'
 import { MAX_SHOW_CLICKS } from '../lib/marketing/app-show'
 import {
+  LIKE_TYPES,
+  MAX_LIKE_BYTES,
+  MAX_LIKE_SECONDS,
+  describeLike
+} from '../lib/marketing/video-like'
+import {
   MAX_BATCH,
   PLATFORMS,
   PLATFORM_INFO,
@@ -1813,6 +1819,55 @@ export const pictureAreas = defineTool<{ picture?: string; pictures?: unknown[] 
   }
 })
 
+export const videoLike = defineTool<{ video?: string }>({
+  name: 'video_like',
+  description: [
+    'Read the shape of a video the user likes, to make their own video in that shape: where each cut falls, how long each shot is, how much moves, how light it is, what kind of picture each shot is and what the sound does. Then a script in that shape to fill with the user’s own words and hand to video_script.',
+    `"video": an MP4 or WebM file in the allowed folders (up to ${MAX_LIKE_BYTES / 1_000_000} MB; its first ${MAX_LIKE_SECONDS / 60} minutes are looked at). Never a link: ask the user to put the file in a folder. It is read on this laptop with no model, and only the shape is taken: no frame, word, logo, voice or music of it goes into the user’s video. Say so to the user.`
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      video: { type: 'string', description: 'The video file’s path in the allowed folders' }
+    },
+    required: ['video']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: (input) => `Read the shape of ${String(input.video ?? '').slice(0, 120)}`,
+  async run(input, ctx) {
+    const path = typeof input.video === 'string' ? input.video.trim() : ''
+    if (/^https?:/i.test(path))
+      throw new Error(
+        'video_like takes a file, never a link, and fetches nothing. Ask the user to put the video file in an allowed folder and give its path.'
+      )
+    const type = LIKE_TYPES[path.split('.').pop()?.toLowerCase() ?? '']
+    if (!path || !type) throw new Error('Give an MP4 or WebM video file in the allowed folders.')
+    // One of the marketing tools: without that service it is refused like the others.
+    void ctx.marketing.brand()
+    let bytes: Buffer
+    try {
+      bytes = await ctx.files.readBytes(path, MAX_LIKE_BYTES)
+    } catch (error) {
+      if (error instanceof PermissionError) throw error
+      throw new Error(
+        `${(error as Error).message.slice(0, 200)} (A video to take the shape of is an MP4 or WebM in the allowed folders, ${MAX_LIKE_BYTES / 1_000_000} MB at most.)`,
+        { cause: error }
+      )
+    }
+    const shape = await ctx.marketing.videoShape(bytes, type)
+    if (!shape.shots.length)
+      throw new Error('That video is too short to have a shape: it needs a second or more.')
+    const name = (path.split(/[\\/]/).pop() ?? 'The video')
+      .replace(/[^\w .()-]+/g, ' ')
+      .slice(0, 60)
+    return {
+      output: describeLike(name, shape),
+      summary: `Read the shape of ${name}: ${shape.shots.length} shot${shape.shots.length === 1 ? '' : 's'} in ${Math.round(shape.looked)} s`
+    }
+  }
+})
+
 export const videoReview = defineTool<VideoInput>({
   name: 'video_review',
   description: [
@@ -2280,6 +2335,7 @@ export const marketingTools = [
   promoVideo,
   videoParts,
   pictureAreas,
+  videoLike,
   videoCheck,
   videoReview,
   videoFixPropose,

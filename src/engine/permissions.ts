@@ -1232,6 +1232,9 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool did not declare access to the network.')
             return market().walkPage(url, steps, { net, signal: ctx.signal })
           },
+          videoShape(bytes, type) {
+            return market().like(bytes, type, { signal: ctx.signal })
+          },
           showApp(url, steps, asks) {
             if (!p.network)
               throw new PermissionError('This tool did not declare access to the network.')

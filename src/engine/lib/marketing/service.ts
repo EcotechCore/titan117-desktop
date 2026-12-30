@@ -63,6 +63,7 @@ import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
 import { createHash } from 'node:crypto'
 import { readClips, readMusic, type ClipRead } from './music'
+import { readLike, shapeOf, type VideoShape } from './video-like'
 import { mixMusic, mixSounds, type Beat } from '../../../shared/music'
 import {
   AUDIO_RATE,
@@ -153,6 +154,11 @@ export interface MarketingService {
   ): Promise<PartShot>
   /** Click through a page and keep a picture of each state (decisions §115.7). */
   walkPage(url: string, steps: WalkStep[], deps: SiteReadDeps): Promise<PageWalk>
+  /**
+   * The shape of a video the user likes (decisions §117.8): its cuts, lengths, movement,
+   * light and sound, read in the laptop's browser. No model, nothing fetched, nothing kept.
+   */
+  like(bytes: Buffer, type: string, deps?: { signal?: AbortSignal }): Promise<VideoShape>
   /**
    * An app behind a sign-in (decisions §117.6): a window the user signs in to themself,
    * then walked by the agent (`steps`, reads only) or shown by the user's own clicks.
@@ -672,6 +678,8 @@ export function createMarketing(deps: {
       capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
     walkPage: (url, steps, readDeps) =>
       walkPage(url, steps, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    like: async (bytes, type, likeDeps = {}) =>
+      shapeOf(await readLike(bytes, type, { signal: likeDeps.signal, launch: deps.launch })),
     showApp: (taskId, url, steps, showDeps) =>
       showApp(url, steps, {
         ...showDeps,
