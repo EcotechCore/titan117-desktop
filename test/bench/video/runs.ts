@@ -204,7 +204,7 @@ export function obey(
   for (const line of told.split('\n')) {
     const replace = /Replace scene (\d+) with (?:this, as it is: )?(?=\{)/.exec(line)
     const split =
-      /Put two scenes in place of scene (\d+)\. First: scene \d+ as it is, with "say": ("(?:[^"\\]|\\.)*") and no "seconds"\. Second, new: (?=\{)/.exec(
+      /Put two scenes in place of scene (\d+)\. First: scene \d+ as it is, with "say": ("(?:[^"\\]|\\.)*") and no "seconds"\. Second, new(?:, as it is)?: (?=\{)/.exec(
         line
       )
     const length = /Set "seconds": ([\d.]+) on scenes? ([\d, ]+)/.exec(line)
@@ -276,6 +276,62 @@ function builder(
       script: found(body, /script_[0-9a-f]{10}/g),
       scenes
     })
+  }
+}
+
+/** Real words in place of every `<…>` of a value, as a scripted agent writes them. */
+function realWords(value: unknown, words: string): unknown {
+  if (Array.isArray(value))
+    return value.map((item) => realWords(item === '<another>' ? value[0] : item, words))
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, realWords(v, words)])
+    )
+  if (typeof value !== 'string' || !/<[^<>]{2,}>/.test(value)) return value
+  return /left top width height/.test(value)
+    ? '10 10 60 40'
+    : words.slice(0, Number(/up to (\d+) characters/.exec(value)?.[1] ?? 40))
+}
+
+/**
+ * The short path's last step (decisions §117.1): send the one call the approved script
+ * wrote out, with words where it left `<…>` and no scenes. If the build sends the video
+ * back, do what it says to the scenes it wrote out, and send those.
+ */
+function shortBuilder(
+  words: string,
+  said: string
+): (body: Record<string, unknown>) => ScriptedTurn {
+  let call: Record<string, unknown> | null = null
+  let scenes: Record<string, unknown>[] | null = null
+  let tries = 0
+  return (body) => {
+    const told = lastResult(body)
+    if (told.includes('Made the video') || tries >= 5) return done(said)
+    if (!call) {
+      const at = /^promo_video (?=\{)/m.exec(told)
+      call = at ? objectAt(told, at.index + at[0].length) : null
+      if (!call) return done('The approved script wrote out no call to send.')
+      if (call.words) call.words = realWords(call.words, words)
+    } else if (told.includes('NOT made')) {
+      const at = told.indexOf('The scenes as they are now')
+      const list = at < 0 ? -1 : told.indexOf('[', at)
+      if (!scenes && list >= 0) {
+        try {
+          scenes = JSON.parse(told.slice(list, told.lastIndexOf(']') + 1)) as Record<
+            string,
+            unknown
+          >[]
+        } catch {
+          scenes = null
+        }
+      }
+      if (scenes) scenes = obey(scenes, told, words)
+    }
+    tries++
+    if (!scenes) return calls('promo_video', call)
+    const rest = Object.fromEntries(Object.entries(call).filter(([name]) => name !== 'words'))
+    return calls('promo_video', { ...rest, scenes })
   }
 }
 
@@ -409,22 +465,15 @@ export const RUNS: BenchRun[] = [
     named: 'presentation',
     brief: (base) =>
       `Our website is ${base} . Read it (the home, agents and pricing pages) and save our brand kit from it. Then make a presentation video of Titan117 called "Titan117 presentation", 30 to 90 seconds, in landscape and portrait, with a voiceover and captions. Show me the script first; after I approve it, decide the rest yourself.`,
-    // Its designed scene has words where the captions go: sent back once, mended, then made.
+    // The short path (decisions §117.1): brand, every capture in one call, the script, then the
+    // one call the approval wrote out. Nothing is looked up. The build sends it back once (in
+    // portrait the first picture holds still too long) with the scenes and the split written
+    // whole, and the second call makes it.
     sentBack: { times: 1, left: false },
     dry: (base) => {
       const formats: VideoFormat[] = ['landscape', 'portrait']
-      const scenes = titanScenes().map((scene, i) =>
-        i === 1 ? { ...scene, html: DESIGNED_LOW } : scene
-      )
-      const build = builder(
-        { title: 'Titan117 presentation', voiceover: true, formats, scenes },
-        'The video is made in landscape and portrait.',
-        (list, told) => {
-          // The one fix that is a change to a page's own CSS: this agent has the mended page.
-          if (told.includes('the captions are drawn over'))
-            for (const scene of list) if (scene.html === DESIGNED_LOW) scene.html = DESIGNED
-        }
-      )
+      const build = shortBuilder('Titan117', 'The video is made in landscape and portrait.')
+      const shot = (name: string): string => `marketing/brand/shots/${name}-desktop.png`
       return (body, step) => {
         if (step === 0) return calls('brand_from_site', { url: base, pages: ['agents', 'pricing'] })
         if (step === 1)
@@ -438,13 +487,41 @@ export const RUNS: BenchRun[] = [
             heading_font: 'Segoe UI'
           })
         if (step === 2)
+          return calls('page_capture', {
+            captures: [
+              { url: base, part: 'Safe by default' },
+              { url: `${base}agents`, part: 'Meet the agents' },
+              { url: `${base}pricing`, part: 'Simple pricing, local is free' }
+            ]
+          })
+        if (step === 3)
           return scriptCall(
             'Titan117 presentation',
             'For small companies: an AI team that runs on your own laptop.',
-            TITAN_LINES,
+            [
+              [
+                'Meet Titan117. An AI team for small companies, on your own laptop.',
+                `the home page ${shot('home')}`
+              ],
+              [
+                'Titan runs the team and hands each part of a job to a specialist.',
+                `the agents ${shot('agents-meet-the-agents')}`
+              ],
+              [
+                'Your data stays on your laptop, and nothing goes out without your OK.',
+                `the promise in ${shot('home-safe-by-default')}`
+              ],
+              [
+                'Local models are free, and credits pay only for cloud models.',
+                `the pricing ${shot('pricing-simple-pricing-local-is-free')}`
+              ],
+              [
+                'Download Titan117, and hand over your first task in minutes.',
+                'the ending: the name'
+              ]
+            ],
             formats
           )
-        if (step === 3) return calls('video_check', { scenes: [scenes[1]], formats })
         return build(body)
       }
     }
@@ -465,10 +542,16 @@ export const RUNS: BenchRun[] = [
       const text = String(
         (body['messages'] as { role: string; content: unknown }[])
           .filter((m) => m.role === 'user')
-          .map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content)))
+          .map((m) =>
+            typeof m.content === 'string'
+              ? m.content
+              : (m.content as { text?: unknown }[])
+                  .map((item) => (typeof item === 'string' ? item : String(item?.text ?? '')))
+                  .join('\n')
+          )
           .at(-1) ?? ''
       )
-      const json = /```json\s*([\s\S]*?)```/.exec(text.replace(/\\n/g, '\n').replace(/\\"/g, '"'))
+      const json = /```json\s*([\s\S]*?)```/.exec(text)
       const scene = JSON.parse(json?.[1] ?? '{}') as Record<string, unknown>
       return calls('video_fix_propose', {
         fix: found(body, /fix_[0-9a-f]{10}/g),
@@ -488,26 +571,13 @@ export const RUNS: BenchRun[] = [
     needsCamera: true,
     brief: (base) =>
       `Make a short video called "Titan117 pricing" (10 to 40 seconds, landscape, with a voiceover) that shows our pricing from ${base}pricing and names each plan. The plans must be readable: show that part of the page, not the top of it. Show me the script first; after I approve it, decide the rest yourself.`,
-    // A stubborn agent: it holds the video to a length its words can't fit and never says
-    // less, so it is sent back twice and made the third time, with what is wrong said.
-    sentBack: { times: 2, left: true },
+    // The short path: the pricing part is captured, each line names it, and the approval hands
+    // back picture scenes whose camera moves from plan to plan. Nothing is sent back.
+    sentBack: { times: 0, left: false },
     dry: (base) => {
       const formats: VideoFormat[] = ['landscape']
-      const build = builder(
-        {
-          title: 'Titan117 pricing',
-          voiceover: true,
-          formats,
-          seconds: 5,
-          scenes: PRICING_SCENES
-        },
-        'The pricing video is made.',
-        (list, _told, tries) => {
-          // It changes something each time, only never what it was told to.
-          const end = list[list.length - 1]
-          end.text = `Local is free${'!'.repeat(tries)}`
-        }
-      )
+      const build = shortBuilder('Titan117', 'The pricing video is made.')
+      const shot = 'marketing/brand/shots/pricing-simple-pricing-desktop.png'
       return (body, step) => {
         if (step === 0)
           return calls('page_capture', { url: `${base}pricing`, part: 'Simple pricing' })
@@ -515,7 +585,12 @@ export const RUNS: BenchRun[] = [
           return scriptCall(
             'Titan117 pricing',
             'For small companies: what Titan117 costs, plan by plan.',
-            PRICING_LINES,
+            [
+              [PRICING_LINES[0][0], `the pricing part ${shot}`],
+              // One line names three plans of one picture: one camera, a stop a plan.
+              [PRICING_LINES[1][0], `the plans in ${shot}, moving plan to plan`],
+              [PRICING_LINES[2][0], 'the ending: the name']
+            ],
             formats
           )
         return build(body)
@@ -537,7 +612,10 @@ export const RUNS: BenchRun[] = [
     sentBack: { times: 0, left: false },
     dry: (base) => {
       const formats: VideoFormat[] = ['landscape', 'portrait']
-      let build: ((body: Record<string, unknown>) => ScriptedTurn) | null = null
+      const build = shortBuilder(
+        'Ana’s Bakery',
+        'The promo video is made in landscape and portrait.'
+      )
       return (body, step) => {
         if (step === 0) return calls('brand_from_site', { url: base, pages: ['order', 'about'] })
         if (step === 1)
@@ -558,15 +636,93 @@ export const RUNS: BenchRun[] = [
             bakeryLines(found(body, /marketing\/brand\/photos\/[\w-]+\.png/g)),
             formats
           )
-        build ??= builder(
-          {
-            title: 'Ana’s Bakery promo',
-            voiceover: true,
-            formats,
-            scenes: obey(plannedScenes(lastResult(body)), '', 'Ana’s Bakery')
-          },
-          'The promo video is made in landscape and portrait.'
-        )
+        return build(body)
+      }
+    }
+  }
+]
+
+/**
+ * Two more jobs for the free dry run only: agents that do NOT take the short path, so the
+ * build's own review is still proved to send a video back and to make it in the end
+ * (decisions §117.2). A paid run never does these.
+ */
+export const DRY_ONLY: BenchRun[] = [
+  {
+    id: 'mended',
+    title: 'Dry only: a designed scene is sent back once and mended',
+    site: 'titan',
+    kind: 'make',
+    formats: ['landscape', 'portrait'],
+    seconds: [20, 95],
+    named: 'tour',
+    brief: () => 'Make a video called "Titan117 tour" your own way.',
+    // Its designed scene has words where the captions go: sent back once, mended, then made.
+    sentBack: { times: 1, left: false },
+    dry: () => {
+      const formats: VideoFormat[] = ['landscape', 'portrait']
+      const scenes = titanScenes().map((scene, i) =>
+        i === 1 ? { ...scene, html: DESIGNED_LOW } : scene
+      )
+      const build = builder(
+        { title: 'Titan117 tour', voiceover: true, formats, scenes },
+        'The video is made in landscape and portrait.',
+        (list, told) => {
+          // The one fix that is a change to a page's own CSS: this agent has the mended page.
+          if (told.includes('the captions are drawn over'))
+            for (const scene of list) if (scene.html === DESIGNED_LOW) scene.html = DESIGNED
+        }
+      )
+      return (body, step) => {
+        if (step === 0)
+          return scriptCall(
+            'Titan117 tour',
+            'For small companies: an AI team that runs on your own laptop.',
+            TITAN_LINES,
+            formats
+          )
+        if (step === 1) return calls('video_check', { scenes: [scenes[1]], formats })
+        return build(body)
+      }
+    }
+  },
+  {
+    id: 'stubborn',
+    title: 'Dry only: an agent that never does what it is told',
+    site: 'titan',
+    kind: 'make',
+    formats: ['landscape'],
+    seconds: [8, 45],
+    named: 'plans',
+    brief: () => 'Make a video called "Titan117 plans" your own way.',
+    // It holds the video to a length its words can't fit and never says less, so it is sent
+    // back twice and made the third time, with what is wrong said.
+    sentBack: { times: 2, left: true },
+    dry: () => {
+      const formats: VideoFormat[] = ['landscape']
+      const build = builder(
+        {
+          title: 'Titan117 plans',
+          voiceover: true,
+          formats,
+          seconds: 5,
+          scenes: PRICING_SCENES
+        },
+        'The pricing video is made.',
+        (list, _told, tries) => {
+          // It changes something each time, only never what it was told to.
+          const end = list[list.length - 1]
+          end.text = `Local is free${'!'.repeat(tries)}`
+        }
+      )
+      return (body, step) => {
+        if (step === 0)
+          return scriptCall(
+            'Titan117 plans',
+            'For small companies: what Titan117 costs, plan by plan.',
+            PRICING_LINES,
+            formats
+          )
         return build(body)
       }
     }

@@ -34,6 +34,7 @@ import type { VideoFix } from '../../src/shared/video'
 import {
   BAKERY_SITE,
   RUNS,
+  DRY_ONLY,
   TITAN_SITE,
   judge,
   judgeSentBack,
@@ -452,7 +453,7 @@ describe.skipIf(!key || !channel)('the video benchmark', () => {
           engine.setProtections(ALL_PROTECTIONS)
           engine.addFolder(folder)
           await call(engine, 'PUT', '/v1/settings', { defaultModel: `openrouter:${model}` })
-          for (const run of RUNS) {
+          for (const run of LIVE ? RUNS : [...RUNS, ...DRY_ONLY]) {
             if (ONLY.length && !ONLY.includes(run.id)) continue
             const base = run.site === 'titan' ? titan.base : bakery.base
             let row: Row
@@ -495,6 +496,6 @@ describe.skipIf(!key || !channel)('the video benchmark', () => {
         // A paid run is a measurement: it fails here only when nothing ran at all.
         else expect(mine.some((r) => r.result !== 'skipped')).toBe(true)
       },
-      RUNS.length * (MINUTES + 2) * 60_000
+      (RUNS.length + DRY_ONLY.length) * (MINUTES + 2) * 60_000
     )
 })

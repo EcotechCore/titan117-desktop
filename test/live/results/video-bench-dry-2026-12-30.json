@@ -87,45 +87,46 @@
         }
       ],
       "status": "done",
-      "steps": 8,
-      "tokensIn": 80,
+      "steps": 7,
+      "tokensIn": 70,
       "costUsd": 0,
-      "seconds": 228,
+      "seconds": 123,
       "asked": [
         "brand_from_site",
         "brand_save",
+        "page_capture",
         "video_script"
       ],
       "tools": [
         "brand_from_site",
         "brand_save",
+        "page_capture",
         "video_script",
-        "video_check",
         "promo_video",
         "promo_video"
       ],
       "videos": [
         {
           "name": "titan117-presentation-landscape.mp4",
-          "seconds": 39.808,
+          "seconds": 33.472,
           "width": 1920,
           "height": 1080,
-          "mb": 9.8
+          "mb": 9.1
         },
         {
           "name": "titan117-presentation-portrait.mp4",
-          "seconds": 39.808,
+          "seconds": 33.472,
           "width": 1080,
           "height": 1920,
-          "mb": 8.9
+          "mb": 6.7
         }
       ],
       "errors": [],
       "said": "The video is made in landscape and portrait.",
       "sentBack": [
-        "The video was NOT made. 2 things must be fixed first (time 1 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- Scene 4 is only words on a ground: 2 of the 5 scenes are, and the video reads as slides. Do this: Replace scene 4 with this, as it is: {\"part\":\"screen-tour\",\"fill\":{\"picture\":\"marketing/brand/shots/home-desktop.png\",\"areas\":[\"0 30 48 5\",\"0 16 65 11\",\"56 16 15 11\"],\"labels\":[\"read your documents,\",\"Your Al team,\",\"laptop\"]},\"say\":\"Your data stays on your laptop, and nothing goes out without your OK.\",\"seconds\":6}. The areas were read from the picture.\n- Scene 2: the captions are drawn over “One team on your laptop”. Do this: The captions fill the bottom 25% of the frame. In scene 2’s html add body{padding-bottom:27vh;box-sizing:border-box} and place nothing with bottom: under 27vh.\nFix these in the same go:\n- 5 scenes in 30.0 s: 6.0 s a scene on average; the longest is scene 1 (7.5 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 12 scenes. Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Meet Titan117.\" and no \"seconds\". Second, new: {\"part\":\"name-pills\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"names\":[\"<three to six names of one or two words, up to 16 characters>\",\"<another>\",\"<another>\"]},\"say\":\"An AI team for small companies, on your own laptop.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 1: nothing changes on screen from 0.5 s to 5.5 s (5.0 s). Do this: the same change as written above for scene 1.\n- Scene 2 fills 10% of the frame at its fullest; the rest is empty ground. Do this: In scene 2’s html make the main thing at least 40% of the frame (its words at font-size 11vw or more in a wide frame, or a card, a chart or a picture beside them), or put this ready part in its place: {\"part\":\"card-deal\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"cards\":[\"<four to six labels of one or two words, up to 16 characters>\",\"<another>\",\"<another>\",\"<another>\"]},\"say\":\"Titan runs the team, with nine specialists behind it.\"}. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 2: nothing changes on screen from 9.0 s to 12.5 s (3.5 s). Do this: Put two scenes in place of scene 2. First: scene 2 as it is, with \"say\": \"Titan runs the team,\" and no \"seconds\". Second, new: {\"part\":\"card-deal\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"cards\":[\"<four to six labels of one or two words, up to 16 characters>\",\"<another>\",\"<another>\",\"<another>\"]},\"say\":\"with nine specialists behind it.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 5: nothing changes on screen from 25.0 s to 29.5 s (4.5 s). (in portrait) Do this: Put two scenes in place of scene 5. First: scene 5 as it is, with \"say\": \"Download Titan117,\" and no \"seconds\". Second, new: {\"part\":\"steps-in-turn\",\"fill\":{\"steps\":[\"<two to four steps of up to seven words, up to 40 characters>\",\"<another>\"]},\"say\":\"and hand over your first task in minutes.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet."
+        "The video was NOT made yet. 1 thing would make it better; this is said once.\n- Scene 1: nothing changes on screen from 1.0 s to 5.5 s (4.5 s). (in portrait) Do this: Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Meet Titan117.\" and no \"seconds\". Second, new, as it is: {\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.325,\"y\":0.216,\"zoom\":1.33,\"when\":\"your\"},{\"x\":0.238,\"y\":0.327,\"zoom\":1.33,\"when\":\"your\"}],\"say\":\"An AI team for small companies, on your own laptop.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet.\nThe scenes as they are now, to copy into \"scenes\" with those changes made (leave \"words\" out):\n[{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.074,\"y\":0.039,\"zoom\":1.33,\"when\":\"titan117\"},{\"x\":0.325,\"y\":0.216,\"zoom\":1.33,\"when\":\"team\"},{\"x\":0.638,\"y\":0.215,\"zoom\":1.33,\"when\":\"laptop\"}],\"say\":\"Meet Titan117. An AI team for small companies, on your own laptop.\",\"seconds\":7.7},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/agents-meet-the-agents-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.183,\"y\":0.298,\"zoom\":1.33,\"when\":\"titan\"}],\"say\":\"Titan runs the team and hands each part of a job to a specialist.\",\"seconds\":5.3},{\"part\":\"freeze-mark\",\"fill\":{\"picture\":\"marketing/brand/shots/home-safe-by-default-desktop.png\",\"area\":\"10 23 44 5\",\"label\":\"on your laptop, and nothing\"},\"say\":\"Your data stays on your laptop, and nothing goes out without your OK.\",\"seconds\":5.9},{\"part\":\"laptop-frame\",\"fill\":{\"picture\":\"marketing/brand/shots/pricing-simple-pricing-local-is-free-desktop.png\"},\"say\":\"Local models are free, and credits pay only for cloud models.\",\"seconds\":5.6},{\"part\":\"ring-to-name\",\"fill\":{\"name\":\"Titan117\",\"text\":\"127.0.0.1:54199\"},\"say\":\"Download Titan117, and hand over your first task in minutes.\",\"seconds\":6.1}]"
       ],
-      "resultChars": 9209
+      "resultChars": 7640
     },
     {
       "model": "test/model",
@@ -268,21 +269,21 @@
           "why": ""
         },
         {
-          "check": "The build sent the video back 2 time(s)",
+          "check": "The build sent the video back 0 time(s)",
           "pass": true,
           "why": ""
         },
         {
-          "check": "The video was made the third time, with what is still wrong said",
+          "check": "The video was made with nothing left that must be fixed",
           "pass": true,
-          "why": "1 video(s) made, something said to be still wrong"
+          "why": "1 video(s) made, nothing said to be still wrong"
         }
       ],
       "status": "done",
-      "steps": 6,
-      "tokensIn": 60,
+      "steps": 4,
+      "tokensIn": 40,
       "costUsd": 0,
-      "seconds": 62,
+      "seconds": 22,
       "asked": [
         "page_capture",
         "video_script"
@@ -290,26 +291,21 @@
       "tools": [
         "page_capture",
         "video_script",
-        "promo_video",
-        "promo_video",
         "promo_video"
       ],
       "videos": [
         {
           "name": "titan117-pricing-landscape.mp4",
-          "seconds": 19.605333,
+          "seconds": 16.746667,
           "width": 1920,
           "height": 1080,
-          "mb": 5.8
+          "mb": 4.9
         }
       ],
       "errors": [],
       "said": "The pricing video is made.",
-      "sentBack": [
-        "The video was NOT made. 1 thing must be fixed first (time 1 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- The video is 16.7 s and the user asked for at most 5: 11.7 s too long. Do this: Say about 30 words fewer in scene 2 (6.9 s, the longest spoken one; it says “Starter is fifteen euros, Pro is twenty-five, and Team is twenty a sea”). Words change, so show the script again with video_script, then build. Keep every scene.\nFix these in the same go:\n- Scene 1: nothing changes on screen from 0.5 s to 4.0 s (3.5 s). Do this: Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Titan117 pricing is simple,\" and no \"seconds\". Second, new: {\"part\":\"marker-line\",\"fill\":{\"title\":\"<the headline, three to six words, up to 40 characters>\"},\"say\":\"and local is free.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- 3 scenes in 16.7 s: 5.6 s a scene on average; the longest is scene 2 (6.9 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 6 scenes. Put two scenes in place of scene 2. First: scene 2 as it is, with \"say\": \"Starter is fifteen euros, Pro is twenty-five,\" and no \"seconds\". Second, new: {\"part\":\"your-agent\",\"fill\":{\"before\":\"<the word before the frame, up to 6 characters>\",\"after\":\"<the word after the frame, up to 8 characters>\",\"roles\":[\"<three or four roles, one word each; the last one stays, up to 14 characters>\",\"<another>\",\"<another>\"]},\"say\":\"and Team is twenty a seat.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet.",
-        "The video was NOT made. 3 things must be fixed first (time 2 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- Scene 2 is only words on a ground, right after scene 1, which is too: 3 of the 5 scenes are, and the video reads as slides. Do this: Replace scene 2 with this, as it is: {\"part\":\"punch-in\",\"fill\":{\"picture\":\"marketing/brand/shots/pricing-desktop.png\",\"area\":\"0 90 44 7\",\"label\":\"Simple pricing, local\"},\"say\":\"and local is free.\",\"seconds\":3.5}. The areas were read from the picture.\n- Scene 4 is only words on a ground: 3 of the 5 scenes are, and the video reads as slides. Do this: Replace scene 4 with this, as it is: {\"part\":\"screen-tour\",\"fill\":{\"picture\":\"marketing/brand/shots/agents-desktop.png\",\"areas\":[\"0 27 36 5\",\"3 41 23 5\",\"86 1 6 5\"],\"labels\":[\"Titan runs the\",\"Web, mobile and\",\"Agents\"]},\"say\":\"and Team is twenty a seat.\",\"seconds\":5}. The areas were read from the picture.\n- The video is 19.6 s and the user asked for at most 5: 14.6 s too long. Do this: Say about 37 words fewer in scene 3 (5.2 s, the longest spoken one; it says “Starter is fifteen euros, Pro is twenty-five,”). Words change, so show the script again with video_script, then build. Keep every scene.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet."
-      ],
-      "resultChars": 6706
+      "sentBack": [],
+      "resultChars": 2782
     },
     {
       "model": "test/model",
@@ -398,7 +394,7 @@
       "steps": 5,
       "tokensIn": 50,
       "costUsd": 0,
-      "seconds": 136,
+      "seconds": 65,
       "asked": [
         "brand_from_site",
         "brand_save",
@@ -416,20 +412,244 @@
           "seconds": 16.746667,
           "width": 1920,
           "height": 1080,
-          "mb": 6.1
+          "mb": 4.4
         },
         {
           "name": "ana-s-bakery-promo-portrait.mp4",
           "seconds": 16.746667,
           "width": 1080,
           "height": 1920,
-          "mb": 4.8
+          "mb": 3.6
         }
       ],
       "errors": [],
       "said": "The promo video is made in landscape and portrait.",
       "sentBack": [],
-      "resultChars": 4822
+      "resultChars": 4801
+    },
+    {
+      "model": "test/model",
+      "run": "mended",
+      "title": "Dry only: a designed scene is sent back once and mended",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The build sent the video back 1 time(s)",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was made with nothing left that must be fixed",
+          "pass": true,
+          "why": "1 video(s) made, nothing said to be still wrong"
+        }
+      ],
+      "status": "done",
+      "steps": 5,
+      "tokensIn": 50,
+      "costUsd": 0,
+      "seconds": 95,
+      "asked": [
+        "video_script"
+      ],
+      "tools": [
+        "video_script",
+        "video_check",
+        "promo_video",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-tour-landscape.mp4",
+          "seconds": 35.776,
+          "width": 1920,
+          "height": 1080,
+          "mb": 7.4
+        },
+        {
+          "name": "titan117-tour-portrait.mp4",
+          "seconds": 35.776,
+          "width": 1080,
+          "height": 1920,
+          "mb": 6.6
+        }
+      ],
+      "errors": [],
+      "said": "The video is made in landscape and portrait.",
+      "sentBack": [
+        "The video was NOT made. 2 things must be fixed first (time 1 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- Scene 4 is only words on a ground: 2 of the 5 scenes are, and the video reads as slides. Do this: Replace scene 4 with this, as it is: {\"part\":\"screen-tour\",\"fill\":{\"picture\":\"marketing/brand/shots/about-desktop.png\",\"areas\":[\"0 22 52 5\",\"0 12 66 10\"],\"labels\":[\"Ana and her\",\"A family bakery\"]},\"say\":\"Your data stays on your laptop, and nothing goes out without your OK.\",\"seconds\":6}. The areas were read from the picture.\n- Scene 2: the captions are drawn over “One team on your laptop”. Do this: The captions fill the bottom 25% of the frame. In scene 2’s html add body{padding-bottom:27vh;box-sizing:border-box} and place nothing with bottom: under 27vh.\nFix these in the same go:\n- 5 scenes in 30.0 s: 6.0 s a scene on average; the longest is scene 1 (7.5 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 12 scenes. Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Meet Titan117.\" and no \"seconds\". Second, new: {\"part\":\"name-pills\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"names\":[\"<three to six names of one or two words, up to 16 characters>\",\"<another>\",\"<another>\"]},\"say\":\"An AI team for small companies, on your own laptop.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 1: nothing changes on screen from 1.0 s to 5.5 s (4.5 s). Do this: the same change as written above for scene 1.\n- Scene 2 fills 5% of the frame at its fullest; the rest is empty ground. Do this: In scene 2’s html make the main thing at least 40% of the frame (its words at font-size 11vw or more in a wide frame, or a card, a chart or a picture beside them), or put this ready part in its place: {\"part\":\"card-deal\",\"fill\":{\"title\":\"<the heading above, up to 32 characters>\",\"cards\":[\"<four to six labels of one or two words, up to 16 characters>\",\"<another>\",\"<another>\",\"<another>\"]},\"say\":\"Titan runs the team, with nine specialists behind it.\"}. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 2: nothing changes on screen from 9.0 s to 12.5 s (3.5 s). (in portrait) Do this: Put two scenes in place of scene 2. First: scene 2 as it is, with \"say\": \"Titan runs the team,\" and no \"seconds\". Second, new: {\"part\":\"checklist\",\"fill\":{\"title\":\"<the heading, up to 40 characters>\",\"items\":[\"<two to four lines of two to five words, up to 34 characters>\",\"<another>\"]},\"say\":\"with nine specialists behind it.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet."
+      ],
+      "resultChars": 7482
+    },
+    {
+      "model": "test/model",
+      "run": "stubborn",
+      "title": "Dry only: an agent that never does what it is told",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The build sent the video back 2 time(s)",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was made the third time, with what is still wrong said",
+          "pass": true,
+          "why": "1 video(s) made, something said to be still wrong"
+        }
+      ],
+      "status": "done",
+      "steps": 5,
+      "tokensIn": 50,
+      "costUsd": 0,
+      "seconds": 23,
+      "asked": [
+        "video_script"
+      ],
+      "tools": [
+        "video_script",
+        "promo_video",
+        "promo_video",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-plans-landscape.mp4",
+          "seconds": 18.474667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 4.4
+        }
+      ],
+      "errors": [],
+      "said": "The pricing video is made.",
+      "sentBack": [
+        "The video was NOT made. 1 thing must be fixed first (time 1 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- The video is 16.7 s and the user asked for at most 5: 11.7 s too long. Do this: Say about 30 words fewer in scene 2 (6.9 s, the longest spoken one; it says “Starter is fifteen euros, Pro is twenty-five, and Team is twenty a sea”). Words change, so show the script again with video_script, then build. Keep every scene.\nFix these in the same go:\n- Scene 1: nothing changes on screen from 0.5 s to 4.0 s (3.5 s). Do this: Put two scenes in place of scene 1. First: scene 1 as it is, with \"say\": \"Titan117 pricing is simple,\" and no \"seconds\". Second, new: {\"part\":\"marker-line\",\"fill\":{\"title\":\"<the headline, three to six words, up to 40 characters>\"},\"say\":\"and local is free.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet.",
+        "The video was NOT made. 2 things must be fixed first (time 2 of 2 it is sent back; after that it is made as it is).\nMust fix:\n- Scene 2 is only words on a ground, right after scene 1, which is too: 2 of the 4 scenes are, and the video reads as slides. Do this: Replace scene 2 with this, as it is: {\"part\":\"punch-in\",\"fill\":{\"picture\":\"marketing/brand/shots/about-desktop.png\",\"area\":\"0 22 52 5\",\"label\":\"Ana and her\"},\"say\":\"and local is free.\",\"seconds\":3.5}. The areas were read from the picture.\n- The video is 18.5 s and the user asked for at most 5: 13.5 s too long. Do this: Say about 34 words fewer in scene 3 (6.9 s, the longest spoken one; it says “Starter is fifteen euros, Pro is twenty-five, and Team is twenty a sea”). Words change, so show the script again with video_script, then build. Keep every scene.\nThen call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet."
+      ],
+      "resultChars": 5188
     }
   ]
 }

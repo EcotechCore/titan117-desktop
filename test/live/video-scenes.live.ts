@@ -10,6 +10,7 @@ import { VIDEO_PARTS, fillPartScene } from '../../src/engine/lib/marketing/video
 import { describeReview, reviewVideo } from '../../src/engine/lib/marketing/video-review'
 import type { VideoAssets } from '../../src/engine/lib/marketing/video'
 
+import { BAKERY_SITE, TITAN_SITE } from '../bench/video/runs'
 import { openDb } from '../../src/engine/lib/db'
 import { capturePart, launchLocalBrowser, walkPage } from '../../src/engine/lib/marketing/brand'
 import { createServer } from 'http'
@@ -864,7 +865,7 @@ describe('designed scenes, live', () => {
       // The page was asked for through the task's network policy.
       expect(asked[0]).toBe(url)
       await expect(capturePart(url, { part: 'Careers' }, { net })).rejects.toThrow(
-        /Nothing on .* says “Careers”\. Its sections: Fresh bread, every morning · How it works · Pricing · Find us/
+        /Nothing on .* says “Careers”\. Name one of its sections as "part", by the words between the quotes: “Fresh bread, every morning”, “How it works”, “Pricing”, “Find us”$/
       )
 
       const whole = await capturePart(url, {}, { net })
@@ -939,6 +940,193 @@ describe('designed scenes, live', () => {
     } finally {
       server.close()
     }
+  })
+
+  // What the second paid run of 30 Dec 2026 found (decisions §117.1), on the benchmark's own sites.
+  describe('the run of 30 Dec: a part by its words, and a capture in the frame', () => {
+    const sites = async (): Promise<{ url: string; close: () => void }> => {
+      const pages: Record<string, string> = {
+        ...Object.fromEntries(Object.entries(TITAN_SITE).map(([k, v]) => [`/titan${k}`, v])),
+        ...Object.fromEntries(Object.entries(BAKERY_SITE).map(([k, v]) => [`/bakery${k}`, v]))
+      }
+      const server = createServer((req, res) => {
+        const path = (req.url ?? '/').replace(/\/$/, '')
+        const page = pages[path] ?? pages[`${path}/`]
+        res.writeHead(page ? 200 : 404, { 'content-type': 'text/html; charset=utf-8' })
+        res.end(page ?? 'Not found')
+      })
+      await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+      return {
+        url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+        close: () => void server.close()
+      }
+    }
+    const net = {
+      check: async () => undefined,
+      fetch,
+      fetchOnce: fetch,
+      sites: () => []
+    } as unknown as TaskNet
+    const data = (image: Buffer): string => `data:image/png;base64,${image.toString('base64')}`
+    const pictures = (result: SceneCheck): string[] =>
+      result.findings.filter((f) => f.code.startsWith('picture_')).map((f) => f.code)
+
+    it('takes the section named with a full stop, and the nearest to a loose ask', async () => {
+      const site = await sites()
+      try {
+        // The model copied the dot that ended our own list of sections.
+        const about = await capturePart(
+          `${site.url}/bakery/about`,
+          { part: 'A family bakery since 2012.' },
+          { net }
+        )
+        expect(about.found.startsWith('A family bakery since 2012')).toBe(true)
+        expect(about.took).toBeUndefined()
+        // A loose ask: one section clearly shares the most words with it, and the answer says so.
+        const pricing = await capturePart(
+          `${site.url}/titan/pricing`,
+          { part: 'pricing plans / plan names and pricing cards' },
+          { net }
+        )
+        expect(pricing.took).toBe('Simple pricing, local is free')
+        expect(pricing.found.startsWith('Simple pricing, local is free')).toBe(true)
+        writeFileSync(join(OUT, 'run30-pricing-loose.png'), pricing.image)
+        // Nothing near: the sections are listed between quotes, with no full stop to copy.
+        await expect(
+          capturePart(`${site.url}/titan/pricing`, { part: 'Careers at the company' }, { net })
+        ).rejects.toThrow(
+          /Name one of its sections as "part", by the words between the quotes: “One app, every kind of work”, “Simple pricing, local is free”, “Questions”$/
+        )
+      } finally {
+        site.close()
+      }
+    })
+
+    it('keeps a capture readable and whole in every shape, in the parts a plan hands back', async () => {
+      const site = await sites()
+      try {
+        // As page_capture saves them: a part at twice the size (2880 wide), and a phone's.
+        const desktop = await capturePart(
+          `${site.url}/titan/`,
+          { part: 'Safe by default' },
+          { net }
+        )
+        const bakery = await capturePart(
+          `${site.url}/bakery/about`,
+          { part: 'A family bakery since 2012' },
+          { net }
+        )
+        const phone = await capturePart(`${site.url}/titan/`, { size: 'phone' }, { net })
+        expect(desktop.width).toBeGreaterThan(2400)
+        expect(phone.height).toBeGreaterThan(phone.width)
+        writeFileSync(join(OUT, 'run30-capture-desktop.png'), desktop.image)
+        writeFileSync(join(OUT, 'run30-capture-phone.png'), phone.image)
+        const part = async (
+          id: string,
+          fill: Record<string, unknown>,
+          image: Buffer,
+          format: VideoFormat,
+          name: string
+        ): Promise<SceneCheck> => {
+          const scene = fillPartScene(id, fill)
+          const size = VIDEO_FORMATS[format]
+          const result = await checkScenePage(
+            { html: scene.html, seconds: 4.5, images: scene.images.map(() => data(image)) },
+            { width: size.width, height: size.height, look: sceneLook(LOOK, '') }
+          )
+          if (result.findings.length)
+            console.log(
+              `${name} ${format}:`,
+              result.findings.map((f) => `${f.code}: ${f.message}`)
+            )
+          if (result.sheet)
+            writeFileSync(join(OUT, `run30-${name}-${format}.jpg`), result.sheet.jpeg)
+          return result
+        }
+        // The parts the first plan handed back drew a 2880-wide capture at half its size in portrait.
+        const fills: [string, Record<string, unknown>][] = [
+          ['punch-in', { picture: 'a.png', area: '5 20 60 40', label: 'Safe by default' }],
+          [
+            'areas-marked',
+            {
+              picture: 'a.png',
+              areas: ['5 20 40 20', '50 30 40 30'],
+              labels: ['Safe by default', 'Your data stays']
+            }
+          ],
+          ['freeze-mark', { picture: 'a.png', area: '5 20 40 20', label: 'Your data stays' }],
+          ['scroll-stop', { picture: 'a.png', area: '5 20 60 40', label: 'Safe by default' }]
+        ]
+        for (const [id, given] of fills) {
+          const takes = new Set(VIDEO_PARTS.find((p) => p.id === id)!.slots.map((s) => s.name))
+          const fill = Object.fromEntries(Object.entries(given).filter(([k]) => takes.has(k)))
+          for (const format of ['landscape', 'portrait'] as VideoFormat[]) {
+            const result = await part(id, fill, desktop.image, format, `desktop-${id}`)
+            expect(
+              result.findings.filter((f) => f.level === 'error'),
+              `${id} ${format}`
+            ).toEqual([])
+            expect(pictures(result), `${id} ${format}`).toEqual([])
+          }
+        }
+        // The bakery's landscape video drew its heading at 2.5 times its size, cut by the frame.
+        const stop = await part(
+          'scroll-stop',
+          { picture: 'a.png', area: '3 10 60 45', label: 'Since 2012' },
+          bakery.image,
+          'landscape',
+          'bakery-scroll-stop'
+        )
+        expect(pictures(stop)).toEqual([])
+        // A phone's capture in a wide video: set in a phone beside words, nothing is found;
+        // drawn full height with empty sides, the check says so.
+        const framed = await part(
+          'phone-frame',
+          { picture: 'a.png', title: 'Works in your pocket' },
+          phone.image,
+          'landscape',
+          'phone-in-frame'
+        )
+        expect(framed.findings.filter((f) => f.level === 'error')).toEqual([])
+        expect(pictures(framed)).not.toContain('picture_leaves_empty')
+        const bare = await checkScenePage(
+          {
+            html: `<style>@keyframes in{from{opacity:0}to{opacity:1}}</style><main style="position:absolute;inset:0;background:var(--dark);display:grid;place-items:center"><img alt="The site on a phone" src="{{image:0}}" style="height:100vh;animation:in .5s both"></main>`,
+            seconds: 4,
+            images: [data(phone.image)]
+          },
+          { width: 1920, height: 1080, look: sceneLook(LOOK, '') }
+        )
+        writeFileSync(join(OUT, 'run30-phone-bare-landscape.jpg'), bare.sheet!.jpeg)
+        expect(pictures(bare)).toContain('picture_leaves_empty')
+        // And a capture drawn far too close is found too.
+        const close = await checkScenePage(
+          {
+            html: `<style>@keyframes in{from{opacity:.2}to{opacity:1}}</style><main style="position:absolute;inset:0;overflow:hidden;background:var(--dark)"><img alt="The about page" src="{{image:0}}" style="position:absolute;left:-40vw;top:-30vh;width:${Math.round(bakery.width * 2.5)}px;max-width:none;animation:in .5s both"></main>`,
+            seconds: 4,
+            images: [data(bakery.image)]
+          },
+          { width: 1920, height: 1080, look: sceneLook(LOOK, '') }
+        )
+        writeFileSync(join(OUT, 'run30-capture-too-close.jpg'), close.sheet!.jpeg)
+        expect(pictures(close)).toContain('picture_cut_off')
+      } finally {
+        site.close()
+      }
+    }, 240_000)
+
+    it('draws the card parts large enough in a wide frame', async () => {
+      for (const id of ['calendar-pick']) {
+        const one = VIDEO_PARTS.find((p) => p.id === id)!
+        const scene = fillPartScene(
+          id,
+          Object.fromEntries(one.slots.map((slot) => [slot.name, slot.example]))
+        )
+        const result = await check(scene.html, 'landscape', one.seconds)
+        writeFileSync(join(OUT, `run30-card-${id}-landscape.jpg`), result.sheet!.jpeg)
+        expect(result.findings.filter((f) => f.level === 'error')).toEqual([])
+      }
+    })
   })
 
   it('shows a full-frame picture whole when it is wider than the frame, under its heading', async () => {
