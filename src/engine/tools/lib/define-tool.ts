@@ -120,6 +120,15 @@ export interface MarketingAccess {
     url: string,
     steps: import('../../lib/marketing/brand').WalkStep[]
   ): Promise<import('../../lib/marketing/brand').PageWalk>
+  /**
+   * An app behind a sign-in (decisions §117.6): a window the user signs in to themself, then
+   * walked (`steps`, reads only) or shown by the user. The two callbacks ask the user in the app.
+   */
+  showApp(
+    url: string,
+    steps: import('../../lib/marketing/brand').WalkStep[] | null,
+    asks: { signedIn: () => Promise<boolean>; shown: () => Promise<boolean> }
+  ): Promise<import('../../lib/marketing/brand').PageWalk>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]

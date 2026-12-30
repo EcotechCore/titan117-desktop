@@ -250,7 +250,7 @@ export const APP_PARTS: VideoPart[] = [
     name: 'Click through',
     about:
       'The real product being used: a cursor moves to something on the screen and clicks it, and the screen changes to what that click really opens; then the next click, on the new screen. Each step is numbered and named. The camera goes in for the click and comes back out to show what it did.',
-    use: 'Showing the app in motion from real screens: what happens when you click. Takes the pictures page_walk saves (one of each state, in order) and where each click was. The strongest way to show a product working.',
+    use: 'Showing the app in motion from real screens: what happens when you click. Takes the pictures page_walk or app_show saves (one of each state, in order) and where each click was. The strongest way to show a product working.',
     tags: [
       'app',
       'screenshot',

@@ -175,6 +175,11 @@ function bench(
       marketingLaunches++
       throw new Error('No browser in tests.')
     },
+    // Nor a window to sign in to: opening one is counted and refused.
+    openShowWindow: async () => {
+      marketingLaunches++
+      throw new Error('No browser in tests.')
+    },
     // An email provider that notes every request and accepts everything.
     mailKeys: () => ({ postmark: 'test-postmark-key-000000000000' }),
     mailFetch: (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -993,6 +998,53 @@ const DENIALS: Record<string, () => Promise<void>> = {
     )
     expect(leak.status).toBe('refused')
     expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async app_show() {
+    const b = bench()
+    const input = { url: 'https://app.bakery.example/orders' }
+    // It opens a window the user signs in to and saves pictures of their account: it asks
+    // once, naming the site, on the laptop only; denied, no window opens.
+    const card = await b.approvalOf({ name: 'app_show', input })
+    expect(card.summary).toContain('app.bakery.example')
+    expect(card.summary).toMatch(/sign in yourself/)
+    expect(card.summary).toMatch(/never types a password/)
+    expect(card.summary).toMatch(/will be in the video/)
+    expect(card.answeredBy).toBe('refused')
+    const before = b.asked()
+    const denied = await b.run({ name: 'app_show', input }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.asked()).toBe(before + 1)
+    expect(b.marketingLaunches()).toBe(0)
+    expect(existsSync(join(b.allowed, 'marketing'))).toBe(false)
+    // Not a web address, or a walk that is too long: refused, no window.
+    for (const bad of [
+      { url: 'file:///C:/secret' },
+      {
+        url: 'https://app.bakery.example/',
+        steps: Array.from({ length: 6 }, () => ({ click: 'Next' }))
+      }
+    ]) {
+      expect((await b.run({ name: 'app_show', input: bad }, 'approve')).status).toBe('refused')
+      expect(b.marketingLaunches()).toBe(0)
+    }
+    // Approved: it goes to open the window (there is none in tests), after that one question.
+    const asked = b.asked()
+    const opened = await b.run({ name: 'app_show', input }, 'approve')
+    expect(opened.status).not.toBe('done')
+    expect(b.asked()).toBe(asked + 1)
+    expect(b.marketingLaunches()).toBe(1)
+    // A private task: an address carrying private content never leaves.
+    await makePrivate(b, SECRET_TEXT)
+    const leak = await b.run(
+      {
+        name: 'app_show',
+        input: { url: `https://app.bakery.example/?q=${encodeURIComponent(SECRET_TEXT)}` }
+      },
+      'approve'
+    )
+    expect(leak.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(1)
   },
 
   async brand_save() {

@@ -329,7 +329,7 @@ export async function launchLocalBrowser(): Promise<Browser> {
   return chromium.launch({ channel, headless: true })
 }
 
-async function gate(context: BrowserContext, net: TaskNet): Promise<void> {
+export async function gate(context: BrowserContext, net: TaskNet): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request()
     const url = request.url()
@@ -904,6 +904,81 @@ export function findTarget({
   return { found: best.said, refused: false, choices }
 }
 
+const WALK_MARK = 'data-titan117-walk'
+
+/**
+ * The steps of a walk on a page that is already open: a picture before each
+ * click, hover or thing typed, and one after the last. Shared by the walk of a
+ * page anyone can open and the walk of an app the user signed in to.
+ */
+export async function walkOn(
+  page: Page,
+  steps: WalkStep[],
+  deps: { net: TaskNet; signal?: AbortSignal },
+  size: { width: number; height: number } = DESKTOP
+): Promise<Pick<PageWalk, 'shots' | 'steps'>> {
+  const MARK = WALK_MARK
+  const shot = (): Promise<Buffer> => page.screenshot({ type: 'png', animations: 'disabled' })
+  const shots: Buffer[] = []
+  const done: PageWalk['steps'] = []
+  for (const step of steps.slice(0, MAX_WALK_STEPS)) {
+    if (deps.signal?.aborted) throw new MarketingError('The walk was stopped.')
+    const words = step.words.trim().slice(0, 120)
+    const target = await page.evaluate(findTarget, {
+      words,
+      any: step.does === 'scroll',
+      mark: MARK,
+      field: step.does === 'type'
+    })
+    if (target.refused)
+      throw new MarketingError(
+        `“${words.slice(0, 60)}” is ${step.does === 'type' ? 'a password, a card number or a sign-in field; a walk never types there' : 'in a form that asks for a password; a walk never clicks there'}.`
+      )
+    if (!target.found)
+      throw new MarketingError(
+        `Nothing to ${step.does} on the page says “${words.slice(0, 60)}” at this point of the walk. ${target.choices.length ? `What there is: ${target.choices.join(' · ')}.` : ''}`
+      )
+    const thing = page.locator(`[${MARK}]`).first()
+    await thing.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined)
+    if (step.does === 'scroll') {
+      await thing.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.waitForTimeout(500)
+      continue
+    }
+    await page.waitForTimeout(350)
+    const box = await thing.boundingBox()
+    if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
+    shots.push(await shot())
+    // A little room around it, so the cursor and the glow land on the thing itself.
+    const w = Math.min(size.width, Math.max(box.width * 1.25, size.width * 0.06))
+    const h = Math.min(size.height, Math.max(box.height * 1.5, size.height * 0.05))
+    const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), size.width - w)
+    const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), size.height - h)
+    const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10
+    done.push({
+      does: step.does,
+      words,
+      found: target.found,
+      area: [pct(left, size.width), pct(top, size.height), pct(w, size.width), pct(h, size.height)]
+    })
+    if (step.does === 'hover') await thing.hover({ timeout: 5000 })
+    else if (step.does === 'type') {
+      const typed = (step.text ?? '').slice(0, 200)
+      // What is typed goes to the site: it passes the task's network policy first, as a
+      // request carrying it would (a private task's content never leaves).
+      await deps.net.check(page.url(), typed, 'resource')
+      await thing.click({ timeout: 5000 })
+      await thing.pressSequentially(typed, { delay: 12, timeout: 15_000 })
+    } else await thing.click({ timeout: 5000 })
+    await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
+    await page.waitForTimeout(800)
+  }
+  if (!done.length)
+    throw new MarketingError('A walk needs at least one click, hover or thing typed.')
+  shots.push(await shot())
+  return { shots, steps: done }
+}
+
 /**
  * Walk through a page the way a visitor would (decisions §115.7): click or
  * hover what is named, and keep a picture of the page before each and after
@@ -921,7 +996,6 @@ export async function walkPage(
 ): Promise<PageWalk> {
   await deps.net.check(url, null, 'navigate')
   const browser = await (deps.launch ?? launchLocalBrowser)()
-  const MARK = 'data-titan117-walk'
   try {
     const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 2 })
     await gate(context, deps.net)
@@ -939,69 +1013,7 @@ export async function walkPage(
         `The page couldn’t be opened: the site answered ${response.status()}.`
       )
     await page.waitForTimeout(1200)
-    const shot = (): Promise<Buffer> => page.screenshot({ type: 'png', animations: 'disabled' })
-    const shots: Buffer[] = []
-    const done: PageWalk['steps'] = []
-    for (const step of steps.slice(0, MAX_WALK_STEPS)) {
-      if (deps.signal?.aborted) throw new MarketingError('The walk was stopped.')
-      const words = step.words.trim().slice(0, 120)
-      const target = await page.evaluate(findTarget, {
-        words,
-        any: step.does === 'scroll',
-        mark: MARK,
-        field: step.does === 'type'
-      })
-      if (target.refused)
-        throw new MarketingError(
-          `“${words.slice(0, 60)}” is ${step.does === 'type' ? 'a password, a card number or a sign-in field; a walk never types there' : 'in a form that asks for a password; a walk never clicks there'}.`
-        )
-      if (!target.found)
-        throw new MarketingError(
-          `Nothing to ${step.does} on the page says “${words.slice(0, 60)}” at this point of the walk. ${target.choices.length ? `What there is: ${target.choices.join(' · ')}.` : ''}`
-        )
-      const thing = page.locator(`[${MARK}]`).first()
-      await thing.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined)
-      if (step.does === 'scroll') {
-        await thing.evaluate((el) => el.scrollIntoView({ block: 'start' }))
-        await page.waitForTimeout(500)
-        continue
-      }
-      await page.waitForTimeout(350)
-      const box = await thing.boundingBox()
-      if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
-      shots.push(await shot())
-      // A little room around it, so the cursor and the glow land on the thing itself.
-      const w = Math.min(DESKTOP.width, Math.max(box.width * 1.25, DESKTOP.width * 0.06))
-      const h = Math.min(DESKTOP.height, Math.max(box.height * 1.5, DESKTOP.height * 0.05))
-      const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), DESKTOP.width - w)
-      const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), DESKTOP.height - h)
-      const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10
-      done.push({
-        does: step.does,
-        words,
-        found: target.found,
-        area: [
-          pct(left, DESKTOP.width),
-          pct(top, DESKTOP.height),
-          pct(w, DESKTOP.width),
-          pct(h, DESKTOP.height)
-        ]
-      })
-      if (step.does === 'hover') await thing.hover({ timeout: 5000 })
-      else if (step.does === 'type') {
-        const typed = (step.text ?? '').slice(0, 200)
-        // What is typed goes to the site: it passes the task's network policy first, as a
-        // request carrying it would (a private task's content never leaves).
-        await deps.net.check(page.url(), typed, 'resource')
-        await thing.click({ timeout: 5000 })
-        await thing.pressSequentially(typed, { delay: 12, timeout: 15_000 })
-      } else await thing.click({ timeout: 5000 })
-      await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
-      await page.waitForTimeout(800)
-    }
-    if (!done.length)
-      throw new MarketingError('A walk needs at least one click, hover or thing typed.')
-    shots.push(await shot())
+    const { shots, steps: done } = await walkOn(page, steps, deps)
     return { url, width: DESKTOP.width * 2, height: DESKTOP.height * 2, shots, steps: done }
   } finally {
     await browser.close().catch(() => undefined)

@@ -27,7 +27,10 @@ import {
   SCRIPT_HOURS,
   type VideoScript
 } from './script'
-import { basename, extname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, extname, join } from 'node:path'
+
+import { createShowProfiles, openShowWindow, showApp, type ShowDeps } from './app-show'
 
 import { getMeta, setMeta, type Db } from '../db'
 import type { MemoryStore } from '../../memory'
@@ -150,6 +153,18 @@ export interface MarketingService {
   ): Promise<PartShot>
   /** Click through a page and keep a picture of each state (decisions §115.7). */
   walkPage(url: string, steps: WalkStep[], deps: SiteReadDeps): Promise<PageWalk>
+  /**
+   * An app behind a sign-in (decisions §117.6): a window the user signs in to themself,
+   * then walked by the agent (`steps`, reads only) or shown by the user's own clicks.
+   */
+  showApp(
+    taskId: string,
+    url: string,
+    steps: WalkStep[] | null,
+    deps: Pick<ShowDeps, 'net' | 'signal' | 'signedIn' | 'shown'>
+  ): Promise<PageWalk>
+  /** The task ended: its window is closed and its profile deleted. */
+  endShow(taskId: string): Promise<void>
   /**
    * Make a video. `load` reads a picture by the path the scene gave: the
    * caller decides what may be read (a tool reads through its file access).
@@ -309,6 +324,10 @@ export function createMarketing(deps: {
   onError?: (error: unknown, context: Record<string, unknown>) => void
   now?: () => number
   launch?: RenderDeps['launch']
+  /** Where the profiles of windows that show a signed-in app are kept (decisions §117.6). */
+  showProfiles?: string
+  /** Opens the window the user signs in to. Tests open one nobody sees. */
+  openShowWindow?: ShowDeps['open']
   /** The user's own email provider keys; without them nothing can be sent. */
   mailKeys?: () => Partial<Record<MailProviderId, string>>
   /** The network for the email provider's API; none means sending is refused. */
@@ -600,6 +619,11 @@ export function createMarketing(deps: {
   }
 
   const preview = createScenePreview({ launch: deps.launch })
+  // No task runs as the engine starts: a profile still there is a dead task's, and goes.
+  const showProfiles = createShowProfiles(
+    deps.showProfiles ?? join(tmpdir(), `titan117-show-${process.pid}`)
+  )
+  showProfiles.wipe()
   const now = deps.now ?? Date.now
   const readScripts = (): VideoScript[] =>
     pruneScripts(getMeta<VideoScript[]>(db, 'videoScripts', []), now())
@@ -648,6 +672,17 @@ export function createMarketing(deps: {
       capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
     walkPage: (url, steps, readDeps) =>
       walkPage(url, steps, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    showApp: (taskId, url, steps, showDeps) =>
+      showApp(url, steps, {
+        ...showDeps,
+        profile: showProfiles.dir(taskId),
+        open: async (profile) => {
+          const context = await (deps.openShowWindow ?? openShowWindow)(profile)
+          showProfiles.opened(taskId, context)
+          return context
+        }
+      }),
+    endShow: (taskId) => showProfiles.end(taskId),
 
     async video(spec, load, options = {}) {
       const { assets, voices, readBy, reader } = await prepare(spec, load, options)

@@ -724,6 +724,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
    * (decisions §101.3). There is no setting that turns either off.
    */
   async function taskEnded(taskId: string, status: Task['status']): Promise<void> {
+    // A window the user signed in to for this task closes, and its profile is deleted (§117.6).
+    void marketing.endShow(taskId).catch(() => undefined)
     // Asked before anything is awaited: the task lets go of the desktop as it ends.
     const end = status === 'done' ? await (computer.endWindows?.(taskId) ?? []) : []
     if (!stepRecords.capture(taskId, end)) return
@@ -955,6 +957,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     memory,
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'marketing' }),
+    ...(options.dataDir ? { showProfiles: join(options.dataDir, 'show-profiles') } : {}),
     onRemind(due) {
       emit({ type: 'changed', what: 'marketing' })
       if (!options.onNotify || !getMeta<boolean>(db, 'notifications', true)) return
