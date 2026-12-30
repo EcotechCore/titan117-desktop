@@ -87,6 +87,105 @@ async function decodeInBrowser(
   }
 }
 
+/** The most of a clip's own sound that is read, in seconds. */
+export const MAX_CLIP_SOUND_SECONDS = 300
+
+export interface ClipRead {
+  /** How long the clip is, in seconds; 0 when the browser couldn't tell. */
+  seconds: number
+  /** Its own sound, one channel at `AUDIO_RATE`, or null when it has none that can be read. */
+  sound: Float32Array | null
+}
+
+/**
+ * Open video clips with the laptop's browser (decisions §117.4): how long each
+ * is and, where asked, its own sound. The same page as for music: ours, and it
+ * reaches nothing. One browser for all of them.
+ */
+export async function readClips(
+  clips: { bytes: Buffer; type: string; sound: boolean }[],
+  launch: () => Promise<Browser> = launchLocalBrowser
+): Promise<ClipRead[]> {
+  if (!clips.length) return []
+  const browser = await launch()
+  try {
+    const context = await browser.newContext()
+    await context.route('**/*', (route) =>
+      route.request().url() === DECODE_URL
+        ? route.fulfill({
+            contentType: 'text/html',
+            body: '<!doctype html><html><head><meta charset="utf-8"><title>Titan117 sound</title></head><body></body></html>'
+          })
+        : route.abort('blockedbyclient')
+    )
+    const page = await context.newPage()
+    await page.goto(DECODE_URL)
+    const out: ClipRead[] = []
+    for (const clip of clips) {
+      const read = await page.evaluate(
+        async ({ data, type, rate, most, wanted }) => {
+          const raw = Uint8Array.from(atob(data), (c) => c.charCodeAt(0))
+          // How long it is: asked of a video element that plays it from memory.
+          const seconds = await new Promise<number>((resolve) => {
+            const video = document.createElement('video')
+            video.muted = true
+            video.preload = 'metadata'
+            const done = (n: number): void => {
+              URL.revokeObjectURL(video.src)
+              resolve(Number.isFinite(n) ? n : 0)
+            }
+            video.onloadedmetadata = () => done(video.duration)
+            video.onerror = () => done(0)
+            setTimeout(() => done(0), 8000)
+            video.src = URL.createObjectURL(new Blob([raw], { type }))
+          })
+          if (!wanted) return { seconds, pcm: '' }
+          try {
+            const audio = new OfflineAudioContext(1, 1, rate)
+            const sound = await audio.decodeAudioData(raw.buffer)
+            const n = Math.min(sound.length, Math.round(most * rate))
+            const mono = new Float32Array(n)
+            for (let c = 0; c < sound.numberOfChannels; c++) {
+              const channel = sound.getChannelData(c)
+              for (let i = 0; i < n; i++) mono[i] += channel[i] / sound.numberOfChannels
+            }
+            const ints = new Int16Array(n)
+            for (let i = 0; i < n; i++)
+              ints[i] = Math.max(-32768, Math.min(32767, Math.round(mono[i] * 32767)))
+            const bytes = new Uint8Array(ints.buffer)
+            let text = ''
+            for (let i = 0; i < bytes.length; i += 0x8000)
+              text += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+            return { seconds, pcm: btoa(text) }
+          } catch {
+            // No sound in it, or none this browser can open.
+            return { seconds, pcm: '' }
+          }
+        },
+        {
+          data: clip.bytes.toString('base64'),
+          type: clip.type,
+          rate: AUDIO_RATE,
+          most: MAX_CLIP_SOUND_SECONDS,
+          wanted: clip.sound
+        }
+      )
+      const buffer = Buffer.from(read.pcm, 'base64')
+      const samples = new Float32Array(Math.floor(buffer.length / 2))
+      let peak = 0
+      for (let i = 0; i < samples.length; i++) {
+        samples[i] = buffer.readInt16LE(i * 2) / 32768
+        peak = Math.max(peak, Math.abs(samples[i]))
+      }
+      // A track of nothing but silence is no sound to keep.
+      out.push({ seconds: read.seconds, sound: peak > 0.003 ? samples : null })
+    }
+    return out
+  } finally {
+    await browser.close().catch(() => undefined)
+  }
+}
+
 /** A file's samples brought to one level: its loudest moment just under full, as our beds are. */
 function level(samples: Float32Array): Float32Array {
   let peak = 0

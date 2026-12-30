@@ -21,6 +21,7 @@ import {
   type IpcMainInvokeEvent,
   type UtilityProcess
 } from 'electron'
+import { randomUUID } from 'crypto'
 import { dirname, join, normalize, sep } from 'path'
 import { DEFAULT_AWAKE, isAwakeMode, shouldStayAwake, type AwakeMode } from '../shared/awake'
 import { allowedFolder, findEditors, openInEditor } from './lib/editors'
@@ -297,9 +298,21 @@ function startEngine(): void {
       url?: unknown
       id?: unknown
       value?: unknown
+      path?: unknown
+      copied?: unknown
+      problem?: unknown
     }) => {
       if (message?.type === 'online') renewLease()
-      else if (message?.type === 'busy') {
+      else if (message?.type === 'mediaImported') {
+        // A picked file is where a video can use it, or couldn't be brought there (decisions §117.5).
+        const waiting = mediaPicks.get(String(message.id))
+        mediaPicks.delete(String(message.id))
+        waiting?.(
+          typeof message.path === 'string'
+            ? { path: message.path, copied: message.copied === true }
+            : { problem: String(message.problem ?? 'The file couldn’t be brought in.') }
+        )
+      } else if (message?.type === 'busy') {
         tasksRunning = message.running ?? 0
         keepAwake()
       } else if (message?.type === 'desktop') {
@@ -609,6 +622,23 @@ function registerArtifacts(): void {
   )
 }
 
+/** File dialogs for a video's own music, clips and pictures, and who waits for each answer. */
+const MEDIA_PICKS: Record<string, { title: string; name: string; extensions: string[] }> = {
+  music: {
+    title: 'Choose music for the video',
+    name: 'Sound',
+    extensions: ['wav', 'mp3', 'm4a', 'ogg']
+  },
+  clip: { title: 'Choose a clip', name: 'Video', extensions: ['mp4', 'm4v', 'webm'] },
+  picture: {
+    title: 'Choose a picture',
+    name: 'Picture',
+    extensions: ['png', 'jpg', 'jpeg', 'webp']
+  }
+}
+type MediaPicked = { path: string; copied: boolean } | { problem: string }
+const mediaPicks = new Map<string, (answer: MediaPicked) => void>()
+
 function registerBridge(): void {
   ipcMain.handle('engine:connection', async (event) => {
     if (!fromOurPage(event)) throw new Error('Refused.')
@@ -630,6 +660,35 @@ function registerBridge(): void {
     if (result.canceled || !result.filePaths[0]) return false
     engine?.postMessage({ type: 'addFolder', path: result.filePaths[0] })
     return true
+  })
+
+  // A file for a video (decisions §117.5): chosen in the system's own dialog, here, so the
+  // window never names a path. The engine brings it into an allowed folder under its folder rules.
+  ipcMain.handle('videos:pick', async (event, kind: unknown) => {
+    if (!fromOurPage(event)) throw new Error('Refused.')
+    const filter = MEDIA_PICKS[String(kind)]
+    const window = BrowserWindow.fromWebContents(event.sender)
+    if (!filter || !window || !engine) return null
+    const result = await dialog.showOpenDialog(window, {
+      title: filter.title,
+      buttonLabel: 'Use this file',
+      properties: ['openFile'],
+      filters: [{ name: filter.name, extensions: filter.extensions }]
+    })
+    const path = result.filePaths[0]
+    if (result.canceled || !path) return null
+    const id = randomUUID()
+    return new Promise<MediaPicked>((resolve) => {
+      const timer = setTimeout(() => {
+        mediaPicks.delete(id)
+        resolve({ problem: 'The file couldn’t be brought in: the engine didn’t answer.' })
+      }, 60_000)
+      mediaPicks.set(id, (answer) => {
+        clearTimeout(timer)
+        resolve(answer)
+      })
+      engine?.postMessage({ type: 'importMedia', id, path, kind: String(kind) })
+    })
   })
 
   ipcMain.handle('account:status', async (event) => {

@@ -40,6 +40,10 @@ import {
   TRANSITIONS,
   TRANSITION_LIST,
   VIDEO_FORMATS,
+  CLIP_SOUNDS,
+  clipSoundOf,
+  footageOf,
+  type ClipSound,
   VIDEO_STYLES,
   VOICES,
   buildJob,
@@ -89,6 +93,7 @@ import {
   dropIndex,
   dropMark,
   duplicateScene,
+  splitClip,
   fitZoom,
   insertScene,
   moveScene,
@@ -190,9 +195,15 @@ function when(at: number): string {
 }
 
 /** The paths a video shows: each scene's picture or clip, and the logo; `more` are scenes offered to it. */
+const CLIP_SOUND_LABELS: Record<ClipSound, string> = {
+  keep: 'Kept',
+  quiet: 'Quiet, under the voice',
+  off: 'Off'
+}
+
 function pathsOf(project: VideoProject, more: Scene[] = []): string[] {
   const paths = [...project.scenes, ...more].map((s) =>
-    s.kind === 'image' ? s.image.trim() : s.kind === 'clip' ? s.video.trim() : ''
+    s.kind === 'image' ? s.image.trim() : (footageOf(s)?.video.trim() ?? '')
   )
   return [...new Set([...paths, project.look.logo].filter(Boolean))]
 }
@@ -508,7 +519,8 @@ export function VideoStudio({
     const clips = new Map<string, string>()
     for (const scene of shown.scenes) {
       if (scene.kind === 'image') images.set(scene.image, assets[scene.image.trim()] ?? '')
-      if (scene.kind === 'clip') clips.set(scene.video, assets[scene.video.trim()] ?? '')
+      const footage = footageOf(scene)
+      if (footage) clips.set(footage.video, assets[footage.video.trim()] ?? '')
     }
     return {
       timed,
@@ -544,7 +556,8 @@ export function VideoStudio({
     void current.painter.seek(at.index, at.t).then(() => {
       draw()
       // A clip's frame arrives a moment after it is asked for: draw it again once it has.
-      if (current.timed[at.index]?.scene.kind === 'clip') settle.current = setTimeout(draw, 220)
+      const moving = current.timed[at.index]?.scene
+      if (moving && footageOf(moving)) settle.current = setTimeout(draw, 220)
     })
   }, [])
 
@@ -1046,6 +1059,23 @@ export function VideoStudio({
       ? timed[selected].seconds
       : null
   const assetOf = (path: string): string | undefined => assets[path.trim()]
+  /**
+   * A file of the user's own (decisions §117.5): chosen in the system's dialog, which the app
+   * itself opens; a file outside the folders Titan117 may use is copied into them first.
+   */
+  const pick = (kind: 'music' | 'clip' | 'picture', use: (path: string) => void): void => {
+    window.titan117.videos
+      .pick(kind)
+      .then((answer) => {
+        if (!answer) return
+        if ('problem' in answer) return onProblem(new Error(answer.problem))
+        use(answer.path)
+        // A file from outside the folders Titan117 may use was copied into them: say where.
+        if (answer.copied)
+          setNote({ text: `Copied to ${answer.path} in your folder.`, undo: false })
+      })
+      .catch(onProblem)
+  }
 
   // ---- pointing at the preview: a part of the frame, or a piece of a designed scene's text
   const frameSize = VIDEO_FORMATS[format]
@@ -1395,6 +1425,12 @@ export function VideoStudio({
                       onChange={(e) => edit({ image: e.target.value }, 'image')}
                     />
                   </label>
+                  <button
+                    className="btn vt-pick"
+                    onClick={() => pick('picture', (path) => edit({ image: path }, 'image:pick'))}
+                  >
+                    Choose a picture…
+                  </button>
                   {assetOf(scene.image) === '' && (
                     <p className="vt-warn">
                       This picture can’t be read from the folders Titan117 may use.
@@ -1526,6 +1562,12 @@ export function VideoStudio({
                       onChange={(e) => edit({ video: e.target.value }, 'video')}
                     />
                   </label>
+                  <button
+                    className="btn vt-pick"
+                    onClick={() => pick('clip', (path) => edit({ video: path }, 'video:pick'))}
+                  >
+                    Choose a clip…
+                  </button>
                   {assetOf(scene.video) === '' && (
                     <p className="vt-warn">
                       This clip can’t be read from the folders Titan117 may use.
@@ -1543,6 +1585,52 @@ export function VideoStudio({
                       }
                     />
                   </label>
+                  <div className="vt-field">
+                    <button
+                      className="btn vt-pick"
+                      disabled={
+                        splitClip(
+                          project.scenes,
+                          selected,
+                          time - (timed[selected]?.start ?? 0)
+                        ) === project.scenes
+                      }
+                      title="Move the playhead to where the cut should be, at least 2 seconds from each end of this scene"
+                      onClick={() => {
+                        setScenes(
+                          splitClip(project.scenes, selected, time - (timed[selected]?.start ?? 0))
+                        )
+                        setSelected(selected + 1)
+                      }}
+                    >
+                      Cut in two at the playhead
+                    </button>
+                    <span className="vt-hint">
+                      The second half goes on in the clip where the first ends, so the picture and
+                      its sound carry on over the cut. For a name or a note over one half, ask the
+                      Video maker to lay a part over this clip.
+                    </span>
+                  </div>
+                  <div className="vt-field">
+                    <span>The clip’s own sound</span>
+                    <div className="vt-seg" role="group" aria-label="The clip’s own sound">
+                      {CLIP_SOUNDS.map((id) => (
+                        <button
+                          key={id}
+                          className={`seg${clipSoundOf(scene.sound) === id ? ' on' : ''}`}
+                          aria-pressed={clipSoundOf(scene.sound) === id}
+                          onClick={() => edit({ sound: id === 'off' ? undefined : id }, 'sound')}
+                        >
+                          {CLIP_SOUND_LABELS[id]}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="vt-hint">
+                      Kept, the music dips under it as it does under a voice; give the scene nothing
+                      to say. Quiet, it stays under the voiceover. You hear it in the finished
+                      video, not in this preview.
+                    </span>
+                  </div>
                 </>
               )}
               {scene.kind === 'page' && (
@@ -1550,6 +1638,96 @@ export function VideoStudio({
                   The Video maker wrote this scene for its own content. Change its text by hand
                   below, or point at what is wrong and ask the Video maker to fix it.
                 </p>
+              )}
+              {scene.kind === 'page' && (
+                <div className="vt-field">
+                  <span>Plays over a clip of yours</span>
+                  <div className="vt-pick-row">
+                    <button
+                      className="btn vt-pick"
+                      onClick={() =>
+                        pick('clip', (path) =>
+                          edit(
+                            { under: { ...(scene.under ?? { from: 0 }), video: path } },
+                            'under:pick'
+                          )
+                        )
+                      }
+                    >
+                      {scene.under ? 'Choose another clip…' : 'Choose a clip…'}
+                    </button>
+                    {scene.under && (
+                      <button className="btn" onClick={() => edit({ under: undefined }, 'under')}>
+                        No clip
+                      </button>
+                    )}
+                  </div>
+                  <span className="vt-hint">
+                    {scene.under
+                      ? `Over ${scene.under.video}: the scene is drawn with no ground of its own, and the clip shows through.`
+                      : 'With a clip, the scene is drawn with no ground of its own and the clip shows through: a name, a note or a box over your recording.'}
+                  </span>
+                  {scene.under && assetOf(scene.under.video) === '' && (
+                    <p className="vt-warn">
+                      This clip can’t be read from the folders Titan117 may use.
+                    </p>
+                  )}
+                </div>
+              )}
+              {scene.kind === 'page' && scene.under && (
+                <>
+                  <label className="vt-field vt-short">
+                    <span>Starts in the clip at (seconds)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={scene.under.from}
+                      onChange={(e) =>
+                        edit(
+                          {
+                            under: {
+                              ...scene.under!,
+                              from: Math.max(0, Number(e.target.value) || 0)
+                            }
+                          },
+                          'under:from'
+                        )
+                      }
+                    />
+                  </label>
+                  <div className="vt-field">
+                    <span>The clip’s own sound</span>
+                    <div className="vt-seg" role="group" aria-label="The clip’s own sound">
+                      {CLIP_SOUNDS.map((id) => (
+                        <button
+                          key={id}
+                          className={`seg${clipSoundOf(scene.under?.sound) === id ? ' on' : ''}`}
+                          aria-pressed={clipSoundOf(scene.under?.sound) === id}
+                          onClick={() =>
+                            edit(
+                              {
+                                under: {
+                                  video: scene.under!.video,
+                                  from: scene.under!.from,
+                                  ...(id === 'off' ? {} : { sound: id })
+                                }
+                              },
+                              'under:sound'
+                            )
+                          }
+                        >
+                          {CLIP_SOUND_LABELS[id]}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="vt-hint">
+                      Kept, the music dips under it as it does under a voice; give the scene nothing
+                      to say. Quiet, it stays under the voiceover. You hear it in the finished
+                      video, not in this preview.
+                    </span>
+                  </div>
+                </>
               )}
               {scene.kind !== 'quote' && (
                 <label className="vt-field">
@@ -2063,6 +2241,18 @@ export function VideoStudio({
                     </button>
                   )}
                 </div>
+                <button
+                  className="btn vt-pick"
+                  onClick={() =>
+                    pick('music', (path) =>
+                      change({ ...project, look: { ...project.look, music: path } })
+                    )
+                  }
+                >
+                  {musicOf(project.look.music).kind === 'file'
+                    ? 'Choose another file…'
+                    : 'Choose your own music…'}
+                </button>
                 <span className="vt-hint">
                   {musicOf(project.look.music).kind === 'bed'
                     ? `${MUSIC_BEDS[project.look.music!].about} Made by the app; scenes change on its beat.`
@@ -2072,7 +2262,7 @@ export function VideoStudio({
                         : music && music.key === musicKey
                           ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
                           : 'Reading your file…'
-                      : 'No music. Ask the Video maker to use a sound file of yours, or pick one made by the app.'}
+                      : 'No music. Choose a sound file of yours (WAV, MP3, M4A or Ogg), or pick one made by the app.'}
                 </span>
               </div>
               {noVoice && <p className="vt-warn">This laptop has no voice for a voiceover.</p>}

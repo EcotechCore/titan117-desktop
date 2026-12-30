@@ -651,6 +651,8 @@ export interface StageScene {
   edits?: SceneEdit[]
   /** When the music's beats fall in it; two a second when not given. */
   beats?: number[]
+  /** Drawn with no ground, whatever the stage: it lies over footage (decisions §117.4). */
+  clear?: boolean
 }
 
 export interface SceneStage {
@@ -752,7 +754,8 @@ export async function openStage(
           ...frame,
           seconds: scene.seconds,
           images: scene.images,
-          beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
+          beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds),
+          ...(scene.clear ? { clear: true } : {})
         })
       })
     // Everything else is refused, and the scene is told so in its check.
@@ -796,7 +799,8 @@ export async function openStage(
         ...frame,
         seconds: scene.seconds,
         images: scene.images,
-        beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
+        beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds),
+        ...(scene.clear ? { clear: true } : {})
       } satisfies SceneInfo
     )
     // Our own timeline, offered as scene.timeline() (decisions §112.5).
@@ -810,7 +814,7 @@ export async function openStage(
     await within(page.evaluate(sceneReady), STEP_MS, `${name}’s page never got ready.`)
     const cdp = await context.newCDPSession(page)
     // With no ground, the browser's own white behind the page is taken away too.
-    if (frame.clear)
+    if (frame.clear || scene.clear)
       await cdp.send('Emulation.setDefaultBackgroundColorOverride', {
         color: { r: 0, g: 0, b: 0, a: 0 }
       })
@@ -855,7 +859,14 @@ export async function openStage(
           // A PNG is kept, so it is packed well; a JPEG is looked at once, so it is made fast.
           ...(png
             ? { format: 'png' as const }
-            : { format: 'jpeg' as const, quality: scale === 1 ? 92 : 80, optimizeForSpeed: true }),
+            : scenes.get(index)?.clear
+              ? // Over footage: a PNG keeps what is see-through; it is looked at once, so made fast.
+                { format: 'png' as const, optimizeForSpeed: true }
+              : {
+                  format: 'jpeg' as const,
+                  quality: scale === 1 ? 92 : 80,
+                  optimizeForSpeed: true
+                }),
           ...(scale === 1
             ? {}
             : { clip: { x: 0, y: 0, width: frame.width, height: frame.height, scale } })

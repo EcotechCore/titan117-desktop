@@ -97,12 +97,21 @@ describe('ready video parts', () => {
     expect(findParts('the same screen before and after', 'app')[0].id).toBe('before-after-wipe')
     expect(findParts('', 'app').every((part) => part.group === 'app')).toBe(true)
     expect(findParts('', 'app').length).toBeGreaterThanOrEqual(13)
-    expect(findParts('')).toHaveLength(VIDEO_PARTS.length)
+    // Parts made to lie over a clip are found by their group or by asking for a clip (decisions §117.4).
+    expect(findParts('')).toHaveLength(VIDEO_PARTS.filter((p) => p.group !== 'overlay').length)
+    expect(findParts('', 'overlay').map((p) => p.id)).toEqual([
+      'lower-third',
+      'callout-note',
+      'corner-badge',
+      'highlight-box'
+    ])
+    expect(findParts('a name over the clip of the owner')[0].id).toBe('lower-third')
+    expect(findParts('the name of the owner').some((p) => p.group === 'overlay')).toBe(false)
     expect(findParts('zzzz')).toEqual([])
   })
 
   // Decisions §117.7: devices, proof, numbers, code and steps.
-  it('has over a hundred parts, in eight groups, and still hands over the few that fit', () => {
+  it('has over a hundred parts, in nine groups, and still hands over the few that fit', () => {
     expect(VIDEO_PARTS.length).toBeGreaterThanOrEqual(100)
     expect(Object.keys(PART_GROUPS)).toEqual([
       'app',
@@ -111,6 +120,7 @@ describe('ready video parts', () => {
       'numbers',
       'proof',
       'steps',
+      'overlay',
       'opening',
       'ending'
     ])

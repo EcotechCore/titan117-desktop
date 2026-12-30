@@ -51,6 +51,7 @@ import { PROVIDER_HOSTS } from './marketing/mail-providers'
 import { readVisits } from './apps/cloudflare'
 import { resolveTxt } from 'node:dns/promises'
 import { MarketingError, cleanMarketingBrand } from './marketing/brand'
+import { importMedia, type MediaKind } from './marketing/media-import'
 import { parseSubscribers } from './marketing/mail'
 import {
   PLATFORM_INFO,
@@ -275,6 +276,8 @@ export interface Engine {
   port: number
   token: string
   addFolder(path: string): string[]
+  /** A file the user picked in the shell's own dialog, for a video (decisions §117.5). */
+  importMedia(path: string, kind: MediaKind): Promise<{ path: string; copied: boolean }>
   /** Switch protections on or off, as Settings → Protections does. */
   setProtections(next: Protections): void
   removeFolder(path: string): string[]
@@ -2231,6 +2234,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         for (const scene of project.scenes) {
           if (scene.kind === 'image') await resolveAllowed(policy(), scene.image)
           if (scene.kind === 'clip') await resolveAllowed(policy(), scene.video)
+          if (scene.kind === 'page' && scene.under)
+            await resolveAllowed(policy(), scene.under.video)
           if (scene.kind === 'page')
             for (const path of scene.images) await resolveAllowed(policy(), path)
         }
@@ -2831,6 +2836,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     removeFolder(path) {
       return saveFolders(folders().filter((folder) => folder !== path))
     },
+    importMedia: (path, kind) => importMedia(policy(), path, kind),
     setKeys(next) {
       for (const key of Object.values(next)) registerSecret(key ?? null)
       ownKeys = next

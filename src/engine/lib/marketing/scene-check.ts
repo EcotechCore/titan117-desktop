@@ -357,7 +357,9 @@ async function lookInPage(job: LookJob): Promise<LookResult> {
     const binary = atob(data)
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-    return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    return createImageBitmap(
+      new Blob([bytes], { type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg' })
+    )
   }
   const pictures = await Promise.all(job.shots.map(decode))
   if (!pictures.length) return { flat: [], motion: [], repeatDiff: 0, behind: [], sheet: null }

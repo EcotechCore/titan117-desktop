@@ -63,13 +63,15 @@ export type Scene =
   | {
       /**
        * A video clip (15.15): one made with video_create, or the user's own
-       * footage, inside the allowed folders. It fills the frame; its own sound
-       * isn't used (the voiceover is).
+       * footage, inside the allowed folders. It fills the frame. One file can
+       * give several scenes: each starts at its own `from` (decisions §117.4).
        */
       kind: 'clip'
       video: string
       /** Where in the clip to start, in seconds. */
       from: number
+      /** Its own sound: kept, quiet under the voice, or off (not given). */
+      sound?: ClipSound
       heading: string
       text: string
       seconds: number
@@ -93,12 +95,54 @@ export type Scene =
       /** The ready part it was made from and how many areas it visits: where its clicks fall. */
       cue?: { part: string; n: number }
       /**
+       * A clip that plays under this scene (decisions §117.4): the scene is drawn
+       * with no ground of its own, as the finishing layer over the footage.
+       */
+      under?: { video: string; from: number; sound?: ClipSound }
+      /**
        * What the user changed by hand (decisions §111.7): kept beside the page,
        * not in it, and applied again after every rewrite while the text it
        * names is still there.
        */
       edits?: SceneEdit[]
     }
+
+/** What happens to a clip's own sound: kept as it is, quiet under the voice, or left out. */
+export type ClipSound = 'keep' | 'quiet' | 'off'
+export const CLIP_SOUNDS: ClipSound[] = ['keep', 'quiet', 'off']
+export const clipSoundOf = (value: unknown): ClipSound =>
+  CLIP_SOUNDS.includes(value as ClipSound) ? (value as ClipSound) : 'off'
+/** How loud a clip's sound is in the mix: as recorded, or well under a voice. */
+export const CLIP_LEVEL: Record<ClipSound, number> = { keep: 1, quiet: 0.22, off: 0 }
+
+/** The footage a scene plays: a clip scene's own, or the clip under a designed scene. */
+export function footageOf(scene: Scene): { video: string; from: number; sound: ClipSound } | null {
+  if (scene.kind === 'clip')
+    return { video: scene.video, from: scene.from, sound: clipSoundOf(scene.sound) }
+  if (scene.kind === 'page' && scene.under)
+    return {
+      video: scene.under.video,
+      from: scene.under.from,
+      sound: clipSoundOf(scene.under.sound)
+    }
+  return null
+}
+
+/**
+ * Whether the footage of one scene carries on into the next: the same clip, from
+ * where the first left it. Such a cut is no cut in the picture, so nothing dips,
+ * moves or sounds there (a name appears over a clip that keeps playing).
+ */
+export function footageCarriesOn(
+  a: Pick<TimedScene, 'scene' | 'seconds'> | undefined,
+  b: Pick<TimedScene, 'scene'> | undefined
+): boolean {
+  const from = a && footageOf(a.scene)
+  const to = b && footageOf(b.scene)
+  return (
+    !!from && !!to && from.video === to.video && Math.abs(from.from + a.seconds - to.from) < 0.12
+  )
+}
 
 /** A hand edit of one piece of text in a designed scene. */
 export interface SceneEdit {
@@ -1081,9 +1125,12 @@ export interface PageScene {
   focus?: { x: number; y: number; zoom: number; at: number }[]
   /** An index into the job's images, or -1. */
   image: number
-  /** An index into the job's clips, or -1, and where in it to start. */
+  /** An index into the job's clips (a clip scene's, or the clip under a designed scene), or -1, and where in it to start. */
   clip: number
   clipFrom: number
+  /** Its footage carries on from the scene before, or into the next: no change of scene is drawn there. */
+  joinsPrev?: boolean
+  joinsNext?: boolean
   captions: { text: string; from: number; to: number; words?: WordTime[] }[]
 }
 
@@ -1153,8 +1200,10 @@ export function buildJob(
     seconds: last ? last.start + last.seconds : 0,
     // More pictures a second and more of each: about half as much again for 60, four times for 4K.
     bitrate: Math.round(6_000_000 * (fps === 60 ? 1.5 : 1) * (times >= 2 ? 4 : 1)),
-    scenes: timed.map(({ scene, start, seconds, voice }): PageScene => ({
+    scenes: timed.map(({ scene, start, seconds, voice }, i): PageScene => ({
       kind: scene.kind,
+      ...(footageCarriesOn(timed[i - 1], timed[i]) ? { joinsPrev: true } : {}),
+      ...(footageCarriesOn(timed[i], timed[i + 1]) ? { joinsNext: true } : {}),
       start,
       seconds,
       heading: 'heading' in scene ? scene.heading : '',
@@ -1169,8 +1218,8 @@ export function buildJob(
           ? focusTimes(scene.focus, seconds, voice, start)
           : [],
       image: scene.kind === 'image' ? order.indexOf(scene.image) : -1,
-      clip: scene.kind === 'clip' ? clipOrder.indexOf(scene.video) : -1,
-      clipFrom: scene.kind === 'clip' ? scene.from : 0,
+      clip: footageOf(scene) ? clipOrder.indexOf(footageOf(scene)!.video) : -1,
+      clipFrom: footageOf(scene)?.from ?? 0,
       captions:
         spec.captions && spec.voiceover && voice && scene.say
           ? captionGroups(scene.say, voice.at, voice.seconds, voice.words)
@@ -1607,8 +1656,11 @@ export async function videoPainter(
             : change === 'doors' || change === 'iris'
               ? 0.26
               : 0.3
-    const out = last || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
-    const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / span)
+    // Footage that carries on over the cut: nothing leaves and nothing arrives there.
+    const stays = last || scene.joinsNext === true
+    const came = index === 0 || scene.joinsPrev === true
+    const out = stays || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
+    const arriving = came || !moves ? 0 : 1 - clamp(t / span)
     if (moves) {
       ctx.fillStyle = c.dark
       ctx.fillRect(0, 0, W, H)
@@ -1641,11 +1693,8 @@ export async function videoPainter(
       change !== 'fade'
         ? 1
         : scene.kind === 'page'
-          ? Math.min(
-              last ? 1 : clamp((scene.seconds - t) / 0.18),
-              index === 0 ? 1 : clamp(t / 0.18)
-            )
-          : last
+          ? Math.min(stays ? 1 : clamp((scene.seconds - t) / 0.18), came ? 1 : clamp(t / 0.18))
+          : stays
             ? 1
             : clamp((scene.seconds - t) / 0.3)
     ctx.globalAlpha = leaving
@@ -1655,6 +1704,14 @@ export async function videoPainter(
     if (scene.kind !== 'outro' && scene.kind !== 'page') corner(theme)
 
     if (scene.kind === 'page') {
+      // Footage under it (decisions §117.4): the clip fills the frame and the scene is laid over it.
+      const under = clips[scene.clip]
+      if (under) {
+        const vw = under.videoWidth || W
+        const vh = under.videoHeight || H
+        const scale = Math.max(W / vw, H / vh)
+        ctx.drawImage(under, (W - vw * scale) / 2, (H - vh * scale) / 2, vw * scale, vh * scale)
+      }
       if (pagePicture && pagePicture.index === index) ctx.drawImage(pagePicture.picture, 0, 0, W, H)
       else {
         // The editor's preview doesn't run a scene's page: it says what will be there.
@@ -1715,10 +1772,11 @@ export async function videoPainter(
     } else if (scene.kind === 'clip') {
       const video = clips[scene.clip]
       if (video) {
-        // Fill the frame (cover), with a slow push-in.
+        // Fill the frame (cover), with a slow push-in; none when its footage carries on over a cut.
         const vw = video.videoWidth || W
         const vh = video.videoHeight || H
-        const scale = Math.max(W / vw, H / vh) * (1 + 0.03 * clamp(t / Math.max(scene.seconds, 1)))
+        const push = scene.joinsPrev || scene.joinsNext ? 0 : 0.03
+        const scale = Math.max(W / vw, H / vh) * (1 + push * clamp(t / Math.max(scene.seconds, 1)))
         ctx.drawImage(video, (W - vw * scale) / 2, (H - vh * scale) / 2, vw * scale, vh * scale)
       }
       if (scene.heading || scene.text) {
@@ -1975,7 +2033,7 @@ export async function videoPainter(
     async seek(index, t) {
       const scene = job.scenes[index]
       if (!scene) return
-      if (scene.kind === 'clip') await seekClip(scene, t)
+      if (scene.clip >= 0) await seekClip(scene, t)
       if (scene.kind === 'page' && shot) {
         const picture = await shot(index, t)
         const old = pagePicture?.picture

@@ -12,6 +12,7 @@
 import {
   MIN_SCENE,
   VOICE_TAIL,
+  footageOf,
   type TextBox,
   type TimedScene,
   type VideoSpec
@@ -512,6 +513,8 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   timed.forEach((entry, i) => {
     // Only a scene the agent wrote itself: a ready part's layout is ours, and was checked.
     if (entry.scene.kind !== 'page' || entry.scene.cue) return
+    // Over footage a scene is small on purpose: the clip fills the frame.
+    if (entry.scene.under) return
     if (timed.length > 1 && i === timed.length - 1) return
     const boxes = moments
       .map((moment, n) => ({ moment, box: measured[n]?.box }))
@@ -559,7 +562,7 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
 /** A scene that is only words on a ground: a layout of text, or a part from the group "words". */
 export function sceneIsWords(scene: TimedScene['scene']): boolean {
   if (scene.kind === 'title' || scene.kind === 'quote' || scene.kind === 'points') return true
-  if (scene.kind !== 'page' || scene.images.length || !scene.cue) return false
+  if (scene.kind !== 'page' || scene.images.length || !scene.cue || scene.under) return false
   const part = partOf(scene.cue.part)
   return !!part && onlyWords(part)
 }
@@ -651,6 +654,78 @@ export function wordsFixFrom(
     .sort((a, b) => b.score - a.score)[0]
   if (!best || best.score < 1) return null
   return stillFix(scene, best.picture, say, seconds, best.areas)
+}
+
+/**
+ * What is wrong with the footage a video plays (decisions §117.4): a piece that
+ * runs past its clip's end, a clip's sound kept under a spoken line, and sound
+ * asked of a clip that has none.
+ */
+export function footageFindings(
+  timed: Pick<TimedScene, 'start' | 'seconds' | 'scene' | 'voice'>[],
+  /** How long each clip is and whether it has sound; a clip that couldn't be read is left out. */
+  clips: Map<string, { seconds: number; sound: boolean }>
+): ReviewFinding[] {
+  const found: ReviewFinding[] = []
+  timed.forEach((entry, i) => {
+    const footage = footageOf(entry.scene)
+    if (!footage) return
+    const n = i + 1
+    const name = footage.video.split(/[\\/]/).pop() ?? footage.video
+    const where = entry.scene.kind === 'clip' ? '' : ' (the clip under it)'
+    const info = clips.get(footage.video)
+    const length = info?.seconds ?? 0
+    if (length > 0 && footage.from + entry.seconds > length + 0.25) {
+      const from = Math.max(0, Math.floor((length - entry.seconds) * 10) / 10)
+      const fits = entry.seconds <= length
+      const left = Math.floor((length - footage.from) * 10) / 10
+      found.push({
+        code: 'clip_past_end',
+        rank: 'must',
+        message: `Scene ${n}${where} plays “${name}” from ${footage.from} s for ${entry.seconds.toFixed(1)} s, but the clip is ${length.toFixed(1)} s long: it starts again from its beginning, with no sound.`,
+        fix: fits
+          ? `Set "from": ${from} on scene ${n}${!entry.voice && left >= MIN_SCENE ? `, or keep "from" and set "seconds": ${left}` : ''}.`
+          : `Set "from": 0 on scene ${n} and ${entry.voice ? `say fewer words there (about ${Math.max(2, Math.ceil((entry.seconds - length) * 2.5))} fewer), or split its line over two scenes` : `"seconds": ${Math.max(MIN_SCENE, Math.floor(length * 10) / 10)}`}.`,
+        at: entry.start,
+        scene: n
+      })
+    }
+    if (footage.sound === 'keep' && entry.voice)
+      found.push({
+        code: 'two_voices',
+        rank: 'must',
+        message: `Scene ${n} keeps the sound of “${name}” and has a spoken line too: two voices at once.`,
+        fix: `Set "sound": "quiet" on scene ${n} to hear the voiceover over the clip, or set "say": "" there to hear the clip alone. One of the two.`,
+        at: entry.start,
+        scene: n
+      })
+    // A scene the agent wrote that paints the whole frame hides the clip it lies over.
+    const page = entry.scene.kind === 'page' && !entry.scene.cue ? entry.scene.html : ''
+    if (
+      page &&
+      !/data-ground|class\s*=\s*["'][^"']*\bstage\b/.test(page) &&
+      /background(-color)?\s*:\s*(?!\s*(transparent|none))/.test(page) &&
+      /inset\s*:\s*0|100v[wh]|width\s*:\s*100%/.test(page)
+    )
+      found.push({
+        code: 'clip_hidden',
+        rank: 'should',
+        message: `Scene ${n} lies over “${name}” but seems to paint the whole frame, which hides the clip.`,
+        fix: `In scene ${n}’s html add the attribute data-ground to the element that fills the frame (its background is then left out), or take its background away. Only the things to show keep a background.`,
+        at: entry.start,
+        scene: n
+      })
+    if (footage.sound !== 'off' && info && !info.sound)
+      found.push({
+        code: 'clip_no_sound',
+        rank: 'should',
+        message: `Scene ${n} asks for the sound of “${name}”, and that clip has none that can be read.`,
+        fix: `Take "sound" off scene ${n}${entry.scene.say ? '' : ' and give it a "say" line, so the scene is not silent'}.`,
+        at: entry.start,
+        scene: n
+      })
+  })
+  return found
 }
 
 interface PageAsk {
@@ -829,6 +904,9 @@ export async function reviewVideo(
       width: painter.job.width,
       height: painter.job.height
     })
+    const order: ReviewRank[] = ['must', 'should', 'could']
+    findings.push(...footageFindings(timed, assets.clipInfo ?? new Map()))
+    findings.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank))
     const failure = painter.failure()
     if (failure)
       findings.unshift({

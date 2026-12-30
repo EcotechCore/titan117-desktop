@@ -64,7 +64,10 @@ export function engineShot(source: ShotSource): PageShot {
         }
       )
       const picture = await createImageBitmap(
-        new Blob([bytesOf(frame.jpeg)], { type: 'image/jpeg' })
+        // A scene that lies over a clip comes as a PNG, which keeps what is see-through.
+        new Blob([bytesOf(frame.jpeg)], {
+          type: frame.jpeg.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'
+        })
       )
       state.last = { index, picture }
       if (frame.boxes) source.onText?.(index, t, frame.boxes)

@@ -33,6 +33,16 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the user's own footage, and file buttons in the editor (decisions §117.4 and §117.5, no cost)
+
+- **A clip keeps its sound.** `"sound": "keep"` (the music dips under it as under a voice), `"quiet"` (under the voiceover) or `"off"`. The laptop's own browser opens the clip's sound, as it does a music file; our code mixes it into the one track. No FFmpeg.
+- **One file, several scenes.** A clip scene takes `"from"` and `"to"`; the editor has **Cut in two at the playhead**. Where the same clip carries on over a cut, nothing fades, moves or sounds there, and its own sound has no gap.
+- **Our graphics over a recording.** A designed scene or a ready part takes `"under"`: the clip. It is drawn with no ground and laid over the footage, in the video, the review and the editor's preview. Four parts made for it, the new group `overlay`: `lower-third`, `callout-note`, `corner-badge`, `highlight-box`. 107 parts in all.
+- **The review sends back** a piece that runs past the end of its clip, a clip's sound kept under a spoken line, sound asked of a clip that has none, and a hand-written scene that paints over its clip; each with the change to make.
+- **File buttons in the editor:** a picture, a clip, your own music, and a clip under a designed scene. The app's shell opens the system's dialog, so the window never names a path; a file outside the allowed folders is copied into `marketing/media` of the first one through the folder rules, and the editor says where.
+- **Checked:** `pnpm test` "Tests  2362 passed | 7 skipped (2369)"; `pnpm eval:video-scenes` (the real browser) "Tests  145 passed (145)", with the four new parts in all three shapes; typecheck passes. In the live run a clip made in code (green, with a tone) is played as one piece and then with a name over the next piece; the video that came out was played back: the clip shows under the part, the part's plate is drawn, the tone is heard through both pieces and not after.
+- **Not checked:** the buttons were not pressed in the running app: built from source it asks for a sign-in, which is the owner's. The editor's preview does not play a clip's own sound. No phone recording was tried. On the owner checklist.
+
 ### 30 Dec 2026 · Phase 14: after the paid run: the script hands back the scenes, lists in one call, and a video of mostly words is sent back (decisions §117.1 and §117.2, no cost)
 
 - **Fewer steps for a cheap model.** `video_script`, once approved, answers with every line as a scene: a ready part chosen by what the line shows, its length, and the areas of a screenshot named in "shows" read and filled in. `video_parts` takes `scenes`, `picture_areas` takes `pictures`, `page_capture` takes `captures` (one question naming every page and part). The shortest path is five calls: `brand_from_site`, `brand_save`, `page_capture`, `video_script`, `promo_video`. New file `src/engine/lib/marketing/scene-plan.ts`.

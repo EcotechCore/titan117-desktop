@@ -29,7 +29,11 @@ import {
 } from './scene-host'
 import {
   AUDIO_RATE,
+  CLIP_LEVEL,
+  CLIP_SOUNDS,
   DEFAULT_SECONDS,
+  footageCarriesOn,
+  footageOf,
   GIF_LIMITS,
   VIDEO_SIZES,
   fpsOf,
@@ -59,6 +63,7 @@ import {
   videoPainter,
   type PageJob,
   type PageShot,
+  type ClipSound,
   type Scene,
   type TimedScene,
   type CaptionStyle,
@@ -145,6 +150,20 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     if (!SCENE_KINDS.includes(s.kind as Scene['kind']))
       fail(`its kind is one of ${SCENE_KINDS.join(', ')}.`)
     const kind = s.kind as Scene['kind']
+    const num = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null
+    const clipFrom = Math.min(3600, Math.max(0, num(s.from) ?? 0))
+    // A piece of a clip, from one second to another: the scene lasts that long.
+    if (kind === 'clip' && num(s.to) !== null) {
+      if (num(s.to)! <= clipFrom)
+        fail(
+          `its "to" (${num(s.to)}) must be after its "from" (${clipFrom}): they are seconds into the clip.`
+        )
+      s.seconds = num(s.to)! - clipFrom
+    }
+    const sound = CLIP_SOUNDS.includes(s.sound as ClipSound) ? (s.sound as ClipSound) : 'off'
+    if (s.sound !== undefined && s.sound !== null && !CLIP_SOUNDS.includes(s.sound as ClipSound))
+      fail(`its "sound" is one of ${CLIP_SOUNDS.join(', ')}.`)
     const asked = typeof s.seconds === 'number' && Number.isFinite(s.seconds) ? s.seconds : 0
     const seconds = Math.min(MAX_SCENE, Math.max(MIN_SCENE, asked || DEFAULT_SECONDS[kind]))
     const say = line(s.say, 600)
@@ -184,11 +203,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       case 'clip': {
         const video = line(s.video, 500)
         if (!CLIP_FILE.test(video)) fail('give an MP4 or WebM video in the allowed folders.')
-        const from = typeof s.from === 'number' && Number.isFinite(s.from) ? Math.max(0, s.from) : 0
         return {
           kind,
           video,
-          from: Math.min(from, 3600),
+          from: clipFrom,
+          ...(sound !== 'off' ? { sound } : {}),
           heading: line(s.heading, 80),
           text: line(s.text, 160),
           seconds,
@@ -206,6 +225,17 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         if (images.some((p) => !IMAGE_FILE.test(p)))
           fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
         const edits = cleanEdits(s.edits)
+        // A clip under it, as the agent writes it ("under", "from", "sound") or as it is kept.
+        const kept =
+          s.under && typeof s.under === 'object' ? (s.under as Record<string, unknown>) : null
+        const under = line(kept ? kept.video : s.under, 500)
+        if (under && !CLIP_FILE.test(under))
+          fail('its "under" is an MP4 or WebM video in the allowed folders.')
+        const underSound = kept
+          ? CLIP_SOUNDS.includes(kept.sound as ClipSound)
+            ? (kept.sound as ClipSound)
+            : 'off'
+          : sound
         const cue = s.cue as { part?: unknown; n?: unknown } | undefined
         return {
           kind,
@@ -214,6 +244,15 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           heading: line(s.heading, 80),
           seconds,
           say,
+          ...(under
+            ? {
+                under: {
+                  video: under,
+                  from: kept ? Math.min(3600, Math.max(0, num(kept.from) ?? 0)) : clipFrom,
+                  ...(underSound !== 'off' ? { sound: underSound } : {})
+                }
+              }
+            : {}),
           ...(cue && partOf(cue.part) && Number(cue.n) >= 1 && Number(cue.n) <= 8
             ? { cue: { part: partOf(cue.part)!.id, n: Math.round(Number(cue.n)) } }
             : {}),
@@ -337,7 +376,8 @@ export function soundCues(spec: VideoSpec, timed: TimedScene[]): SoundCue[] {
   const soft = transitionOf(spec.look) === 'fade'
   timed.forEach(({ scene, start, seconds }, i) => {
     // A fade makes no sound of its own; every other change of scene is a move of air.
-    if (i > 0 && !soft) cues.push({ at: start, kind: 'whoosh' })
+    if (i > 0 && !soft && !footageCarriesOn(timed[i - 1], timed[i]))
+      cues.push({ at: start, kind: 'whoosh' })
     if (scene.kind === 'page' && scene.cue)
       for (const at of partClicks(scene.cue.part, scene.cue.n, seconds))
         cues.push({ at: start + at, kind: 'click' })
@@ -360,6 +400,64 @@ export function mixVoice(
     track.set(voice.subarray(0, Math.max(0, track.length - offset)), offset)
   })
   return track
+}
+
+/**
+ * The sound of the clips themselves (decisions §117.4), where their scenes are:
+ * `loud` holds the clips whose sound is kept, which the music dips under as it
+ * does under a voice; `quiet` holds those that stay under the voice. Each piece
+ * comes in and goes out over a few hundredths of a second, so no cut clicks. A
+ * clip that ends before its scene does is silent from there.
+ */
+export function mixClipSound(
+  timed: TimedScene[],
+  /** Each clip's own sound, one channel at `rate`; a clip with none is left out. */
+  sounds: Map<string, Float32Array>,
+  rate = AUDIO_RATE
+): { loud: Float32Array | null; quiet: Float32Array | null } {
+  const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
+  const length = Math.ceil(end * rate)
+  let loud: Float32Array | null = null
+  let quiet: Float32Array | null = null
+  const edge = Math.round(0.03 * rate)
+  for (const [index, { scene, start, seconds }] of timed.entries()) {
+    const footage = footageOf(scene)
+    const sound = footage && footage.sound !== 'off' ? sounds.get(footage.video) : undefined
+    if (!footage || !sound) continue
+    const from = Math.round(footage.from * rate)
+    const n = Math.min(Math.round(seconds * rate), sound.length - from)
+    if (n <= 0) continue
+    const at = Math.round(start * rate)
+    const level = CLIP_LEVEL[footage.sound]
+    const track =
+      footage.sound === 'keep'
+        ? (loud ??= new Float32Array(length))
+        : (quiet ??= new Float32Array(length))
+    // Where the same footage carries on over the cut, in the same way, its sound does too.
+    const same = (other: TimedScene | undefined): boolean =>
+      !!other && footageOf(other.scene)?.sound === footage.sound
+    const joinIn = footageCarriesOn(timed[index - 1], timed[index]) && same(timed[index - 1])
+    const joinOut = footageCarriesOn(timed[index], timed[index + 1]) && same(timed[index + 1])
+    for (let i = 0; i < n && at + i < length; i++)
+      track[at + i] +=
+        sound[from + i] *
+        level *
+        Math.min(
+          1,
+          joinIn ? 1 : i / edge,
+          joinOut && n === Math.round(seconds * rate) ? 1 : (n - 1 - i) / edge
+        )
+  }
+  return { loud, quiet }
+}
+
+/** Two tracks as one, kept within full; either may be missing. */
+export function addTracks(a: Float32Array | null, b: Float32Array | null): Float32Array | null {
+  if (!a || !b) return a ?? b
+  const out = new Float32Array(Math.max(a.length, b.length))
+  out.set(a)
+  for (let i = 0; i < b.length; i++) out[i] = Math.max(-1, Math.min(1, out[i] + b[i]))
+  return out
 }
 
 // ---------------------------------------------------------------- the page
@@ -418,7 +516,11 @@ async function renderInPage(job: PageJob): Promise<PageResult> {
       ).__titanShot(index, t)
       if (!data) return null
       const bytes = fromBase64(data)
-      return createImageBitmap(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }))
+      return createImageBitmap(
+        new Blob([bytes.buffer as ArrayBuffer], {
+          type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'
+        })
+      )
     }
     const painter = await (
       window as unknown as {
@@ -576,6 +678,8 @@ export interface VideoAssets {
   images: Map<string, string>
   /** Each clip a scene names, as a data URL. */
   clips?: Map<string, string>
+  /** How long each clip is in seconds, and whether it has sound: what a review checks. */
+  clipInfo?: Map<string, { seconds: number; sound: boolean }>
   /** The logo as a data URL, or empty. */
   logo: string
   /** The whole sound track at `AUDIO_RATE` (the voice, with any music under it), or null for a silent video. */
@@ -688,6 +792,8 @@ export function stageScenes(
         seconds,
         images: scene.images.map((path) => images.get(path) ?? ''),
         edits: scene.edits,
+        // Over footage, the scene is drawn with no ground of its own.
+        ...(scene.under ? { clear: true } : {}),
         ...(beats ? { beats } : {})
       })
   })
@@ -770,7 +876,9 @@ export async function openPainter(
         const binary = atob(data)
         const bytes = new Uint8Array(binary.length)
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-        return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+        return createImageBitmap(
+          new Blob([bytes], { type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg' })
+        )
       }
       const painter = await w.__titanPainter(pageJob, canvas, shot)
       w.__titanCanvas = canvas

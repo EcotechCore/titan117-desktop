@@ -5,10 +5,15 @@
  * listens and to learn which folders the user picked in the folder dialog.
  */
 import { startEngine, type AccountState, type Engine, type OwnKeys } from './lib/engine'
+import { PermissionError } from './lib/folders'
+import { MarketingError } from './lib/marketing/brand'
+import type { MediaKind } from './lib/marketing/media-import'
 
 type FromShell =
   | { type: 'addFolder'; path: string }
   | { type: 'removeFolder'; path: string }
+  /** A file the user chose in the shell's file dialog, for a video (decisions §117.5). */
+  | { type: 'importMedia'; id: string; path: string; kind: MediaKind }
   | { type: 'account'; account: AccountState }
   | { type: 'keys'; keys: OwnKeys }
   | { type: 'connectorSecrets'; secrets: Record<string, Record<string, string>> }
@@ -64,7 +69,21 @@ async function main(): Promise<void> {
     try {
       if (data.type === 'addFolder') engine.addFolder(data.path)
       else if (data.type === 'removeFolder') engine.removeFolder(data.path)
-      else if (data.type === 'account') engine.setAccount(data.account)
+      else if (data.type === 'importMedia') {
+        const { id } = data
+        engine.importMedia(data.path, data.kind).then(
+          (result) => process.parentPort.postMessage({ type: 'mediaImported', id, ...result }),
+          (error: unknown) =>
+            process.parentPort.postMessage({
+              type: 'mediaImported',
+              id,
+              problem:
+                error instanceof MarketingError || error instanceof PermissionError
+                  ? error.message
+                  : 'The file couldn’t be brought in.'
+            })
+        )
+      } else if (data.type === 'account') engine.setAccount(data.account)
       else if (data.type === 'keys') engine.setKeys(data.keys)
       else if (data.type === 'connectorSecrets') engine.setConnectorSecrets(data.secrets)
       else if (data.type === 'github') engine.setGitHubToken(data.token)

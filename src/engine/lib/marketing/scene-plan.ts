@@ -165,7 +165,10 @@ export function planScenes(lines: PlanLine[]): PlannedScene[] {
     const before = planned[planned.length - 1]
     // Two scenes of only words in a row read as slides: another kind when one fits as well.
     const shows = (part: VideoPart): boolean =>
-      !onlyWords(part) && !used.has(part.id) && (picture ? takesPicture(part) : !needsPicture(part))
+      !onlyWords(part) &&
+      part.group !== 'overlay' &&
+      !used.has(part.id) &&
+      (picture ? takesPicture(part) : !needsPicture(part))
     const best =
       (before && onlyWords(before.part) && !last
         ? (free.find((part) => !onlyWords(part)) ??

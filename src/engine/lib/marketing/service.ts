@@ -58,13 +58,16 @@ import {
 } from './posts'
 import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
-import { readMusic } from './music'
+import { createHash } from 'node:crypto'
+import { readClips, readMusic, type ClipRead } from './music'
 import { mixMusic, mixSounds, type Beat } from '../../../shared/music'
 import {
   AUDIO_RATE,
   MAX_SECONDS,
   VIDEO_FORMATS,
   checkVideo,
+  addTracks,
+  mixClipSound,
   mixVoice,
   soundCues,
   renderGif,
@@ -93,7 +96,7 @@ import {
   type SceneFrame,
   type VideoFix
 } from './scene-fix'
-import { FPS, captionFiles, type Scene, type VideoFormat } from '../../../shared/video'
+import { FPS, captionFiles, footageOf, type Scene, type VideoFormat } from '../../../shared/video'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -461,6 +464,32 @@ export function createMarketing(deps: {
     return `data:${type};base64,${bytes.toString('base64')}`
   }
 
+  /** Clips already opened, by what is in them: a review and the build that follows read each once. */
+  const clipReads = new Map<string, ClipRead>()
+  async function readClipsOnce(
+    files: { bytes: Buffer; type: string; sound: boolean }[]
+  ): Promise<(ClipRead | null)[]> {
+    const keys = files.map(
+      (f) => `${createHash('sha1').update(f.bytes).digest('hex')}|${f.sound ? 1 : 0}`
+    )
+    const missing = files.filter((_, i) => !clipReads.has(keys[i]))
+    if (missing.length) {
+      try {
+        const read = await readClips(missing, deps.launch)
+        let n = 0
+        files.forEach((_, i) => {
+          if (!clipReads.has(keys[i])) clipReads.set(keys[i], read[n++])
+        })
+        for (const key of [...clipReads.keys()].slice(0, Math.max(0, clipReads.size - 8)))
+          clipReads.delete(key)
+      } catch (error) {
+        // The video is still made, without the clips' own sound; a review says so.
+        deps.onError?.(error, { what: 'clip sound' })
+      }
+    }
+    return keys.map((key) => clipReads.get(key) ?? null)
+  }
+
   /** Everything a video needs before a frame is drawn: its pictures, its voice and when each scene is. */
   async function prepare(
     spec: VideoSpec,
@@ -474,6 +503,7 @@ export function createMarketing(deps: {
   }> {
     const images = new Map<string, string>()
     const clips = new Map<string, string>()
+    const clipFiles = new Map<string, { bytes: Buffer; type: string; sound: boolean }>()
     let clipBytes = 0
     for (const scene of spec.scenes) {
       if (scene.kind === 'image' && !images.has(scene.image))
@@ -481,16 +511,33 @@ export function createMarketing(deps: {
       if (scene.kind === 'page')
         for (const path of scene.images)
           if (!images.has(path)) images.set(path, await dataUrl(path, load))
-      if (scene.kind === 'clip' && !clips.has(scene.video)) {
-        const bytes = await load(scene.video)
+      // A clip scene's footage, or the clip under a designed scene (decisions §117.4).
+      const footage = footageOf(scene)
+      if (footage && !clips.has(footage.video)) {
+        const bytes = await load(footage.video)
         clipBytes += bytes.length
         if (bytes.length > MAX_CLIP_BYTES || clipBytes > MAX_CLIPS_BYTES)
           throw new MarketingError(
-            `"${scene.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
+            `"${footage.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
           )
-        const type = /\.webm$/i.test(scene.video) ? 'video/webm' : 'video/mp4'
-        clips.set(scene.video, `data:${type};base64,${bytes.toString('base64')}`)
+        const type = /\.webm$/i.test(footage.video) ? 'video/webm' : 'video/mp4'
+        clips.set(footage.video, `data:${type};base64,${bytes.toString('base64')}`)
+        clipFiles.set(footage.video, { bytes, type, sound: false })
       }
+      if (footage && footage.sound !== 'off') clipFiles.get(footage.video)!.sound = true
+    }
+    // How long each clip is and, where a scene keeps it, its own sound.
+    const clipInfo = new Map<string, { seconds: number; sound: boolean }>()
+    const clipSounds = new Map<string, Float32Array>()
+    if (clipFiles.size) {
+      const files = [...clipFiles]
+      const read = await readClipsOnce(files.map(([, file]) => file))
+      files.forEach(([path], i) => {
+        const one = read[i]
+        if (!one) return
+        clipInfo.set(path, { seconds: one.seconds, sound: !!one.sound })
+        if (one.sound) clipSounds.set(path, one.sound)
+      })
     }
     // A logo that can't be read is left out; a scene's own picture must be there.
     const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
@@ -527,8 +574,11 @@ export function createMarketing(deps: {
     const timed = music?.beat ? timeline(spec, spoken, words, music.beat) : rough
     const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
     const voiced = voices.some(Boolean)
-    const voice = voiced ? mixVoice(timed, voices) : null
-    const mixed = music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice
+    // A clip whose sound is kept is heard as a voice is: the music dips under it.
+    const clipSound = mixClipSound(timed, clipSounds)
+    const voice = addTracks(voiced ? mixVoice(timed, voices) : null, clipSound.loud)
+    const withMusic = music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice
+    const mixed = addTracks(withMusic, clipSound.quiet)
     // The small sounds go over the music and under the voice (decisions §115).
     const cues = soundCues(spec, timed)
     const sounded = cues.length
@@ -538,6 +588,7 @@ export function createMarketing(deps: {
       assets: {
         images,
         clips,
+        clipInfo,
         logo,
         voice: sounded,
         timed
@@ -671,11 +722,12 @@ export function createMarketing(deps: {
       const t = Math.min(Math.max(0, Number(value.t) || 0), Math.max(0, seconds - 1 / FPS))
       const scale = Math.min(1, Math.max(0.2, Number(value.scale) || 0.5))
       return preview.frame({
-        key: previewKey([scene.html, scene.images, seconds, spec.format, spec.look]),
+        key: previewKey([scene.html, scene.images, seconds, spec.format, spec.look, !!scene.under]),
         async scene() {
           const images: string[] = []
           for (const path of scene.images) images.push(await dataUrl(path, load))
-          return { html: scene.html, seconds, images }
+          // Over a clip, the editor lays the scene over the footage itself: no ground.
+          return { html: scene.html, seconds, images, ...(scene.under ? { clear: true } : {}) }
         },
         width: size.width,
         height: size.height,

@@ -25,6 +25,7 @@ import { BRAND_PARTS } from './video-parts-brand'
 import { CODE_PARTS } from './video-parts-code'
 import { DEVICE_PARTS } from './video-parts-devices'
 import { NUMBER_PARTS } from './video-parts-numbers'
+import { OVERLAY_PARTS } from './video-parts-overlay'
 import { PRODUCT_PARTS } from './video-parts-product'
 import { PROOF_PARTS } from './video-parts-proof'
 import { STEP_PARTS } from './video-parts-steps'
@@ -603,7 +604,9 @@ export const VIDEO_PARTS: VideoPart[] = [
   ...PROOF_PARTS,
   ...NUMBER_PARTS,
   ...CODE_PARTS,
-  ...STEP_PARTS
+  ...STEP_PARTS,
+  // Decisions §117.4: made to lie over the user's own clip.
+  ...OVERLAY_PARTS
 ]
 
 const byId = new Map(VIDEO_PARTS.map((part) => [part.id, part]))
@@ -642,7 +645,11 @@ const EMPTY_WORDS = new Set(
  * the list in its head, so the tool hands it the few that fit (decisions §113.6).
  */
 export function findParts(query: string, group?: PartGroup): VideoPart[] {
-  const pool = group ? VIDEO_PARTS.filter((part) => part.group === group) : VIDEO_PARTS
+  // A part made to lie over a clip is found by its group or by asking for a clip, never by chance.
+  const overClip = /\b(clips?|footage|recording|overlay|lower third)\b/i.test(query)
+  const pool = group
+    ? VIDEO_PARTS.filter((part) => part.group === group)
+    : VIDEO_PARTS.filter((part) => part.group !== 'overlay' || overClip)
   const words = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -660,6 +667,8 @@ export function findParts(query: string, group?: PartGroup): VideoPart[] {
         else if (part.tags.some((tag) => tag.includes(stem) || stem.includes(tag))) score += 2
         else if (hay.includes(stem)) score += 1
       }
+      // Asked for over a clip: the parts made for that come first.
+      if (score > 0 && overClip && part.group === 'overlay') score += 4
       return { part, score, order }
     })
     .filter((s) => s.score > 0)

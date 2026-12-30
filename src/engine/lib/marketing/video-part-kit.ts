@@ -22,7 +22,7 @@ export interface PartSlot {
 
 /** What a part is for: how an agent finds one among many (decisions §113.6). */
 export type PartGroup =
-  'app' | 'words' | 'product' | 'numbers' | 'proof' | 'steps' | 'opening' | 'ending'
+  'app' | 'words' | 'product' | 'numbers' | 'proof' | 'steps' | 'overlay' | 'opening' | 'ending'
 
 export const PART_GROUPS: Record<PartGroup, string> = {
   app: 'Show the real product from a screenshot',
@@ -31,6 +31,7 @@ export const PART_GROUPS: Record<PartGroup, string> = {
   numbers: 'Show a number, a chart or a comparison',
   proof: 'Show what customers say: a review, a message, a rating',
   steps: 'Show steps, a plan, a date or a choice',
+  overlay: 'Lie over your own clip (with "under"): a name, a note, a badge, a box',
   opening: 'Open the video',
   ending: 'Close the video'
 }
