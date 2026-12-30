@@ -33,6 +33,13 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the third paid benchmark, GPT-6 Luna only, on the owner's yes ($0.05)
+
+- **Result:** 4 of 4 jobs, $0.048, 34 steps, 7 minutes (`test/live/results/video-bench-live-117c-2026-12-30.md`); the second run was 3 of 4, $0.096, 61 steps, 17 minutes.
+- **The short path is taken:** the presentation is 8 steps and 0.4 cents; no `video_parts` call in any job.
+- **By eye:** whole, readable pages in a card; still mostly empty page sections, a plan's card cut at the edge, a small unreadable band in portrait, and the same card scene after scene.
+- **Next:** a phone-sized capture for portrait, crop a capture to its content, and more variety between scenes.
+
 ### 30 Dec 2026 · Phase 14: what the second paid run found, fixed (decisions §117.1, no cost, no model)
 
 - **The three faults.** `page_capture` matches words without punctuation or case and takes the nearest section to a loose ask, saying which; `promo_video` names a missing file, its scene and the files that are there; a part reports every field of every scene at once and fits words up to a fifth too long.
