@@ -23,6 +23,19 @@ export interface PlannedScene {
   picture: string | null
   /** The scene to copy into promo_video. */
   scene: { part: string; fill: Record<string, unknown>; say: string; seconds?: number }
+  /** What the line shows, in the script's words: the areas it names are looked for in them too. */
+  shows?: string
+  /**
+   * A picture scene with a camera, in place of the part: for a screenshot several lines show,
+   * so the camera moves on from one to the next (decisions §117.1).
+   */
+  plain?: Record<string, unknown>
+}
+
+/** What the plan knows of the company, to fill an ending without asking. */
+export interface PlanBrand {
+  name?: string
+  website?: string
 }
 
 /** An area of a picture, by the words it shows: what `picture_areas` finds. */
@@ -92,8 +105,172 @@ export function rankAreas(say: string, areas: PlanArea[]): { area: PlanArea; sco
 }
 
 const place = (area: PlanArea): string => area.area.map((n) => Math.round(n)).join(' ')
-const label = (area: PlanArea, max: number): string =>
-  area.name.split(/\s+/).slice(0, 3).join(' ').slice(0, max)
+const SMALL_WORDS = new Set(
+  'a an and are as at by for from her his in is it its my of on or our so that the their to we with you your'.split(
+    ' '
+  )
+)
+/**
+ * A label from an area's own words: whole words while they fit, and never ending on a
+ * small word or a comma ("Titan runs the", "in plain words," in the videos of 30 Dec 2026).
+ */
+export function labelFrom(name: string, max: number): string {
+  const words = name.replace(/\s+/g, ' ').trim().split(' ')
+  const kept: string[] = []
+  for (const word of words.slice(0, 5)) {
+    if ([...kept, word].join(' ').length > max) break
+    kept.push(word)
+  }
+  while (kept.length > 1 && SMALL_WORDS.has(kept[kept.length - 1].toLowerCase().replace(/\W/g, '')))
+    kept.pop()
+  return (kept.join(' ') || name.slice(0, max)).replace(/[\s,;:.·–-]+$/, '')
+}
+const label = (area: PlanArea, max: number): string => labelFrom(area.name, max)
+
+/** The words a line is about: what it says, and what the script said it shows (without the picture's path). */
+const about = (planned: PlannedScene): string =>
+  `${planned.scene.say} ${(planned.shows ?? '').replace(PICTURE_PATH, ' ')}`
+
+/** A photo's title from its file's name, which is the site's own words for it. */
+export function titleFromFile(path: string, max: number): string {
+  const name = (path.split('/').pop() ?? '')
+    .replace(/\.\w+$/, '')
+    .replace(/[-_]+\d+$/, '')
+    .replace(/[-_]+/g, ' ')
+    .trim()
+  return labelFrom(name.charAt(0).toUpperCase() + name.slice(1), max)
+}
+
+/**
+ * The areas of a picture a line names: by the words it says, or else by what the script
+ * said it shows. A word that stands in several areas counts for less in each, so "Starter
+ * is fifteen a month" is the Starter card and not every card that says "a month", while
+ * "Starter, Pro and Team" is all three.
+ */
+export function namedAreas(
+  planned: PlannedScene,
+  areas: PlanArea[]
+): { area: PlanArea; score: number }[] {
+  const telling = (text: string): string[] => plainWords(text).filter((w) => !SMALL_WORDS.has(w))
+  const words = areas.map((area) => new Set(telling(area.name)))
+  const weight = (word: string): number => 1 / words.filter((set) => set.has(word)).length
+  const by = (text: string): { area: PlanArea; score: number }[] => {
+    const asked = new Set(telling(text))
+    // Once a word that only one area has is said, words that several share name nothing.
+    const own = [...asked].some((w) => words.filter((set) => set.has(w)).length === 1)
+    const scored = areas.map((area, i) => ({
+      area,
+      score: [...words[i]].reduce(
+        (sum, w) => sum + (asked.has(w) && (!own || weight(w) === 1) ? weight(w) : 0),
+        0
+      )
+    }))
+    const top = Math.max(0, ...scored.map((r) => r.score))
+    return top ? scored.filter((r) => r.score >= top / 2) : []
+  }
+  const said = by(planned.scene.say)
+  return (said.length ? said : by((planned.shows ?? '').replace(PICTURE_PATH, ' '))).slice(0, 4)
+}
+
+/**
+ * A picture scene that fills the frame, its camera stopping on each area the line is about
+ * in the order they are said (decisions §111.10). With no area: the picture, slowly pushed in.
+ */
+export function cameraScene(planned: PlannedScene, areas: PlanArea[]): Record<string, unknown> {
+  const said = plainWords(planned.scene.say)
+  const hit = namedAreas(planned, areas)
+  const ranked = rankAreas(about(planned), areas)
+  const chosen = (hit.length ? hit : ranked.slice(0, 1)).map((r) => {
+    const word = plainWords(r.area.name).find((w) => !SMALL_WORDS.has(w) && said.includes(w))
+    return { area: r.area, word, at: word ? said.indexOf(word) : Infinity }
+  })
+  chosen.sort((a, b) => a.at - b.at)
+  const three = (n: number): number => Math.round(n * 1000) / 1000
+  return {
+    kind: 'image',
+    image: planned.picture,
+    fill: true,
+    ...(chosen.length
+      ? {
+          focus: chosen.map(({ area, word }) => ({
+            x: three((area.area[0] + area.area[2] / 2) / 100),
+            y: three((area.area[1] + area.area[3] / 2) / 100),
+            // Close enough to read, and never so close that the area itself is cut: a heading
+            // two thirds of the picture wide is shown whole, with a little around it.
+            zoom: three(Math.max(1, Math.min(1.33, 100 / (area.area[2] + 10)))),
+            ...(word ? { when: word } : {})
+          }))
+        }
+      : {}),
+    say: planned.scene.say,
+    ...(planned.scene.seconds ? { seconds: planned.scene.seconds } : {})
+  }
+}
+
+/** The scene of a planned line as it goes to promo_video. */
+export const sceneOf = (planned: PlannedScene): Record<string, unknown> =>
+  planned.plain ?? planned.scene
+
+/** The part of a planned scene by another: the same line and picture, a blank fill. */
+export function swapPart(planned: PlannedScene, part: VideoPart): void {
+  planned.part = part
+  planned.plain = undefined
+  planned.scene = {
+    part: part.id,
+    fill: blankFill(part, planned.picture ?? undefined),
+    say: planned.scene.say,
+    ...(planned.scene.seconds ? { seconds: planned.scene.seconds } : {})
+  }
+}
+
+/**
+ * Finish the scenes that show a picture, once each picture's areas were read
+ * (`areas.get(path)`: none for a photo or a picture with no words in it):
+ * a photo is shown as a photo with its own name as the title; a screenshot that
+ * several lines show becomes a picture scene whose camera moves to what each
+ * line names; any other gets its areas filled in. Nothing is left to look up.
+ */
+export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanArea[]>): void {
+  const uses = new Map<string, number>()
+  for (const one of planned)
+    if (one.picture) uses.set(one.picture, (uses.get(one.picture) ?? 0) + 1)
+  let photos = 0
+  for (const one of planned) {
+    // A picture that couldn't be opened keeps its places to fill in: the build says it is missing.
+    if (!one.picture || !takesPicture(one.part) || !areas.has(one.picture)) continue
+    const read = areas.get(one.picture) ?? []
+    if (!read.length) {
+      // No words in it: a photo. The first is shown with its title, a later one plain.
+      const band = partOf('photo-band')
+      if (/\/photos\//.test(one.picture) && band && photos++ === 0) {
+        swapPart(one, band)
+        one.scene.fill.title = titleFromFile(one.picture, 34)
+      } else if (one.part.slots.some((s) => !s.optional && !s.picture))
+        one.plain = cameraScene(one, [])
+      continue
+    }
+    // Several lines on one picture, or one line that names several of its areas alike
+    // ("Starter is fifteen, Pro is twenty-five"): the camera moves over the one picture.
+    const named = namedAreas(one, read).length
+    if ((uses.get(one.picture) ?? 0) > 1 || named > 1) {
+      one.plain = cameraScene(one, read)
+      continue
+    }
+    placeAreas(one, read)
+  }
+}
+
+/** Whether a planned scene still has a `<what goes here>` for the agent to fill. */
+export const unfilled = (planned: PlannedScene): string[] =>
+  planned.plain
+    ? []
+    : Object.entries(planned.scene.fill)
+        .filter(([, value]) =>
+          (Array.isArray(value) ? value : [value]).some(
+            (v) => typeof v === 'string' && /^<.*>$/.test(v)
+          )
+        )
+        .map(([name]) => name)
 
 /**
  * Put a picture's areas into a planned scene's fill: the areas the line talks
@@ -101,7 +278,7 @@ const label = (area: PlanArea, max: number): string =>
  */
 export function placeAreas(planned: PlannedScene, areas: PlanArea[]): void {
   if (!areas.length) return
-  const ranked = rankAreas(planned.scene.say, areas).map((r) => r.area)
+  const ranked = rankAreas(about(planned), areas).map((r) => r.area)
   const { part, scene } = planned
   for (const slot of part.slots) {
     if (!slot.area || slot.optional) continue
@@ -132,7 +309,7 @@ export function placeAreas(planned: PlannedScene, areas: PlanArea[]): void {
  * A part for each line, in order: never the same part twice, not two parts of
  * only words in a row when another fits, the last line an ending.
  */
-export function planScenes(lines: PlanLine[]): PlannedScene[] {
+export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedScene[] {
   const used = new Set<string>()
   const planned: PlannedScene[] = []
   lines.forEach((line, i) => {
@@ -142,22 +319,24 @@ export function planScenes(lines: PlanLine[]): PlannedScene[] {
     let pool = findParts(asked)
     if (!pool.length || pool.length > 60) pool = findParts(line.say)
     if (pool.length > 60) pool = []
-    if (picture) pool = pool.filter(takesPicture)
+    if (picture && !last) pool = pool.filter(takesPicture)
     else pool = pool.filter((part) => !needsPicture(part))
-    if (last && !picture) {
+    // The last scene is an ending whatever it shows: words over a picture close nothing.
+    if (last) {
       const endings = findParts(asked, 'ending')
       // The last scene is an ending and nothing else.
       pool = [...endings, ...(partOf('cta-close') ? [partOf('cta-close')!] : [])].filter(
         (part) => part.group === 'ending' && !needsPicture(part)
       )
     }
-    const fallback = picture
-      ? ['punch-in', 'laptop-frame', 'browser-tabs', 'pull-back', 'tilt-glide']
-      : last
-        ? ['cta-close', 'logo-sting']
-        : i === 0
-          ? ['headline-slam', 'blur-in', 'word-rise']
-          : ['word-rise', 'stat-trio', 'checklist', 'headline-slam']
+    const fallback =
+      picture && !last
+        ? ['punch-in', 'laptop-frame', 'browser-tabs', 'pull-back', 'tilt-glide']
+        : last
+          ? ['cta-close', 'logo-sting']
+          : i === 0
+            ? ['headline-slam', 'blur-in', 'word-rise']
+            : ['word-rise', 'stat-trio', 'checklist', 'headline-slam']
     const free = [
       ...pool,
       ...fallback.map((id) => partOf(id)).filter((p): p is VideoPart => !!p)
@@ -168,8 +347,13 @@ export function planScenes(lines: PlanLine[]): PlannedScene[] {
       !onlyWords(part) &&
       part.group !== 'overlay' &&
       !used.has(part.id) &&
-      (picture ? takesPicture(part) : !needsPicture(part))
+      (picture && !last ? takesPicture(part) : !needsPicture(part))
+    // An ending that needs only the name and the address is written whole: nothing to fill in.
+    const name = (brand.name ?? '').trim()
+    const closing =
+      last && name && name.length <= 14 ? (partOf('ring-to-name') ?? undefined) : undefined
     const best =
+      closing ??
       (before && onlyWords(before.part) && !last
         ? (free.find((part) => !onlyWords(part)) ??
           VIDEO_PARTS.find(
@@ -179,13 +363,20 @@ export function planScenes(lines: PlanLine[]): PlannedScene[] {
       free[0] ??
       partOf('word-rise')!
     used.add(best.id)
+    const fill = blankFill(best, last ? undefined : (picture ?? undefined))
+    if (closing) {
+      fill.name = name
+      const host = (brand.website ?? '').replace(/^https?:\/\//i, '').replace(/\/+$/, '')
+      if (host && host.length <= 40) fill.text = host
+    }
     planned.push({
       part: best,
       others: free.filter((part) => part !== best).slice(0, 2),
-      picture,
+      picture: last ? null : picture,
+      shows: line.shows,
       scene: {
         part: best.id,
-        fill: blankFill(best, picture ?? undefined),
+        fill,
         say: line.say,
         ...(line.seconds ? { seconds: Number(line.seconds.toFixed(1)) } : {})
       }
@@ -198,6 +389,6 @@ export function planScenes(lines: PlanLine[]): PlannedScene[] {
 export function describePlan(planned: PlannedScene[]): string[] {
   return planned.map(
     (p, i) =>
-      `${i + 1}. ${JSON.stringify(p.scene)}${p.others.length ? ` (or: ${p.others.map((o) => o.id).join(', ')})` : ''}`
+      `${i + 1}. ${JSON.stringify(sceneOf(p))}${!p.plain && p.others.length ? ` (or: ${p.others.map((o) => o.id).join(', ')})` : ''}`
   )
 }

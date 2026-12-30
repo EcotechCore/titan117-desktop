@@ -499,8 +499,22 @@ function collectPictures(): PictureBox[] {
     const b = img.getBoundingClientRect()
     if (b.width < 1 || b.height < 1) continue
     let opacity = 1
-    for (let a: Element | null = img; a && a !== document.documentElement; a = a.parentElement)
-      opacity *= parseFloat(getComputedStyle(a).opacity) || 0
+    // What of it can be seen: its box, cut by every box around it that hides what overflows.
+    let left = b.left
+    let top = b.top
+    let right = b.right
+    let bottom = b.bottom
+    for (let a: Element | null = img; a && a !== document.documentElement; a = a.parentElement) {
+      const around = getComputedStyle(a)
+      opacity *= parseFloat(around.opacity) || 0
+      if (a !== img && around.overflow !== 'visible') {
+        const r = a.getBoundingClientRect()
+        left = Math.max(left, r.left)
+        top = Math.max(top, r.top)
+        right = Math.min(right, r.right)
+        bottom = Math.min(bottom, r.bottom)
+      }
+    }
     const sx = b.width / img.naturalWidth
     const sy = b.height / img.naturalHeight
     const fit = style.objectFit
@@ -517,6 +531,7 @@ function collectPictures(): PictureBox[] {
       id: idOf(img),
       name: (img.alt.trim() || `img${img.id ? `#${img.id}` : cls ? `.${cls}` : ''}`).slice(0, 60),
       box: [b.left, b.top, b.width, b.height],
+      seen: [left, top, Math.max(0, right - left), Math.max(0, bottom - top)],
       natural: [img.naturalWidth, img.naturalHeight],
       scale,
       flat: flatOf(img),

@@ -122,6 +122,12 @@ export function createToolChoice(
      * the user's words ask for it.
      */
     desktop?: boolean
+    /**
+     * Tools this agent is shown from its first step, by name: the ones its everyday job
+     * always uses, so it need not ask for them one call at a time (the Video maker asked
+     * three times in the paid run of 30 Dec 2026, decisions §117.1).
+     */
+    first?: string[]
   }
 ): ToolChoice {
   const limit = options.local ? SHOW_ALL_CHARS_LOCAL : SHOW_ALL_CHARS
@@ -136,7 +142,10 @@ export function createToolChoice(
   const byName = new Map(offered.map((t) => [t.name, t]))
   const coreGroups = options.local ? CORE_LOCAL : CORE
   const core = offered.filter(
-    (t) => coreGroups.includes(toolGroup(t)) || CORE_TOOLS.includes(t.name)
+    (t) =>
+      coreGroups.includes(toolGroup(t)) ||
+      CORE_TOOLS.includes(t.name) ||
+      (!options.local && (options.first ?? []).includes(t.name))
   )
   const coreNames = new Set(core.map((t) => t.name))
 

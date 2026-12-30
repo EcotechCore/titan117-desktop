@@ -95,7 +95,7 @@ export const sized = (css: string): string =>
   css.replace(/(-?\d*\.?\d+)vmin/g, (_, n: string) => `calc(${n} * var(--u))`)
 
 export const page = (style: string, body: string, script: string): string =>
-  `<style>:root{--u:clamp(1vmin,.72vw,1.3vmin)}${sized(BASE + style)}</style>${sized(body)}<script>(() => {const m = scene.motion();const tl = scene.timeline({ defaults: { duration: m.move, ease: m.ease } });${script}})()</script>`
+  `<style>:root{--fit:1;--u:calc(clamp(1vmin,.72vw,1.3vmin) * var(--fit))}${sized(BASE + style)}</style>${sized(body)}<script>(() => {const m = scene.motion();const tl = scene.timeline({ defaults: { duration: m.move, ease: m.ease } });${script}})()</script>`
 
 /** For parts that show a picture: a ground with no padding and the picture's stage. */
 export const SHOT = `
@@ -110,7 +110,7 @@ export const SHOT = `
  * pixels (as `--u` in the page), the scene's length, whether the frame is not wide, and
  * three curves. Everything is worked out from the moment alone.
  */
-export const SUMS = `const vm = Math.min(scene.width, scene.height) / 100;const u = Math.min(Math.max(vm, scene.width * .0072), vm * 1.3);const S = scene.seconds;const narrow = scene.width < scene.height * 1.1;
+export const SUMS = `const vm = Math.min(scene.width, scene.height) / 100;const u = Math.min(Math.max(vm, scene.width * .0072), vm * 1.3) * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fit')) || 1);const S = scene.seconds;const narrow = scene.width < scene.height * 1.1;
   const cl = (v) => Math.max(0, Math.min(1, v));const o3 = (p) => 1 - Math.pow(1 - cl(p), 3);const io = (p) => {p = cl(p);return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2};
   const r2 = (v) => Math.round(v * 100) / 100;const $ = (s) => document.querySelector(s);const $$ = (s) => Array.from(document.querySelectorAll(s));`
 

@@ -200,7 +200,9 @@ describe('ready video parts', () => {
 
   it('describes a part in a line, and in full with a scene to copy', () => {
     const part = VIDEO_PARTS.find((p) => p.id === 'checklist')!
-    expect(describePart(part)).toMatch(/^checklist: .*Fill: "title", "items" \(list\)\.$/)
+    expect(describePart(part)).toMatch(
+      /^checklist: .*Fill \(≤ is the most characters\): "title" ≤40, "items" \(list\) ≤34\.$/
+    )
     const full = describePart(part, true)
     expect(full).toContain('2 to 4 lines, each up to 34 characters')
     expect(full).toContain('"part":"checklist"')

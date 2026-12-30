@@ -33,6 +33,8 @@ export interface SceneFinding {
     | 'text_overlap'
     | 'text_covered'
     | 'picture_too_small'
+    | 'picture_cut_off'
+    | 'picture_leaves_empty'
     | 'low_contrast'
     | 'small_text'
     | 'too_brief'
@@ -75,6 +77,8 @@ const SMALL = 28 / 1080
 const COVERED = 0.25
 /** A screen capture drawn under this share of its own size can't be read. */
 const PICTURE_SCALE = 0.7
+/** A sharp capture (twice the page's size) drawn over this share of its own size is too close. */
+const CLOSE_SCALE = 1.7
 /** Mostly flat colour: a screen capture, not a photo. */
 const CAPTURE_FLAT = 0.7
 /** Letters in an app or a web page are about this high, in the capture's own pixels. */
@@ -199,6 +203,40 @@ export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[]
   for (const { picture, at } of best.values()) {
     const [nw, nh] = picture.natural
     if (Math.max(nw, nh) < 900 || picture.flat < CAPTURE_FLAT) continue
+    const [bx, , bw] = picture.box
+    const [vx, vy, vw, vh] = picture.seen ?? picture.box
+    // Seen in the videos of 30 Dec 2026 (decisions §117.1): a capture so close that the frame
+    // cuts through its headline, and a phone's capture standing in a wide frame with empty sides.
+    if (
+      Math.max(nw, nh) >= 1800 &&
+      picture.scale > CLOSE_SCALE &&
+      bx < 0 &&
+      bx + bw > frame.width &&
+      frame.width / bw < 0.5
+    )
+      findings.push({
+        code: 'picture_cut_off',
+        level: 'warning',
+        message: `The screen capture ${quote(picture.name)} is drawn at ${Math.round(picture.scale * 100)}% of its size: the frame shows ${Math.round((frame.width / bw) * 100)}% of its width, so its larger words are cut off at the frame’s edge.`,
+        fix: `Show at least three quarters of its width: draw it at ${Math.round(Math.min(CLOSE_SCALE, frame.width / (0.75 * nw)) * 100)}% of its size or less, with the words the line names whole inside the frame. A ready part from the group "app" does this by itself: {"part":"punch-in","fill":{"picture": its path,"area": from picture_areas,"label": two or three words}}.`,
+        at
+      })
+    if (
+      frame.width > frame.height * 1.2 &&
+      nh > nw * 1.2 &&
+      // Seen from the frame's top to its bottom: not a capture set in a drawn phone.
+      vy <= frame.height * 0.02 &&
+      vy + vh >= frame.height * 0.98 &&
+      vx >= 0 &&
+      vw <= frame.width * 0.6
+    )
+      findings.push({
+        code: 'picture_leaves_empty',
+        level: 'warning',
+        message: `The screen capture ${quote(picture.name)} is a phone’s, tall and narrow: in this wide frame it fills ${Math.round((vw / frame.width) * 100)}% of the width and the rest is empty.`,
+        fix: 'In a wide video show the desktop capture of the same page (page_capture with "size": "desktop"; brand_from_site saves both), or set this one in a phone beside a few words: {"part":"phone-frame","fill":{"picture": its path,"title":"<a heading beside the phone, up to 28 characters>"}}.',
+        at
+      })
     if (picture.scale >= PICTURE_SCALE) continue
     findings.push({
       code: 'picture_too_small',

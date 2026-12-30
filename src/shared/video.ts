@@ -232,6 +232,8 @@ export interface PictureBox {
   name: string
   /** Where it is drawn: x, y, width, height in the frame's pixels. */
   box: [number, number, number, number]
+  /** The part of that box that is not hidden by a box around it; the whole box when left out. */
+  seen?: [number, number, number, number]
   /** The picture's own size in pixels. */
   natural: [number, number]
   /** Drawn size over own size: 0.5 is half as big as it was taken. */
@@ -1518,7 +1520,7 @@ export async function videoPainter(
     }
     if (scene.focus?.length) {
       // The camera goes where the scene says, inside the frame.
-      const view = cameraView(scene, t, s, iw, ih, iw / s.w)
+      const view = cameraView(scene, t, s, iw, ih, iw / s.w, img)
       ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, ix, iy, iw, ih)
       ctx.restore()
       return
@@ -1538,15 +1540,115 @@ export async function videoPainter(
    * camera starts on the picture's top, as wide as it goes, and travels to
    * each stop in turn. `base` is how large the picture is drawn before any zoom.
    */
+  /**
+   * Where a picture has ink (letters, lines), on a coarse grid, read once a picture: the
+   * camera's stops are put so the frame's edge falls between lines of words, not through one.
+   */
+  const inks = new Map<CanvasImageSource, { cols: number; rows: number; at: Uint8Array } | null>()
+  const inkOf = (
+    img: HTMLImageElement,
+    s: { w: number; h: number }
+  ): { cols: number; rows: number; at: Uint8Array } | null => {
+    const known = inks.get(img)
+    if (known !== undefined) return known
+    let grid: { cols: number; rows: number; at: Uint8Array } | null
+    try {
+      const cols = 192
+      const rows = Math.max(8, Math.min(900, Math.round((cols * s.h) / s.w)))
+      const small = document.createElement('canvas')
+      small.width = cols
+      small.height = rows
+      const g = small.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(img, 0, 0, cols, rows)
+      const px = g.getImageData(0, 0, cols, rows).data
+      const lum = (i: number): number => px[i * 4] * 0.3 + px[i * 4 + 1] * 0.6 + px[i * 4 + 2] * 0.1
+      const at = new Uint8Array(cols * rows)
+      for (let r = 0; r < rows; r++)
+        for (let c = 1; c < cols; c++)
+          if (Math.abs(lum(r * cols + c) - lum(r * cols + c - 1)) > 18) at[r * cols + c] = 1
+      grid = { cols, rows, at }
+    } catch {
+      grid = null
+    }
+    inks.set(img, grid)
+    return grid
+  }
+  /**
+   * A picture scene's stops as the camera takes them (the videos of 30 Dec 2026): never so
+   * close that less than three quarters of a screen capture's width is in the frame, and shifted
+   * by up to a tenth of the view so its edges don't cut through a line of words.
+   */
+  const settled = new Map<string, { x: number; y: number; zoom: number; at: number }[]>()
+  const settle = (
+    scene: PageScene,
+    s: { w: number; h: number },
+    bw: number,
+    bh: number,
+    base: number,
+    img?: HTMLImageElement
+  ): { x: number; y: number; zoom: number; at: number }[] => {
+    const key = `${scene.image}:${JSON.stringify(scene.focus)}:${Math.round(bw)}x${Math.round(bh)}`
+    const known = settled.get(key)
+    if (known) return known
+    const most = s.w >= 900 ? Math.max(1, bw / (0.75 * s.w * base)) : 4
+    const grid = img ? inkOf(img, s) : null
+    const out = (scene.focus ?? []).map((stop) => {
+      const zoom = Math.min(stop.zoom, most)
+      const sw = Math.min(s.w, bw / (base * zoom))
+      const sh = Math.min(s.h, bh / (base * zoom))
+      let sx = Math.min(s.w - sw, Math.max(0, stop.x * s.w - sw / 2))
+      let sy = Math.min(s.h - sh, Math.max(0, stop.y * s.h - sh / 2))
+      if (grid) {
+        const col = (x: number): number => Math.round((x / s.w) * grid.cols)
+        const row = (y: number): number => Math.round((y / s.h) * grid.rows)
+        const busyRow = (y: number): boolean => {
+          const r = row(y)
+          if (r <= 0 || r >= grid.rows - 1) return false
+          let n = 0
+          for (let c = Math.max(0, col(sx)); c < Math.min(grid.cols, col(sx + sw)); c++)
+            n += grid.at[r * grid.cols + c]
+          return n >= 3
+        }
+        const busyCol = (x: number): boolean => {
+          const c = col(x)
+          if (c <= 0 || c >= grid.cols - 1) return false
+          let n = 0
+          for (let r = Math.max(0, row(sy)); r < Math.min(grid.rows, row(sy + sh)); r++)
+            n +=
+              grid.at[r * grid.cols + c] | grid.at[r * grid.cols + Math.min(grid.cols - 1, c + 1)]
+          return n >= 3
+        }
+        const search = (
+          size: number,
+          busy: (d: number) => boolean,
+          low: number,
+          high: number
+        ): number => {
+          if (!busy(0)) return 0
+          for (let k = 1; k <= 6; k++)
+            for (const d of [(-k * size) / 60, (k * size) / 60])
+              if (d >= low && d <= high && !busy(d)) return d
+          return 0
+        }
+        sy += search(sh, (d) => busyRow(sy + d) || busyRow(sy + sh + d), -sy, s.h - sh - sy)
+        sx += search(sw, (d) => busyCol(sx + d) || busyCol(sx + sw + d), -sx, s.w - sw - sx)
+      }
+      return { x: (sx + sw / 2) / s.w, y: (sy + sh / 2) / s.h, zoom, at: stop.at }
+    })
+    settled.set(key, out)
+    return out
+  }
+
   const cameraView = (
     scene: PageScene,
     t: number,
     s: { w: number; h: number },
     bw: number,
     bh: number,
-    base: number
+    base: number,
+    img?: HTMLImageElement
   ): { sx: number; sy: number; sw: number; sh: number } => {
-    const stops = scene.focus ?? []
+    const stops = settle(scene, s, bw, bh, base, img)
     const smooth = (x: number): number => {
       const k = clamp(x)
       return k * k * (3 - 2 * k)
@@ -1614,7 +1716,7 @@ export async function videoPainter(
     const base = whole ? Math.min(fitW, fitH) : phone ? Math.min(fitW, (2.2 * box.h) / s.h) : fitW
     const bw = Math.min(box.w, s.w * base)
     const bh = Math.min(box.h, s.h * base)
-    const view = cameraView(scene, t, s, bw, bh, base)
+    const view = cameraView(scene, t, s, bw, bh, base, img)
     const x = box.x + (box.w - bw) / 2
     const y = box.y + (box.h - bh) / 2
     const card = bw < W - 1

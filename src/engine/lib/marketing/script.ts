@@ -56,6 +56,32 @@ export interface VideoScript {
   approvedAt: number
   /** How many times a video was built from it. */
   builds: number
+  /**
+   * Every line as a scene, as handed back with the approval (decisions §117.1): what
+   * promo_video builds when it is given the script and no scenes.
+   */
+  plan?: Record<string, unknown>[]
+}
+
+/**
+ * The one call that builds an approved script as it was handed back: the script's id and
+ * what was approved with it, no scenes. `words` holds what only the agent can write.
+ */
+export function readyCall(
+  script: VideoScript,
+  words: Record<string, Record<string, unknown>> = {}
+): string {
+  return `promo_video ${JSON.stringify({
+    script: script.id,
+    title: script.title,
+    formats: script.formats,
+    ...(script.folder === 'videos' ? {} : { folder: script.folder }),
+    look: script.style,
+    ...(script.voice ? { voice: script.voice } : {}),
+    voiceover: script.voiceover,
+    ...(script.limit === undefined ? {} : { seconds: script.limit }),
+    ...(Object.keys(words).length ? { words } : {})
+  })}`
 }
 
 export const MAX_SCRIPTS = 20
@@ -260,10 +286,34 @@ export function pruneScripts(scripts: VideoScript[], now: number): VideoScript[]
 export function scriptBrief(
   script: VideoScript,
   /** Each line as a scene matched to a ready part, written out to copy (decisions §117.1). */
-  plan: string[] = []
+  plan: string[] = [],
+  /**
+   * With the scenes kept beside the script: the words still to write, by scene number.
+   * The next call is then written out whole, and sends no scenes.
+   */
+  ready?: { words: Record<string, Record<string, unknown>> }
 ): string {
   const look = VIDEO_STYLES[script.style]
   const total = script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)
+  if (ready && plan.length === script.lines.length) {
+    const open = Object.keys(ready.words)
+    return [
+      `The user approved the script (${script.id}). Build it now with ONE call; don’t ask again, and look nothing up first.`,
+      open.length
+        ? `The call, with only the words of scene${open.length === 1 ? '' : 's'} ${open.join(', ')} left for you to write:`
+        : 'The call, to send exactly as it is:',
+      readyCall(script, ready.words),
+      open.length
+        ? 'Put real words in place of every <…> in "words": the two or three words that matter (a name, a number, the benefit), never the spoken sentence again, and only what the site and the user said. Change nothing else.'
+        : '',
+      `With "script" and no "scenes", promo_video builds these ${plan.length} scenes, already made for every shape asked for (${script.measured ? `lengths measured with ${voiceLabel(script.voice)}` : 'lengths counted from the words'}; ${total} s in all):`,
+      ...plan,
+      `Only to change a scene: send "scenes" as a list, these in this order with that exact "say", the changed one in its place (video_parts with "part" tells what another part takes). The look is ${look.label}; a part takes its pace and colours by itself.`,
+      'promo_video reviews the video itself. If it answers with things to change, change exactly those and call it again. If the user wants different words, show the changed script with video_script again.'
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
   // With the scenes written out, the next step is the build itself: nothing to look up.
   if (plan.length === script.lines.length)
     return [

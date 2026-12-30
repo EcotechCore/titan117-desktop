@@ -587,6 +587,8 @@ export interface PartShot {
   height: number
   /** What was captured, in the page's own words (its first line of text). */
   found: string
+  /** The section taken for a loose ask, when the words asked for were not on the page. */
+  took?: string
   /** The page's sections, by their headings, for naming another part. */
   headings: string[]
   /**
@@ -611,6 +613,8 @@ export interface PartFound {
  */
 export function findPart(part: string): {
   found: PartFound | null
+  /** The heading taken when the words asked for were not on the page as they stand. */
+  took?: string
   headings: { text: string; x: number; y: number }[]
   page: { width: number; height: number }
 } {
@@ -638,9 +642,18 @@ export function findPart(part: string): {
     })
     .filter((h) => h.text)
     .slice(0, 40)
-  const want = clean(part).toLowerCase()
-  if (!want) return { found: null, headings, page }
+  // Words are compared with no punctuation, quotes or case: “A family bakery since 2012.”
+  // names the heading “A family bakery since 2012”.
+  const plain = (value: string | null | undefined): string =>
+    clean(value)
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+  const want = plain(part)
+  if (!clean(part)) return { found: null, headings, page }
   let el: Element | null = null
+  let took: string | undefined
   try {
     // Something that reads as a selector is tried as one first.
     if (/^[#.[]|^[a-z][a-z0-9-]*([#.[:]|$)/i.test(part.trim())) {
@@ -652,7 +665,7 @@ export function findPart(part: string): {
   }
   if (!el) {
     // The words: a heading that says them, or else the smallest thing that does.
-    const says = (e: Element): boolean => clean(e.textContent).toLowerCase().includes(want)
+    const says = (e: Element): boolean => want !== '' && plain(e.textContent).includes(want)
     const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(
       (e) => shown(e) && says(e)
     )
@@ -669,6 +682,56 @@ export function findPart(part: string): {
         }
       }
       el = best
+    }
+    if (!el && want) {
+      // A loose ask (“the pricing plans and cards”): the section that shares the most
+      // words with it, taken only when one clearly wins.
+      const small = new Set([
+        'the',
+        'a',
+        'an',
+        'and',
+        'or',
+        'of',
+        'to',
+        'in',
+        'on',
+        'for',
+        'with',
+        'is',
+        'are',
+        'our',
+        'your',
+        'its',
+        'page',
+        'part',
+        'section'
+      ])
+      const stem = (w: string): string => (w.length > 3 ? w.replace(/(es|s)$/, '') : w)
+      const words = (text: string): Set<string> =>
+        new Set(
+          plain(text)
+            .split(' ')
+            .filter((w) => w.length > 1 && !small.has(w))
+            .map(stem)
+        )
+      const asked = words(part)
+      const scored = [...document.querySelectorAll('h1,h2,h3,h4')]
+        .filter(shown)
+        .map((head) => {
+          const own = words(head.textContent ?? '')
+          const around = words((head.parentElement ?? head).textContent?.slice(0, 2000) ?? '')
+          let score = 0
+          for (const w of asked) score += own.has(w) ? 2 : around.has(w) ? 1 : 0
+          return { head, score }
+        })
+        .sort((x, y) => y.score - x.score)
+      const first = scored[0]
+      const second = scored[1]
+      if (first && first.score >= 2 && (!second || first.score >= second.score * 2)) {
+        el = first.head
+        took = clean(first.head.textContent).slice(0, 100)
+      }
     }
     // A line of text alone is not a part: grow to the block around it, up to about a screen.
     while (el && el.parentElement && el.parentElement !== document.body) {
@@ -689,6 +752,7 @@ export function findPart(part: string): {
       height: r.height,
       text: clean(el.textContent).slice(0, 120)
     },
+    ...(took ? { took } : {}),
     headings,
     page
   }
@@ -741,7 +805,14 @@ export async function capturePart(
     const headings = look.headings.map((h) => h.text)
     if (part && !look.found)
       throw new MarketingError(
-        `Nothing on ${url} says “${part.slice(0, 60)}”. ${headings.length ? `Its sections: ${headings.slice(0, 15).join(' · ')}.` : 'It has no headings to name a part by.'}`
+        `Nothing on ${url} says “${part.slice(0, 60)}”. ${
+          headings.length
+            ? `Name one of its sections as "part", by the words between the quotes: ${headings
+                .slice(0, 15)
+                .map((h) => `“${h}”`)
+                .join(', ')}`
+            : 'It has no headings to name a part by. Leave "part" out for the whole page'
+        }`
       )
     const pad = 16
     const clip = look.found
@@ -767,6 +838,7 @@ export async function capturePart(
       width: Math.round(clip.width * density),
       height: Math.round(clip.height * density),
       found: look.found?.text ?? '',
+      ...(look.took ? { took: look.took } : {}),
       headings,
       parts: look.found
         ? []
@@ -974,7 +1046,9 @@ export async function walkOn(
     await page.waitForTimeout(800)
   }
   if (!done.length)
-    throw new MarketingError('A walk needs at least one click, hover or thing typed.')
+    throw new MarketingError(
+      'A walk needs at least one click, hover or thing typed. For a page with nothing to click, use page_capture.'
+    )
   shots.push(await shot())
   return { shots, steps: done }
 }

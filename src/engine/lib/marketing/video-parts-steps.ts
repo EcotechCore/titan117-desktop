@@ -132,6 +132,8 @@ export const STEP_PARTS: VideoPart[] = [
       )
   },
   {
+    // Its heading comes with the card, not after the day is picked: until then half of a
+    // wide frame stood empty (the bakery's video of 30 Dec 2026, decisions §117.1).
     id: 'calendar-pick',
     group: 'steps',
     name: 'A day picked',
@@ -188,7 +190,7 @@ export const STEP_PARTS: VideoPart[] = [
           const h = cell.querySelector('.halo');h.style.opacity = c > 0 && c < 1 ? r2((1 - c) * .9) : 0;h.style.transform = 'scale(' + r2(1 + cl(c) * 1.3) + ')'});
         const words = scene.split('#t');
         tl.from('.cal', { y: '6vmin', scale: .94, duration: m.move * 1.2, ease: 'expo.out' }, 0)
-          .from(words, { opacity: 0, y: '2.4vmin', stagger: Math.max(.06, m.stagger) }, at + .1)
+          .from(words, { opacity: 0, y: '2.4vmin', stagger: Math.max(.06, m.stagger) }, .3)
           .from('#s', { opacity: 0, y: '2vmin' }, '>-0.1')`
       )
   },

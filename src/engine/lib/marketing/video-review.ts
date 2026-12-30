@@ -18,7 +18,7 @@ import {
   type VideoSpec
 } from '../../../shared/video'
 import { openPainter, type RenderDeps, type VideoAssets } from './video'
-import { VIDEO_PARTS, findParts, partOf } from './video-parts'
+import { VIDEO_PARTS, findParts, partOf, partsNamedBy } from './video-parts'
 import { blankFill, onlyWords, rankAreas } from './scene-plan'
 
 export type ReviewRank = 'must' | 'should' | 'could'
@@ -258,9 +258,10 @@ export function splitFix(scene: number, entry: Pick<TimedScene, 'scene' | 'secon
   const halves = splitSay(entry.scene.say)
   if (!halves)
     return `Set "seconds": ${Math.max(MIN_SCENE, Math.min(3, Number((entry.seconds / 2).toFixed(1))))} on scene ${scene}, or replace it with a part that keeps moving: call video_parts with {"find": ${JSON.stringify(entry.scene.say.slice(0, 60) || 'words that move')}} and copy the first part it hands back.`
-  // A part that shows something where one fits the words: two scenes of only words in a row read as slides.
+  // A part that shows something where the words themselves name one: two scenes of only
+  // words in a row read as slides, and a part that was only guessed at shows the wrong thing.
   const part =
-    findParts(halves[1])
+    partsNamedBy(halves[1])
       .slice(0, 8)
       .find(
         (p) =>
@@ -273,6 +274,53 @@ export function splitFix(scene: number, entry: Pick<TimedScene, 'scene' | 'secon
     partOf('word-rise') ??
     partOf('headline-slam')!
   return `Put two scenes in place of scene ${scene}. First: scene ${scene} as it is, with "say": ${JSON.stringify(halves[0])} and no "seconds". Second, new: ${JSON.stringify({ part: part.id, fill: blankFill(part), say: halves[1] })}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. ${PLACEHOLDER_RULE}`
+}
+
+/** The picture a scene shows: a picture scene's own, or the first of a ready part's. */
+export function pictureOfScene(scene: TimedScene['scene']): string | null {
+  if (scene.kind === 'image') return scene.image
+  if (scene.kind === 'page' && scene.cue) return scene.images[0] ?? null
+  return null
+}
+
+/**
+ * The split of a scene that shows a screenshot, once its areas were read: the second
+ * half stays on the same picture, its camera on what those words name. Written whole,
+ * with nothing to fill in. Null when the picture says none of the second half's words.
+ */
+export function splitOnPicture(
+  scene: number,
+  say: string,
+  picture: string,
+  areas: NamedArea[]
+): string | null {
+  const halves = splitSay(say)
+  if (!halves) return null
+  const said = sceneWords(halves[1])
+  const hit = rankAreas(halves[1], areas)
+    .filter((r) => r.score > 0)
+    .slice(0, 2)
+  if (!hit.length) return null
+  const three = (n: number): number => Math.round(n * 1000) / 1000
+  const second = {
+    kind: 'image',
+    image: picture,
+    fill: true,
+    focus: hit
+      .map(({ area }) => {
+        const word = sceneWords(area.name).find((w) => said.includes(w))
+        return { area, word, at: word ? said.indexOf(word) : 99 }
+      })
+      .sort((a, b) => a.at - b.at)
+      .map(({ area, word }) => ({
+        x: three((area.area[0] + area.area[2] / 2) / 100),
+        y: three((area.area[1] + area.area[3] / 2) / 100),
+        zoom: three(Math.max(1, Math.min(1.33, 100 / (area.area[2] + 10)))),
+        ...(word ? { when: word } : {})
+      })),
+    say: halves[1]
+  }
+  return `Put two scenes in place of scene ${scene}. First: scene ${scene} as it is, with "say": ${JSON.stringify(halves[0])} and no "seconds". Second, new, as it is: ${JSON.stringify(second)}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script.`
 }
 
 /** How to open on a picture: a part that is on screen from its first frame, written out to copy. */
@@ -373,14 +421,22 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       if (until - stillFrom > DEAD_SECONDS) {
         const from = stillFrom
         const still = (steps.find((s) => s.t >= from)?.scene ?? 0) + 1
-        found.push({
-          code: 'dead_stretch',
-          rank: 'should',
-          message: `Scene ${still}: nothing changes on screen from ${secs(from)} to ${secs(until)} (${(until - from).toFixed(1)} s).`,
-          fix: splitFix(still, timed[still - 1]),
-          at: from,
-          scene: still
-        })
+        const scene = timed[still - 1]?.scene
+        // The ending holds still while its line is said: a name and where to go, nothing to cut to.
+        const ending =
+          still === timed.length &&
+          timed.length > 1 &&
+          (scene?.kind === 'outro' ||
+            (scene?.kind === 'page' && partOf(scene.cue?.part ?? '')?.group === 'ending'))
+        if (!ending)
+          found.push({
+            code: 'dead_stretch',
+            rank: 'should',
+            message: `Scene ${still}: nothing changes on screen from ${secs(from)} to ${secs(until)} (${(until - from).toFixed(1)} s).`,
+            fix: splitFix(still, timed[still - 1]),
+            at: from,
+            scene: still
+          })
       }
       if (i < steps.length) stillFrom = steps[i].t
     }
@@ -541,8 +597,23 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   }
 
   // Pace: a promo holds a shot for two to four seconds.
-  const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
-  const each = total / Math.max(1, timed.length)
+  // A camera that stops on three things, or a part that visits three areas, changes what is
+  // shown three times: those count as the cuts they stand in for, and such a scene is not the
+  // one to split (the plans handed back on 30 Dec 2026 were all sent back for pace, §117.1).
+  const beats = (scene: TimedScene['scene']): number =>
+    scene.kind === 'image'
+      ? Math.max(1, scene.focus?.length ?? 1)
+      : scene.kind === 'page'
+        ? Math.max(1, scene.cue?.n ?? 1)
+        : 1
+  const hold = (entry: (typeof timed)[number]): number => entry.seconds / beats(entry.scene)
+  const longest = timed.reduce((a, b) => (hold(b) > hold(a) ? b : a), timed[0])
+  const each =
+    total /
+    Math.max(
+      1,
+      timed.reduce((sum, entry) => sum + beats(entry.scene), 0)
+    )
   if (timed.length > 1 && each > SLOW_SCENE) {
     const at = timed.indexOf(longest)
     found.push({
@@ -623,15 +694,17 @@ export function wordsFindings(
         pictures: [picture, ...hand.filter((path) => path !== picture)].slice(0, 3)
       }
     }
-    const other = findParts(scene.say)
+    const other = partsNamedBy(scene.say)
       .filter((part) => !onlyWords(part) && !part.slots.some((s) => s.picture && !s.optional))
       .find((part) => !(scene.kind === 'page' && scene.cue?.part === part.id))
-    const pick = other ?? partOf('stat-trio') ?? partOf('checklist')!
     return {
       code: 'mostly_words',
       rank: 'should',
       message: why,
-      fix: `Replace scene ${i + 1} with a part that shows something, with the same "say": ${JSON.stringify({ part: pick.id, fill: blankFill(pick), say: scene.say })}. ${PLACEHOLDER_RULE} Better still, capture a page of the site with page_capture and show it with a part from the group "app".`,
+      // With no part the line itself names, the honest fix is the real page, not a guess.
+      fix: other
+        ? `Replace scene ${i + 1} with a part that shows something, with the same "say": ${JSON.stringify({ part: other.id, fill: blankFill(other), say: scene.say })}. ${PLACEHOLDER_RULE} Better still, capture a page of the site with page_capture and show it with a part from the group "app".`
+        : `Show the page that says it: capture it with page_capture ("part": the heading over those words), then replace scene ${i + 1} with {"part":"punch-in","fill":{"picture": the saved path,"area": from picture_areas,"label": two or three of its words},"say":${JSON.stringify(scene.say)}}. If the site has no such page, leave the scene as it is and call promo_video again.`,
       at: 0,
       scene: i + 1
     }

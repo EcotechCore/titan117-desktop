@@ -54,7 +54,8 @@ import {
   MAX_SECONDS,
   VIDEO_FORMATS,
   checkVideo,
-  type VideoFormat
+  type VideoFormat,
+  type VideoSpec
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
 import {
@@ -64,6 +65,8 @@ import {
   wordsFixFrom,
   decideBuild,
   describeReview,
+  pictureOfScene,
+  splitOnPicture,
   stillFix,
   type ReviewFinding
 } from '../lib/marketing/video-review'
@@ -103,14 +106,20 @@ import {
   cleanScript,
   describeScript,
   sceneSeconds,
+  readyCall,
   scriptBrief,
   scriptMismatch
 } from '../lib/marketing/script'
 import {
+  cameraScene,
   describePlan,
-  placeAreas,
+  finishPictures,
   planScenes,
+  sceneOf,
+  swapPart,
+  unfilled,
   type PlanArea,
+  type PlanBrand,
   type PlannedScene
 } from '../lib/marketing/scene-plan'
 import { PermissionError } from '../lib/folders'
@@ -697,7 +706,10 @@ function withLook<
 
 interface VideoInput {
   title: string
-  scenes: unknown[]
+  /** Left out with "script": the scenes handed back with the approval are built. */
+  scenes?: unknown[]
+  /** With no "scenes": the words of the script's scenes that were left to write, by scene number. */
+  words?: Record<string, unknown>
   formats?: unknown[]
   voiceover?: boolean
   captions?: boolean
@@ -775,14 +787,50 @@ async function areasOfPicture(ctx: PictureReader, picture: string): Promise<Plan
  */
 async function planWithAreas(
   lines: { say: string; shows: string; seconds?: number }[],
-  ctx: PictureReader
+  ctx: PictureReader & {
+    marketing?: {
+      checkScene(input: unknown, load: (path: string) => Promise<Buffer>): Promise<{ ok: boolean }>
+    }
+  },
+  options: { brand?: PlanBrand; formats?: string[] } = {}
 ): Promise<PlannedScene[]> {
-  const planned = planScenes(lines)
+  const planned = planScenes(lines, options.brand)
   const read = new Map<string, PlanArea[]>()
   for (const one of planned) {
-    if (!one.picture || !one.part.slots.some((s) => s.area && !s.optional)) continue
-    if (!read.has(one.picture)) read.set(one.picture, await areasOfPicture(ctx, one.picture))
-    placeAreas(one, read.get(one.picture)!)
+    if (!one.picture || read.has(one.picture)) continue
+    const picture = one.picture
+    // Only a picture that is there is finished; one that can't be opened is left to the agent.
+    const there = await ctx.files.readBytes(picture, 20_000_000).then(
+      () => true,
+      () => false
+    )
+    if (there) read.set(picture, await areasOfPicture(ctx, picture))
+  }
+  finishPictures(planned, read)
+  // What is handed back is what the build will accept: each finished part is drawn once in
+  // every shape asked for, and one that doesn't pass gives way to the picture with a camera,
+  // or to the next part that fits (the plan of 30 Dec 2026 was refused in portrait, §117.1).
+  const check = ctx.marketing?.checkScene.bind(ctx.marketing)
+  if (check && options.formats?.length) {
+    const load = (path: string): Promise<Buffer> => ctx.files.readBytes(path, 20_000_000)
+    const passes = async (one: PlannedScene): Promise<boolean> => {
+      for (const format of options.formats!)
+        try {
+          if (!(await check({ ...one.scene, format }, load)).ok) return false
+        } catch {
+          return false
+        }
+      return true
+    }
+    const todo = planned.filter((one) => !one.plain && !unfilled(one).length)
+    for (let i = 0; i < todo.length; i += CHECKS_AT_ONCE)
+      await Promise.all(
+        todo.slice(i, i + CHECKS_AT_ONCE).map(async (one) => {
+          if (await passes(one)) return
+          if (one.picture) one.plain = cameraScene(one, read.get(one.picture) ?? [])
+          else if (one.others[0]) swapPart(one, one.others[0])
+        })
+      )
   }
   return planned
 }
@@ -906,6 +954,9 @@ export const pageCapture = defineTool<CaptureInput>({
       out.push(
         [
           `Saved ${path} (${shot.width}×${shot.height}).`,
+          shot.took
+            ? `Nothing on the page says “${(one.part ?? '').slice(0, 60)}” as it stands; the nearest section was taken: “${shot.took}”.`
+            : '',
           shot.found ? `It shows: ${shot.found}` : '',
           shot.parts.length
             ? `Where things are in it, for a picture scene’s "focus" (x and y, 0 to 1):\n${shot.parts.map((p) => `- ${p.text}: {"x": ${p.x}, "y": ${p.y}}`).join('\n')}`
@@ -966,7 +1017,10 @@ function walkSteps(value: unknown): WalkStep[] {
     )
   })
   const acts = steps.filter((s) => s.does !== 'scroll').length
-  if (!acts) throw new PermissionError('A walk needs at least one click, hover or thing typed.')
+  if (!acts)
+    throw new PermissionError(
+      'A walk needs at least one click, hover or thing typed. For a page with nothing to click, call page_capture with its "url" and the "part" to show.'
+    )
   if (acts > MAX_WALK_STEPS)
     throw new PermissionError(
       `A walk has at most ${MAX_WALK_STEPS} clicks, hovers or things typed.`
@@ -1220,26 +1274,63 @@ export const videoScript = defineTool<ScriptInput>({
     const script = await ctx.marketing.approveScript(input, folderOf(input.folder, 'videos'))
     // Every line matched to a ready part and written out, so the next call is promo_video.
     let plan: string[] = []
+    let ready: { words: Record<string, Record<string, unknown>> } | undefined
     try {
-      plan = describePlan(
-        await planWithAreas(
-          script.lines.map((l, i) => ({
-            say: l.say,
-            shows: l.shows,
-            seconds: sceneSeconds(script.seconds[i])
-          })),
-          ctx
-        )
+      const brand = ctx.marketing.brand()
+      const planned = await planWithAreas(
+        script.lines.map((l, i) => ({
+          say: l.say,
+          shows: l.shows,
+          seconds: sceneSeconds(script.seconds[i])
+        })),
+        ctx,
+        { brand: { name: brand?.name, website: brand?.website }, formats: script.formats }
       )
+      plan = describePlan(planned)
+      // Kept beside the script: promo_video builds them when it is given no scenes, so a
+      // cheap model copies no scene, only the words nobody else can write.
+      ctx.marketing.scriptPlan(script.id, planned.map(sceneOf))
+      const words: Record<string, Record<string, unknown>> = {}
+      planned.forEach((one, i) => {
+        const open = unfilled(one)
+        if (open.length)
+          words[String(i + 1)] = Object.fromEntries(
+            open.map((name) => [name, one.scene.fill[name]])
+          )
+      })
+      ready = { words }
     } catch {
       // Without a plan the agent looks the parts up itself, as before.
     }
     return {
-      output: scriptBrief(script, plan),
+      output: scriptBrief(script, plan, ready),
       summary: `The script of ${script.title.slice(0, 60)} was approved (${script.lines.length} lines)`
     }
   }
 })
+
+/**
+ * The video's scenes: the ones given, or, with an approved script and none given, the ones
+ * handed back with the approval, with "words" put into their fills (decisions §117.1).
+ */
+export function scenesFor(
+  input: { scenes?: unknown; words?: unknown },
+  plan: Record<string, unknown>[] | undefined
+): unknown[] | null {
+  if (Array.isArray(input.scenes) && input.scenes.length) return input.scenes
+  if (!plan?.length) return null
+  const words = (input.words && typeof input.words === 'object' ? input.words : {}) as Record<
+    string,
+    unknown
+  >
+  return plan.map((scene, i) => {
+    const given = words[String(i + 1)]
+    if (!given || typeof given !== 'object' || typeof scene.part !== 'string') return scene
+    return { ...scene, fill: { ...(scene.fill as object), ...(given as object) } }
+  })
+}
+const NO_SCENES =
+  'Give "scenes": the scenes in order. (With "script": an approved script’s id, they may be left out, and the scenes handed back with that approval are built.)'
 
 /**
  * A scene still holding a `<what goes here>` from a fix that was written out
@@ -1304,21 +1395,113 @@ export function alsoOf(input: unknown): { gif: boolean; overlay: boolean } {
  */
 async function picturesAtHand(
   ctx: { files: { list(path: string): Promise<{ name: string; kind: string }[]> } },
-  format: string
+  format: string,
+  /** Pictures the video already shows: what is saved beside them is at hand too. */
+  shown: string[] = []
 ): Promise<string[]> {
   const found: string[] = []
-  for (const folder of ['marketing/brand/shots', 'marketing/brand/walks', 'marketing/brand/photos'])
+  const beside = shown
+    .map((path) => path.replace(/\\/g, '/'))
+    .filter((path) => path.includes('/'))
+    .map((path) => path.slice(0, path.lastIndexOf('/')))
+    .flatMap((folder) => [folder, folder.replace(/\/(shots|photos|walks)$/, '/photos')])
+  const folders = [
+    ...new Set([
+      'marketing/brand/shots',
+      'marketing/brand/walks',
+      'marketing/brand/photos',
+      ...beside
+    ])
+  ].slice(0, 8)
+  for (const folder of folders)
     try {
       for (const entry of await ctx.files.list(folder)) {
         if (entry.kind !== 'file' || !/\.(png|jpe?g|webp)$/i.test(entry.name)) continue
         const phone = /-phone\.\w+$/i.test(entry.name)
         if (folder.endsWith('shots') && phone !== (format === 'portrait')) continue
-        found.push(`${folder}/${entry.name}`)
+        if (!found.includes(`${folder}/${entry.name}`)) found.push(`${folder}/${entry.name}`)
       }
     } catch {
       // A folder that isn't there has no pictures.
     }
   return found.slice(0, 24)
+}
+
+/** How alike two file names are, by the pieces they share: 1 for the same, 0 for nothing. */
+function alike(a: string, b: string): number {
+  const bits = (name: string): Set<string> =>
+    new Set(
+      name
+        .toLowerCase()
+        .split(/[^a-z0-9]+/)
+        .filter(Boolean)
+    )
+  const x = bits(a)
+  const y = bits(b)
+  let both = 0
+  for (const bit of x) if (y.has(bit)) both++
+  return x.size + y.size ? (2 * both) / (x.size + y.size) : 0
+}
+
+/**
+ * The pictures, clips and music a video names that are not there, each with the scene that
+ * names it and the files that are in that folder, the nearest name first. Looked at before
+ * anything is drawn: a path a model wrote from memory (the paid run of 30 Dec 2026 failed on
+ * one, with the system's own "ENOENT") is an answer it can act on.
+ */
+export async function missingMedia(
+  spec: VideoSpec,
+  files: { list(path: string): Promise<{ name: string; kind: string }[]> }
+): Promise<string[]> {
+  const named = new Map<string, string>()
+  const note = (path: string | undefined, where: string): void => {
+    const clean = (path ?? '').replace(/\\/g, '/').trim()
+    if (clean && !named.has(clean)) named.set(clean, where)
+  }
+  spec.scenes.forEach((scene, i) => {
+    const where = `Scene ${i + 1}`
+    if (scene.kind === 'image') note(scene.image, where)
+    if (scene.kind === 'clip') note(scene.video, where)
+    if (scene.kind === 'page') {
+      scene.images.forEach((path) => note(path, where))
+      note(scene.under?.video, where)
+    }
+  })
+  note(spec.look.logo, 'The logo')
+  if (spec.look.music && /[./\\]/.test(spec.look.music)) note(spec.look.music, 'The music')
+  const folders = new Map<string, string[] | null>()
+  const out: string[] = []
+  for (const [path, where] of named) {
+    const cut = path.lastIndexOf('/')
+    const folder = cut < 0 ? '.' : path.slice(0, cut)
+    const name = path.slice(cut + 1)
+    if (!folders.has(folder))
+      folders.set(
+        folder,
+        await files.list(folder).then(
+          (entries) => entries.filter((e) => e.kind === 'file').map((e) => e.name),
+          () => null
+        )
+      )
+    const there = folders.get(folder)!
+    if (there?.includes(name)) continue
+    const near = (there ?? [])
+      .filter((file) => /\.[a-z0-9]{2,4}$/i.test(file))
+      .map((file) => ({ file, score: alike(file, name) }))
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 6)
+      .map((n) => (folder === '.' ? n.file : `${folder}/${n.file}`))
+    out.push(
+      `${where}: there is no file ${path}. ${
+        there === null
+          ? `The folder ${folder} isn’t there or isn’t in the allowed folders.`
+          : near.length
+            ? `In that folder, nearest name first: ${near.join(', ')}.`
+            : 'That folder is empty.'
+      }`
+    )
+  }
+  return out
 }
 
 export const promoVideo = defineTool<VideoInput>({
@@ -1330,7 +1513,7 @@ export const promoVideo = defineTool<VideoInput>({
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud when "voiceover" is true (by "voice": the approved script’s, else the brand kit’s), also shown as captions. A scene lasts as long as its voice needs.',
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
-    'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
+    'With "script": the id of a script the user approved with video_script, the video is built without asking again, and with no "scenes" given it is built from the scenes that approval handed back (send the call it wrote out), as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
     'Beside each MP4 it writes the captions as two files (.vtt and .srt) when something is said. Only when the user asks: "fps": 60, "size": "4k" (made at 1080p where this laptop can’t encode 4K), and "also": ["gif"] for a small silent GIF or ["overlay"] for the designed scenes with no ground, as PNG pictures in a ZIP to lay over footage in another editor.',
     'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy: change exactly that and call it again. It sends a video back twice at most, then makes it.',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
@@ -1339,7 +1522,16 @@ export const promoVideo = defineTool<VideoInput>({
     type: 'object',
     properties: {
       title: { type: 'string', description: 'The video’s name (also its file name)' },
-      scenes: { type: 'array', description: 'The scenes, in order (see the description)' },
+      scenes: {
+        type: 'array',
+        description:
+          'The scenes, in order (see the description). Left out with "script": the scenes handed back with that approval are built'
+      },
+      words: {
+        type: 'object',
+        description:
+          'Only with "script" and no "scenes": the words left for you to write, {"<scene number>": {"<name>": "…"}}'
+      },
       formats: { type: 'array', description: 'The shapes to make (default ["landscape"])' },
       voiceover: { type: 'boolean', description: 'Read each scene’s "say" aloud' },
       captions: { type: 'boolean', description: 'Show what is said as captions (default true)' },
@@ -1380,18 +1572,31 @@ export const promoVideo = defineTool<VideoInput>({
         description: 'Write the captions as .vtt and .srt beside the MP4 (default true)'
       }
     },
-    required: ['title', 'scenes']
+    required: ['title']
   },
   risk: 'write',
   permissions: { marketing: 'write', folders: 'write' },
   describe: (input) => `Make the promo video "${String(input.title ?? '').slice(0, 80)}"`,
-  assess(input, ctx) {
-    const scenes = Array.isArray(input.scenes) ? input.scenes.length : 0
+  assess(given, ctx) {
+    const approved =
+      given.script !== undefined ? (ctx.videoScript?.(String(given.script)) ?? null) : null
+    const all = scenesFor(given, approved?.plan)
+    if (!all) return { risk: 'write', summary: 'Make a promo video', refuse: NO_SCENES }
+    const input = { ...given, scenes: all }
+    const scenes = all.length
     const formats =
       Array.isArray(input.formats) && input.formats.length ? input.formats : ['landscape']
     // A video that isn't one is sent back before the user is asked.
     const unfilled = placeholderLeft(input.scenes)
-    if (unfilled) return { risk: 'write', summary: 'Make a promo video', refuse: unfilled }
+    if (unfilled)
+      return {
+        risk: 'write',
+        summary: 'Make a promo video',
+        refuse:
+          Array.isArray(given.scenes) && given.scenes.length
+            ? unfilled
+            : `${unfilled} Give them in "words": {"<scene number>": {"<name>": "the real words"}}.`
+      }
     try {
       for (const format of formats) checkVideo({ ...withLook(input), format })
     } catch (error) {
@@ -1399,7 +1604,7 @@ export const promoVideo = defineTool<VideoInput>({
     }
     // Built from the script the user approved in this chat: that was the asking (decisions §111.4).
     if (input.script !== undefined) {
-      const script = ctx.videoScript?.(String(input.script)) ?? null
+      const script = approved
       const why = script
         ? scriptMismatch(
             script,
@@ -1429,7 +1634,14 @@ export const promoVideo = defineTool<VideoInput>({
       summary: `Make the promo video "${String(input.title ?? '').slice(0, 80)}": ${scenes} scene(s), ${formats.map(String).join(', ')}${input.voiceover ? ', with a voiceover' : ''}, saved in ${folderOf(input.folder, 'videos')}. It is drawn on this laptop; nothing is sent anywhere.`
     }
   },
-  async run(input, ctx) {
+  async run(given, ctx) {
+    const fromScript = !(Array.isArray(given.scenes) && given.scenes.length)
+    const all = scenesFor(
+      given,
+      given.script !== undefined ? ctx.marketing.script(String(given.script))?.plan : undefined
+    )
+    if (!all) throw new PermissionError(NO_SCENES)
+    const input = { ...given, scenes: all }
     const formats = [
       ...new Set(
         (Array.isArray(input.formats) && input.formats.length ? input.formats : ['landscape']).map(
@@ -1449,6 +1661,15 @@ export const promoVideo = defineTool<VideoInput>({
       seconds: input.seconds ?? ctx.marketing.scriptLimit(String(input.script ?? ''))
     }
     const specs = formats.map((format) => ctx.marketing.checkVideo({ ...withLook(asked), format }))
+    // Every file the video names is there before anything is drawn.
+    const missing = await missingMedia(specs[0], ctx.files)
+    if (missing.length)
+      throw new PermissionError(
+        `The video wasn’t made: ${missing.length === 1 ? 'a file it names is' : `${missing.length} files it names are`} not there. Copy each path exactly as the tool that saved it gave it, and call promo_video again.\n${missing.map((m) => `- ${m}`).join('\n')}`.slice(
+          0,
+          3000
+        )
+      )
     // A designed scene must pass its check in every shape it is made in (decisions §111.5).
     const failed: string[] = []
     for (const spec of specs)
@@ -1478,7 +1699,16 @@ export const promoVideo = defineTool<VideoInput>({
       })
     const measured = mergeFindings(reviews)
     // A video of mostly words is sent back with a picture it already has (decisions §117.1).
-    const wordy = wordsFindings(specs[0].scenes, await picturesAtHand(ctx, specs[0].format))
+    const wordy = wordsFindings(
+      specs[0].scenes,
+      await picturesAtHand(
+        ctx,
+        specs[0].format,
+        specs[0].scenes.flatMap((scene) =>
+          scene.kind === 'image' ? [scene.image] : scene.kind === 'page' ? scene.images : []
+        )
+      )
+    )
     const readAreas = new Map<string, PlanArea[]>()
     for (const finding of wordy) {
       if (!finding.pictures?.length) continue
@@ -1499,6 +1729,18 @@ export const promoVideo = defineTool<VideoInput>({
         (f) => !(f.code === 'thin_scene' && wordy.some((w) => w.scene === f.scene))
       )
     ].sort((a, b) => ranks.indexOf(a.rank) - ranks.indexOf(b.rank))
+    // A scene that shows a screenshot and holds too long is split onto the same picture: the
+    // second half is written whole, its camera on what those words name.
+    for (const finding of findings) {
+      if (finding.code !== 'dead_stretch' && finding.code !== 'slow_pace') continue
+      const entry = specs[0].scenes[finding.scene - 1]
+      const picture = entry ? pictureOfScene(entry) : null
+      if (!entry || !picture || /\/photos\//.test(picture)) continue
+      if (!readAreas.has(picture)) readAreas.set(picture, await areasOfPicture(ctx, picture))
+      const split = splitOnPicture(finding.scene, entry.say, picture, readAreas.get(picture)!)
+      if (split && /Put two scenes in place of scene/.test(finding.fix))
+        finding.fix = finding.fix.replace(/Put two scenes in place of scene[\s\S]*$/, split)
+    }
     // A still screenshot's fix is written with the areas read from the picture, on this laptop.
     for (const finding of findings) {
       if (finding.code !== 'still_screenshot' || !finding.picture) continue
@@ -1519,7 +1761,14 @@ export const promoVideo = defineTool<VideoInput>({
     const decision = decideBuild(findings, ctx.marketing.sentBack(which), mark)
     if (!decision.build) {
       ctx.marketing.noteSentBack(which, decision.rank, mark)
-      return { output: decision.output.slice(0, 8000), summary: decision.summary }
+      // Built from the script's own scenes: here they are, to change and send as a list.
+      const asSent = fromScript
+        ? `\nThe scenes as they are now, to copy into "scenes" with those changes made (leave "words" out):\n${JSON.stringify(all)}`
+        : ''
+      return {
+        output: `${decision.output.slice(0, 8000)}${asSent.slice(0, 6000)}`,
+        summary: decision.summary
+      }
     }
     const made: string[] = []
     const also = alsoOf(input.also)
@@ -1627,6 +1876,26 @@ function checkJobs(input: SceneCheckInput): CheckJob[] {
   )
 }
 
+/**
+ * Said first when parts are looked up while an approved script already has a scene for every
+ * line: the build is one call away (the paid runs of 30 Dec 2026 looked parts up again, §117.1).
+ */
+function waitingNote(ctx: {
+  marketing: { scriptWaiting(): import('../lib/marketing/script').VideoScript | null }
+}): string[] {
+  let script: ReturnType<typeof ctx.marketing.scriptWaiting>
+  try {
+    script = ctx.marketing.scriptWaiting()
+  } catch {
+    return []
+  }
+  if (!script) return []
+  return [
+    `The approved script (${script.id}) already has a ready scene for every line. Unless you are swapping one part, send this now: ${readyCall(script)} (add "words" for the scenes that approval left to you).`,
+    ''
+  ]
+}
+
 /** How many scenes one call of video_parts plans. */
 export const MAX_PLAN_SCENES = MAX_SCENES
 
@@ -1682,6 +1951,7 @@ export const videoParts = defineTool<{
       const planned = await planWithAreas(lines, ctx)
       return {
         output: [
+          ...waitingNote(ctx),
           `A part for each of the ${planned.length} scenes, written out to copy:`,
           ...describePlan(planned),
           PLAN_RULES
@@ -1743,6 +2013,7 @@ export const videoParts = defineTool<{
       }
     return {
       output: [
+        ...waitingNote(ctx),
         `Parts for “${asked.slice(0, 60)}”, best first${found.length > shown.length ? ` (${shown.length} of ${found.length}; say more to narrow)` : ''}:`,
         ...shown.map((part) => `- ${describePart(part)}`),
         '',

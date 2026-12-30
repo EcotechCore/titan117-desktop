@@ -219,6 +219,12 @@ export interface MarketingAccess {
   ): Promise<import('../../lib/marketing/script').VideoScript>
   /** A video was built from an approved script. */
   scriptBuilt(id: string): void
+  /** Keep every line of a script approved in this chat as a scene (decisions §117.1). */
+  scriptPlan(id: string, scenes: Record<string, unknown>[]): void
+  /** A script approved in this chat, with its scenes when they were kept. */
+  script(id: string): import('../../lib/marketing/script').VideoScript | null
+  /** The newest script approved in this chat that has its scenes and no video yet. */
+  scriptWaiting(): import('../../lib/marketing/script').VideoScript | null
   /** Who reads a script approved in this chat, when it names a voice (decisions §112.3). */
   scriptVoice(id: string): string | undefined
   /** The longest the user said the video of an approved script may be. */

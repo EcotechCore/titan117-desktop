@@ -225,6 +225,10 @@ export interface MarketingService {
     get(id: string, task: string): VideoScript | null
     /** A video was built from it. */
     built(id: string): void
+    /** Keep every line of an approved script as a scene, as it was handed back. */
+    plan(id: string, scenes: Record<string, unknown>[]): void
+    /** The newest script approved in a chat that has its scenes and no video yet, or null. */
+    waiting(task: string): VideoScript | null
   }
   /** How often a video's own build sent it back (decisions §117.2); `key` names the video in its chat. */
   sentBack: {
@@ -828,6 +832,20 @@ export function createMarketing(deps: {
       },
       get(id, task) {
         return readScripts().find((s) => s.id === id && s.task === task) ?? null
+      },
+      plan(id, scenes) {
+        setMeta(
+          db,
+          'videoScripts',
+          readScripts().map((s) => (s.id === id ? { ...s, plan: scenes } : s))
+        )
+      },
+      waiting(task) {
+        return (
+          pruneScripts(readScripts(), now()).find(
+            (s) => s.task === task && s.builds === 0 && !!s.plan?.length
+          ) ?? null
+        )
       },
       built(id) {
         setMeta(

@@ -130,14 +130,31 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
   const raw = Array.isArray(value.scenes) ? value.scenes : []
   if (!raw.length || raw.length > MAX_SCENES)
     throw new MarketingError(`A video has 1 to ${MAX_SCENES} scenes.`)
-  const scenes = raw.map((item, i): Scene => {
+  // Every scene is looked at before the video is refused, so all that is wrong is said in
+  // one answer (the paid run of 30 Dec 2026 lost three builds to three fields, §117.1).
+  const wrong: string[] = []
+  const one = (item: unknown, i: number): Scene => {
     const s = { ...((item ?? {}) as Record<string, unknown>) }
     const fail = (why: string): never => {
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
     }
     // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
     if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
-      const made = fillPartScene(s.part, s.fill)
+      let made: ReturnType<typeof fillPartScene>
+      try {
+        made = fillPartScene(s.part, s.fill)
+      } catch (error) {
+        if (!(error instanceof MarketingError)) throw error
+        // A part's own faults name the scene too, each on its line.
+        throw new MarketingError(
+          raw.length > 1
+            ? error.message
+                .split('\n')
+                .map((line) => `Scene ${i + 1}: ${line}`)
+                .join('\n')
+            : error.message
+        )
+      }
       s.html = made.html
       // A part that shows pictures names them itself, from its fill.
       if (made.images.length) s.images = made.images
@@ -277,7 +294,24 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         }
       }
     }
+  }
+  const scenes: Scene[] = []
+  raw.forEach((item, i) => {
+    try {
+      scenes.push(one(item, i))
+    } catch (error) {
+      if (!(error instanceof MarketingError)) throw error
+      wrong.push(error.message)
+    }
   })
+  if (wrong.length) {
+    const lines = wrong.join('\n').split('\n')
+    throw new MarketingError(
+      lines.length > 1
+        ? `${lines.length} things to change, all in one go:\n${lines.map((l) => `- ${l}`).join('\n')}`
+        : lines[0]
+    )
+  }
   const look = (value.look ?? {}) as Record<string, unknown>
   const colour = (given: unknown, fallback: string | undefined, last: string): string =>
     typeof given === 'string' && HEX.test(given)

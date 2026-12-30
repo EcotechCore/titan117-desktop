@@ -1333,6 +1333,15 @@ export function createPermissionLayer(deps: {
           scriptBuilt(id) {
             market().scripts.built(id)
           },
+          scriptPlan(id, scenes) {
+            if (market().scripts.get(id, ctx.taskId)) market().scripts.plan(id, scenes)
+          },
+          script(id) {
+            return market().scripts.get(id, ctx.taskId)
+          },
+          scriptWaiting() {
+            return market().scripts.waiting(ctx.taskId)
+          },
           scriptVoice(id) {
             return market().scripts.get(id, ctx.taskId)?.voice
           },

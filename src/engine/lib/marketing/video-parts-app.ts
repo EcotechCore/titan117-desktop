@@ -37,11 +37,20 @@ const CSS = `
 `
 const CURSOR = `<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 9-6.6 1.6L9 19z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="rip"></div>`
 
+/**
+ * A capture that doesn't fill the frame (a phone's in a wide frame) stands on the page's own
+ * colour, read from its left edge, in place of the dark ground.
+ */
+export const GROUND = `(() => {const im = document.querySelector('#shot img'), v = document.querySelector('.view');if (!im || !v) return;
+    const paint = () => {try {const c = document.createElement('canvas');c.width = c.height = 1;const g = c.getContext('2d');g.drawImage(im, 0, 0, Math.max(1, Math.round(im.naturalWidth * .01)), im.naturalHeight, 0, 0, 1, 1);const d = g.getImageData(0, 0, 1, 1).data;v.style.background = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'} catch (e) {}};
+    if (im.complete && im.naturalWidth) paint(); else im.addEventListener('load', paint, { once: true })})();`
+
 /** What every script here starts from: the camera, the areas and a few small sums. */
 const kit = (f: Filled, areas: string): string => `
   const A = ${f.json(f.areas(areas))};
   const T = scene.seconds;
-  const cam = scene.camera('#shot', { inside: true, max: 3 });
+  const cam = scene.camera('#shot', { inside: true, max: 3, sharp: true });
+  ${GROUND}
   const mid = (a) => [a[0] + a[2] / 2, a[1] + a[3] / 2];
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const out3 = (p) => 1 - Math.pow(1 - clamp(p), 3);
