@@ -10,7 +10,7 @@
  * request through the task's network policy; the user or an agent then saves
  * what is right.
  */
-import type { Browser, BrowserContext } from 'playwright-core'
+import type { Browser, BrowserContext, Page } from 'playwright-core'
 
 import { VOICE_IDS, styleOf, type LookStyle } from '../../../shared/video'
 import { cleanBrand, type BrandKit } from '../apps/starters'
@@ -211,6 +211,76 @@ export interface SiteShot {
   image: Buffer
 }
 
+/** One of the site's own pictures, as its page shows it. */
+export interface SitePhoto {
+  /** The page it is on. */
+  url: string
+  /** What the site says it shows (its alt text); empty when it says nothing. */
+  alt: string
+  /** PNG. */
+  image: Buffer
+  width: number
+  height: number
+}
+/** How many of a site's pictures are kept. */
+export const MAX_SITE_PHOTOS = 5
+
+/**
+ * The larger pictures a page shows, each as the page draws it. Nothing more is
+ * loaded: they are cut from the page that is already open.
+ */
+async function pagePhotos(
+  page: Page,
+  most: number,
+  seen: Set<string>
+): Promise<Omit<SitePhoto, 'url'>[]> {
+  const found = await page.evaluate(
+    ({ most, seen }) => {
+      const out: { alt: string; src: string; width: number; height: number }[] = []
+      for (const img of Array.from(document.images)) {
+        if (out.length >= most) break
+        const rect = img.getBoundingClientRect()
+        const style = getComputedStyle(img)
+        const hint =
+          `${img.alt} ${img.className} ${img.id} ${img.currentSrc.slice(0, 200)}`.toLowerCase()
+        if (
+          rect.width < 280 ||
+          rect.height < 180 ||
+          img.naturalWidth < 400 ||
+          style.visibility === 'hidden' ||
+          style.display === 'none' ||
+          +style.opacity < 0.5 ||
+          /logo|icon|avatar|sprite|badge/.test(hint) ||
+          seen.includes(img.currentSrc)
+        )
+          continue
+        img.setAttribute('data-titan-photo', String(out.length))
+        out.push({
+          alt: img.alt.replace(/\s+/g, ' ').trim().slice(0, 120),
+          src: img.currentSrc,
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        })
+      }
+      return out
+    },
+    { most, seen: [...seen] }
+  )
+  const photos: Omit<SitePhoto, 'url'>[] = []
+  for (const [i, one] of found.entries()) {
+    try {
+      const image = await page
+        .locator(`[data-titan-photo="${i}"]`)
+        .screenshot({ type: 'png', animations: 'disabled', timeout: 8000 })
+      seen.add(one.src)
+      photos.push({ alt: one.alt, image, width: one.width, height: one.height })
+    } catch {
+      // A picture that can't be shot (it left the page) is left out.
+    }
+  }
+  return photos
+}
+
 export interface SiteBrand {
   url: string
   name: string
@@ -225,6 +295,8 @@ export interface SiteBrand {
   paragraphs: string[]
   logo: { bytes: Buffer; mediaType: string; ext: string } | null
   shots: SiteShot[]
+  /** The site's own larger pictures, as shown on its pages (decisions §117.1): what a video can show beside screens. */
+  photos: SitePhoto[]
   /** Pages that could not be opened, with why. */
   problems: string[]
 }
@@ -425,8 +497,10 @@ export async function readSite(
     paragraphs: [],
     logo: null,
     shots: [],
+    photos: [],
     problems: []
   }
+  const seenPhotos = new Set<string>()
   try {
     for (const size of ['desktop', 'phone'] as const) {
       if (size === 'phone' && options.screenshots === false) break
@@ -471,6 +545,21 @@ export async function readSite(
               size,
               image: await page.screenshot({ type: 'png', animations: 'disabled' })
             })
+          if (
+            size === 'desktop' &&
+            options.screenshots !== false &&
+            result.photos.length < MAX_SITE_PHOTOS
+          )
+            try {
+              const photos = await pagePhotos(
+                page,
+                MAX_SITE_PHOTOS - result.photos.length,
+                seenPhotos
+              )
+              for (const photo of photos) result.photos.push({ url, ...photo })
+            } catch {
+              // The pictures are extra: a page that won't give them still gives its screenshot.
+            }
         } catch (error) {
           if (size === 'desktop')
             result.problems.push(`${url}: ${(error as Error).message.split('\n')[0].slice(0, 160)}`)

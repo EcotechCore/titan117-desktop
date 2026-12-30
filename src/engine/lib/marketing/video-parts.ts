@@ -11,6 +11,7 @@
  */
 import { MarketingError } from './brand'
 import {
+  GROW,
   PART_GROUPS,
   escape,
   page,
@@ -61,7 +62,7 @@ const FIRST_PARTS: VideoPart[] = [
       page(
         `h1 span{will-change:transform}.bar{height:1.6vmin;width:34vmin;background:var(--primary);border-radius:1vmin;transform-origin:left}`,
         `<main class="stage">${f.text('kicker') ? `<div class="kicker">${f.text('kicker')}</div>` : ''}<h1 id="t">${f.text('title')}</h1><div class="bar"></div></main>`,
-        `const words = scene.split('#t');const hit = ${f.js('hit')}.toLowerCase();
+        `${GROW}grow(document.getElementById('t'), 1.7);const words = scene.split('#t');const hit = ${f.js('hit')}.toLowerCase();
         for (const w of words) if (hit && w.textContent.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '') === hit) w.className = 'hit';
         tl.from('.kicker', { x: '-2vmin', duration: m.move * .7 }, 0)
           .from(words[0], { scale: 1.7, duration: m.move * .8, ease: 'expo.out' }, 0)
@@ -96,7 +97,7 @@ const FIRST_PARTS: VideoPart[] = [
       page(
         ``,
         `<main class="stage"><h2 id="t">${f.text('title')}</h2>${f.text('text') ? `<p id="s">${f.text('text')}</p>` : ''}</main>`,
-        `const words = scene.split('#t');
+        `${GROW}grow(document.getElementById('t'), 1.6);const words = scene.split('#t');
         tl.from(words[0], { y: '70%', duration: m.move }, 0)
           .from(words.slice(1), { y: '70%', opacity: 0, duration: m.move, stagger: Math.max(.06, m.stagger) }, Math.max(.06, m.stagger))
           .from('#s', { opacity: 0, y: '2.4vmin' }, '>-0.15')`

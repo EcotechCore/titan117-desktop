@@ -18,7 +18,7 @@ import {
 } from '../../../shared/video'
 import { openPainter, type RenderDeps, type VideoAssets } from './video'
 import { VIDEO_PARTS, findParts, partOf } from './video-parts'
-import type { VideoPart } from './video-part-kit'
+import { blankFill, onlyWords, rankAreas } from './scene-plan'
 
 export type ReviewRank = 'must' | 'should' | 'could'
 
@@ -33,6 +33,8 @@ export interface ReviewFinding {
   scene: number
   /** The screenshot a still scene shows: the build reads its areas to write the fix out (decisions §117.2). */
   picture?: string
+  /** Pictures at hand that could take a scene of only words; the build picks the one the line talks about. */
+  pictures?: string[]
 }
 
 export interface ReviewSheet {
@@ -107,6 +109,11 @@ export interface Measured {
   ink: number
   /** A small grey copy of the frame, for comparing moments. */
   grey: number[]
+  /**
+   * Around everything drawn above the captions: left, top, right, bottom, each 0 to 1;
+   * null for an empty frame. Absent where it wasn't measured.
+   */
+  box?: [number, number, number, number] | null
 }
 
 /** The share of a small frame that changed between two moments (0 to 1). */
@@ -138,6 +145,12 @@ export interface ReviewInput {
   fit?: number
 }
 
+/**
+ * Under this share of the frame at its fullest, a scene the agent designed is mostly empty
+ * ground: about a third, measured as the box around everything drawn above the captions.
+ */
+export const THIN_SHARE = 0.3
+
 /** Above this many seconds a scene on average, a promo is slow. */
 export const SLOW_SCENE = 3.2
 
@@ -154,20 +167,7 @@ export const PLACEHOLDER = /<[^<>]{2,}>/
 export const PLACEHOLDER_RULE =
   'Put real words in place of every <…>; a scene with one left in is refused.'
 
-/** A part's fill with every needed slot named by what goes in it. */
-export function blankFill(part: VideoPart, picture?: string): Record<string, unknown> {
-  const fill: Record<string, unknown> = {}
-  for (const slot of part.slots) {
-    if (slot.optional) continue
-    const one = slot.picture
-      ? (picture ?? '<the path of a picture>')
-      : slot.area
-        ? '<left top width height in percent>'
-        : `<${slot.about.toLowerCase().replace(/[<>]/g, '')}, up to ${slot.max} characters>`
-    fill[slot.name] = slot.list ? Array.from({ length: slot.count![0] }, () => one) : one
-  }
-  return fill
-}
+export { blankFill }
 
 /** One line said, cut into two that say the same words in the same order; null when it is too short. */
 export function splitSay(say: string): [string, string] | null {
@@ -257,7 +257,20 @@ export function splitFix(scene: number, entry: Pick<TimedScene, 'scene' | 'secon
   const halves = splitSay(entry.scene.say)
   if (!halves)
     return `Set "seconds": ${Math.max(MIN_SCENE, Math.min(3, Number((entry.seconds / 2).toFixed(1))))} on scene ${scene}, or replace it with a part that keeps moving: call video_parts with {"find": ${JSON.stringify(entry.scene.say.slice(0, 60) || 'words that move')}} and copy the first part it hands back.`
-  const part = findParts(halves[1], 'words')[0] ?? partOf('word-rise') ?? partOf('headline-slam')!
+  // A part that shows something where one fits the words: two scenes of only words in a row read as slides.
+  const part =
+    findParts(halves[1])
+      .slice(0, 8)
+      .find(
+        (p) =>
+          !onlyWords(p) &&
+          p.group !== 'ending' &&
+          p.group !== 'opening' &&
+          !p.slots.some((s) => s.picture && !s.optional)
+      ) ??
+    findParts(halves[1], 'words')[0] ??
+    partOf('word-rise') ??
+    partOf('headline-slam')!
   return `Put two scenes in place of scene ${scene}. First: scene ${scene} as it is, with "say": ${JSON.stringify(halves[0])} and no "seconds". Second, new: ${JSON.stringify({ part: part.id, fill: blankFill(part), say: halves[1] })}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. ${PLACEHOLDER_RULE}`
 }
 
@@ -426,12 +439,20 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
         ? (input.text.get(i) ?? []).filter((b) => !b.decor).map((b) => b.text)
         : ['heading' in scene ? scene.heading : '', 'text' in scene ? (scene.text ?? '') : '']
     const said = words(scene.say)
-    if (said.length >= 4 && shown.some((text) => words(text).join(' ') === said.join(' ')))
+    const saidSet = new Set(said)
+    // The same sentence, or most of it: four words or more, nearly all of them spoken, covering most of the line.
+    const again = (text: string): boolean => {
+      const on = words(text)
+      if (on.length < 4) return false
+      const both = on.filter((word) => saidSet.has(word)).length
+      return both / on.length >= 0.8 && on.length >= said.length * 0.6
+    }
+    if (said.length >= 4 && shown.some(again))
       found.push({
         code: 'says_it_twice',
         rank: 'should',
-        message: `Scene ${i + 1} shows the sentence that is being said; the captions already show it.`,
-        fix: `In scene ${i + 1} put only the two or three words that matter on screen in place of “${scene.say.slice(0, 50)}”. Keep "say" as it is.`,
+        message: `Scene ${i + 1} shows the sentence that is being said, or most of it; the captions already show it.`,
+        fix: `In scene ${i + 1} put at most three words on screen, the ones that matter, in place of “${(shown.find(again) ?? scene.say).slice(0, 50)}”: a name, a number, the benefit. Keep "say" as it is.`,
         at: entry.start,
         scene: i + 1
       })
@@ -486,6 +507,36 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       })
   }
 
+  // A scene whose content sits in a corner of an empty frame reads as a slide.
+  const thin: { scene: number; share: number }[] = []
+  timed.forEach((entry, i) => {
+    // Only a scene the agent wrote itself: a ready part's layout is ours, and was checked.
+    if (entry.scene.kind !== 'page' || entry.scene.cue) return
+    if (timed.length > 1 && i === timed.length - 1) return
+    const boxes = moments
+      .map((moment, n) => ({ moment, box: measured[n]?.box }))
+      .filter((m) => m.moment.scene === i && m.moment.use === 'beat' && m.box !== undefined)
+    if (!boxes.length) return
+    const share = Math.max(
+      ...boxes.map(({ box }) => (box ? (box[2] - box[0]) * (box[3] - box[1]) : 0))
+    )
+    if (share < THIN_SHARE) thin.push({ scene: i, share })
+  })
+  for (const { scene: i, share } of thin.sort((a, b) => a.share - b.share).slice(0, 2)) {
+    const scene = timed[i].scene
+    const other = findParts(scene.say)
+      .filter((part) => !onlyWords(part) && !part.slots.some((s) => s.picture && !s.optional))
+      .find((part) => !(scene.kind === 'page' && scene.cue?.part === part.id))
+    found.push({
+      code: 'thin_scene',
+      rank: 'should',
+      message: `Scene ${i + 1} fills ${Math.round(share * 100)}% of the frame at its fullest; the rest is empty ground.`,
+      fix: `In scene ${i + 1}’s html make the main thing at least 40% of the frame (its words at font-size 11vw or more in a wide frame, or a card, a chart or a picture beside them)${other ? `, or put this ready part in its place: ${JSON.stringify({ part: other.id, fill: blankFill(other), say: scene.say })}. ${PLACEHOLDER_RULE}` : '.'}`,
+      at: timed[i].start,
+      scene: i + 1
+    })
+  }
+
   // Pace: a promo holds a shot for two to four seconds.
   const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
   const each = total / Math.max(1, timed.length)
@@ -503,6 +554,103 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
 
   const order: ReviewRank[] = ['must', 'should', 'could']
   return found.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank) || a.at - b.at)
+}
+
+/** A scene that is only words on a ground: a layout of text, or a part from the group "words". */
+export function sceneIsWords(scene: TimedScene['scene']): boolean {
+  if (scene.kind === 'title' || scene.kind === 'quote' || scene.kind === 'points') return true
+  if (scene.kind !== 'page' || scene.images.length || !scene.cue) return false
+  const part = partOf(scene.cue.part)
+  return !!part && onlyWords(part)
+}
+
+/** A ready part that shows one whole screenshot and needs no area of it. */
+const WHOLE_SCREEN =
+  partOf('laptop-frame') ??
+  VIDEO_PARTS.find(
+    (part) =>
+      part.group === 'app' &&
+      part.slots.filter((s) => s.picture && !s.optional).length === 1 &&
+      !part.slots.some((s) => (s.area || s.list) && !s.optional)
+  )
+
+/**
+ * A video that is mostly words on a ground is a slideshow (decisions §117.1):
+ * more than a third of its scenes, or two in a row. With a picture at hand it
+ * must be fixed, and the fix is a ready part over that picture; without one it
+ * should be, with a part that is not only words. The last scene is not counted:
+ * a call to action is words.
+ */
+export function wordsFindings(
+  scenes: TimedScene['scene'][],
+  /** Pictures the video could show: screenshots and photos already saved, by their paths. */
+  pictures: string[]
+): ReviewFinding[] {
+  const body = scenes.length > 1 ? scenes.slice(0, -1) : scenes
+  const plain = body.map(sceneIsWords)
+  const count = plain.filter(Boolean).length
+  const pairs = plain.flatMap((is, i) => (is && plain[i - 1] ? [i] : []))
+  if (count < 2 || (count <= scenes.length / 3 && !pairs.length)) return []
+  // The second of two in a row first, then every other one of the rest; two at most in one go.
+  const rest = plain
+    .flatMap((is, i) => (is && !pairs.includes(i) ? [i] : []))
+    .filter((_, n) => n % 2)
+  const targets = [...pairs, ...rest].slice(0, 2).sort((a, b) => a - b)
+  const shown = new Set(
+    scenes.flatMap((scene) =>
+      scene.kind === 'image' ? [scene.image] : scene.kind === 'page' ? scene.images : []
+    )
+  )
+  const free = [...new Set(pictures)].filter((path) => !shown.has(path))
+  const hand = free.length ? free : [...new Set(pictures)]
+  return targets.map((i, n): ReviewFinding => {
+    const scene = scenes[i]
+    const why = `Scene ${i + 1} is only words on a ground${pairs.includes(i) ? `, right after scene ${i}, which is too` : ''}: ${count} of the ${scenes.length} scenes are, and the video reads as slides.`
+    if (hand.length && WHOLE_SCREEN) {
+      const picture = hand[n % hand.length]
+      // One of the site's own photos is shown as a photo; anything else is a screen.
+      const part = (/\/photos\//.test(picture) && partOf('photo-band')) || WHOLE_SCREEN
+      return {
+        code: 'mostly_words',
+        rank: 'must',
+        message: why,
+        fix: `Replace scene ${i + 1} with this, which shows a picture you already have: ${JSON.stringify({ part: part.id, fill: blankFill(part, picture), say: scene.say })}. Keep "say" as it is. ${PLACEHOLDER_RULE}`,
+        at: 0,
+        scene: i + 1,
+        pictures: [picture, ...hand.filter((path) => path !== picture)].slice(0, 3)
+      }
+    }
+    const other = findParts(scene.say)
+      .filter((part) => !onlyWords(part) && !part.slots.some((s) => s.picture && !s.optional))
+      .find((part) => !(scene.kind === 'page' && scene.cue?.part === part.id))
+    const pick = other ?? partOf('stat-trio') ?? partOf('checklist')!
+    return {
+      code: 'mostly_words',
+      rank: 'should',
+      message: why,
+      fix: `Replace scene ${i + 1} with a part that shows something, with the same "say": ${JSON.stringify({ part: pick.id, fill: blankFill(pick), say: scene.say })}. ${PLACEHOLDER_RULE} Better still, capture a page of the site with page_capture and show it with a part from the group "app".`,
+      at: 0,
+      scene: i + 1
+    }
+  })
+}
+
+/**
+ * The fix of a scene of only words, once the pictures at hand were read: the
+ * picture whose own words the line says, with the camera on them; null when no
+ * picture says any of the line's words.
+ */
+export function wordsFixFrom(
+  scene: number,
+  say: string,
+  seconds: number,
+  read: { picture: string; areas: NamedArea[] }[]
+): string | null {
+  const best = read
+    .map((entry) => ({ ...entry, score: rankAreas(say, entry.areas)[0]?.score ?? 0 }))
+    .sort((a, b) => b.score - a.score)[0]
+  if (!best || best.score < 1) return null
+  return stillFix(scene, best.picture, say, seconds, best.areas)
 }
 
 interface PageAsk {
@@ -538,16 +686,31 @@ async function reviewInPage(ask: PageAsk): Promise<PageAnswer> {
       values.push(Math.round((data[i] * 2126 + data[i + 1] * 7152 + data[i + 2] * 722) / 10000))
     // Edges, not shades: a soft light on the ground is not a picture, a word or a shape is.
     let edges = 0
+    // Around everything drawn above the captions and the progress line (the bottom fifth and a bit).
+    let x0 = gw
+    let y0 = gh
+    let x1 = -1
+    let y1 = -1
+    const low = Math.floor(gh * 0.78)
     for (let y = 0; y < gh; y++)
       for (let x = 0; x < gw; x++) {
         const v = values[y * gw + x]
         if (
           (x + 1 < gw && Math.abs(v - values[y * gw + x + 1]) > 12) ||
           (y + 1 < gh && Math.abs(v - values[(y + 1) * gw + x]) > 12)
-        )
+        ) {
           edges++
+          if (y < low) {
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+          }
+        }
       }
-    measured.push({ ink: edges / values.length, grey: values })
+    const box: [number, number, number, number] | null =
+      x1 < 0 ? null : [x0 / gw, y0 / gh, (x1 + 1) / gw, (y1 + 1) / gh]
+    measured.push({ ink: edges / values.length, grey: values, box })
     if (moment.use !== 'step')
       thumbs.push({ moment, picture: await createImageBitmap(w.__titanCanvas) })
   }
@@ -733,9 +896,15 @@ export type BuildDecision =
   | { build: false; rank: 'must' | 'should'; output: string; summary: string }
   | { build: true; left: ReviewFinding[]; note: string }
 
-// Every finding's message names its own scene.
-const listed = (list: ReviewFinding[]): string[] =>
-  list.map((f) => `- ${f.message} Do this: ${f.fix}`)
+// Every finding's message names its own scene. A fix written out once is not written again:
+// what a model reads at every later step is kept short (decisions §117.1).
+const listed = (list: ReviewFinding[], said = new Set<string>()): string[] =>
+  list.map((f) => {
+    // The same change may stand at the end of a longer one ("this length wants … Put two scenes …").
+    const again = [...said].some((before) => before.endsWith(f.fix))
+    said.add(f.fix)
+    return `- ${f.message} ${again ? `Do this: the same change as written above for scene ${f.scene}.` : `Do this: ${f.fix}`}`
+  })
 
 /**
  * Whether a video is made now or goes back to the agent first. What must be
@@ -749,6 +918,7 @@ export function decideBuild(
   /** The video as it is now, in a line that changes when anything in it does. */
   now: string
 ): BuildDecision {
+  const written = new Set<string>()
   const must = findings.filter((f) => f.rank === 'must')
   const should = findings.filter((f) => f.rank === 'should')
   const unchanged = sent.last !== '' && sent.last === now
@@ -761,8 +931,10 @@ export function decideBuild(
       output: [
         `The video was NOT made. ${must.length} thing${must.length === 1 ? '' : 's'} must be fixed first (time ${round} of ${MAX_SEND_BACKS} it is sent back; after that it is made as it is).`,
         'Must fix:',
-        ...listed(must),
-        ...(should.length && !sent.should ? ['Fix these in the same go:', ...listed(should)] : []),
+        ...listed(must, written),
+        ...(should.length && !sent.should
+          ? ['Fix these in the same go:', ...listed(should, written)]
+          : []),
         'Then call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet.'
       ].join('\n')
     }

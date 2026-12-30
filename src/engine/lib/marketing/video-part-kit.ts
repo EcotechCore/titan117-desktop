@@ -126,3 +126,17 @@ export const INK = '#101828'
 export const TURNS = `const TURNS = { 1: [], 2: [.4], 3: [.38, .62], 4: [.22, .42, .63], 5: [.2, .36, .56, .8] };
   const turnOf = (n, t) => {const b = TURNS[n] || [];let i = 0;for (const k of b) if (t >= k * scene.seconds) i++;return i};
   const startOf = (n, i) => i <= 0 ? 0 : (TURNS[n] || [])[i - 1] * scene.seconds;`
+
+/**
+ * In a wide frame a short headline sized by the short side leaves most of the frame empty
+ * (seen in the videos of 30 Dec 2026, decisions §117.1). `grow(el, most)` makes it larger,
+ * up to `most` times, while it keeps its number of lines, stays inside its stage and stays
+ * clear of the captions. Worked out once from the layout, so every moment draws the same.
+ */
+export const GROW = `const grow = (el, most) => {if (!el || innerWidth < innerHeight * 1.1) return;
+  const rows = () => {const r = document.createRange();r.selectNodeContents(el);const tops = new Set();for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top));return tops.size || 1};
+  const stage = el.closest('.stage') || el.parentElement;const base = parseFloat(getComputedStyle(el).fontSize);const was = rows();
+  const low = () => Math.max(...Array.from(stage.children).map((c) => c.getBoundingClientRect().bottom));
+  const fits = () => rows() <= was && el.scrollWidth <= el.clientWidth + 1 && stage.scrollHeight <= stage.clientHeight + 1 && low() <= innerHeight * .76;
+  let size = base;
+  for (let i = 0; i < 24; i++) {const next = size * 1.04;if (next > base * most) break;el.style.fontSize = next + 'px';if (!fits()) {el.style.fontSize = size + 'px';break}size = next}};`

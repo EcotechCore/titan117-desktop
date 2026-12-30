@@ -257,8 +257,22 @@ export function pruneScripts(scripts: VideoScript[], now: number): VideoScript[]
 }
 
 /** What the agent is told once the script is approved: the plan to build, with each line's length. */
-export function scriptBrief(script: VideoScript): string {
+export function scriptBrief(
+  script: VideoScript,
+  /** Each line as a scene matched to a ready part, written out to copy (decisions §117.1). */
+  plan: string[] = []
+): string {
   const look = VIDEO_STYLES[script.style]
+  const total = script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)
+  // With the scenes written out, the next step is the build itself: nothing to look up.
+  if (plan.length === script.lines.length)
+    return [
+      `The user approved the script (${script.id}). Build it now; don’t ask again.`,
+      `Its ${plan.length} scenes, each matched to a ready part and written out to copy (${script.measured ? `lengths measured with ${voiceLabel(script.voice)}` : 'lengths counted from the words'}; ${total} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give promo_video "seconds": ${script.limit}. Keep all ${plan.length} scenes; never drop one to save time`}):`,
+      ...plan,
+      `Next: call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''}, "voiceover": ${script.voiceover} and "scenes": the scenes above, in this order, each with that exact "say". Put real words in place of every <…> (a scene with one left in is refused): on screen go the two or three words that matter, a name, a number, the benefit, never the spoken sentence again, and only what the site and the user said. Where an area is still <…>, call picture_areas once with every such picture in "pictures". Take another part only where this one can’t show its line (video_parts with "part" tells what it takes). The look is ${look.label}; a part takes its pace and colours by itself.`,
+      `promo_video reviews the video itself and builds without asking while the scenes say these words, all of them, in order (a line may be split over two scenes when it asks for that). If it answers with things to change, change exactly those and call it again. If the user wants different words, show the changed script with video_script again.`
+    ].join('\n')
   return [
     `The user approved the script (${script.id}). Build it now; don’t ask again.`,
     `Each line is one scene with that exact "say". ${script.measured ? `Lengths are measured with ${voiceLabel(script.voice)}` : 'Lengths are counted from the words'}; a scene lasts its line and ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s around it, and may be given more:`,

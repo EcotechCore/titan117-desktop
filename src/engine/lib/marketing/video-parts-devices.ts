@@ -359,5 +359,58 @@ export const DEVICE_PARTS: VideoPart[] = [
         tl.from('h2', { y: '3vmin' }, 0)
           .from('.deck', { y: '6vmin', scale: .94, duration: m.move * 1.2, ease: 'expo.out' }, 0)`
       )
+  },
+  {
+    // Decisions §117.1: a site's own photo, shown large; the only part made for a picture that is not a screen.
+    id: 'photo-band',
+    group: 'app',
+    name: 'A photo, full frame',
+    about:
+      'A photo fills the whole frame and pushes in slowly; a few words stand on a card beside it.',
+    use: 'A picture of the place, the people or the thing itself: a shop, a dish, a team, a product in the hand. One of the site’s own pictures saved by brand_from_site.',
+    tags: [
+      'photo',
+      'picture',
+      'image',
+      'photograph',
+      'place',
+      'people',
+      'food',
+      'shop',
+      'team',
+      'real',
+      'full'
+    ],
+    seconds: 3.5,
+    slots: [
+      {
+        name: 'picture',
+        about: 'A photo in the allowed folders',
+        example: 'marketing/brand/photos/the-bakery-1.png',
+        picture: true,
+        max: 300
+      },
+      { name: 'title', about: 'Two to five words', example: 'Baked at five', max: 34 },
+      {
+        name: 'text',
+        about: 'A second, smaller line',
+        example: 'Warm by eight',
+        optional: true,
+        max: 56
+      }
+    ],
+    html: (f) =>
+      page(
+        `.pv{position:absolute;inset:0;overflow:hidden;background:var(--dark)}
+        .pv img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+        .pw{position:absolute;inset:0;display:flex;align-items:center;padding:0 6vw 14vh;box-sizing:border-box}
+        .pc{max-width:44vw;padding:4vmin 4.8vmin;border-radius:calc(var(--radius) + 1vmin);background:var(--dark);box-shadow:0 2vmin 8vmin rgba(0,0,0,.5)}
+        .pc h2{font-size:8vmin}.pc p{margin-top:1.8vmin}
+        @media (max-aspect-ratio:11/10){.pw{align-items:flex-start;padding:8vh 6vw 0}.pc{max-width:none}}`,
+        `<div class="pv"><img alt="A photo" src="${f.image('picture')}"></div><div class="pw"><div class="pc"><h2>${f.text('title')}</h2>${f.text('text') ? `<p>${f.text('text')}</p>` : ''}</div></div>`,
+        `tl.fromTo('.pv img', { scale: 1.02 }, { scale: 1.12, duration: scene.seconds, ease: 'none' }, 0)
+          .from('.pc', { x: '-5vmin', opacity: 0, duration: m.move, ease: 'expo.out' }, .15)
+          .from('.pc p', { opacity: 0, y: '1.6vmin' }, '>-0.1')`
+      )
   }
 ]

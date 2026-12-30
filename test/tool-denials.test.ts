@@ -921,6 +921,39 @@ const DENIALS: Record<string, () => Promise<void>> = {
     )
     expect(leak.status).toBe('refused')
     expect(b.marketingLaunches()).toBe(0)
+    // Several in one call (decisions §117.1): the user is asked once, and the question names
+    // every page and part; denied, no browser starts. More than six is refused.
+    const c = bench()
+    const several = c.run({
+      name: 'page_capture',
+      input: {
+        captures: [
+          { url: 'https://bakery.example/', part: 'Fresh bread' },
+          { url: 'https://bakery.example/pricing', part: 'Pricing', size: 'phone' }
+        ]
+      }
+    })
+    const asked = await until(() => c.pending()[0])
+    expect(asked.summary).toContain('Open 2 pages')
+    expect(asked.summary).toContain('https://bakery.example/ (the part “Fresh bread”)')
+    expect(asked.summary).toContain(
+      'https://bakery.example/pricing (the part “Pricing”, at phone size)'
+    )
+    c.answer(asked.id, 'deny')
+    expect((await several).status).toBe('refused')
+    expect(c.asked()).toBe(1)
+    expect(c.marketingLaunches()).toBe(0)
+    const many = await c.run(
+      {
+        name: 'page_capture',
+        input: {
+          captures: Array.from({ length: 7 }, (_, i) => ({ url: `https://bakery.example/p${i}` }))
+        }
+      },
+      'approve'
+    )
+    expect(many.status).toBe('refused')
+    expect(c.marketingLaunches()).toBe(0)
   },
 
   async page_walk() {
@@ -1352,7 +1385,11 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(approved.status).toBe('done')
     expect(b.asked()).toBe(2)
     const id = /script_[a-f0-9]{10}/.exec(approved.output)![0]
-    expect(approved.output).toContain('“Order by six, collect at eight.” · shows: three points')
+    // The answer is the scenes themselves, each line matched to a ready part (decisions §117.1,
+    // 30 Dec 2026): it used to list the lines for the agent to look a part up for each.
+    expect(approved.output).toContain('"say":"Order by six, collect at eight."')
+    expect(approved.output).toMatch(/^1\. \{"part":"[a-z-]+","fill":\{/m)
+    expect(approved.output).not.toContain('<the path of a picture>')
     // A video that says something else is not the approved one: refused, and nobody is asked.
     for (const changed of [
       { ...video, scenes: [scenes[0], { ...scenes[1], say: 'Everything is free today.' }] },
@@ -1439,6 +1476,14 @@ const DENIALS: Record<string, () => Promise<void>> = {
     const fake = await b.run({ name: 'picture_areas', input: { picture: 'docs/fake.png' } })
     expect(fake.status).toBe('failed')
     expect(fake.output ?? fake.error ?? '').not.toContain('not a picture')
+    // Several in one call: one outside the allowed folders, or more than six, and none is read.
+    for (const pictures of [
+      ['docs/missing.png', join(b.outside, 'shot.png')],
+      Array.from({ length: 7 }, (_, i) => `docs/p${i}.png`)
+    ]) {
+      const bad = await b.run({ name: 'picture_areas', input: { pictures } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(0)
   },
@@ -1466,6 +1511,29 @@ const DENIALS: Record<string, () => Promise<void>> = {
     const one = await b.run({ name: 'video_parts', input: { part: 'count-up' } })
     expect(one.output).toContain('"part":"count-up"')
     expect((await b.run({ name: 'video_parts', input: { part: 'nope' } })).status).toBe('failed')
+    // A whole video in one call (decisions §117.1): a part for every scene, none twice,
+    // each written out to copy. A screenshot that can't be read leaves its area to fill in.
+    const plan = await b.run({
+      name: 'video_parts',
+      input: {
+        scenes: [
+          { shows: 'the name, large', say: 'Fresh bread, every morning.' },
+          { shows: 'the screenshot docs/missing.png', say: 'Order on the site.' },
+          { shows: 'a number counting up', say: 'Three hundred loaves a day.' },
+          { shows: 'the name and the address', say: 'Collect at eight.' }
+        ]
+      }
+    })
+    expect(plan.status).toBe('done')
+    const planned = plan.output!.split('\n').filter((line) => /^\d\. \{"part":/.test(line))
+    expect(planned).toHaveLength(4)
+    const ids = planned.map((line) => /"part":"([a-z-]+)"/.exec(line)![1])
+    expect(new Set(ids).size).toBe(4)
+    expect(planned[1]).toContain('"picture":"docs/missing.png"')
+    expect(planned[3]).toContain('"say":"Collect at eight."')
+    expect((await b.run({ name: 'video_parts', input: { scenes: [{ shows: '' }] } })).status).toBe(
+      'failed'
+    )
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(0)
     // A part whose words don't fit is refused by the check before a browser starts.
