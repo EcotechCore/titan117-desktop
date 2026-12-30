@@ -21,7 +21,12 @@ import {
 import { APP_PARTS } from './video-parts-app'
 import { BEAT_PARTS } from './video-parts-beat'
 import { BRAND_PARTS } from './video-parts-brand'
+import { CODE_PARTS } from './video-parts-code'
+import { DEVICE_PARTS } from './video-parts-devices'
+import { NUMBER_PARTS } from './video-parts-numbers'
 import { PRODUCT_PARTS } from './video-parts-product'
+import { PROOF_PARTS } from './video-parts-proof'
+import { STEP_PARTS } from './video-parts-steps'
 import { WORD_PARTS } from './video-parts-words'
 
 export { PART_GROUPS, type PartGroup, type PartSlot, type VideoPart } from './video-part-kit'
@@ -591,7 +596,13 @@ export const VIDEO_PARTS: VideoPart[] = [
   ...WORD_PARTS,
   ...PRODUCT_PARTS,
   ...BRAND_PARTS,
-  ...BEAT_PARTS
+  ...BEAT_PARTS,
+  // Decisions §117.7: devices, proof, numbers, code and steps.
+  ...DEVICE_PARTS,
+  ...PROOF_PARTS,
+  ...NUMBER_PARTS,
+  ...CODE_PARTS,
+  ...STEP_PARTS
 ]
 
 const byId = new Map(VIDEO_PARTS.map((part) => [part.id, part]))

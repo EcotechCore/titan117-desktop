@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest'
 
 import { checkVideo, pageHtmlProblem } from '../src/engine/lib/marketing/video'
 import {
+  PART_GROUPS,
   PART_IDS,
   VIDEO_PARTS,
   describePart,
   fillPart,
+  fillPartScene,
   findParts
 } from '../src/engine/lib/marketing/video-parts'
 
@@ -97,6 +99,93 @@ describe('ready video parts', () => {
     expect(findParts('', 'app').length).toBeGreaterThanOrEqual(13)
     expect(findParts('')).toHaveLength(VIDEO_PARTS.length)
     expect(findParts('zzzz')).toEqual([])
+  })
+
+  // Decisions §117.7: devices, proof, numbers, code and steps.
+  it('has over a hundred parts, in eight groups, and still hands over the few that fit', () => {
+    expect(VIDEO_PARTS.length).toBeGreaterThanOrEqual(100)
+    expect(Object.keys(PART_GROUPS)).toEqual([
+      'app',
+      'words',
+      'product',
+      'numbers',
+      'proof',
+      'steps',
+      'opening',
+      'ending'
+    ])
+    for (const part of VIDEO_PARTS) expect(part.group in PART_GROUPS).toBe(true)
+    expect(findParts('', 'proof').length).toBeGreaterThanOrEqual(9)
+    expect(findParts('', 'steps').length).toBeGreaterThanOrEqual(7)
+    expect(findParts('a customer review with stars')[0].id).toBe('review-card')
+    expect(findParts('pricing plans')[0].id).toBe('plans-side')
+    expect(findParts('the app in a phone', 'app')[0].id).toBe('phone-frame')
+    expect(findParts('a terminal command')[0].id).toBe('terminal-run')
+    expect(findParts('a countdown to the launch')[0].id).toBe('count-down')
+    expect(findParts('a date in a calendar')[0].id).toBe('calendar-pick')
+    expect(findParts('question and answer')[0].id).toBe('ask-answer')
+    // Every new part says what it is for in words a search can meet.
+    for (const part of VIDEO_PARTS) expect(part.tags.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it('shows a screenshot in a device from the picture alone, and close to an area when given', () => {
+    for (const id of ['phone-frame', 'laptop-frame']) {
+      const alone = fillPartScene(id, {
+        picture: 'shots/home.png',
+        ...(id === 'phone-frame' ? { title: 'In your pocket' } : {})
+      })
+      expect(alone.images).toEqual(['shots/home.png'])
+      expect(alone.html).toContain('{{image:0}}')
+    }
+    // One screenshot is shown in both devices; a second one is the phone's own.
+    const one = fillPartScene('phone-and-laptop', { picture: 'shots/home.png' })
+    expect(one.images).toEqual(['shots/home.png'])
+    expect(one.html.match(/\{\{image:0\}\}/g)).toHaveLength(2)
+    const two = fillPartScene('phone-and-laptop', {
+      picture: 'shots/home.png',
+      phone: 'shots/phone.png',
+      area: '10 10 40 40'
+    })
+    expect(two.images).toEqual(['shots/home.png', 'shots/phone.png'])
+    expect(two.html).toContain('[10,10,40,40]')
+    expect(() =>
+      fillPartScene('laptop-frame', { picture: 'shots/home.png', area: '90 90 40 40' })
+    ).toThrow(/inside the picture/)
+    expect(() => fillPartScene('browser-tabs', { picture: 'home.gif', tabs: ['Home'] })).toThrow(
+      /PNG, JPEG or WebP/
+    )
+    const slides = fillPartScene('screen-slide', {
+      pictures: ['a.png', 'b.png'],
+      labels: ['First', 'Then']
+    })
+    expect(slides.images).toEqual(['a.png', 'b.png'])
+  })
+
+  it('keeps typed words as words in the parts that type them', () => {
+    const terminal = fillPart('terminal-run', {
+      command: '</script><b>x</b>',
+      lines: ['<i>done</i>']
+    })
+    expect(terminal.match(/<\/script>/g)).toHaveLength(1)
+    expect(terminal).not.toContain('<i>done</i>')
+    const palette = fillPart('command-palette', {
+      query: '"</script>',
+      results: ['One <b>', 'Two', 'Three']
+    })
+    expect(palette.match(/<\/script>/g)).toHaveLength(1)
+    expect(palette).not.toContain('One <b>')
+    expect(() =>
+      fillPart('plans-side', { names: ['A', 'B'], prices: ['$1'], notes: ['x', 'y'] })
+    ).toThrow(/list of 2 to 3 lines/)
+    // A request and its answer may have different numbers of lines.
+    expect(() =>
+      fillPart('api-call', {
+        request: 'GET /v1/me',
+        body: ['one'],
+        status: '200 OK',
+        answer: ['a', 'b', 'c']
+      })
+    ).not.toThrow()
   })
 
   it('describes a part in a line, and in full with a scene to copy', () => {
