@@ -9,9 +9,16 @@
  * be made, with its real voice lengths and captions, and it knows where our
  * captions sit.
  */
-import type { TextBox, TimedScene, VideoSpec } from '../../../shared/video'
+import {
+  MIN_SCENE,
+  VOICE_TAIL,
+  type TextBox,
+  type TimedScene,
+  type VideoSpec
+} from '../../../shared/video'
 import { openPainter, type RenderDeps, type VideoAssets } from './video'
-import { VIDEO_PARTS } from './video-parts'
+import { VIDEO_PARTS, findParts, partOf } from './video-parts'
+import type { VideoPart } from './video-part-kit'
 
 export type ReviewRank = 'must' | 'should' | 'could'
 
@@ -24,6 +31,8 @@ export interface ReviewFinding {
   at: number
   /** Which scene, counted from 1; 0 for the whole video. */
   scene: number
+  /** The screenshot a still scene shows: the build reads its areas to write the fix out (decisions §117.2). */
+  picture?: string
 }
 
 export interface ReviewSheet {
@@ -137,6 +146,127 @@ const ENDING_NAMES = new Set(
   VIDEO_PARTS.filter((part) => part.group === 'ending').map((p) => p.name)
 )
 
+/**
+ * A fix written out to copy leaves `<what goes here>` where only the agent
+ * knows the words. One left in a scene is refused, so it is never drawn.
+ */
+export const PLACEHOLDER = /<[^<>]{2,}>/
+export const PLACEHOLDER_RULE =
+  'Put real words in place of every <…>; a scene with one left in is refused.'
+
+/** A part's fill with every needed slot named by what goes in it. */
+export function blankFill(part: VideoPart, picture?: string): Record<string, unknown> {
+  const fill: Record<string, unknown> = {}
+  for (const slot of part.slots) {
+    if (slot.optional) continue
+    const one = slot.picture
+      ? (picture ?? '<the path of a picture>')
+      : slot.area
+        ? '<left top width height in percent>'
+        : `<${slot.about.toLowerCase().replace(/[<>]/g, '')}, up to ${slot.max} characters>`
+    fill[slot.name] = slot.list ? Array.from({ length: slot.count![0] }, () => one) : one
+  }
+  return fill
+}
+
+/** One line said, cut into two that say the same words in the same order; null when it is too short. */
+export function splitSay(say: string): [string, string] | null {
+  const all = say.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean)
+  if (all.length < 4) return null
+  // The cut nearest the middle that falls after a sentence, else after a comma, else between two words.
+  const ends = (mark: RegExp): number[] =>
+    all.flatMap((word, i) => (i < all.length - 1 && mark.test(word) ? [i + 1] : []))
+  const nearest = (cuts: number[]): number | null =>
+    cuts
+      .filter((cut) => cut >= 2 && all.length - cut >= 2)
+      .sort((a, b) => Math.abs(a - all.length / 2) - Math.abs(b - all.length / 2))[0] ?? null
+  const cut = nearest(ends(/[.!?]$/)) ?? nearest(ends(/[,;:—–]$/)) ?? Math.ceil(all.length / 2)
+  return [all.slice(0, cut).join(' '), all.slice(cut).join(' ')]
+}
+
+const sceneWords = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, '')
+    .split(/\s+/)
+    .filter((word) => word.length > 2)
+
+/** An area of a picture, by the words it shows: what `picture_areas` finds. */
+export interface NamedArea {
+  name: string
+  area: [number, number, number, number]
+}
+
+/**
+ * How to make a still screenshot move: a ready part over the same picture,
+ * written out to copy. With the picture's areas the engine picks the ones the
+ * line talks about; without them their places are left to fill in.
+ */
+export function stillFix(
+  scene: number,
+  picture: string,
+  say: string,
+  seconds: number,
+  areas: NamedArea[] | null = null
+): string {
+  const said = new Set(sceneWords(say))
+  const ranked = (areas ?? [])
+    .map((area, order) => ({
+      area,
+      order,
+      score: sceneWords(area.name).filter((word) => said.has(word)).length
+    }))
+    .sort((a, b) => b.score - a.score || a.order - b.order)
+    .map((entry) => entry.area)
+  const place = (area: NamedArea): string => area.area.map((n) => Math.round(n)).join(' ')
+  const label = (area: NamedArea): string =>
+    area.name.split(/\s+/).slice(0, 3).join(' ').slice(0, 24)
+  const tour = seconds >= 4.5 && ranked.length !== 1
+  const fill = tour
+    ? ranked.length >= 2
+      ? {
+          picture,
+          areas: ranked.slice(0, 3).map(place),
+          labels: ranked.slice(0, 3).map(label)
+        }
+      : {
+          picture,
+          areas: ['<left top width height in percent>', '<left top width height in percent>'],
+          labels: ['<two words>', '<two words>']
+        }
+    : ranked.length
+      ? { picture, area: place(ranked[0]), label: label(ranked[0]) }
+      : { picture, area: '<left top width height in percent>', label: '<two or three words>' }
+  const copy = JSON.stringify({
+    part: tour ? 'screen-tour' : 'punch-in',
+    fill,
+    say,
+    seconds: Number(seconds.toFixed(1))
+  })
+  return ranked.length
+    ? `Replace scene ${scene} with this, as it is: ${copy}. The areas were read from the picture.`
+    : `Replace scene ${scene} with ${copy}. For the numbers call picture_areas with {"picture": ${JSON.stringify(picture)}} and copy the area the line is about. ${PLACEHOLDER_RULE}`
+}
+
+/**
+ * How to split a scene that holds too long: two scenes that say its words in
+ * the same order, the second a ready part, written out to copy. The approved
+ * script still holds, since no word changes (decisions §117.2).
+ */
+export function splitFix(scene: number, entry: Pick<TimedScene, 'scene' | 'seconds'>): string {
+  const halves = splitSay(entry.scene.say)
+  if (!halves)
+    return `Set "seconds": ${Math.max(MIN_SCENE, Math.min(3, Number((entry.seconds / 2).toFixed(1))))} on scene ${scene}, or replace it with a part that keeps moving: call video_parts with {"find": ${JSON.stringify(entry.scene.say.slice(0, 60) || 'words that move')}} and copy the first part it hands back.`
+  const part = findParts(halves[1], 'words')[0] ?? partOf('word-rise') ?? partOf('headline-slam')!
+  return `Put two scenes in place of scene ${scene}. First: scene ${scene} as it is, with "say": ${JSON.stringify(halves[0])} and no "seconds". Second, new: ${JSON.stringify({ part: part.id, fill: blankFill(part), say: halves[1] })}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. ${PLACEHOLDER_RULE}`
+}
+
+/** How to open on a picture: a part that is on screen from its first frame, written out to copy. */
+function firstFrameFix(scene: TimedScene['scene']): string {
+  const part = partOf('headline-slam')!
+  return `Replace scene 1 with ${JSON.stringify({ part: part.id, fill: blankFill(part), say: scene.say })}: it is on screen from the first frame. ${PLACEHOLDER_RULE}${scene.kind === 'page' && !scene.cue ? ' Or, in its html, start the main thing visible (opacity 1 at 0 s) and move something else.' : ''}`
+}
+
 /** What is wrong with the video as a whole, most serious first. */
 export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   const { timed, moments, measured } = input
@@ -149,14 +279,35 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
 
   // Longer than the user asked for, even with every spoken scene cut close to its last word.
   if (input.fit && total > input.fit + 0.05) {
-    const longest = timed.reduce((a, b) => (b.seconds > a.seconds ? b : a), timed[0])
+    const over = total - input.fit
+    // Scenes with nothing said can give time back without a word changing.
+    const quiet = timed
+      .map((entry, i) => ({ i, spare: entry.voice ? 0 : entry.seconds - MIN_SCENE }))
+      .filter((entry) => entry.spare > 0.05)
+      .sort((a, b) => b.spare - a.spare)
+    const give: typeof quiet = []
+    let given = 0
+    for (const entry of quiet) {
+      if (given >= over) break
+      give.push(entry)
+      given += entry.spare
+    }
+    const spoken = timed.filter((entry) => entry.voice)
+    const longest = (spoken.length ? spoken : timed).reduce((a, b) =>
+      b.seconds > a.seconds ? b : a
+    )
+    const at = timed.indexOf(longest) + 1
+    const fewer = Math.max(2, Math.ceil(over * 2.5))
     found.push({
       code: 'over_length',
       rank: 'must',
-      message: `The video is ${total.toFixed(1)} s and the user asked for at most ${input.fit}. Each scene is already cut as close to its last word as it can be.`,
-      fix: `Say ${(total - input.fit).toFixed(1)} s less: shorten the line of scene ${timed.indexOf(longest) + 1} (${longest.seconds.toFixed(1)} s, the longest), about 2.5 words a second, and show the changed script with video_script. Keep every scene; a scene can be as short as 1.5 s.`,
+      message: `The video is ${total.toFixed(1)} s and the user asked for at most ${input.fit}: ${over.toFixed(1)} s too long.`,
+      fix:
+        given >= over
+          ? `Set "seconds": ${MIN_SCENE} on scene${give.length === 1 ? '' : 's'} ${give.map((entry) => entry.i + 1).join(', ')} (nothing is said there). Change nothing else.`
+          : `Say about ${fewer} words fewer in scene ${at} (${longest.seconds.toFixed(1)} s, the longest spoken one; it says “${longest.scene.say.slice(0, 70)}”). Words change, so show the script again with video_script, then build. Keep every scene.`,
       at: 0,
-      scene: 0
+      scene: at
     })
   }
 
@@ -166,8 +317,8 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
     found.push({
       code: 'first_frame_empty',
       rank: 'must',
-      message: 'The video opens on an empty frame.',
-      fix: 'Have the first scene’s main thing on screen from the first frame (start its move from visible, or put the ground and a shape there), so the hook is a picture at once.',
+      message: 'Scene 1 opens the video on an empty frame.',
+      fix: firstFrameFix(timed[0].scene),
       at: 0,
       scene: 1
     })
@@ -185,13 +336,14 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       // Two measuring moments in a row: a single one can be the middle of a cut.
       if (blankTo - blankFrom >= REVIEW_STEP - 1e-6) {
         const from = blankFrom
+        const blankScene = (steps.find((s) => s.t >= from)?.scene ?? 0) + 1
         found.push({
           code: 'blank_span',
           rank: 'must',
-          message: `Nothing is on screen from ${secs(from)} to ${secs(blankTo)}.`,
-          fix: 'Keep the scene’s main thing on screen until the cut, or bring the next thing in sooner.',
+          message: `Scene ${blankScene}: nothing is on screen from ${secs(from)} to ${secs(blankTo)}.`,
+          fix: `In scene ${blankScene}, ${timed[blankScene - 1]?.scene.kind === 'page' ? 'keep its main thing drawn until the scene ends (take out the move that hides it), or set' : 'set'} "seconds": ${Math.max(MIN_SCENE, Number((from - (timed[blankScene - 1]?.start ?? 0)).toFixed(1)))} so it ends before it goes empty.`,
           at: from,
-          scene: (steps.find((s) => s.t >= from)?.scene ?? 0) + 1
+          scene: blankScene
         })
       }
       blankFrom = null
@@ -204,15 +356,18 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
     const moved = i < steps.length && changed(steps[i - 1].grey, steps[i].grey) >= 0.004
     if (moved || i === steps.length) {
       const until = steps[i - 1].t
-      if (until - stillFrom > DEAD_SECONDS)
+      if (until - stillFrom > DEAD_SECONDS) {
+        const from = stillFrom
+        const still = (steps.find((s) => s.t >= from)?.scene ?? 0) + 1
         found.push({
           code: 'dead_stretch',
           rank: 'should',
-          message: `Nothing changes on screen from ${secs(stillFrom)} to ${secs(until)} (${(until - stillFrom).toFixed(1)} s).`,
-          fix: 'Bring something new every 2 to 4 seconds: a second move, a number that counts, the next word; or make the scene shorter.',
-          at: stillFrom,
-          scene: (steps.find((s) => s.t >= stillFrom)?.scene ?? 0) + 1
+          message: `Scene ${still}: nothing changes on screen from ${secs(from)} to ${secs(until)} (${(until - from).toFixed(1)} s).`,
+          fix: splitFix(still, timed[still - 1]),
+          at: from,
+          scene: still
         })
+      }
       if (i < steps.length) stillFrom = steps[i].t
     }
   }
@@ -231,7 +386,7 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
         code: 'same_twice',
         rank: 'should',
         message: `Scenes ${i} and ${i + 1} look the same.`,
-        fix: 'Make neighbours differ: another ground, the main thing on another side, another kind of move; or make them one scene.',
+        fix: `Make scene ${i + 1} another part than scene ${i}: call video_parts with {"find": ${JSON.stringify(timed[i].scene.say.slice(0, 60) || 'the next idea')}} and put the first part it hands back in place of scene ${i + 1}, with the same "say".`,
         at: timed[i].start,
         scene: i + 1
       })
@@ -253,7 +408,11 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
           code: 'caption_covers_text',
           rank: 'must',
           message: `Scene ${index + 1}: the captions are drawn over “${under[0].text.slice(0, 40)}”${under.length > 1 ? ` and ${under.length - 1} more` : ''}.`,
-          fix: `Keep the scene’s own words above the bottom ${Math.round((1 - input.captionTop) * 100)}% of the frame while it speaks, where the captions are drawn.`,
+          fix: `The captions fill the bottom ${Math.round((1 - input.captionTop) * 100)}% of the frame. ${
+            scene.scene.kind === 'page' && scene.scene.cue
+              ? `Scene ${index + 1} is the part "${scene.scene.cue.part}": give it fewer or shorter lines in its fill, so nothing reaches that low.`
+              : `In scene ${index + 1}’s html add body{padding-bottom:${Math.round((1 - input.captionTop) * 100) + 2}vh;box-sizing:border-box} and place nothing with bottom: under ${Math.round((1 - input.captionTop) * 100) + 2}vh.`
+          }`,
           at: scene.start,
           scene: index + 1
         })
@@ -271,19 +430,19 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
       found.push({
         code: 'says_it_twice',
         rank: 'should',
-        message: `Scene ${i + 1} shows the sentence that is being said.`,
-        fix: 'Show the two or three words that matter, large; the captions already show the sentence.',
+        message: `Scene ${i + 1} shows the sentence that is being said; the captions already show it.`,
+        fix: `In scene ${i + 1} put only the two or three words that matter on screen in place of “${scene.say.slice(0, 50)}”. Keep "say" as it is.`,
         at: entry.start,
         scene: i + 1
       })
     // A scene that stays long after its voice has finished is waiting for nothing.
-    if (entry.voice && entry.seconds - (entry.voice.at + entry.voice.seconds) > 2.5)
+    if (entry.voice && entry.start + entry.seconds - (entry.voice.at + entry.voice.seconds) > 2.5)
       found.push({
         code: 'long_tail',
         rank: 'could',
-        message: `Scene ${i + 1} goes on ${(entry.seconds - entry.voice.at - entry.voice.seconds).toFixed(1)} s after its line is said.`,
-        fix: 'Cut it about half a second after the last word, or give the time something to show.',
-        at: entry.start + entry.voice.at + entry.voice.seconds,
+        message: `Scene ${i + 1} goes on ${(entry.start + entry.seconds - entry.voice.at - entry.voice.seconds).toFixed(1)} s after its line is said.`,
+        fix: `Set "seconds": ${Math.max(MIN_SCENE, Number((entry.voice.at - entry.start + entry.voice.seconds + VOICE_TAIL).toFixed(1)))} on scene ${i + 1}.`,
+        at: entry.voice.at + entry.voice.seconds,
         scene: i + 1
       })
   })
@@ -298,18 +457,14 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
           !/scene\.(timeline|camera|onFrame)|@keyframes|animation\s*:/.test(scene.html) &&
           scene.images?.[0]
     if (!picture) return
-    const part = entry.seconds < 4.5 ? 'punch-in' : 'screen-tour'
-    const fill =
-      part === 'punch-in'
-        ? { picture, area: '<left top width height in percent>', label: '<two or three words>' }
-        : { picture, areas: ['<left top width height>', '<…>'], labels: ['<two words>', '<…>'] }
     found.push({
       code: 'still_screenshot',
       rank: 'should',
       message: `Scene ${i + 1} is a screenshot that stands still.`,
-      fix: `Use a ready part that moves a camera over the same picture; it needs no HTML. Replace the scene with ${JSON.stringify({ part, fill, say: scene.say, seconds: Number(entry.seconds.toFixed(1)) })}, the area being the one thing on the screen the line is about (look at the picture to place it). video_parts with "group":"app" lists the others.`,
+      fix: stillFix(i + 1, picture, scene.say, entry.seconds),
       at: entry.start,
-      scene: i + 1
+      scene: i + 1,
+      picture
     })
   })
 
@@ -325,7 +480,7 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
         code: 'own_ending',
         rank: 'should',
         message: `The last scene (${timed.length}) puts its words over a picture.`,
-        fix: `End on a ready part: the one thing to do, large, on a plain ground. Replace the scene with ${JSON.stringify({ part: 'cta-close', fill: { title: '<the last line, short>', button: '<what to do, two words>', where: '<the address, short>' }, say: scene.say, seconds: Number(end.seconds.toFixed(1)) })}. video_parts with "group":"ending" lists the others.`,
+        fix: `Replace scene ${timed.length} with ${JSON.stringify({ part: 'cta-close', fill: blankFill(partOf('cta-close')!), say: scene.say, seconds: Number(end.seconds.toFixed(1)) })}. ${PLACEHOLDER_RULE}`,
         at: end.start,
         scene: timed.length
       })
@@ -336,12 +491,11 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
   const each = total / Math.max(1, timed.length)
   if (timed.length > 1 && each > SLOW_SCENE) {
     const at = timed.indexOf(longest)
-    const said = longest.scene.say.split(/(?<=[.!?])\s+/).filter(Boolean)
     found.push({
       code: 'slow_pace',
       rank: each > 4.5 ? 'should' : 'could',
       message: `${timed.length} scenes in ${total.toFixed(1)} s: ${each.toFixed(1)} s a scene on average; the longest is scene ${at + 1} (${longest.seconds.toFixed(1)} s).`,
-      fix: `A promo changes what it shows every 2 to 3 seconds; this length wants about ${Math.max(timed.length + 1, Math.round(total / 2.6))} scenes. Split scene ${at + 1} into two${said.length > 1 ? ` (“${said[0].slice(0, 50)}” and “${said.slice(1).join(' ').slice(0, 50)}”)` : ', each saying half of its line'}, each with its own picture or part, and show the changed script with video_script.`,
+      fix: `A promo changes what it shows every 2 to 3 seconds; this length wants about ${Math.max(timed.length + 1, Math.round(total / 2.6))} scenes. ${splitFix(at + 1, longest)}`,
       at: longest.start,
       scene: at + 1
     })
@@ -518,7 +672,7 @@ export async function reviewVideo(
         code: 'scene_failed',
         rank: 'must',
         message: `A designed scene couldn’t be drawn: ${failure}`,
-        fix: 'Check that scene with video_check and fix what it finds.',
+        fix: 'Call video_check with every {"kind":"page"} scene of this video in "scenes"; it names the one that fails and what to change in it.',
         at: 0,
         scene: 0
       })
@@ -558,4 +712,78 @@ export function describeReview(review: VideoReview): string {
       : []
   })
   return [head, ...lines].join('\n')
+}
+
+// ------------------------------------------------- a build that reviews itself
+
+/** How often one video was sent back by its own build (decisions §117.2). */
+export interface SentBack {
+  /** Times it went back for something that must be fixed. */
+  must: number
+  /** Whether what should be fixed was already said once. */
+  should: boolean
+  /** The video as it was when it last went back: sent again unchanged, it is made. */
+  last: string
+}
+export const NOT_SENT_BACK: SentBack = { must: 0, should: false, last: '' }
+/** A video goes back at most this often for what must be fixed; then it is made. */
+export const MAX_SEND_BACKS = 2
+
+export type BuildDecision =
+  | { build: false; rank: 'must' | 'should'; output: string; summary: string }
+  | { build: true; left: ReviewFinding[]; note: string }
+
+// Every finding's message names its own scene.
+const listed = (list: ReviewFinding[]): string[] =>
+  list.map((f) => `- ${f.message} Do this: ${f.fix}`)
+
+/**
+ * Whether a video is made now or goes back to the agent first. What must be
+ * fixed sends it back twice at most, what should be fixed once; a video sent
+ * again exactly as it was is made, since asking a third time changes nothing
+ * (and the same call three times is a loop that stops the task).
+ */
+export function decideBuild(
+  findings: ReviewFinding[],
+  sent: SentBack,
+  /** The video as it is now, in a line that changes when anything in it does. */
+  now: string
+): BuildDecision {
+  const must = findings.filter((f) => f.rank === 'must')
+  const should = findings.filter((f) => f.rank === 'should')
+  const unchanged = sent.last !== '' && sent.last === now
+  if (must.length && sent.must < MAX_SEND_BACKS && !unchanged) {
+    const round = sent.must + 1
+    return {
+      build: false,
+      rank: 'must',
+      summary: `Sent the video back: ${must.length} thing${must.length === 1 ? '' : 's'} to fix first`,
+      output: [
+        `The video was NOT made. ${must.length} thing${must.length === 1 ? '' : 's'} must be fixed first (time ${round} of ${MAX_SEND_BACKS} it is sent back; after that it is made as it is).`,
+        'Must fix:',
+        ...listed(must),
+        ...(should.length && !sent.should ? ['Fix these in the same go:', ...listed(should)] : []),
+        'Then call promo_video again with the changed scenes and everything else the same. Don’t answer the user yet.'
+      ].join('\n')
+    }
+  }
+  if (!must.length && should.length && !sent.should && !unchanged)
+    return {
+      build: false,
+      rank: 'should',
+      summary: `Sent the video back once: ${should.length} thing${should.length === 1 ? '' : 's'} to make better`,
+      output: [
+        `The video was NOT made yet. ${should.length} thing${should.length === 1 ? '' : 's'} would make it better; this is said once.`,
+        ...listed(should),
+        'Fix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet.'
+      ].join('\n')
+    }
+  const left = [...must, ...should]
+  return {
+    build: true,
+    left,
+    note: must.length
+      ? `Still wrong in the video; tell the user so in plain words, and that they can fix a scene in the editor:\n${must.map((f) => `- ${f.message}`).join('\n')}`
+      : ''
+  }
 }

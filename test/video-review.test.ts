@@ -4,11 +4,20 @@
 import { describe, expect, it } from 'vitest'
 
 import type { Scene, TextBox } from '../src/shared/video'
+import { partOf } from '../src/engine/lib/marketing/video-parts'
 import {
   captionTop,
   changed,
+  MAX_SEND_BACKS,
+  NOT_SENT_BACK,
+  PLACEHOLDER,
+  blankFill,
+  decideBuild,
   describeReview,
   reviewFindings,
+  splitSay,
+  stillFix,
+  type ReviewFinding,
   reviewMoments,
   type Measured,
   type ReviewInput
@@ -145,7 +154,10 @@ describe('the review of a video', () => {
     expect(slow.scene).toBe(2)
     expect(slow.message).toMatch(/3 scenes in 11\.1 s: 3\.7 s a scene/)
     expect(slow.fix).toContain('about 4 scenes')
-    expect(slow.fix).toContain('“Chat, marketing, video.” and “One app.”')
+    // The split is written out to copy: the same words in the same order, the second scene a ready part.
+    expect(slow.fix).toContain('with "say": "Chat, marketing, video." and no "seconds"')
+    expect(slow.fix).toMatch(/Second, new: \{"part":"[a-z-]+","fill":\{.*\},"say":"One app\."\}/)
+    expect(slow.fix).toContain('call promo_video again, not video_script')
     const fast = input(
       [
         { scene: title('One'), seconds: 2.5 },
@@ -218,7 +230,7 @@ describe('the review of a video', () => {
     const found = reviewFindings(bad)
     expect(found.map((f) => f.code)).toEqual(['first_frame_empty', 'blank_span'])
     expect(found.every((f) => f.rank === 'must')).toBe(true)
-    expect(found[1].message).toMatch(/Nothing is on screen from 4\.0 s to 5\.0 s/)
+    expect(found[1].message).toMatch(/Scene 2: nothing is on screen from 4\.0 s to 5\.0 s/)
     expect(found[1].scene).toBe(2)
   })
 
@@ -232,7 +244,7 @@ describe('the review of a video', () => {
     )
     const found = reviewFindings(still)
     expect(found.map((f) => f.code)).toEqual(['dead_stretch', 'same_twice', 'slow_pace'])
-    expect(found[0].message).toMatch(/Nothing changes on screen from 1\.0 s to 7\.5 s/)
+    expect(found[0].message).toMatch(/Scene 1: nothing changes on screen from 1\.0 s to 7\.5 s/)
     expect(found[1].message).toBe('Scenes 1 and 2 look the same.')
     expect(found.slice(0, 2).every((f) => f.rank === 'should')).toBe(true)
   })
@@ -280,7 +292,8 @@ describe('the review of a video', () => {
           {
             scene: title('Start free', 'It runs on your own laptop.'),
             seconds: 5,
-            voice: { at: 0.35, seconds: 2.4 }
+            // When a voice starts is counted from the start of the video.
+            voice: { at: 6.35, seconds: 2.4 }
           }
         ],
         lively
@@ -292,7 +305,9 @@ describe('the review of a video', () => {
       'could:long_tail:1'
     ])
     const told = describeReview({ ok: true, seconds: 11, scenes: 2, findings: found, sheets: [] })
-    expect(told).toContain('Should fix:\n- Scene 1 shows the sentence that is being said. Fix: ')
+    expect(told).toContain(
+      'Should fix:\n- Scene 1 shows the sentence that is being said; the captions already show it. Fix: '
+    )
     expect(told).toContain('- 2 scenes in 11.0 s: 5.5 s a scene on average')
   })
 
@@ -300,5 +315,164 @@ describe('the review of a video', () => {
     expect(changed(frame(40), frame(40))).toBe(0)
     expect(changed(frame(40), frame(45))).toBe(0)
     expect(changed(frame(40), frame(40, 100))).toBeCloseTo(0.1)
+  })
+
+  // ------------------------------------------ fixes written out to copy (decisions §117.2)
+
+  it('cuts a line in two that say the same words in the same order', () => {
+    expect(splitSay('Chat, marketing, video. One app.')).toEqual([
+      'Chat, marketing, video.',
+      'One app.'
+    ])
+    // No sentence ends inside it: the comma nearest the middle, else between two words.
+    expect(splitSay('Your whole team, on your own laptop')).toEqual([
+      'Your whole team,',
+      'on your own laptop'
+    ])
+    expect(splitSay('One two three four five six')).toEqual(['One two three', 'four five six'])
+    for (const say of ['Chat, marketing, video. One app.', 'A b c d e f g. H i. J k l m.'])
+      expect(splitSay(say)!.join(' ')).toBe(say)
+    // Too short to make two scenes of.
+    expect(splitSay('Start free today')).toBeNull()
+    expect(splitSay('')).toBeNull()
+  })
+
+  it('names what goes in each slot of a part, and a scene with one left in can be told', () => {
+    const fill = blankFill(partOf('cta-close')!)
+    expect(Object.keys(fill).length).toBeGreaterThan(0)
+    for (const value of Object.values(fill).flat()) expect(String(value)).toMatch(PLACEHOLDER)
+    // A picture the scene already has is put in, not asked for.
+    const tour = blankFill(partOf('punch-in')!, 'app/chat.png')
+    expect(tour.picture).toBe('app/chat.png')
+    expect(PLACEHOLDER.test('Start free')).toBe(false)
+    expect(PLACEHOLDER.test('a < b')).toBe(false)
+  })
+
+  it('writes a still screenshot’s fix with the areas read from the picture', () => {
+    const areas = [
+      { name: 'Dashboard', area: [2, 3, 20, 6] as [number, number, number, number] },
+      { name: 'Pricing plans', area: [40.4, 30.6, 30, 12] as [number, number, number, number] },
+      { name: 'Team members', area: [10, 60, 30, 12] as [number, number, number, number] }
+    ]
+    // A short scene punches in on the area the line talks about.
+    const short = stillFix(2, 'app/home.png', 'See the pricing at a glance.', 3, areas)
+    expect(short).toContain(
+      '{"part":"punch-in","fill":{"picture":"app/home.png","area":"40 31 30 12","label":"Pricing plans"},"say":"See the pricing at a glance.","seconds":3}'
+    )
+    expect(short).toContain('Replace scene 2 with this, as it is')
+    expect(short).not.toMatch(PLACEHOLDER)
+    // A long one tours: the areas the line names first, then the others in the picture's order.
+    const long = stillFix(1, 'app/home.png', 'Your team and your pricing.', 6, areas)
+    expect(long).toContain('"part":"screen-tour"')
+    expect(long).toContain('"areas":["40 31 30 12","10 60 30 12","2 3 20 6"]')
+    // With no areas read, the places are left to fill in and the tool to ask is named.
+    const blind = stillFix(1, 'app/home.png', 'Look.', 3)
+    expect(blind).toMatch(PLACEHOLDER)
+    expect(blind).toContain('picture_areas with {"picture": "app/home.png"}')
+  })
+
+  it('gives time back from scenes where nothing is said before it asks for fewer words', () => {
+    const quiet = reviewFindings(
+      input(
+        [
+          { scene: title('One'), seconds: 5 },
+          { scene: title('Two', 'Say it.'), seconds: 3, voice: { at: 5.35, seconds: 2 } },
+          { scene: title('Three'), seconds: 4 }
+        ],
+        lively,
+        { fit: 9 }
+      )
+    ).find((f) => f.code === 'over_length')!
+    expect(quiet.rank).toBe('must')
+    // 12 s for 9: scene 1 alone gives 3.
+    expect(quiet.fix).toBe(
+      'Set "seconds": 2 on scene 1 (nothing is said there). Change nothing else.'
+    )
+    const spoken = reviewFindings(
+      input(
+        [
+          { scene: title('One', 'A b c d e f.'), seconds: 6, voice: { at: 0.35, seconds: 5.5 } },
+          { scene: title('Two', 'G h.'), seconds: 4, voice: { at: 6.35, seconds: 3.5 } }
+        ],
+        lively,
+        { fit: 8 }
+      )
+    ).find((f) => f.code === 'over_length')!
+    expect(spoken.scene).toBe(1)
+    expect(spoken.fix).toMatch(/Say about 5 words fewer in scene 1/)
+    expect(spoken.fix).toContain('video_script')
+  })
+
+  it('times a scene’s tail from when its voice really ends, in any scene', () => {
+    const found = reviewFindings(
+      input(
+        [
+          { scene: title('One', 'Hello there.'), seconds: 3, voice: { at: 0.35, seconds: 2 } },
+          { scene: title('Two', 'And more.'), seconds: 6, voice: { at: 3.35, seconds: 1.5 } }
+        ],
+        lively
+      )
+    ).filter((f) => f.code === 'long_tail')
+    expect(found.map((f) => f.scene)).toEqual([2])
+    expect(found[0].fix).toBe('Set "seconds": 2.4 on scene 2.')
+  })
+
+  // ------------------------------------------ a build that reviews itself (decisions §117.2)
+
+  const finding = (rank: ReviewFinding['rank'], scene: number, code = 'x'): ReviewFinding => ({
+    code,
+    rank,
+    scene,
+    at: 0,
+    message: `${rank} thing in scene ${scene}.`,
+    fix: `Change scene ${scene}.`
+  })
+
+  it('sends a video back twice for what must be fixed, then makes it and says what is left', () => {
+    const must = [finding('must', 2), finding('should', 3), finding('could', 1)]
+    const first = decideBuild(must, NOT_SENT_BACK, 'a')
+    expect(first.build).toBe(false)
+    if (first.build) return
+    expect(first.rank).toBe('must')
+    expect(first.output).toContain('The video was NOT made.')
+    expect(first.output).toContain('time 1 of 2')
+    expect(first.output).toContain('- must thing in scene 2. Do this: Change scene 2.')
+    // What should be fixed rides along the first time; what could be better is never listed.
+    expect(first.output).toContain('- should thing in scene 3.')
+    expect(first.output).not.toContain('could thing')
+    const second = decideBuild(must, { must: 1, should: true, last: 'a' }, 'b')
+    expect(second.build).toBe(false)
+    if (second.build) return
+    expect(second.output).toContain('time 2 of 2')
+    expect(second.output).not.toContain('should thing')
+    const third = decideBuild(must, { must: MAX_SEND_BACKS, should: true, last: 'b' }, 'c')
+    expect(third.build).toBe(true)
+    if (!third.build) return
+    expect(third.note).toContain('tell the user')
+    expect(third.note).toContain('- must thing in scene 2.')
+    expect(third.note).not.toContain('should thing')
+  })
+
+  it('makes a video that comes back exactly as it was sent', () => {
+    // Asking again changes nothing, and the same call three times stops the task as a loop.
+    const again = decideBuild([finding('must', 1)], { must: 1, should: true, last: 'same' }, 'same')
+    expect(again.build).toBe(true)
+    const should = decideBuild([finding('should', 1)], { must: 0, should: true, last: 'x' }, 'y')
+    expect(should.build).toBe(true)
+  })
+
+  it('sends a video back once for what should be fixed, and never for what could be better', () => {
+    const once = decideBuild([finding('should', 2)], NOT_SENT_BACK, 'a')
+    expect(once.build).toBe(false)
+    if (once.build) return
+    expect(once.rank).toBe('should')
+    expect(once.output).toContain('this is said once')
+    const next = decideBuild([finding('should', 2)], { must: 0, should: true, last: 'a' }, 'b')
+    expect(next).toEqual({ build: true, left: [finding('should', 2)], note: '' })
+    expect(decideBuild([finding('could', 1)], NOT_SENT_BACK, 'a').build).toBe(true)
+    expect(decideBuild([], NOT_SENT_BACK, 'a')).toEqual({ build: true, left: [], note: '' })
+    // Something that must be fixed turns up after the advice was given: it still goes back.
+    const late = decideBuild([finding('must', 1)], { must: 0, should: true, last: 'a' }, 'b')
+    expect(late.build).toBe(false)
   })
 })

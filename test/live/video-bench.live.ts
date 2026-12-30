@@ -8,7 +8,8 @@
 //   pnpm bench:video                       the dry run: a scripted agent, no model, free
 //   TITAN_BENCH_VIDEO=1 pnpm bench:video   A REAL MODEL: IT SPENDS CREDITS
 //
-//   TITAN_BENCH_MODELS    OpenRouter models, comma separated (default anthropic/claude-haiku-5.5)
+//   TITAN_BENCH_MODELS    OpenRouter models, comma separated (default openai/gpt-6-luna and
+//                         anthropic/claude-opus-5.5: the bar is a cheap model, decisions §117.1)
 //   TITAN_BENCH_RUNS      run names, comma separated (default all four)
 //   TITAN_BENCH_MAX_USD   no new run starts once this much was spent (default 2)
 //   TITAN_BENCH_RUN_USD   the most one run may spend; the engine stops it there (default 0.5)
@@ -35,6 +36,7 @@ import {
   RUNS,
   TITAN_SITE,
   judge,
+  judgeSentBack,
   spoil,
   type BenchRun,
   type Finding,
@@ -44,7 +46,7 @@ import { call, FAKE_KEY, scripted, tempFolder, type ScriptedTurn } from '../help
 
 const LIVE = process.env.TITAN_BENCH_VIDEO === '1'
 const MODELS = LIVE
-  ? (process.env.TITAN_BENCH_MODELS ?? 'anthropic/claude-haiku-5.5')
+  ? (process.env.TITAN_BENCH_MODELS ?? 'openai/gpt-6-luna,anthropic/claude-opus-5.5')
       .split(',')
       .map((m) => m.trim())
       .filter(Boolean)
@@ -268,12 +270,16 @@ async function runOne(
   const failed = new Set(
     messages.flatMap((m) => (m.role === 'tool' && m.isError ? [m.callId] : []))
   )
+  const outputs = new Map(
+    messages.flatMap((m) => (m.role === 'tool' ? [[m.callId, m.output] as const] : []))
+  )
   const calls = messages.flatMap((m) =>
     m.role === 'assistant'
       ? (m.toolCalls ?? []).map((c) => ({
           name: c.name,
           input: (c.input ?? {}) as Record<string, unknown>,
-          failed: failed.has(c.id)
+          failed: failed.has(c.id),
+          output: (outputs.get(c.id) ?? '').slice(0, 4000)
         }))
       : []
   )
@@ -297,7 +303,8 @@ async function runOne(
     scenesBefore,
     scenesAfter: run.kind === 'fix' ? saved?.project.scenes : undefined
   }
-  const findings = judge(run, facts)
+  // The dry run's agent is written to be sent back by the build: that is checked too.
+  const findings = [...judge(run, facts), ...(LIVE ? [] : judgeSentBack(run, facts))]
   // The checks themselves are checked: a result broken on purpose must not pass.
   if (findings.every((f) => f.pass))
     expect(
@@ -419,7 +426,9 @@ describe.skipIf(!key || !channel)('the video benchmark', () => {
             : {
                 fetch: ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
                   String(input instanceof Request ? input.url : input).includes('/audio/speech')
-                    ? Promise.resolve(new Response('{"error":{"message":"dry run"}}', { status: 503 }))
+                    ? Promise.resolve(
+                        new Response('{"error":{"message":"dry run"}}', { status: 503 })
+                      )
                     : fake.fetch(input, init)) as typeof fetch
               }),
           budget: { maxSteps: STEPS, maxSeconds: MINUTES * 60, maxCostUsd: RUN_USD, maxRepeats: 3 },

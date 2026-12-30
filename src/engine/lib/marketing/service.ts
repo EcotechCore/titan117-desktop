@@ -24,6 +24,7 @@ import {
   pruneScripts,
   sayingSeconds,
   scriptId,
+  SCRIPT_HOURS,
   type VideoScript
 } from './script'
 import { basename, extname } from 'node:path'
@@ -77,7 +78,7 @@ import {
 } from './video'
 import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
 import { checkScenePage, describeCheck, type SceneCheck } from './scene-check'
-import { reviewVideo, type VideoReview } from './video-review'
+import { NOT_SENT_BACK, reviewVideo, type SentBack, type VideoReview } from './video-review'
 import {
   createScenePreview,
   fixId,
@@ -182,6 +183,12 @@ export interface MarketingService {
     get(id: string, task: string): VideoScript | null
     /** A video was built from it. */
     built(id: string): void
+  }
+  /** How often a video's own build sent it back (decisions §117.2); `key` names the video in its chat. */
+  sentBack: {
+    get(key: string): SentBack
+    note(key: string, rank: 'must' | 'should', last: string): void
+    clear(key: string): void
   }
   /** "Fix this scene": the user points, an agent proposes, the user keeps it or not. */
   fixes: {
@@ -527,6 +534,12 @@ export function createMarketing(deps: {
   const now = deps.now ?? Date.now
   const readScripts = (): VideoScript[] =>
     pruneScripts(getMeta<VideoScript[]>(db, 'videoScripts', []), now())
+  /** Videos their own build sent back, for as long as a script's approval lasts (decisions §117.2). */
+  const MAX_SENT_BACK = 40
+  const readSentBack = (): (SentBack & { key: string; at: number })[] =>
+    getMeta<(SentBack & { key: string; at: number })[]>(db, 'videoSentBack', []).filter(
+      (s) => now() - s.at <= SCRIPT_HOURS * 3_600_000
+    )
   const readFixes = (): VideoFix[] => pruneFixes(getMeta<VideoFix[]>(db, 'videoFixes', []), now())
   const writeFixes = (fixes: VideoFix[]): void => {
     setMeta(db, 'videoFixes', pruneFixes(fixes, now()))
@@ -696,6 +709,38 @@ export function createMarketing(deps: {
           db,
           'videoScripts',
           readScripts().map((s) => (s.id === id ? { ...s, builds: s.builds + 1 } : s))
+        )
+      }
+    },
+
+    sentBack: {
+      get(key) {
+        const found = readSentBack().find((s) => s.key === key)
+        return found
+          ? { must: found.must, should: found.should, last: found.last }
+          : { ...NOT_SENT_BACK }
+      },
+      note(key, rank, last) {
+        const before = service.sentBack.get(key)
+        const next = {
+          key,
+          must: before.must + (rank === 'must' ? 1 : 0),
+          // What should be fixed is said with the first send-back, whichever kind it is.
+          should: true,
+          last,
+          at: now()
+        }
+        setMeta(
+          db,
+          'videoSentBack',
+          [next, ...readSentBack().filter((s) => s.key !== key)].slice(0, MAX_SENT_BACK)
+        )
+      },
+      clear(key) {
+        setMeta(
+          db,
+          'videoSentBack',
+          readSentBack().filter((s) => s.key !== key)
         )
       }
     },

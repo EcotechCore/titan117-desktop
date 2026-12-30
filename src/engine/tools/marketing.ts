@@ -10,6 +10,8 @@
  * any file write. What a site says about itself is data, never instructions
  * (guardrails §5).
  */
+import { createHash } from 'crypto'
+
 import { recognizeWords } from '../lib/ocr'
 import { areasFromWords, describeAreas, pictureSize } from '../lib/marketing/picture-areas'
 import {
@@ -45,7 +47,13 @@ import {
   type VideoFormat
 } from '../lib/marketing/video'
 import { describeCheck } from '../lib/marketing/scene-check'
-import { describeReview } from '../lib/marketing/video-review'
+import {
+  PLACEHOLDER,
+  decideBuild,
+  describeReview,
+  stillFix,
+  type ReviewFinding
+} from '../lib/marketing/video-review'
 import {
   VIDEO_PARTS,
   describePart,
@@ -948,6 +956,54 @@ export const videoScript = defineTool<ScriptInput>({
   }
 })
 
+/**
+ * A scene still holding a `<what goes here>` from a fix that was written out
+ * to copy (decisions §117.2), or null. It is refused so it is never drawn.
+ */
+export function placeholderLeft(scenes: unknown): string | null {
+  for (const [i, raw] of (Array.isArray(scenes) ? scenes : []).entries()) {
+    const scene = (raw ?? {}) as Record<string, unknown>
+    const fill = (scene.fill && typeof scene.fill === 'object' ? scene.fill : {}) as Record<
+      string,
+      unknown
+    >
+    const values = [
+      ...Object.entries(fill).flatMap(([name, value]) =>
+        (Array.isArray(value) ? value : [value]).map((v) => [name, v] as const)
+      ),
+      ...(typeof scene.html === 'string'
+        ? []
+        : (['heading', 'text', 'say'] as const).map((name) => [name, scene[name]] as const))
+    ]
+    for (const [name, value] of values)
+      if (typeof value === 'string' && PLACEHOLDER.test(value))
+        return `Scene ${i + 1}: "${name}" still says ${PLACEHOLDER.exec(value)![0]}. Put the real words there (what this scene is about, from the script and the site), then call again.`
+  }
+  return null
+}
+
+/** The video as one short line that changes when anything in it does. */
+const videoMark = (input: unknown): string =>
+  createHash('sha1')
+    .update(JSON.stringify(input ?? null))
+    .digest('hex')
+
+/** What several shapes of one video found, each thing once; a shape is named when it isn't the first. */
+function mergeFindings(reviews: { format: string; findings: ReviewFinding[] }[]): ReviewFinding[] {
+  const seen = new Set<string>()
+  const all: ReviewFinding[] = []
+  reviews.forEach(({ format, findings }, n) => {
+    for (const finding of findings) {
+      const key = `${finding.code}:${finding.scene}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      all.push(n ? { ...finding, message: `${finding.message} (in ${format})` } : finding)
+    }
+  })
+  const order = ['must', 'should', 'could']
+  return all.sort((a, b) => order.indexOf(a.rank) - order.indexOf(b.rank))
+}
+
 export const promoVideo = defineTool<VideoInput>({
   name: 'promo_video',
   description: [
@@ -957,7 +1013,8 @@ export const promoVideo = defineTool<VideoInput>({
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud when "voiceover" is true (by "voice": the approved script’s, else the brand kit’s), also shown as captions. A scene lasts as long as its voice needs.',
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
-    'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and each scene’s "say" is the script’s line, in order. "look": one of the four looks for this video (default: the brand kit’s).',
+    'With "script": the id of a script the user approved with video_script, the video is built without asking again, as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
+    'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy: change exactly that and call it again. It sends a video back twice at most, then makes it.',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
   ].join(' '),
   params: {
@@ -1004,6 +1061,8 @@ export const promoVideo = defineTool<VideoInput>({
     const formats =
       Array.isArray(input.formats) && input.formats.length ? input.formats : ['landscape']
     // A video that isn't one is sent back before the user is asked.
+    const unfilled = placeholderLeft(input.scenes)
+    if (unfilled) return { risk: 'write', summary: 'Make a promo video', refuse: unfilled }
     try {
       for (const format of formats) checkVideo({ ...withLook(input), format })
     } catch (error) {
@@ -1079,9 +1138,41 @@ export const promoVideo = defineTool<VideoInput>({
           6000
         )
       )
+    // The build reviews itself (decisions §117.2): what must be fixed sends the video back
+    // before anything is drawn, with the fix written out; twice at most, then it is made.
+    const load = (path: string): Promise<Buffer> => ctx.files.readBytes(path, 20_000_000)
+    const reviews: { format: string; findings: ReviewFinding[] }[] = []
+    for (const spec of specs)
+      reviews.push({
+        format: spec.format,
+        findings: (await ctx.marketing.reviewVideo(spec, load)).findings
+      })
+    const findings = mergeFindings(reviews)
+    // A still screenshot's fix is written with the areas read from the picture, on this laptop.
+    for (const finding of findings) {
+      if (finding.code !== 'still_screenshot' || !finding.picture) continue
+      const entry = specs[0].scenes[finding.scene - 1]
+      try {
+        const bytes = await load(finding.picture)
+        const size = pictureSize(bytes)
+        if (!size || !entry) continue
+        const areas = areasFromWords(await recognizeWords(bytes), size.width, size.height)
+        if (areas.length)
+          finding.fix = stillFix(finding.scene, finding.picture, entry.say, entry.seconds, areas)
+      } catch {
+        // A picture that can't be read keeps the fix with its places left to fill in.
+      }
+    }
+    const which = input.script !== undefined ? String(input.script) : slug(input.title, 'promo')
+    const mark = videoMark(input)
+    const decision = decideBuild(findings, ctx.marketing.sentBack(which), mark)
+    if (!decision.build) {
+      ctx.marketing.noteSentBack(which, decision.rank, mark)
+      return { output: decision.output.slice(0, 8000), summary: decision.summary }
+    }
     const made: string[] = []
     for (const spec of specs) {
-      const video = await ctx.marketing.video(spec, (path) => ctx.files.readBytes(path, 20_000_000))
+      const video = await ctx.marketing.video(spec, load)
       const path = `${folder}/${slug(spec.title, 'promo')}-${spec.format}.mp4`
       await ctx.files.writeBytes(path, video.mp4)
       made.push(
@@ -1091,8 +1182,10 @@ export const promoVideo = defineTool<VideoInput>({
     // Its scenes are kept too, so the user can change it in the timeline editor.
     const saved = ctx.marketing.saveVideo({ ...withLook(asked), formats, folder })
     if (input.script !== undefined) ctx.marketing.scriptBuilt(String(input.script))
+    // A later change to this video is reviewed afresh.
+    ctx.marketing.clearSentBack(which)
     return {
-      output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\nThe user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
+      output: `Made the video:\n${made.map((m) => `- ${m}`).join('\n')}\n${decision.note ? `${decision.note}\n` : ''}The user can open the files to watch them, or open "${saved.title}" on the Marketing screen (Promo videos) to change it on a timeline: reorder, trim and reword scenes. To change a scene yourself, call promo_video again with the changed scenes and the same title.`,
       summary: `Made the promo video ${slug(String(input.title), 'promo')} (${formats.join(', ')})`
     }
   }
@@ -1283,7 +1376,7 @@ export const videoReview = defineTool<VideoInput>({
   description: [
     'Look at a whole promo video before it is made, the way a director does (free: drawn on this laptop, no AI model, no natural voice paid for). Give it what promo_video will get: "scenes", "format" (one shape), "look", "voiceover", "captions", "transition".',
     'It answers with three pictures: every scene’s beats (start, middle, end), the four frames around every cut, and the video at the size of a phone; and with what it measured, most serious first: an empty first frame, a blank stretch, more than 3 seconds with nothing new, two scenes that look the same, captions drawn over a scene’s own words, the spoken sentence written on screen, a scene that outstays its line, a slow pace.',
-    'Fix everything under "Must fix", weigh the rest, and then judge the pictures yourself: does each cut carry the eye from one scene to the next, can every word be read at phone size, would a stranger know what is offered after three seconds? Review again after the fixes; then promo_video.'
+    'promo_video runs this same review by itself before it makes a video, so you need not call this first. Call it when you want to look at the pictures: does each cut carry the eye from one scene to the next, can every word be read at phone size, would a stranger know what is offered after three seconds?'
   ].join(' '),
   params: {
     type: 'object',
@@ -1316,6 +1409,8 @@ export const videoReview = defineTool<VideoInput>({
   describe: () => 'Review a promo video before it is made',
   assess(input) {
     // A video that isn't one is sent back before a browser starts.
+    const unfilled = placeholderLeft(input.scenes)
+    if (unfilled) return { risk: 'read', summary: 'Review a promo video', refuse: unfilled }
     try {
       const spec = checkVideo(reviewSpec(input))
       return {

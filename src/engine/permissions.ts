@@ -1322,6 +1322,16 @@ export function createPermissionLayer(deps: {
           scriptLimit(id) {
             return id ? market().scripts.get(id, ctx.taskId)?.limit : undefined
           },
+          // Counted for this chat only: another chat's video of the same name starts fresh.
+          sentBack(video) {
+            return market().sentBack.get(`${ctx.taskId}|${video}`)
+          },
+          noteSentBack(video, rank, last) {
+            market().sentBack.note(`${ctx.taskId}|${video}`, rank, last)
+          },
+          clearSentBack(video) {
+            market().sentBack.clear(`${ctx.taskId}|${video}`)
+          },
           saveVideo(input) {
             marketWrite()
             const saved = market().videos.save(market().checkProject(input), madeBy())

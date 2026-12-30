@@ -1104,6 +1104,114 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(loads.status).toBe('refused')
     expect(b.asked()).toBe(asks)
     expect(b.marketingLaunches()).toBe(0)
+    // A fix copied with its <…> left in is never drawn: refused before anyone is asked.
+    const unfilled = await b.run({
+      name: 'promo_video',
+      input: {
+        title: 'Northwind',
+        scenes: [{ part: 'headline-slam', fill: { title: '<three to six words>' } }]
+      }
+    })
+    expect(unfilled.status).toBe('refused')
+    expect(unfilled.output).toMatch(/Scene 1: "title" still says <three to six words>/)
+    expect(b.asked()).toBe(asks)
+
+    // The build reviews itself (decisions §117.2). The review and the drawing are stood in for:
+    // there is no browser here.
+    const c = bench()
+    let drawn = 0
+    let faults = [
+      {
+        code: 'blank_span',
+        rank: 'must' as const,
+        scene: 1,
+        at: 1,
+        message: 'Scene 1: nothing is on screen from 1.0 s to 2.0 s.',
+        fix: 'Set "seconds": 2 on scene 1.'
+      },
+      {
+        code: 'dead_stretch',
+        rank: 'should' as const,
+        scene: 1,
+        at: 0,
+        message: 'Scene 1: nothing changes.',
+        fix: 'Split it.'
+      }
+    ]
+    c.marketing.review = async () => ({
+      ok: false,
+      seconds: 3,
+      scenes: 1,
+      sheets: [],
+      findings: faults.map((f) => ({ ...f }))
+    })
+    c.marketing.video = async () => {
+      drawn++
+      return {
+        mp4: Buffer.from('not a real video'),
+        seconds: 3,
+        width: 1920,
+        height: 1080,
+        sound: false,
+        voiced: 0,
+        voice: '',
+        voiceNote: ''
+      }
+    }
+    const file = join(c.allowed, 'videos', 'northwind-landscape.mp4')
+    const scene = (heading: string): object => ({
+      title: 'Northwind',
+      scenes: [{ kind: 'title', heading }]
+    })
+    // Something must be fixed: nothing is drawn or written, and the fix comes back.
+    const first = await c.run({ name: 'promo_video', input: scene('One') }, 'approve')
+    expect(first.status).toBe('done')
+    expect(first.output).toContain('The video was NOT made.')
+    expect(first.output).toContain('time 1 of 2')
+    expect(first.output).toContain('Do this: Set "seconds": 2 on scene 1.')
+    expect(first.output).toContain('Scene 1: nothing changes.')
+    expect(drawn).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    // Changed and still wrong: it goes back a second time, without the advice it already gave.
+    const second = await c.run({ name: 'promo_video', input: scene('Two') }, 'approve')
+    expect(second.output).toContain('time 2 of 2')
+    expect(second.output).not.toContain('Scene 1: nothing changes.')
+    expect(drawn).toBe(0)
+    // The third time it is made, and what is still wrong is for the user to hear.
+    const third = await c.run({ name: 'promo_video', input: scene('Three') }, 'approve')
+    expect(third.output).toContain('Made the video:')
+    expect(third.output).toContain('Still wrong in the video; tell the user')
+    expect(third.output).toContain('- Scene 1: nothing is on screen from 1.0 s to 2.0 s.')
+    expect(drawn).toBe(1)
+    expect(existsSync(file)).toBe(true)
+    // Once made, a later change to the video is reviewed afresh.
+    const later = await c.run({ name: 'promo_video', input: scene('Four') }, 'approve')
+    expect(later.output).toContain('time 1 of 2')
+    // Sent again exactly as it was, it is made: asking a third time changes nothing.
+    const same = await c.run({ name: 'promo_video', input: scene('Four') }, 'approve')
+    expect(same.output).toContain('Made the video:')
+    expect(drawn).toBe(2)
+    // Advice alone sends a video back once; what could be better never does.
+    faults = [faults[1]]
+    const advised = await c.run({ name: 'promo_video', input: scene('Five') }, 'approve')
+    expect(advised.output).toContain('this is said once')
+    const built = await c.run({ name: 'promo_video', input: scene('Six') }, 'approve')
+    expect(built.output).toContain('Made the video:')
+    expect(built.output).not.toContain('Still wrong')
+    faults = [{ ...faults[0], rank: 'could' as never }]
+    const fine = await c.run({ name: 'promo_video', input: scene('Seven') }, 'approve')
+    expect(fine.output).toContain('Made the video:')
+    expect(drawn).toBe(4)
+    // Another video in the same chat has its own count.
+    faults = [{ ...faults[0], rank: 'must' as never }]
+    const other = await c.run(
+      {
+        name: 'promo_video',
+        input: { title: 'Another', scenes: [{ kind: 'title', heading: 'A' }] }
+      },
+      'approve'
+    )
+    expect(other.output).toContain('time 1 of 2')
   },
 
   async video_script() {
@@ -1291,7 +1399,9 @@ const DENIALS: Record<string, () => Promise<void>> = {
       { scenes: [] },
       { scenes, format: 'cinema' },
       { scenes: [{ kind: 'page', html: '<img src="https://example.com/a.png">' }] },
-      { scenes: [{ part: 'headline-slam', fill: {} }] }
+      { scenes: [{ part: 'headline-slam', fill: {} }] },
+      // A fix copied with its <…> left in.
+      { scenes: [{ part: 'headline-slam', fill: { title: '<three to six words>' } }] }
     ])
       expect((await b.run({ name: 'video_review', input })).status).toBe('refused')
     // A picture outside the allowed folders is never read.

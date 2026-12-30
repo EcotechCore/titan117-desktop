@@ -200,6 +200,13 @@ export interface MarketingAccess {
   scriptVoice(id: string): string | undefined
   /** The longest the user said the video of an approved script may be. */
   scriptLimit(id: string): number | undefined
+  /**
+   * How often this chat's build sent a video back (decisions §117.2): `video` is the
+   * approved script's id, or the video's name when there is none.
+   */
+  sentBack(video: string): import('../../lib/marketing/video-review').SentBack
+  noteSentBack(video: string, rank: 'must' | 'should', last: string): void
+  clearSentBack(video: string): void
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }
