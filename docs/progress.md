@@ -33,6 +33,17 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: what the second paid run found, fixed (decisions §117.1, no cost, no model)
+
+- **The three faults.** `page_capture` matches words without punctuation or case and takes the nearest section to a loose ask, saying which; `promo_video` names a missing file, its scene and the files that are there; a part reports every field of every scene at once and fits words up to a fifth too long.
+- **Framing.** A capture's camera keeps it readable, shows at least three quarters of its width and puts the frame's edge between lines of words, in parts and in picture scenes. Two new findings with a fix to copy: a capture cut off, a phone's capture with empty sides. The calendar part's heading comes with the card.
+- **One call.** The approved script keeps its scenes and answers with one ready `promo_video` call (no scenes; "words" only where something is left to write). The plan finishes itself: photos, one camera over a picture several lines show, the ending from the brand kit, each scene checked in every shape asked for. The Video maker has its eight tools from the first step.
+- **Fixes written to copy** offer a part only when the line names it, and split a screenshot scene onto the same picture.
+- **Checked:** `pnpm test` 2402 passed, 7 skipped (150 files; 19 new tests in `test/video-run-30dec.test.ts`, with the run's own strings); `pnpm eval:video-scenes` 153 passed (three new cases on the benchmark's sites); dry `pnpm bench:video` 6 of 6 (the presentation in 6 tool calls, sent back once in portrait and made on the second call; pricing in 3; the bakery in 4; Luna took 23, 18 and 16 steps; two dry-only jobs are sent back on purpose); typecheck clean; lint 0 errors.
+- **By eye** (the dry run's stills and the new sheets in `test/live/results/video/run30-*`): in landscape the pages are readable and the thing a line names is whole; the pricing camera goes Starter, Pro, Team; the calendar's heading is there from the start. Still cut by the frame's edge in places: the card beside the one named, the end of a long headline, the page inside the laptop part.
+- **Not proven with a model.** Whether Luna sends the one call needs a paid run (owner checklist).
+- **Not solved:** what stands beside the named thing can still be cut; a desktop capture in a portrait video is readable or whole, not both (it needs the phone's capture for that shape) and its picture scenes leave ground above and below; the other card parts were not gone through.
+
 ### 30 Dec 2026 · Phase 14: the second paid benchmark, GPT-6 Luna only, on the owner's yes ($0.10)
 
 - **Result:** 3 of 4 jobs, $0.096, 61 steps, 17 minutes (`test/live/results/video-bench-live-117b-2026-12-30.md`). Cost, steps and time are the same as the first run: the one-call path is there but Luna mostly did not take it.
