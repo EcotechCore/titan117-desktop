@@ -789,7 +789,8 @@ export const APP_PARTS: VideoPart[] = [
       PICTURE,
       {
         name: 'word',
-        about: 'One short word, in capitals it is strongest',
+        about:
+          'One short word, in capitals it is strongest. Three to five letters show the product in them; a longer word has thin letters and reads as a plain title',
         example: 'VIDEO',
         max: 8
       },
@@ -807,7 +808,7 @@ export const APP_PARTS: VideoPart[] = [
         .paper.night{background:var(--dark)}.paper.night .word{-webkit-text-stroke-color:rgba(255,255,255,.9)}
         .word{font-weight:900;letter-spacing:-.02em;line-height:1;white-space:nowrap;color:transparent;-webkit-background-clip:text;background-clip:text;background-size:cover;-webkit-text-stroke:.5vmin var(--primary);paint-order:stroke fill}
         .full{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 20%;opacity:0}`,
-        `<main class="view"><div class="paper"><div class="grow" data-decor><div class="word" style="font-size:min(34vmin, ${Math.round(128 / Math.max(3, f.text('word').length))}vw);background-image:url('${f.image('picture')}')">${f.text('word')}</div></div></div><img class="full" alt="${f.text('word')}" src="${f.image('picture')}"><div class="tags">${tag(f.text('label'))}</div></main>`,
+        `<main class="view"><div class="paper"><div class="grow" data-decor><div class="word" style="font-size:min(34vmin, ${Math.round(150 / Math.max(3, f.text('word').length))}vw);background-image:url('${f.image('picture')}')">${f.text('word')}</div></div></div><img class="full" alt="${f.text('word')}" src="${f.image('picture')}"><div class="tags">${tag(f.text('label'))}</div></main>`,
         `const T = scene.seconds, go = T * .52;
         // A light screenshot can't be seen through letters on a light ground: the ground goes dark for it.
         try {

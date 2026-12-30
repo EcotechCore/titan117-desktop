@@ -562,7 +562,19 @@ export function installTimeline(w: TimelineWindow): void {
       const p = stops[i].ease(clamp((t - stops[i].at) / stops[i].dur))
       // The scale moves evenly to the eye when its logarithm does.
       const scale = Math.exp(Math.log(from.scale) + (Math.log(to.scale) - Math.log(from.scale)) * p)
-      return { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p, scale }
+      let x = from.x + (to.x - from.x) * p
+      let y = from.y + (to.y - from.y) * p
+      if (options.inside) {
+        // On the way between two stops too: the shift moves evenly and the scale by its
+        // logarithm, so half-way the stage can be smaller than its shift allows for, and the
+        // frame would show the ground beside it.
+        const f = frame()
+        const sw = stage.offsetWidth * scale
+        const sh = stage.offsetHeight * scale
+        x = sw >= f.w ? Math.min(0, Math.max(f.w - sw, x)) : (f.w - sw) / 2
+        y = sh >= f.h ? Math.min(0, Math.max(f.h - sh, y)) : (f.h - sh) / 2
+      }
+      return { x, y, scale }
     }
     const camera = {
       /** Be at an area from a moment on; with a duration, fly there from where it was. */

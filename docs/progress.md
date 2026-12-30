@@ -33,6 +33,13 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · Phase 14: the camera stays inside the picture in flight; a long opening word is larger (no cost)
+
+- **The camera fault of the fifth Luna video is fixed** (`scene-timeline.ts`): a camera told to stay inside its picture was held there at each stop but not between two stops, so flying back from a close area to the whole screen showed the ground beside the screenshot. It is now held inside at every moment. This is the camera of every app part.
+- **A long opening word** (`through-title`) is drawn larger (it now spans most of the frame at eight letters), and the part tells the agent that three to five letters show the product in them. **Not solved:** an eight-letter word over a white app still reads as a plain white title; only a short word shows the app.
+- **Seen:** the fifth Luna video's scenes made again without a voice (`demo-luna-2026-12-30b/titan117-luna-fixed-no-voice-landscape.mp4`, `frames-fixed.jpg`): at 6.6 to 7.2 s the screenshot fills the frame all the way back.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,307 pass, 7 skipped; eleven camera parts and the page walk pass in a real browser. No test of its own was written for the flight (it was looked at in the made video). The whole real-browser run was not repeated.
+
 ### 30 Dec 2026 · Phase 14: a fifth Luna test, with all the fixes ($0.043)
 
 Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30b/`.
@@ -42,7 +49,7 @@ Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/benc
 - **What is weak:**
   - With an eight-letter word ("TITAN117") the letters are too thin for the app to be made out in them; the fix helps a short word, not a long one.
   - Four scenes again (3.3 s a scene); the review's advice on pace was not followed this time.
-  - **A fault of ours:** as `screen-tour` flies back from its last area to the whole screen, the camera looks past the edge of the screenshot for a moment (dark empty ground on the right and under it, at about 6.9 s). The camera is kept inside the picture at each stop but not on the way between two stops. Not fixed yet.
+  - **A fault of ours:** as `screen-tour` flies back from its last area to the whole screen, the camera looks past the edge of the screenshot for a moment (dark empty ground on the right and under it, at about 6.9 s). The camera is kept inside the picture at each stop but not on the way between two stops. Fixed the same day (entry above).
   - The address is the test's `localhost:3100`.
 - **Not done:** nobody has listened to it.
 
