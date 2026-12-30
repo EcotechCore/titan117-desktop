@@ -12,7 +12,7 @@ import {
   planScenes,
   sceneOf,
   unfilled,
-  usePhotos,
+  placePhotos,
   wholeZoom,
   type PlanArea
 } from '../src/engine/lib/marketing/scene-plan'
@@ -209,7 +209,7 @@ describe('a plan is not the same layout scene after scene', () => {
     }))
     const plan = planScenes(lines)
     const before = plan.filter((p) => p.part.group === 'words').length
-    usePhotos(plan, [
+    placePhotos(plan, [
       'marketing/brand/photos/warm-loaves-1.png',
       'marketing/brand/photos/the-oven-2.png',
       'marketing/brand/photos/the-shop-3.png'

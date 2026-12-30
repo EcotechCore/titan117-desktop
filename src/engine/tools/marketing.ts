@@ -116,7 +116,7 @@ import {
   cameraScene,
   describePlan,
   finishPictures,
-  usePhotos,
+  placePhotos,
   planScenes,
   sceneOf,
   swapPart,
@@ -862,7 +862,7 @@ async function planWithAreas(
   }
   finishPictures(planned, read)
   // A plan with a scene of only words shows one of the site's own photos there, when it has any.
-  usePhotos(
+  placePhotos(
     planned,
     await photosBeside(
       ctx,

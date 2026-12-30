@@ -462,7 +462,7 @@ export function placeNamed(planned: PlannedScene, areas: PlanArea[]): void {
  * no bread): a scene of only words that names no picture shows a photo with its title,
  * two at most, never the first scene or the ending, and never beside another photo.
  */
-export function usePhotos(planned: PlannedScene[], photos: string[]): void {
+export function placePhotos(planned: PlannedScene[], photos: string[]): void {
   const band = partOf('photo-band')
   if (!band || planned.length < 3) return
   const shown = new Set(planned.map((p) => p.picture).filter(Boolean))
