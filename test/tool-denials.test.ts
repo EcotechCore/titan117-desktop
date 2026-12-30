@@ -922,6 +922,45 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async page_walk() {
+    const b = bench()
+    const input = { url: 'https://bakery.example/', steps: [{ click: 'Pricing' }] }
+    // It opens a page, clicks in it and saves pictures: it asks; denied, no browser starts.
+    const denied = await b.run({ name: 'page_walk', input }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+    expect(existsSync(join(b.allowed, 'marketing'))).toBe(false)
+    // Not a web address, no steps, a step that is none of the three, too many: refused, no browser.
+    for (const bad of [
+      { url: 'file:///C:/secret', steps: [{ click: 'Pricing' }] },
+      { url: 'https://bakery.example/', steps: [] },
+      // Typing needs what to type.
+      { url: 'https://bakery.example/', steps: [{ type: 'hello' }] },
+      { url: 'https://bakery.example/', steps: [{ scroll: 'Pricing' }] },
+      {
+        url: 'https://bakery.example/',
+        steps: Array.from({ length: 6 }, () => ({ click: 'Next' }))
+      }
+    ]) {
+      expect((await b.run({ name: 'page_walk', input: bad }, 'approve')).status).toBe('refused')
+      expect(b.marketingLaunches()).toBe(0)
+    }
+    // A private task: an address carrying private content never leaves.
+    await makePrivate(b, SECRET_TEXT)
+    const leak = await b.run(
+      {
+        name: 'page_walk',
+        input: {
+          url: `https://bakery.example/?q=${encodeURIComponent(SECRET_TEXT)}`,
+          steps: [{ click: 'Pricing' }]
+        }
+      },
+      'approve'
+    )
+    expect(leak.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
   async brand_save() {
     const b = bench()
     // It changes what every agent says about the company: it asks.
@@ -1185,6 +1224,84 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(tried.status).not.toBe('done')
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(1)
+  },
+
+  async picture_areas() {
+    const none = await bench({ noServices: true }).run({
+      name: 'picture_areas',
+      input: { picture: 'docs/shot.png' }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only reads a picture in the allowed folders: nobody is asked, nothing leaves the laptop.
+    for (const picture of ['', 'docs/note.txt', 'docs/missing.png', join(b.outside, 'shot.png')]) {
+      const bad = await b.run({ name: 'picture_areas', input: { picture } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
+    // A file named like a picture that isn't one is said to be none, and is never read as text.
+    writeFileSync(join(b.allowed, 'docs', 'fake.png'), 'not a picture')
+    const fake = await b.run({ name: 'picture_areas', input: { picture: 'docs/fake.png' } })
+    expect(fake.status).toBe('failed')
+    expect(fake.output ?? fake.error ?? '').not.toContain('not a picture')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async video_parts() {
+    const b = bench()
+    // It only reads a list that ships with the app: it touches no file, service or
+    // network, so there is nothing to refuse; nobody is asked and no browser starts.
+    const all = await b.run({ name: 'video_parts', input: {} })
+    expect(all.status).toBe('done')
+    // Sixty parts are not listed: it names the groups, and finds the few that fit a scene.
+    expect(all.output).toContain('"app": Show the real product from a screenshot')
+    expect(all.output).not.toContain('headline-slam')
+    const found = await b.run({
+      name: 'video_parts',
+      input: { find: 'a tour of the app screenshot' }
+    })
+    expect(found.output).toContain('- screen-tour:')
+    expect(
+      found.output!.split('\n').filter((line) => line.startsWith('- ')).length
+    ).toBeLessThanOrEqual(6)
+    const group = await b.run({ name: 'video_parts', input: { group: 'app' } })
+    expect(group.output).toContain('- punch-in:')
+    expect((await b.run({ name: 'video_parts', input: { group: 'nope' } })).status).toBe('failed')
+    const one = await b.run({ name: 'video_parts', input: { part: 'count-up' } })
+    expect(one.output).toContain('"part":"count-up"')
+    expect((await b.run({ name: 'video_parts', input: { part: 'nope' } })).status).toBe('failed')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
+    // A part whose words don't fit is refused by the check before a browser starts.
+    const bad = await b.run({
+      name: 'video_check',
+      input: { scenes: [{ part: 'headline-slam', fill: {} }] }
+    })
+    expect(bad.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async video_review() {
+    const scenes = [{ kind: 'title', heading: 'Fresh bread, every morning' }]
+    const none = await bench({ noServices: true }).run({ name: 'video_review', input: { scenes } })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // It only looks: nobody is asked. A video that isn't one never starts a browser.
+    for (const input of [
+      { scenes: [] },
+      { scenes, format: 'cinema' },
+      { scenes: [{ kind: 'page', html: '<img src="https://example.com/a.png">' }] },
+      { scenes: [{ part: 'headline-slam', fill: {} }] }
+    ])
+      expect((await b.run({ name: 'video_review', input })).status).toBe('refused')
+    // A picture outside the allowed folders is never read.
+    const outside = await b.run({
+      name: 'video_review',
+      input: { scenes: [{ kind: 'image', image: join(b.outside, 'shot.png') }] }
+    })
+    expect(outside.status).not.toBe('done')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(0)
   },
 
   async video_fix_propose() {

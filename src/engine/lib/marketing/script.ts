@@ -13,6 +13,13 @@ import {
   MAX_SECONDS,
   VIDEO_FORMATS,
   VIDEO_STYLES,
+  VOICE_IDS,
+  LAPTOP_VOICE,
+  voiceCost,
+  voiceFor,
+  voiceLabel,
+  VOICE_LEAD,
+  VOICE_TAIL,
   styleOf,
   type LookStyle,
   type VideoFormat
@@ -36,12 +43,16 @@ export interface VideoScript {
   style: LookStyle
   formats: VideoFormat[]
   voiceover: boolean
+  /** Who reads it: a natural voice, or the laptop's (decisions §112.3). */
+  voice?: string
   folder: string
   lines: ScriptLine[]
   /** How long each line takes to say: by this laptop's voice, or by counting words. */
   seconds: number[]
   /** Whether the lengths were measured with the voice. */
   measured: boolean
+  /** The longest the whole video may be, when the user gave a length (decisions §112.2). */
+  limit?: number
   approvedAt: number
   /** How many times a video was built from it. */
   builds: number
@@ -52,6 +63,26 @@ export const MAX_SCRIPTS = 20
 export const SCRIPT_HOURS = 24
 export const MAX_BUILDS = 6
 export const MIN_LINES = 2
+/** The shortest length a user can hold a video to. */
+export const MIN_LIMIT = 5
+
+/** How long a scene lasts for a line said in `spoken` seconds: the voice with its lead and tail. */
+export function sceneSeconds(spoken: number): number {
+  return Math.max(2, Math.round((VOICE_LEAD + spoken + VOICE_TAIL) * 10) / 10)
+}
+
+/**
+ * Why a script is longer than the user asked for, or null when it fits
+ * (decisions §112.2). `spoken` is how long each line takes to say.
+ */
+export function overLimit(limit: number | undefined, spoken: number[]): string | null {
+  if (limit === undefined) return null
+  const each = spoken.map(sceneSeconds)
+  const total = each.reduce((sum, s) => sum + s, 0)
+  if (total <= limit + 0.05) return null
+  const words = Math.max(4, Math.floor((limit / each.length - VOICE_LEAD - VOICE_TAIL) * 2.4))
+  return `The video would be ${total.toFixed(1)} seconds (${each.map((s) => s.toFixed(1)).join(' + ')}), and the user asked for at most ${limit}. Each scene is its line plus ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s. Say less: fewer lines, or about ${words} words a line for ${each.length} lines. Then show the script again.`
+}
 
 const one = (value: unknown, max: number): string =>
   typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
@@ -68,7 +99,7 @@ export function sayingSeconds(say: string): number {
 
 export type ScriptDraft = Pick<
   VideoScript,
-  'title' | 'idea' | 'style' | 'formats' | 'voiceover' | 'folder' | 'lines'
+  'title' | 'idea' | 'style' | 'formats' | 'voiceover' | 'voice' | 'folder' | 'lines' | 'limit'
 >
 
 /** A script with every field checked; what isn't one throws with what to change. */
@@ -118,9 +149,28 @@ export function cleanScript(input: unknown, brandStyle?: LookStyle): ScriptDraft
     throw new MarketingError(
       `The script takes about ${Math.round(total)} seconds to say; a video is at most ${MAX_SECONDS}. Cut lines or words.`
     )
+  if (value.voice !== undefined && !VOICE_IDS.includes(String(value.voice)))
+    throw new MarketingError(
+      `"${String(value.voice).slice(0, 30)}" isn’t a voice. Use ${VOICE_IDS.join(', ')}.`
+    )
+  let limit: number | undefined
+  if (value.seconds !== undefined) {
+    limit = Number(value.seconds)
+    if (!Number.isFinite(limit) || limit < MIN_LIMIT || limit > MAX_SECONDS)
+      throw new MarketingError(
+        `"seconds" is the longest the video may be, ${MIN_LIMIT} to ${MAX_SECONDS}.`
+      )
+    const over = overLimit(
+      limit,
+      lines.map((l) => sayingSeconds(l.say))
+    )
+    if (over) throw new MarketingError(over)
+  }
   return {
     title,
     idea,
+    ...(limit === undefined ? {} : { limit }),
+    ...(value.voice === undefined ? {} : { voice: String(value.voice) }),
     style: styleOf(value.look ?? brandStyle),
     formats: formats as VideoFormat[],
     voiceover: value.voiceover !== false,
@@ -129,13 +179,22 @@ export function cleanScript(input: unknown, brandStyle?: LookStyle): ScriptDraft
   }
 }
 
+/** Who reads a script and what that costs, as the user reads it before approving. */
+function readBy(script: ScriptDraft): string {
+  const voice = script.voice ?? voiceFor(script.style)
+  if (voice === LAPTOP_VOICE) return 'read aloud by this laptop’s voice (free)'
+  const characters = script.lines.reduce((sum, l) => sum + l.say.length, 0)
+  const cost = Math.max(0.01, voiceCost(characters))
+  return `read aloud by ${voiceLabel(voice)}, a natural voice (about $${cost.toFixed(2)} from your credits or your own key; this laptop’s voice if it can’t be reached)`
+}
+
 /** The script as the user reads it before approving. */
 export function describeScript(script: ScriptDraft, folder: string): string {
-  const seconds = script.lines.reduce((sum, l) => sum + Math.max(2, sayingSeconds(l.say)), 0)
+  const seconds = script.lines.reduce((sum, l) => sum + sceneSeconds(sayingSeconds(l.say)), 0)
   return [
     `The script for the video “${script.title}”: ${script.idea}`,
     ...script.lines.map((l, i) => `${i + 1}. “${l.say}” · shows: ${l.shows}`),
-    `About ${Math.round(seconds)} seconds, ${script.formats.join(', ')}, the ${VIDEO_STYLES[script.style].label} look, ${script.voiceover ? 'read aloud by this laptop’s voice with captions' : 'no voiceover'}.`,
+    `About ${Math.round(seconds)} seconds${script.limit === undefined ? '' : ` (at most ${script.limit})`}, ${script.formats.join(', ')}, the ${VIDEO_STYLES[script.style].label} look, ${script.voiceover ? `${readBy(script)} with captions` : 'no voiceover'}.`,
     `Approving this lets the Video maker build the video from these lines and save it in ${folder} without asking again. A different script asks again.`
   ].join('\n')
 }
@@ -198,11 +257,13 @@ export function scriptBrief(script: VideoScript): string {
   const look = VIDEO_STYLES[script.style]
   return [
     `The user approved the script (${script.id}). Build it now; don’t ask again.`,
-    `Each line is one scene with that exact "say". ${script.measured ? 'Lengths are measured with this laptop’s voice' : 'Lengths are counted from the words'}; a scene lasts at least as long as its line:`,
+    `Each line is one scene with that exact "say". ${script.measured ? `Lengths are measured with ${voiceLabel(script.voice)}` : 'Lengths are counted from the words'}; a scene lasts its line and ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s around it, and may be given more:`,
     ...script.lines.map(
-      (l, i) => `${i + 1}. ${script.seconds[i].toFixed(1)} s · “${l.say}” · shows: ${l.shows}`
+      (l, i) =>
+        `${i + 1}. ${sceneSeconds(script.seconds[i]).toFixed(1)} s · “${l.say}” · shows: ${l.shows}`
     ),
+    `That is ${script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give video_review and promo_video "seconds": ${script.limit}, and every scene is cut close enough to its last word to fit. Keep all ${script.lines.length} scenes; never drop one to save time`}. With music each cut moves to the nearest beat. A ready part plays at whatever length its scene has.`,
     `The look is ${look.rules} In a designed scene use var(--move) (${look.move}s) and var(--ease) for what arrives, var(--out) (${look.out}s) for what leaves, var(--stagger) (${look.stagger}s) between things arriving one after another, var(--radius) for corners and var(--heading-weight) for headings.`,
-    `Then: write the scenes (a layout where one fits, a designed scene where none does), check the designed ones together with video_check ("scenes" and "formats": ${script.formats.join(', ')}), fix what is marked "fix", and call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}" and "voiceover": ${script.voiceover}. It builds without asking while every scene says its line. If the user wants different words, show the changed script with video_script again.`
+    `Then: write the scenes (a layout where one fits, a designed scene where none does), check the designed ones together with video_check ("scenes" and "formats": ${script.formats.join(', ')}), fix what is marked "fix", and call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''} and "voiceover": ${script.voiceover}. It builds without asking while every scene says its line. If the user wants different words, show the changed script with video_script again.`
   ].join('\n')
 }

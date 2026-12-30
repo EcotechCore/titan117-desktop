@@ -1227,6 +1227,11 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool did not declare access to the network.')
             return market().capturePart(url, options, { net, signal: ctx.signal })
           },
+          walkPage(url, steps) {
+            if (!p.network)
+              throw new PermissionError('This tool did not declare access to the network.')
+            return market().walkPage(url, steps, { net, signal: ctx.signal })
+          },
           posts: (filter) => market().posts.list(filter),
           savePosts(inputs) {
             marketWrite()
@@ -1295,6 +1300,9 @@ export function createPermissionLayer(deps: {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
           },
+          reviewVideo(spec, load) {
+            return market().review(spec, load, { signal: ctx.signal })
+          },
           checkScene(input, load) {
             return market().checkScene(input, load, { signal: ctx.signal })
           },
@@ -1307,6 +1315,12 @@ export function createPermissionLayer(deps: {
           },
           scriptBuilt(id) {
             market().scripts.built(id)
+          },
+          scriptVoice(id) {
+            return market().scripts.get(id, ctx.taskId)?.voice
+          },
+          scriptLimit(id) {
+            return id ? market().scripts.get(id, ctx.taskId)?.limit : undefined
           },
           saveVideo(input) {
             marketWrite()

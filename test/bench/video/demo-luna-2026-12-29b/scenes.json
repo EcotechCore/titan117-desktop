@@ -1,0 +1,69 @@
+{
+ "title": "Titan117 app presentation",
+ "scenes": [
+  {
+   "part": "through-title",
+   "fill": {
+    "picture": "app/new-chat.png",
+    "word": "TEAM",
+    "label": "Your AI team"
+   },
+   "seconds": 3.3,
+   "say": "AI team. Your laptop."
+  },
+  {
+   "part": "cursor-clicks",
+   "fill": {
+    "picture": "app/chat-agent-working.png",
+    "areas": [
+     "38.2 8.5 28.8 5",
+     "71.7 11.2 6.1 5"
+    ],
+    "labels": [
+     "Ask Titan",
+     "Agent running"
+    ]
+   },
+   "seconds": 2.9,
+   "say": "Ask Titan. Get to work."
+  },
+  {
+   "part": "screens-wall",
+   "fill": {
+    "pictures": [
+     "app/new-chat.png",
+     "app/chat-agent-working.png",
+     "app/marketing-screen.png",
+     "app/video-editor.png"
+    ],
+    "title": "One team. Every job."
+   },
+   "seconds": 4.3,
+   "say": "Marketing. Video. Nine specialists."
+  },
+  {
+   "part": "cta-close",
+   "fill": {
+    "title": "Meet Titan117",
+    "button": "See the team",
+    "where": "localhost:3100"
+   },
+   "seconds": 4,
+   "say": "Meet Titan117. See the team."
+  }
+ ],
+ "formats": [
+  "landscape"
+ ],
+ "voiceover": true,
+ "captions": true,
+ "folder": "videos",
+ "script": "script_a3944f41e8",
+ "look": "bold",
+ "transition": "cut",
+ "music": "drive",
+ "type": "plain",
+ "text_colour": "white",
+ "voice": "liam",
+ "seconds": 15
+}

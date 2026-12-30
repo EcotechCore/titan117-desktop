@@ -33,6 +33,285 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 30 Dec 2026 · CI on the desktop pull request (#157): the audit fixed, the docs check waits on web
+
+- **Licences, vulnerable dependencies, pinned actions** failed on `pnpm audit`: two new high advisories in `tar` (GHSA-q6pp-gp3x-fc7h, GHSA-qxp6-2fh7-hvwj), a package inside electron-builder, node-gyp and cmake-js that this branch did not touch. The override in `pnpm-workspace.yaml` moves from 8.0.5 to 8.1.12 (same licence, BlueOak 1.0.0), and the exception to the release-age rule for 8.0.5 is gone, since 8.1.12 is nine days old. Locally: the audit has no high finding, the licence check and the pinned-actions check pass, `pnpm test` 2,307 pass.
+- **Docs copy is current** fails by design until the web pull request (#134) is merged: it compares this repo's `docs/` with `titan117-web`'s main branch, and the shared docs of this branch are only on web's branch so far. Nothing to change here; merge web first, then run this check again.
+- **Not checked:** the packaged build with the newer `tar` (it is used when the installer is built, not in the app); CI's build job will show it.
+
+### 30 Dec 2026 · Phase 14: the whole real-browser check after all of this batch: 98 of 98
+
+`pnpm eval:video-scenes`, run whole after the last change (commit `fbe0a03`): all 98 tests pass, every one of the 67 parts in its three shapes among them. It is the first whole run since 29 Dec (96 of 98 then); every change since had been checked only part by part.
+
+### 30 Dec 2026 · Phase 14: the camera stays inside the picture in flight; a long opening word is larger (no cost)
+
+- **The camera fault of the fifth Luna video is fixed** (`scene-timeline.ts`): a camera told to stay inside its picture was held there at each stop but not between two stops, so flying back from a close area to the whole screen showed the ground beside the screenshot. It is now held inside at every moment. This is the camera of every app part.
+- **A long opening word** (`through-title`) is drawn larger (it now spans most of the frame at eight letters), and the part tells the agent that three to five letters show the product in them. **Not solved:** an eight-letter word over a white app still reads as a plain white title; only a short word shows the app.
+- **Seen:** the fifth Luna video's scenes made again without a voice (`demo-luna-2026-12-30b/titan117-luna-fixed-no-voice-landscape.mp4`, `frames-fixed.jpg`): at 6.6 to 7.2 s the screenshot fills the frame all the way back.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,307 pass, 7 skipped; eleven camera parts and the page walk pass in a real browser. No test of its own was written for the flight (it was looked at in the made video). The whole real-browser run was not repeated.
+
+### 30 Dec 2026 · Phase 14: a fifth Luna test, with all the fixes ($0.043)
+
+Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30b/`.
+
+- **3 min 26 s, 26 steps, $0.043** (the key's own count: $0.048). A 13.1 s video with Liam's voice, captions, music and sound effects; four ready parts: `through-title`, `screen-tour` (a cursor that clicks twice), `punch-in`, `cta-close`. It finished by itself, one step past the old limit of 25.
+- **The fixes, seen in its frames:** the captions sit on a dark plate and can be read over every screenshot; the opening word is on a dark ground.
+- **What is weak:**
+  - With an eight-letter word ("TITAN117") the letters are too thin for the app to be made out in them; the fix helps a short word, not a long one.
+  - Four scenes again (3.3 s a scene); the review's advice on pace was not followed this time.
+  - **A fault of ours:** as `screen-tour` flies back from its last area to the whole screen, the camera looks past the edge of the screenshot for a moment (dark empty ground on the right and under it, at about 6.9 s). The camera is kept inside the picture at each stop but not on the way between two stops. Fixed the same day (entry above).
+  - The address is the test's `localhost:3100`.
+- **Not done:** nobody has listened to it.
+
+### 30 Dec 2026 · Phase 14: three weak spots of the fourth Luna video fixed (no cost)
+
+- **The opening word shows the app:** `through-title` looks at its picture, and for a light one (a screenshot of a white app) the ground goes dark, so the app is seen clearly through the letters.
+- **Captions can be read over a screenshot:** the two caption styles with no box (`pop`, `follow`) get a soft dark plate over a picture, a clip or a designed scene. On our own plain scenes they stay as they were.
+- **A ring holds the whole heading:** `picture_areas` took words top to bottom, so a last word one pixel higher than the word before it ("do?" after "Titan") was handled too early and dropped. Words are now taken left to right. An unsurely read short word can also end a phrase, never start one.
+- **Seen:** Luna's scenes made again without a voice (`demo-luna-2026-12-30/titan117-luna-fixed-no-voice-landscape.mp4`, `frames-fixed.jpg`): "TEAM" on a dark ground with the app in its letters, the ring around all of "What should Titan do?". The caption plate is seen in `caption-on-picture.png` (drawn by the video's own painter with this laptop's voice), not in a made video, since a made video with captions needs the paid voice.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,307 pass, 7 skipped; in a real browser the captions test (with the new picture case), `through-title` and `punch-in` pass. The whole real-browser run was not repeated.
+
+### 30 Dec 2026 · Phase 14: a fourth Luna test, without the step limit ($0.055, finished by itself)
+
+Same free-hand request, new chat, GPT-6 Luna at High effort. Files in `test/bench/video/demo-luna-2026-12-30/`.
+
+- **6 min 14 s, 24 steps, $0.055** (the key's own count: $0.061). A 13.1 s video with Liam's voice, captions, music and sound effects. The agent wrote its closing message this time.
+- **It did what the review said:** the first review found four scenes too slow (3.4 s a scene) and named the scene to split; it rewrote the script, reviewed five scenes twice with nothing found, and made those same five: `through-title`, `punch-in`, `screens-wall`, `punch-in`, `cta-close`. 2.6 s a scene.
+- **What is still weak, seen in the frames:** the opening word still shows the app through its letters too faintly; the captions (white letters with an outline) are hard to read where they lie on a screenshot's own text; the ring cuts the "?" of "What should Titan do?"; the last app scene goes in on a small line of the activity list, not on something a viewer cares about; the address is the test's `localhost:3100`. No cursor scene this time.
+- **Not done:** nobody has listened to it. It took 6 minutes against 2 min 47 s the day before; why was not looked into.
+
+### 30 Dec 2026 · Engine: no limit on steps, money is the limit; a page walk may type (decisions §116)
+
+The owner: "let's do like Claude Code and remove that 25 steps limit ... we should limit by the user's money; it should be able to type of course."
+
+- **Step limits removed** from every task (`src/engine/budgets.ts`, `lib/code/service.ts`, `runtime.ts`): 25 ordinary, 60 research, 150 code and desktop. `Budget.maxSteps` is now optional and only a caller's (tests, the benchmark). The cost limit, the time limit and loop detection are unchanged.
+- **`page_walk` types** into ordinary fields: `{"type": the field, "text": what to type}`. Never a password, a card number, a one-time code, or any field of a form with a password in it. What is typed passes the task's network policy first.
+- **Checks:** type check clean; lint 0 errors; `pnpm test` 2,306 pass, 7 skipped (new: 500 steps on the default budget with the money still stopping it; a desktop task that runs 160 steps until its money limit); the page walk in a real browser types into a search box, the page answers, and a password field is refused.
+- **Open:** the time limits stay (our choice, in the owner checklist); typing was tried on a page of our own only; no agent run was made after this change, so a Video maker task past 25 steps has not been watched.
+
+### 29 Dec 2026 · Phase 14: a third Luna test on the improved version ($0.079, a finished video with voice)
+
+The owner gave a new OpenRouter key for general use (in the git-ignored `.env`; the one before is kept there as a comment) and asked for a Luna rerun. Same free-hand request, new chat, High effort. Files in `test/bench/video/demo-luna-2026-12-29b/`.
+
+- **2 min 47 s, 28 steps, $0.079** (the key's own count: $0.083). A 14.5 s video with Liam's voice, captions, the `drive` music and the sound effects; every scene a ready part: `through-title`, `cursor-clicks`, `screens-wall`, `cta-close`.
+- **What the new work did:** it called `picture_areas` on all four screenshots and used its tight areas for the cursor's two clicks; the script tool refused a 15.2 s script and it shortened it; the review's pace finding made it try five scenes.
+- **What is still weak:** it reviewed five scenes and then made four other ones (3.6 s a scene, slower than the review wants); the opening word shows the app through its letters too faintly to make out; the ending holds 4 s; the address shown is the test's `localhost:3100`.
+- **The run stopped at the 25-step limit of one task** right after the video was made, so the agent never wrote its closing message. A Video maker task that reads four screenshots, a site and several parts needs most of those steps before it builds anything.
+
+### 29 Dec 2026 · Phase 14: the three weak spots of the Astra video fixed (no cost)
+
+- **A label no longer sits on what is above its area:** in `punch-in` the label is a tab on the ring's own top-left corner (under it when there is no room over).
+- **A click lands on the thing itself:** `picture_areas` and `page_walk` now give tight areas (a little room around the words, at least 6% by 5% of the picture, where it was 16% by 12%).
+- **No scene opens too close:** the camera of every app part never goes closer than three times the whole picture filling the frame (`scene.camera`'s new `max`), and `pull-back` opens less tight.
+- **Seen:** the Astra scenes made again with the tight areas (`demo-astra-2026-12-29/titan117-astra-no-voice-fixed-landscape.mp4`, `frames-fixed.jpg`): the mascot is clear of the label, the cursor's first click is on the address field, the timeline can be read as the editor scene opens. Still no voice. One thing left: the ring cuts the "?" of "What should Titan do?", because the reading of the picture missed the last word.
+- **Checks:** type check clean; unit tests of the video and the areas pass (159); ten camera parts and the page walk pass in a real browser. The whole real-browser run was not repeated.
+
+### 29 Dec 2026 · Phase 14: the stronger-model test (GPT-6.3 Astra, High effort): $2.19, stopped by the key before the video was made
+
+The one Astra run the owner's list asked for, in a new chat, same free-hand request as the two Luna runs. Files in `test/bench/video/demo-astra-2026-12-29/`.
+
+- **What it did in 1 min 38 s and 25 steps:** read the brand, called `picture_areas` on all four screenshots, read the site and took six pictures of it, wrote a five-line script (approved), asked `video_parts` five times, and built five scenes all from ready parts: `punch-in`, `cursor-clicks`, `one-lit`, `pull-back`, `cta-close`. `video_check` passed; `video_review` said 5 scenes, 14.4 s, nothing found. It chose the music, the sound effects and the length limit by itself.
+- **Then it stopped:** the next model call was refused by OpenRouter (402, shown as "The OpenRouter account has no credit left"), with $7.60 still on the key. `promo_video` was never called, so the agent made no video. Why a key with $7.60 is refused is not known; one guess is that the service wants more in hand than a long Astra request could cost.
+- **The video in the folder was made afterwards by us, not by the agent:** its last reviewed scenes (`scenes.json`) put through the editor's own make, **without the voice** (no model and no voice service called, nothing spent). 14.4 s, music and sound effects. So it shows what Astra designed, not a finished agent run, and it has no voice or captions.
+- **Looking at its frames:** the real app in every scene but the last, a cursor that clicks twice with numbered steps, an ending part. Weak spots: the "Meet Titan117" label sits on the mascot; "Enter URL" is shown beside a row of tabs, not clearly on the address field; the `pull-back` scene opens so close on the timeline that nothing can be read for its first half.
+- **Cost against Luna:** $2.19 for this much, against $0.056 for a whole Luna run that finished. A full Astra run needs a higher limit on the key, or a way to keep its requests smaller.
+
+### 29 Dec 2026 · Phase 14: a video that fits its length, shows the app being used, and sounds finished (decisions §115)
+
+The owner, after the second Luna video: "let's do all these changes on the same branch splitted with commits", plus pairs of fonts and text colours, and a cursor that moves over the app and clicks. Ten commits on `claude/d111-video-bench`, nothing pushed.
+
+- **Fits a length** (`look.fit`, `seconds` on `promo_video` and `video_review`): spoken scenes are cut close when the video is over; never a dropped scene. Review finding `over_length`.
+- **The wall of screens** is seen bright and alone first, then its title.
+- **Review:** `own_ending` (a video that ends on a screenshot), `still_screenshot`, and `slow_pace` now from 3.2 s a scene, naming the scene to split. **Scene check:** a title half on a part of a picture of its own colour is found.
+- **`picture_areas`:** reads a screenshot on the laptop and hands each heading, label and button as an area. 1.2 to 4.3 s on three real screenshots.
+- **Cursor parts:** `cursor-clicks` (one screenshot, numbered steps) and `click-through` (a real walk: the screen changes on the click). 67 parts now.
+- **`page_walk`:** clicks through a real page in the laptop's browser, up to five clicks, a picture of each state. Never types, never sends a form, never clicks in a form with a password; asks first; through the network policy.
+- **Type and colour:** five pairs of fonts the laptop already has, four colours of words; in the tools, the editor and the Video maker's instructions.
+- **Sound:** a whoosh on a change of scene and a click on a cursor's click, made by our own code; the music dips under the voice and comes up between lines.
+
+**Checks:** type check clean; lint 0 errors; `pnpm test` 2,305 pass, 7 skipped; `pnpm eval:video-scenes` (every part in a real browser, three shapes): 96 of 98 on the full run; the two that failed (`lead-word`, `four-at-once`: the new busy-picture rule fired on a scene with no picture) were fixed and pass when run again alone. The full run was not repeated after that fix.
+
+**Open:** nobody has listened to the sounds or watched the new parts but the checks; the editor's new rows (type, text colour, sound effects) were not opened in the app; `page_walk` was tried on a small page of our own, not yet on a real site; the pairs of type were looked at on Windows only. Owner checklist has what to watch and decide.
+
+### 29 Dec 2026 · Phase 14: parts made easy to use, a false finding fixed, and a second paid test (GPT-6 Luna, $0.056)
+
+After the 27 Dec run, where the model found parts and used none. The owner chose "fix, then rerun Luna".
+
+- **The search answer gives the best part ready to use** (`video_parts` with `find`): after the six that fit, everything the first one takes and a scene to copy, so no second question is needed.
+- **The review names a part for a screenshot that stands still** (`still_screenshot`, a "should"): a picture scene with no camera stops, or a designed scene with pictures and no motion, gets the scene to put in its place (`punch-in` under 4.5 s, `screen-tour` above), with its own picture and line already filled in.
+- **The false "opens on an empty frame":** a built-in scene faded in from nothing, so a video that opened on a full-frame screenshot really had an empty first frame, and the model had no way to change it. The first scene of a video now starts part of the way into its arrival (`drawScene` in `src/shared/video.ts`).
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,288 pass, 7 skipped; `pnpm eval:video-scenes` in a real browser, with the review test now also checking a video that opens on a screenshot.
+- **The second run** (same request, new chat, GPT-6 Luna at High): 4 min 1 s, 31 steps, $0.056. Kept in `test/bench/video/demo-parts-2026-12-29/`. **It used parts this time:** it read six parts in full, built four scenes from four parts (`through-title`, `screens-wall`, `tilt-glide`, `cta-close`), found that came to 15.5 s, and cut to three scenes: `through-title`, `screens-wall` and an ending of its own. 11.1 s, with the `drive` bed. The opening now moves: the app is seen through the word TEAM, then the camera goes through it into the real screen.
+- **What is still weak:** the wall of screens is dimmed so far behind its title that the app can hardly be seen for four seconds; the ending is the model's own page, a heading over a pale screenshot that is hard to read, where the `cta-close` part it had dropped would have been clean; the address shown is the test's `localhost:3100`. Three scenes in 11 s is slow for a promo.
+- **Not known:** how it sounds; what a dearer model would do with the same tools.
+- **Next step:** the owner watches the 29 Dec video. Then, with no model cost: let a part be made shorter than it was written for, so a model need not drop one to fit 15 s, and brighten `screens-wall`.
+
+### 27 Dec 2026 · Phase 14: one paid test of the Video maker with the 65 parts and music (GPT-6 Luna, $0.042)
+
+The owner said the music stays on by default and asked for a paid test. One run in the app from source: a new chat, Video maker, GPT-6 Luna at High effort, the same free-hand request as on 26 Dec (15 seconds at most, the local website, four real screenshots of the app). 3 min 29 s, 21 steps, $0.042 on the development key. Kept in `test/bench/video/demo-parts-2026-12-27/` (the video, a sheet of 17 frames, two screenshots of the chat).
+
+- **What worked:** it asked `video_parts` four times by purpose and got good answers (`screen-tour` first for an app tour, `fast-three` for a hook, `beat-words` for punchy words); it set the music itself (`drive`, the Bold look's bed); the video shows three real screens of the app; 13.1 s; the review and the check ran and it acted on them.
+- **What did not:** **it used none of the parts.** It never asked for one part's details, and built two plain image scenes, two pages of its own that only hold a screenshot still, and the built-in ending. Nothing moves: no camera, no cursor, no words on the beat. The result is no better than the 26 Dec run.
+- **A fault of ours it ran into:** `video_review` said "the video opens on an empty frame" for a first scene that is a full-frame screenshot (`kind: image`, `fill: true`), twice; the model could not fix it and replaced the scene with its own page. Not looked into yet.
+- **Not known:** how it sounds (nobody has listened); what Astra or Fable would do with the same parts (not run: about $2.50 to $3.50 each).
+- **Next step:** make the parts the path of least effort for a cheap model, with no model cost: the `find` answer should give what is needed to use the best part at once (its fill, ready to copy), a screenshot scene should be offered `screen-tour` by the review, and the empty-first-frame finding on an image scene needs fixing. Then one more Luna run.
+
+### 27 Dec 2026 · Phase 14: music under a video, cuts on its beat, two parts that move on the beat (decisions §114)
+
+On the owner's word ("proceed with the music and the beat"). No model call was made, nothing was paid and nothing was fetched.
+
+- **Music** (`src/shared/music.ts`, `src/engine/lib/marketing/music.ts`): four beds made by our own code (steady, drive, soft, bright; one for each look), or the user's own sound file from the allowed folders (WAV read as it is; MP3, M4A and Ogg opened by the laptop's browser). Mixed quietly under the voice (0.14 of full; 0.42 with no voice), faded in and out.
+- **The beat:** a bed's is known; a file's is found by our own `findBeat`. Every cut is moved to the nearest beat (`timeScenes`), in the engine and in the editor alike. A designed scene is told its beats (`scene.beats`).
+- **Two beat parts** (`video-parts-beat.ts`, 65 parts in all): `beat-words` and `beat-list`.
+- **Tools and editor:** `music` on `promo_video` and `video_review` (on by default with the look's bed; "none" turns it off); the editor has a Music row (None and the four beds), times scenes on the beat and plays the music in its preview (`POST /v1/marketing/video-music`). The Video maker's instructions say how to use it and never to fetch music.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,286 pass, 7 skipped; `pnpm eval:video-scenes` in a real browser, with a new test that makes a video with music, checks its cuts fall on the beat, and reads a sound file back with its tempo and first beat found.
+- **Not done or not known:** nobody has listened to the beds or to a video with them; the beat finder was tried only on our own beds, not on a real song; no sound effects; the editor has no file picker for the user's own music (the Video maker sets it); MP3 reading in the browser was not tried with a real MP3.
+- **Next step:** the owner listens to the four beds and the sample video (checklist).
+
+### 27 Dec 2026 · Phase 14: decision 113 built: the engine, fifty more parts (63 in all), parts found by purpose
+
+On the owner's word ("proceed with everything: engine, cursor, everything"). Six commits on `claude/d111-video-bench`, nothing pushed. No model call was made and nothing was paid.
+
+- **Engine** (`scene-timeline.ts`, `src/shared/video.ts`, `video-part-kit.ts`): depth (`rotationX`, `rotationY`, `z`, `perspective`), `blur`, `draw` for SVG lines, a `spring` ease; `scene.camera` over a picture laid out at its own size (areas in percent, "cover", `inside` to stay within the picture); picture and area slots in parts (`fillPartScene`); four more cuts between scenes (doors, iris, whip, flash; ten in all, shown in the editor).
+- **Thirteen parts that show the real app** (`video-parts-app.ts`): `screen-tour` (a cursor flies to up to four areas), `punch-in`, `pull-back`, `one-lit`, `areas-marked`, `freeze-mark`, `before-after-wipe`, `screens-wall`, `tilt-glide`, `through-title`, `scroll-stop`, `three-crops`, `step-closer`.
+- **Twelve for words** (`video-parts-words.ts`), **fifteen for product pieces and numbers** (`video-parts-product.ts`), **ten openings and endings** (`video-parts-brand.ts`). Each names its ShotCraft card in `from`; ShotCraft is in `SOURCES.md` (Apache 2.0, recipes read, no code copied).
+- **Finding by purpose:** `video_parts` names the six groups, lists one group, or hands back the six parts that fit what a scene should show; no tool lists all the ids any more. The Video maker's instructions have the shape of a whole video, "one strong move once", "a name holds a second", and how to give a screenshot part its picture and areas.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,280 pass, 7 skipped; `pnpm eval:video-scenes` 91 of 91 in a real browser (every part in landscape, portrait and square; picture parts with real screenshots of our app).
+- **Not done or not known:** no model has used any of it (a paid run waits for the owner's yes, checklist). Some fast moves were seen only before and after, since the check draws five moments; none was watched as a played video. `name-pressed` and `letters-drawn` open on a nearly empty frame. Parts are tested with their example words only. The two beat parts wait for music.
+- **Next step:** the owner looks at the frame sheets and says yes or no to one paid test video.
+
+### 27 Dec 2026 · Phase 14: a plan for fifty more parts, from ShotCraft's 124 shot cards (decisions §113; nothing built)
+
+On the owner's ask. video-shotcraft's text folders are in the references folder (`video/video-shotcraft`, commit `ab34074`, Apache 2.0). Read: every card's name, one-line description and length, one card in full, its design rules, pipeline, energy arc and attribution note. Its gallery was not watched and nothing was run.
+
+- **The plan:** moves rebuilt by us on our timeline, no code ported (its code is for Remotion); the engine first (depth in the timeline, a camera over a picture, pictures in parts, four more cuts); then thirteen parts that show the real app, twelve for words, fifteen for product pieces and numbers, ten openings and endings; two beat parts wait for music. About sixty cards are left out, with the reason.
+- **To be confirmed** by the owner (checklist). Next step: the owner's yes, then batch 1.
+
+### 27 Dec 2026 · Phase 14: the licences of eight video repos read on GitHub (research only, nothing built)
+
+From a video the owner sent ("I Gave Claude 7 GitHub Repos", Cash Kali). Read on GitHub on 27 Dec 2026: each repo's licence field, licence files and README. Not yet in `docs/notes/open-source-references.md`.
+
+- **Code we may copy (with a row in `SOURCES.md`):** video-shotcraft (Apache 2.0; 124 shot recipe cards, but its demos are written for Remotion), pixelfx (MIT), react-three-rapier (MIT), Manim Community (MIT, Python), librosa (ISC, Python), Lemo-Opuscar's code (MIT).
+- **Ideas only:** Lemo-Opuscar's style prompts and every Markdown file (CC BY-NC 4.0, non-commercial); MCP for Blender (GPL 3 from version 2.4.0; MIT up to 2.3.4); Remotion (its own licence: free for people and companies of up to three, a paid company licence above that, and no selling of a derivative).
+- **Seen in passing:** pixelfx is not archived on GitHub, though the video says it was shut down.
+
+### 26 Dec 2026 · Phase 14: the scene check finds text under a picture and screen captures too small to read
+
+The two gaps the Luna video showed, closed in the check every designed scene must pass (decisions §112.6). No model was called.
+
+- **`text_covered` (must fix):** text that a picture or a filled box is drawn on top of, a quarter of it or more, with the name of what hides it. The scene's page says what is topmost at three points along each line of text (`collectText` in `scene-host.ts`); see-through layers, gradients and anything marked `data-decor` do not count.
+- **`picture_too_small` (must fix):** a screen capture drawn under 70% of its own size, with the height its letters come to. A capture is told from a photo by being mostly flat colour; it is judged at its biggest once things have arrived, so one that zooms in passes. New `pictures()` on the stage and `pictureFindings` in `scene-check.ts`.
+- **Said up front:** the rules for a designed scene (in `promo_video` and `video_check`) now tell agents to crop a capture to the part that matters or zoom in to it, and never to put text under a picture.
+- **Checks:** typecheck clean; lint 0 errors; `pnpm test` 2,278 pass (3 new); `pnpm eval:video-scenes` 41 of 41 in the real browser (6 new, on a real screenshot of the app: the scene Luna made is refused for both reasons; a cropped capture passes in all three shapes; a zoom passes; a faint backdrop under a gradient passes).
+- **Not covered:** a picture set as a CSS background; the fixed layouts drawn on the canvas. No model has met the new findings yet, so whether one fixes its scene well when told is not known.
+
+### 26 Dec 2026 · Phase 14: a 13-second video with the real app in it, made in the app with GPT-6 Luna at High effort, $0.039
+
+On the owner's ask ("stop here and switch to Luna"): a new chat, a free hand, four real screenshots of the desktop app in the work folder. Files in `test/bench/video/demo-luna-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it). No Astra run was made: the key's limit still read $40.
+
+- **What it made:** 12.8 s, four scenes: the headline, the chat with an agent working (full frame), the Marketing screen and the video editor in a window, a closing call beside the editor. Natural voice (Liam), captions. 17 steps, 3 min 20 s.
+- **It used what was built:** `video_script` twice, `video_parts`, `video_check` three times, `video_review` twice.
+- **Faults I see in the frames:** the app pictures in scenes 3 and 4 are too small to read; the labels beside them ("Marketing", "Video editor") are cut off behind the picture, which neither the check nor the review caught; the captions change style in scene 2; the ending shows `localhost:3100`; the pictures do not move in or zoom to the part that matters; the first scene is almost the Fable video's first scene, and the chat shows it searched past tasks first, so it is not an independent start.
+- **For the engine:** two faults to fix in ours, not the model's: text hidden behind a picture is not reported, and a screenshot placed small is not reported as unreadable.
+- **Not verified:** I did not hear the sound.
+
+### 26 Dec 2026 · Phase 14: the same job on GPT-6.3 Astra in a new chat stopped unfinished at $2.29; no video
+
+On the owner's ask: a new chat, GPT-6.3 Astra at High effort, a free hand, and four real screenshots of the desktop app in the work folder (`app/`) so the video can show the app.
+
+- **What happened:** the app closed after 15 steps and $2.29, before any scene was made. The fault was in my driving script, not the app or the model: it looked for an approval button by a name that also matched the folder list's "Allow a folder" button, and pressed it 106 times.
+- **What Astra had done by then:** found the four screenshots, read the brand, captured five parts of the site, ran `video_check` four times, and said its plan: one job followed through the four app screens, read by Liam. It did not call `video_parts` or `video_review` in those steps.
+- **Money:** the development key has $2.95 left of its $40 limit, less than one more run on Astra or Fable costs. The script is corrected; nothing was rerun.
+
+### 26 Dec 2026 · Phase 14: a 13-second presentation video made in the app with Claude Fable 5.2 at High effort, $2.48
+
+On the owner's ask: the same request as the 15-second one, with the best model and effort, to see how near HyperFrames it gets. Files in `test/bench/video/demo-fable-2026-12-26/` (the MP4 is on this laptop only; `video-frames.jpg` is 22 frames of it).
+
+- **What it made:** four designed scenes, 12.8 s, no screenshot scene: the headline lands word by word, "10 agents" with the ten real names snapping in as tiles, the Starter price counting up to €15, a closing call. Read by the natural voice (Liam), its first real call. 22 steps, 4 min 57 s.
+- **It used what was built today:** the parts, `video_check` (three rounds, fixing what it found) and `video_review` (one thing to fix, then nothing).
+- **Faults I see in the frames:** the ending shows `localhost:3100` (it said so itself); the captions repeat the words on screen in scenes 1 and 4; the first scene holds a still headline for about two seconds; the button says "Download" from a capture that was cut off.
+- **Not a clean test:** the message went into the earlier chat, not a new one, so the model had the first attempt and my follow-up in front of it. I did not hear the sound, so the voice's speed is still unverified by ear.
+- **Also seen:** one web read failed with "Too many redirects" and the app showed its error banner; the video was not affected. A task's limit had to be raised from 75 to 600 credits in Settings for this model.
+
+### 26 Dec 2026 · Phase 14: ready parts, a timeline of our own, a review and matched cuts (decisions §112, batches 4 to 7)
+
+On the owner's "do everything in one branch… create something better". All on `claude/d111-video-bench`, one commit a batch, nothing pushed.
+
+- **A timeline of our own (`marketing/scene-timeline.ts`, batch 5):** `scene.timeline()` with `to`, `from`, `fromTo`, `set`, labels, `"<"` and `"+="`, `stagger`, the eases by the names models already write and the look's own curve, colours and any CSS value. Worked out from the clock alone, so a moment always draws the same. The common calls answer as `gsap.…` too; nothing of GSAP is used or shipped. Also `scene.onFrame`, `scene.split`, `scene.motion()`.
+- **Thirteen ready parts (`marketing/video-parts.ts`, tool `video_parts`, batch 4):** headline, words that rise, a number that counts, three numbers, a checklist, a product window the camera pushes into, a cursor that clicks, ask and answer, before and after, bars, a quote, the logo, the closing call. A scene is `{"part","fill"}` and the engine writes the page; words that don't fit are sent back with the limit; typed-in words can't become markup or script. All our own code.
+- **The review (`marketing/video-review.ts`, tool `video_review`, batch 6):** the whole video before it is made, free: each scene's beats, four frames around each cut, the phone size, and nine things measured in three ranks. It found a fault in our own parts on its first run (the headline opened on an empty frame), which is fixed: every part now starts on a picture.
+- **Matched cuts (`shared/video.ts`, batch 7):** a sixth scene change, Push (same side, same speed, cut in mid-move; across a wide frame, up a tall one), now the Bold look's own; with Fade a designed scene dips to the ground where it used to jump.
+- **The Video maker's instructions:** parts first (`video_parts` once), its own page when no part fits, then `video_review` on the whole video before `promo_video`.
+- **The dry benchmark** no longer counts a speech call as one of the scripted model's steps (it had failed 0 of 3 since the voice batch, unnoticed until now; 4 of 4 again).
+- **Checked:** typecheck clean; lint 0 errors; `pnpm test` 2,275 pass (38 new: timeline 9, parts 6, review 7, tools 2, and the voice's 10 from batch 3); `pnpm eval:video-scenes` 35 of 35 in the real browser (each part in three shapes, the timeline, the review on a good and a faulty video, Push on a wide and a tall one); dry `pnpm bench:video` 4 of 4. I looked at the frames of the parts, the review's sheets and the cuts.
+- **Not checked:** no real model has used any of this. Whether the Video maker reaches for the parts, reads the review well and makes a better video is unknown until a paid run (owner checklist). The picker's "Hear it" and the natural voice have still not made a real call. The parts were looked at as stills, not watched moving. Push shows a plain strip of the ground at the frame's edge for a fifth of a second.
+- **Not built:** music and sound (batch 8, waits for a source), the zoom through the thing that was clicked (part of batch 7), the measured comparison (batch 9, paid).
+
+### 26 Dec 2026 · Phase 14: a natural voice reads the video (decisions §112.3, batch 3)
+
+On the owner's "I agree": the user can always choose, there is a default, and the agent picks when nothing is set.
+
+- **The list (`src/shared/video.ts`):** eight ElevenLabs v4 speakers with a few words each, and this laptop's own voice. Every look has a voice of its own (Clear: Brian, Bold: Liam, Lively: Jessica, Calm: Sarah).
+- **The call (`marketing/cloud-voice.ts`):** OpenRouter's speech endpoint through credits or the user's own key, asked for plain sound and the time of each word. The words become the same notes the laptop's voice gives, so captions and camera stops need no other change.
+- **Who reads (`service.ts`):** the video's own voice, else the brand kit's (`videoVoice`), else the look's when the cloud can be asked, else the laptop's. A natural voice that fails (no credits, no internet) falls back to the laptop's and the result says why. Each line is paid for once: the script step's reading is reused when the video is made.
+- **The agent:** `video_script` and `promo_video` take `"voice"`; the approval names the voice and its cost; `brand_save` takes `"video_voice"`.
+- **The editor:** "Read by" with the list and **Hear it** under the Voiceover switch, with who will read and what it costs. Its preview stays on the laptop's free voice, since it re-reads on every change. Seen in the running app with no key (the laptop's voice and the hint).
+- **Credits (web repo):** `POST /api/v1/audio/speech` on the proxy: priced before it runs from the four voices we tried, charged afterwards from OpenRouter's recorded cost, never stored.
+- **Checked:** typecheck and lint clean in both repos; desktop `pnpm test` 2,251 pass (10 new in `test/video-voice.test.ts`); web 34 pass (4 new).
+- **Not checked:** a real call from the engine. The sound is asked as plain PCM, whose sample rate OpenRouter's pages don't state; the code reads it from the answer when given and otherwise takes 24,000. The first real video will show whether that is right (a voice too fast or too slow means it isn't). The proxy route has not run against Convex and OpenRouter.
+
+### 26 Dec 2026 · Phase 14: four natural voices tried through OpenRouter (decisions §112.3), $0.025
+
+On the owner's yes ("under $1"). One call each, the same 106 characters, with word times.
+
+- **Result:** `test/bench/video/voices-2026-12-26/` (four MP3 files and `voices.json`). All four returned all 19 word times. Cost for 1,000 characters: Grok Voice $0.015, Eleven Flash v2.5 $0.04, Eleven v4 $0.08, MiniMax 2.8 HD $0.10.
+- **Learned for the proxy:** the answer has no cost in it; it comes from the generation lookup about 30 seconds later.
+- **Ten more, on the owner's ask ($0.063; $0.088 in all):** Eleven v4 with Sarah, George, Jessica and Charlie; MiniMax's magnetic man and upbeat woman; Grok's Eve and Leo; Inworld TTS-2 (Ashley) and MAI-Voice-2.1 (Ethan). The last two give no word times; their refused first requests were not billed. Results in `voices-2.json`.
+- **Not done:** I can't hear the files, so the choice of voice is the owner's. The voice is not wired into the engine yet.
+
+### 26 Dec 2026 · Phase 14: the Video maker works the way HyperFrames does (decisions §112, batches 1 and 2)
+
+On the owner's "copy their exact way of doing it and make it better". HyperFrames (Apache 2.0) was read in the references folder; OpenRouter's speech pages were read. No model was run.
+
+- **Batch 1, their method:** the Video maker's instructions (`agents.ts`) now make designed, moving scenes the default and screenshots the exception; "shows" names what happens; a piece of the product is rebuilt only from its capture; the motion numbers, the things to leave out, pace by the kind of video. The designed-scene guide (`tools/marketing.ts`) says the same. Listed in `SOURCES.md`.
+- **Batch 2, a length is kept:** `video_script` takes `"seconds"`; `overLimit` and `sceneSeconds` in `script.ts`; the service checks again with the real voice before the approval is kept.
+- **Found:** OpenRouter has natural voices with word times (`/audio/speech`); the external-services row is updated. GSAP's licence isn't open source, so the plan has a timeline of our own.
+- **Checked, all free:** typecheck and lint clean (a missing return type in this morning's new live case was fixed); `pnpm test` 2,241 pass (4 new, for the length); `pnpm eval:video-scenes` 20 of 20; the dry benchmark 4 of 4.
+- **Not checked:** whether a model makes a better video with the new instructions. That is a paid run and waits for the owner.
+- **Next:** batch 3 (the natural voice: needs the owner's yes for a paid test under $1), then the ready parts and our timeline.
+
+### 26 Dec 2026 · Phase 14: a 15-second presentation video made in the app, on the owner's ask
+
+The dev app on fresh test data, the Video maker with Claude Haiku 5.5, the website served on this laptop. Cost $0.013.
+
+- **Result:** `test/bench/video/demo-2026-12-26/` (the MP4 stays on this laptop; the app's screens and the video's frames are pictures there). 14 seconds, three scenes: the home page, the agents page, a designed closing scene.
+- **Seen:** the first video was 19 seconds, over the 15 asked for; the Video maker said so and a second message got 14. The closing scene shows "localhost:3100". Captions in the first scene sit on the page's own text. The closing caption repeats the headline above it. No camera stops were used. Nothing was asked, the script included, because the questions are off by default.
+- **Not checked:** the video with sound.
+
+### 26 Dec 2026 · Phase 14: fixes after the first paid run (decisions §111); no model run again
+
+On the owner's "fix and do not rerun".
+
+- **Full-frame pictures (`filled` in `src/shared/video.ts`):** a picture wider than the frame is shown whole as a card, never cut at its sides; the heading sits above the picture, not on it; a phone's screenshot in a wide frame is a column.
+- **The Video maker's instructions (`agents.ts`):** camera stops for a picture whose line names two or more things; at least one designed scene a video; captures before the script; no web address in what is said.
+- **Checked, all free:** typecheck and lint clean; `pnpm test` 2,237 pass; `pnpm eval:video-scenes` 20 of 20 (a new case draws a wide section, a long page and a phone's screen full frame); the dry benchmark 4 of 4.
+- **Not checked:** whether a real model now uses camera stops and designed scenes. That needs a paid run, which the owner has not asked for.
+- **Not changed:** the number of questions one video asks; it is the owner's decision (checklist).
+
+### 26 Dec 2026 · Phase 14: the video benchmark's first paid run (decisions §111, batch 6)
+
+On the owner's yes: Claude Haiku 5.5 and GPT-6 Luna, a stop at $2. **Spent $0.06 in all.**
+
+- **Both passed 3 of 4 jobs.** Haiku: $0.023, 3 minutes, 23 model steps. Luna: $0.035, 3 minutes, 34 steps. A video cost about $0.006 to $0.015.
+- **What worked with a real model:** the five steps in order, the video built from the approved script, fixing one scene as a proposal that leaves the saved video alone, capturing a named part of a page, word-timed captions.
+- **What failed for both:** the pricing job. Neither gave the picture camera stops, so it never moved from plan to plan.
+- **Neither model wrote a designed scene.** Every scene was a layout or a picture, so the designed scenes of batch 1 are still unmeasured with a real model.
+- **An engine fault it showed:** a full-frame picture that is wider than the frame is cut at the sides (plan names lose their first letters) and leaves the lower half empty.
+- **Also seen:** a full-frame scene's heading band sits on the page's own heading; the ending reads the site's address aloud; Luna asked the user up to eight times in one video (each `page_capture` asks), Haiku three.
+- **Scored by eye from still frames, against the baseline's 23 of 45:** Haiku about 26, Luna about 25. Captions and editing went up; layout, showing the product and motion did not, for the reasons above. The stand-in site is not the real one, so this is a rough comparison.
+- **Kept:** `test/live/results/video-bench-live-2026-12-26.md` and `.json`; frame sheets in `test/bench/video/batch-6-2026-12-26/`.
+- **Next:** the fixes are in the entry above; a second paid run waits for the owner.
+
 ### 26 Dec 2026 · Phase 14: the video benchmark's harness and its free dry run (decisions §111, batch 6)
 
 - **Four jobs** in `test/bench/video/runs.ts`: the baseline's presentation, fixing one scene of it, a pricing video that moves to each plan, a bakery's promo. Each has named checks on the files, the saved video, the tools called and what was asked.

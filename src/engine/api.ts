@@ -358,6 +358,9 @@ export function createApi(deps: {
       remove(id: string): void
       asset(path: string): Promise<unknown>
       voices(texts: string[]): Promise<unknown>
+      voiceSample(voice: string): Promise<unknown>
+      voiceNow(look: unknown): unknown
+      music(look: unknown, seconds: number): Promise<unknown>
       make(project: unknown, format: string): Promise<unknown>
       /** A designed scene's frame, and "fix this scene" (decisions §111.6). */
       frame(input: unknown): Promise<unknown>
@@ -687,6 +690,14 @@ export function createApi(deps: {
           throw new ApiError(400, 'BAD_REQUEST', '"texts" is a list of up to 24 lines.')
         return { voices: await m.videos.voices(texts.map(String)) }
       }
+      case 'video-voice-sample':
+        return m.videos.voiceSample(text('voice').slice(0, 40))
+      case 'video-voice-now':
+        return m.videos.voiceNow(field(body, 'look'))
+      case 'video-music':
+        return {
+          music: await m.videos.music(field(body, 'look'), Number(field(body, 'seconds')) || 0)
+        }
       case 'video-make':
         return m.videos.make(field(body, 'project'), text('format'))
       case 'video-scene-frame':

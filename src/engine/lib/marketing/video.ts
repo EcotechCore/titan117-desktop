@@ -11,10 +11,12 @@
  * FFmpeg build with GPL parts; decisions §62). The voiceover is the
  * operating system's own voice (decisions §43.10).
  */
-import type { Browser } from 'playwright-core'
+import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
 import { writeMp4, type Mp4Sample } from './mp4'
+import { fillPartScene, partClicks, partOf } from './video-parts'
+import { musicOf, type Beat, type SoundCue } from '../../../shared/music'
 import {
   OWN_ORIGIN,
   openStage,
@@ -38,9 +40,13 @@ import {
   cleanEdits,
   CAPTION_STYLE_LIST,
   TRANSITION_LIST,
+  VOICE_IDS,
   cleanFocus,
   lookColours,
   styleOf,
+  textColourOf,
+  transitionOf,
+  typePairOf,
   styleVars,
   timeScenes,
   videoPainter,
@@ -113,9 +119,21 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
   if (!raw.length || raw.length > MAX_SCENES)
     throw new MarketingError(`A video has 1 to ${MAX_SCENES} scenes.`)
   const scenes = raw.map((item, i): Scene => {
-    const s = (item ?? {}) as Record<string, unknown>
+    const s = { ...((item ?? {}) as Record<string, unknown>) }
     const fail = (why: string): never => {
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
+    }
+    // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
+    if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
+      const made = fillPartScene(s.part, s.fill)
+      s.html = made.html
+      // A part that shows pictures names them itself, from its fill.
+      if (made.images.length) s.images = made.images
+      s.kind = 'page'
+      if (!line(s.heading, 80)) s.heading = partOf(s.part)?.name ?? ''
+      if (!(typeof s.seconds === 'number' && s.seconds > 0)) s.seconds = partOf(s.part)?.seconds
+      const areas = (s.fill as Record<string, unknown> | null)?.areas
+      s.cue = { part: partOf(s.part)!.id, n: Array.isArray(areas) ? areas.length : 1 }
     }
     if (!SCENE_KINDS.includes(s.kind as Scene['kind']))
       fail(`its kind is one of ${SCENE_KINDS.join(', ')}.`)
@@ -181,6 +199,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         if (images.some((p) => !IMAGE_FILE.test(p)))
           fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
         const edits = cleanEdits(s.edits)
+        const cue = s.cue as { part?: unknown; n?: unknown } | undefined
         return {
           kind,
           html,
@@ -188,6 +207,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           heading: line(s.heading, 80),
           seconds,
           say,
+          ...(cue && partOf(cue.part) && Number(cue.n) >= 1 && Number(cue.n) <= 8
+            ? { cue: { part: partOf(cue.part)!.id, n: Math.round(Number(cue.n)) } }
+            : {}),
           ...(edits.length ? { edits } : {})
         }
       }
@@ -218,6 +240,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         ? fallback.toLowerCase()
         : last
   const logo = line(look.logo ?? brand.logo, 500)
+  const music = musicOf(look.music ?? value.music, styleOf(look.style ?? brand.style))
   const spec: VideoSpec = {
     title: line(value.title, 80) || 'Promo video',
     format,
@@ -237,7 +260,27 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       accent: colour(look.accent, brand.accent, '#1f2937'),
       font: line(look.font ?? brand.font, 60).replace(/[^A-Za-z0-9 _-]/g, ''),
       name: line(look.name ?? brand.name, 60),
-      logo: LOGO_FILE.test(logo) ? logo : ''
+      logo: LOGO_FILE.test(logo) ? logo : '',
+      // Only when chosen: otherwise the voice follows the look (decisions §112.3).
+      ...(VOICE_IDS.includes(String(look.voice ?? brand.voice))
+        ? { voice: String(look.voice ?? brand.voice) }
+        : {}),
+      ...((look.effects ?? value.effects) === true ? { effects: true } : {}),
+      ...(typePairOf(look.type ?? brand.type) !== 'plain'
+        ? { type: typePairOf(look.type ?? brand.type) }
+        : {}),
+      ...(textColourOf(look.ink ?? brand.ink) !== 'white'
+        ? { ink: textColourOf(look.ink ?? brand.ink) }
+        : {}),
+      ...(Number(look.fit ?? value.fit) >= 5 && Number(look.fit ?? value.fit) <= MAX_SECONDS
+        ? { fit: Number(look.fit ?? value.fit) }
+        : {}),
+      // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
+      ...(music.kind === 'bed'
+        ? { music: music.id }
+        : music.kind === 'file'
+          ? { music: music.path }
+          : {})
     }
   }
   const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
@@ -260,9 +303,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
 export function timeline(
   spec: VideoSpec,
   voiceSeconds: (number | null)[],
-  voiceWords: (WordTime[] | null)[] = []
+  voiceWords: (WordTime[] | null)[] = [],
+  /** The music's beat, when the video has music: cuts fall on it. */
+  beat: Beat | null = null
 ): TimedScene[] {
-  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords)
+  const timed = timeScenes(spec.scenes, voiceSeconds, voiceWords, beat, spec.look.fit)
   const last = timed[timed.length - 1]
   const at = last ? last.start + last.seconds : 0
   if (at > MAX_SECONDS + 60)
@@ -270,6 +315,24 @@ export function timeline(
       `With its voiceover the video would be ${Math.round(at)} seconds. Shorten what is said.`
     )
   return timed
+}
+
+/**
+ * The small sounds of a video (decisions §115): a whoosh where a scene changes
+ * with a move, and a click where a part's cursor clicks.
+ */
+export function soundCues(spec: VideoSpec, timed: TimedScene[]): SoundCue[] {
+  if (!spec.look.effects) return []
+  const cues: SoundCue[] = []
+  const soft = transitionOf(spec.look) === 'fade'
+  timed.forEach(({ scene, start, seconds }, i) => {
+    // A fade makes no sound of its own; every other change of scene is a move of air.
+    if (i > 0 && !soft) cues.push({ at: start, kind: 'whoosh' })
+    if (scene.kind === 'page' && scene.cue)
+      for (const at of partClicks(scene.cue.part, scene.cue.n, seconds))
+        cues.push({ at: start + at, kind: 'click' })
+  })
+  return cues
 }
 
 /** One sound track for the whole video: each scene's voice where its scene starts. */
@@ -505,7 +568,7 @@ export interface VideoAssets {
   clips?: Map<string, string>
   /** The logo as a data URL, or empty. */
   logo: string
-  /** The whole voice track at `AUDIO_RATE`, or null for a silent video. */
+  /** The whole sound track at `AUDIO_RATE` (the voice, with any music under it), or null for a silent video. */
   voice: Float32Array | null
   timed: TimedScene[]
 }
@@ -549,7 +612,7 @@ export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
 export function sceneLook(look: VideoLook, logo: string): SceneLook {
   return {
     ...lookColours(look),
-    vars: styleVars(look.style),
+    vars: styleVars(look.style, look),
     font: look.font,
     name: look.name,
     logo
@@ -562,19 +625,107 @@ export function stageScenes(
   images: Map<string, string>
 ): Map<number, StageScene> {
   const scenes = new Map<number, StageScene>()
-  timed.forEach(({ scene, seconds }, i) => {
+  timed.forEach(({ scene, seconds, beats }, i) => {
     if (scene.kind === 'page')
       scenes.set(i, {
         html: scene.html,
         seconds,
         images: scene.images.map((path) => images.get(path) ?? ''),
-        edits: scene.edits
+        edits: scene.edits,
+        ...(beats ? { beats } : {})
       })
   })
   return scenes
 }
 
 /** Draw and encode the video in the laptop's browser, and put the MP4 together. */
+/** A page that can draw any frame of a video: what a review looks at (decisions §112.6). */
+export interface PainterPage {
+  page: Page
+  job: PageJob
+  stage: SceneStage | null
+  /** What a designed scene's page failed on while it was being drawn, if anything. */
+  failure(): string | null
+  close(): Promise<void>
+}
+
+/**
+ * Open the drawing page with the painter ready as `window.__titanPaint(index, t)`,
+ * which draws that moment on `window.__titanCanvas`. Nothing is encoded.
+ */
+export async function openPainter(
+  spec: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<PainterPage> {
+  const job = pageJob(spec, assets)
+  // A review needs no sound: the samples would only be carried to the page and back.
+  job.audio = ''
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  const close = (): Promise<void> => browser.close().catch(() => undefined)
+  try {
+    const designed = stageScenes(assets.timed, assets.images)
+    const stage = designed.size
+      ? await openStage(browser, designed, {
+          width: job.width,
+          height: job.height,
+          fps: job.fps,
+          look: sceneLook(spec.look, assets.logo)
+        })
+      : null
+    const context = await browser.newContext({ viewport: { width: 800, height: 600 } })
+    await context.route('**/*', (route) =>
+      route.request().url() === PAGE_URL
+        ? route.fulfill({ contentType: 'text/html', body: PAGE_HTML })
+        : route.abort('blockedbyclient')
+    )
+    const page = await context.newPage()
+    let failure: string | null = null
+    await page.exposeFunction('__titanShot', async (index: number, t: number) => {
+      if (!stage) return ''
+      try {
+        return await stage.shot(index, t)
+      } catch (error) {
+        failure ??= (error as Error).message
+        throw error
+      }
+    })
+    await page.goto(PAGE_URL)
+    await page.evaluate(`window.__titanPainter = ${videoPainter.toString()}`)
+    await page.evaluate(async (pageJob) => {
+      const w = window as unknown as {
+        __titanShot(index: number, t: number): Promise<string>
+        __titanPainter(
+          job: PageJob,
+          canvas: HTMLCanvasElement,
+          shot: PageShot
+        ): Promise<VideoPainter>
+        __titanCanvas: HTMLCanvasElement
+        __titanPaint(index: number, t: number): Promise<void>
+      }
+      const canvas = document.createElement('canvas')
+      const shot: PageShot = async (index, t) => {
+        const data = await w.__titanShot(index, t)
+        if (!data) return null
+        const binary = atob(data)
+        const bytes = new Uint8Array(binary.length)
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
+        return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+      }
+      const painter = await w.__titanPainter(pageJob, canvas, shot)
+      w.__titanCanvas = canvas
+      w.__titanPaint = async (index, t) => {
+        await painter.seek(index, t)
+        painter.draw(index, t)
+      }
+    }, job)
+    return { page, job, stage, failure: () => failure, close }
+  } catch (error) {
+    await close()
+    throw error
+  }
+}
+
 export async function renderVideo(
   spec: VideoSpec,
   assets: VideoAssets,

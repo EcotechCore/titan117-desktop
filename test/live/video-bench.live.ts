@@ -412,7 +412,16 @@ describe.skipIf(!key || !channel)('the video benchmark', () => {
           allowedOrigins: ['titan117://app'],
           openRouterKey: key!,
           locked: false,
-          ...(LIVE ? {} : { fetch: fake.fetch }),
+          // The dry run has no natural voice: a speech call is refused, so the laptop's voice reads
+          // (the fallback every video has), and only the model's own calls count as its steps.
+          ...(LIVE
+            ? {}
+            : {
+                fetch: ((input: Parameters<typeof fetch>[0], init?: Parameters<typeof fetch>[1]) =>
+                  String(input instanceof Request ? input.url : input).includes('/audio/speech')
+                    ? Promise.resolve(new Response('{"error":{"message":"dry run"}}', { status: 503 }))
+                    : fake.fetch(input, init)) as typeof fetch
+              }),
           budget: { maxSteps: STEPS, maxSeconds: MINUTES * 60, maxCostUsd: RUN_USD, maxRepeats: 3 },
           loadLlama: async () => {
             throw new Error('No local model here.')

@@ -60,6 +60,39 @@ export async function recognize(image: Buffer): Promise<string> {
   }
 }
 
+/** A word found in a picture, with where it is in pixels. */
+export interface OcrWord {
+  text: string
+  /** left, top, right, bottom. */
+  box: [number, number, number, number]
+  /** 0 to 100: how sure the reading is. */
+  sure: number
+}
+
+/** The words in an image (PNG or JPEG bytes) and where each is. */
+export async function recognizeWords(image: Buffer): Promise<OcrWord[]> {
+  busy++
+  if (idleTimer) clearTimeout(idleTimer)
+  try {
+    const w = await start()
+    const { data } = await w.recognize(image, {}, { blocks: true, text: false })
+    const words: OcrWord[] = []
+    for (const block of data.blocks ?? [])
+      for (const paragraph of block.paragraphs ?? [])
+        for (const line of paragraph.lines ?? [])
+          for (const word of line.words ?? []) {
+            const text = (word.text ?? '').trim()
+            if (!text) continue
+            const { x0, y0, x1, y1 } = word.bbox
+            words.push({ text, box: [x0, y0, x1, y1], sure: word.confidence ?? 0 })
+          }
+    return words
+  } finally {
+    busy--
+    if (busy === 0) scheduleStop()
+  }
+}
+
 /** Stop the worker when idle; `force` stops it even mid-page (the engine is closing). */
 export async function stopOcr(force = false): Promise<void> {
   if (idleTimer) clearTimeout(idleTimer)

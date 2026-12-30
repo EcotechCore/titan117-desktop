@@ -1,0 +1,75 @@
+{
+ "title": "Titan117 app presentation",
+ "script": "script_0194537124",
+ "formats": [
+  "landscape"
+ ],
+ "look": "bold",
+ "voiceover": true,
+ "captions": true,
+ "transition": "cut",
+ "music": "drive",
+ "sound_effects": true,
+ "seconds": 15,
+ "type": "plain",
+ "text_colour": "white",
+ "voice": "liam",
+ "folder": "videos",
+ "scenes": [
+  {
+   "part": "through-title",
+   "fill": {
+    "picture": "app/new-chat.png",
+    "word": "TEAM",
+    "label": "Your AI team"
+   },
+   "say": "Your AI team, on your laptop.",
+   "seconds": 3.2
+  },
+  {
+   "part": "punch-in",
+   "fill": {
+    "picture": "app/new-chat.png",
+    "area": "53.3 26.8 17.1 5",
+    "label": "Titan, ready to help"
+   },
+   "say": "One assistant.",
+   "seconds": 2.9
+  },
+  {
+   "part": "screens-wall",
+   "fill": {
+    "pictures": [
+     "app/chat-agent-working.png",
+     "app/marketing-screen.png",
+     "app/video-editor.png",
+     "app/new-chat.png"
+    ],
+    "title": "Nine specialists",
+    "text": "One team on your laptop"
+   },
+   "say": "Nine specialists.",
+   "seconds": 2.9
+  },
+  {
+   "part": "punch-in",
+   "fill": {
+    "picture": "app/chat-agent-working.png",
+    "area": "71.2 70.5 17.8 5",
+    "label": "Task started"
+   },
+   "say": "Ask. Titan gets to work.",
+   "seconds": 3.2
+  },
+  {
+   "part": "cta-close",
+   "fill": {
+    "title": "Meet Titan117",
+    "button": "Explore Titan117",
+    "where": "http://localhost:3100"
+   },
+   "say": "Meet Titan117.",
+   "seconds": 2.8
+  }
+ ]
+}

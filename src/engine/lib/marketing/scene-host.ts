@@ -18,9 +18,11 @@
 import type { Browser, BrowserContext, CDPSession, Page } from 'playwright-core'
 
 import { MarketingError } from './brand'
-import type { SceneEdit, TextBox } from '../../../shared/video'
+import { SCENE_TIMELINE } from './scene-timeline'
+import { DEFAULT_BEAT, beatTimes } from '../../../shared/music'
+import type { PictureBox, SceneEdit, TextBox } from '../../../shared/video'
 
-export type { TextBox } from '../../../shared/video'
+export type { PictureBox, TextBox } from '../../../shared/video'
 
 /**
  * The fixed clock, put in a scene's page before any of its own script.
@@ -185,6 +187,11 @@ export interface SceneInfo {
   /** Its pictures as data URLs, in the order the scene names them. */
   images: string[]
   look: SceneLook
+  /**
+   * When the beats fall in it, in seconds from its start: the music's, or two
+   * a second when the video has none (decisions §114).
+   */
+  beats: number[]
 }
 
 /**
@@ -240,7 +247,9 @@ export function sceneDocument(html: string, info: SceneInfo): string {
       .map(([name, value]) => `;${name}:${cssText(value)}`)
       .join('')}}`,
     '*,*::before,*::after{box-sizing:border-box}',
-    'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:#fff;font-family:var(--font)}',
+    'html,body{margin:0;width:100vw;height:100vh;overflow:hidden;background:var(--dark);color:var(--text-colour,#fff);font-family:var(--font)}',
+    // The video's pair of type and the colour of its words (decisions §115); a scene may say otherwise.
+    'h1,h2,h3{font-family:var(--font-heading,var(--font));color:var(--heading-colour,#fff)}',
     '</style></head><body>',
     body,
     '</body></html>'
@@ -299,6 +308,35 @@ function collectText(): TextBox[] {
     counts.set(key, n + 1)
     nthOf.set(el, n)
   }
+  // What is drawn on top of a piece of text. Everything takes the pointer while we look, so
+  // the topmost thing at a point is the topmost thing drawn there; the rule is taken out again.
+  const hit = document.createElement('style')
+  hit.textContent = '*{pointer-events:auto !important}'
+  document.documentElement.appendChild(hit)
+  const solidOf = new Map<Element, boolean>()
+  const solid = (e: Element): boolean => {
+    let known = solidOf.get(e)
+    if (known !== undefined) return known
+    const s = getComputedStyle(e)
+    const fill = colourOf(s.backgroundColor)
+    known =
+      e.closest('[data-decor]') === null &&
+      (/^(IMG|VIDEO|CANVAS)$/.test(e.tagName) ||
+        (fill !== null && fill[3] >= 0.5) ||
+        s.backgroundImage.includes('url('))
+    if (known) {
+      let opacity = 1
+      for (let a: Element | null = e; a && a !== document.documentElement; a = a.parentElement)
+        opacity *= parseFloat(getComputedStyle(a).opacity) || 0
+      known = opacity > 0.5
+    }
+    solidOf.set(e, known)
+    return known
+  }
+  const nameOf = (e: Element): string => {
+    const cls = typeof e.className === 'string' && e.className.trim().split(/\s+/)[0]
+    return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : cls ? `.${cls}` : ''}`.slice(0, 40)
+  }
   const range = document.createRange()
   for (const [el, nodes] of byElement) {
     if (out.length >= 200) break
@@ -330,6 +368,23 @@ function collectText(): TextBox[] {
           clipped = true
       }
     }
+    let points = 0
+    let hidden = 0
+    let under = ''
+    for (const [rx, ry, rw, rh] of rects)
+      for (const share of [0.25, 0.5, 0.75]) {
+        const px = rx + rw * share
+        const py = ry + rh / 2
+        if (px < 0 || py < 0 || px >= innerWidth || py >= innerHeight) continue
+        points++
+        for (const e of document.elementsFromPoint(px, py)) {
+          if (e === el || el.contains(e) || e.contains(el)) break
+          if (!solid(e)) continue
+          hidden++
+          under ||= nameOf(e)
+          break
+        }
+      }
     const html = el as HTMLElement
     const scale = html.offsetWidth ? el.getBoundingClientRect().width / html.offsetWidth : 1
     const text = nodes
@@ -354,9 +409,109 @@ function collectText(): TextBox[] {
       colour: colourOf(fill || style.color),
       opacity,
       clipped,
+      covered: points ? hidden / points : 0,
+      under,
       inside,
       decor: el.closest('[data-decor]') !== null,
       tag: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : cls ? `.${cls}` : ''}`.slice(0, 40)
+    })
+  }
+  hit.remove()
+  return out
+}
+
+/** Runs in the scene's page: every picture it shows now, and how big. Self-contained. */
+function collectPictures(): PictureBox[] {
+  const w = window as unknown as {
+    __titanIds?: WeakMap<Element, number>
+    __titanNext?: number
+    __titanFlat?: WeakMap<Element, { src: string; flat: number }>
+  }
+  const ids = (w.__titanIds ??= new WeakMap<Element, number>())
+  const flats = (w.__titanFlat ??= new WeakMap<Element, { src: string; flat: number }>())
+  const idOf = (el: Element): number => {
+    let id = ids.get(el)
+    if (!id) {
+      id = w.__titanNext = (w.__titanNext ?? 0) + 1
+      ids.set(el, id)
+    }
+    return id
+  }
+  // A screen capture is mostly flat colour: the share of points that match the one beside them,
+  // in a piece from the middle of the picture at its own size.
+  const flatOf = (img: HTMLImageElement): number => {
+    const kept = flats.get(img)
+    if (kept && kept.src === img.currentSrc) return kept.flat
+    let flat: number
+    try {
+      const side = Math.min(480, img.naturalWidth, img.naturalHeight)
+      const canvas = document.createElement('canvas')
+      canvas.width = canvas.height = side
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+      ctx.drawImage(
+        img,
+        (img.naturalWidth - side) / 2,
+        (img.naturalHeight - side) / 2,
+        side,
+        side,
+        0,
+        0,
+        side,
+        side
+      )
+      const data = ctx.getImageData(0, 0, side, side).data
+      let same = 0
+      let all = 0
+      for (let y = 0; y < side; y += 2)
+        for (let x = 0; x < side - 1; x++) {
+          const i = (y * side + x) * 4
+          all++
+          if (
+            Math.abs(data[i] - data[i + 4]) <= 1 &&
+            Math.abs(data[i + 1] - data[i + 5]) <= 1 &&
+            Math.abs(data[i + 2] - data[i + 6]) <= 1
+          )
+            same++
+        }
+      flat = all ? same / all : -1
+    } catch {
+      flat = -1
+    }
+    flats.set(img, { src: img.currentSrc, flat })
+    return flat
+  }
+  const out: PictureBox[] = []
+  for (const img of document.images) {
+    if (out.length >= 40) break
+    if (!img.complete || !img.naturalWidth || !img.naturalHeight) continue
+    const style = getComputedStyle(img)
+    if (style.visibility === 'hidden' || style.display === 'none') continue
+    const b = img.getBoundingClientRect()
+    if (b.width < 1 || b.height < 1) continue
+    let opacity = 1
+    for (let a: Element | null = img; a && a !== document.documentElement; a = a.parentElement)
+      opacity *= parseFloat(getComputedStyle(a).opacity) || 0
+    const sx = b.width / img.naturalWidth
+    const sy = b.height / img.naturalHeight
+    const fit = style.objectFit
+    const scale =
+      fit === 'contain' || fit === 'scale-down'
+        ? Math.min(sx, sy)
+        : fit === 'cover'
+          ? Math.max(sx, sy)
+          : fit === 'none'
+            ? 1
+            : Math.sqrt(sx * sy)
+    const cls = typeof img.className === 'string' && img.className.trim().split(/\s+/)[0]
+    out.push({
+      id: idOf(img),
+      name: (img.alt.trim() || `img${img.id ? `#${img.id}` : cls ? `.${cls}` : ''}`).slice(0, 60),
+      box: [b.left, b.top, b.width, b.height],
+      natural: [img.naturalWidth, img.naturalHeight],
+      scale,
+      flat: flatOf(img),
+      opacity,
+      decor: img.closest('[data-decor]') !== null
     })
   }
   return out
@@ -451,6 +606,18 @@ function sceneAt(t: number): string[] {
   const clock = w.__titanClock
   clock.time(t)
   const thrown: string[] = []
+  // The scene's timelines first, so scene.frame can still change what they drew.
+  const lines = (w as unknown as { __titanTimelines?: { render(t: number): void }[] })
+    .__titanTimelines
+  for (const line of lines ?? []) {
+    try {
+      line.render(t)
+    } catch (error) {
+      thrown.push(
+        `The scene's timeline threw at ${t.toFixed(2)}: ${String((error as Error)?.message ?? error).slice(0, 200)}`
+      )
+    }
+  }
   const scene = w.scene
   if (scene && typeof scene.frame === 'function') {
     try {
@@ -472,6 +639,8 @@ export interface StageScene {
   images: string[]
   /** The user's hand edits, put on the page at every moment drawn. */
   edits?: SceneEdit[]
+  /** When the music's beats fall in it; two a second when not given. */
+  beats?: number[]
 }
 
 export interface SceneStage {
@@ -481,6 +650,8 @@ export interface SceneStage {
   setEdits(index: number, edits: SceneEdit[]): void
   /** Move a scene to `t` and read the text it shows there. */
   text(index: number, t: number): Promise<TextBox[]>
+  /** Move a scene to `t` and read the pictures it shows there. */
+  pictures(index: number, t: number): Promise<PictureBox[]>
   /** What went wrong in a scene's page so far: what its script threw, what it tried to load. */
   problems(index: number): string[]
   /** A page of our own in the same profile, for looking at pictures; no scene can reach it. */
@@ -520,7 +691,7 @@ interface OpenScene {
 export async function openStage(
   browser: Browser,
   scenes: Map<number, StageScene>,
-  frame: Omit<SceneInfo, 'seconds' | 'images'>,
+  frame: Omit<SceneInfo, 'seconds' | 'images' | 'beats'>,
   options: { keep?: boolean } = {}
 ): Promise<SceneStage> {
   const context: BrowserContext = await browser.newContext({
@@ -564,7 +735,8 @@ export async function openStage(
         body: sceneDocument(scene.html, {
           ...frame,
           seconds: scene.seconds,
-          images: scene.images
+          images: scene.images,
+          beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
         })
       })
     // Everything else is refused, and the scene is told so in its check.
@@ -604,8 +776,15 @@ export async function openStage(
       (info) => {
         ;(window as unknown as { scene: unknown }).scene = info
       },
-      { ...frame, seconds: scene.seconds, images: scene.images } satisfies SceneInfo
+      {
+        ...frame,
+        seconds: scene.seconds,
+        images: scene.images,
+        beats: scene.beats ?? beatTimes(DEFAULT_BEAT, 0, scene.seconds)
+      } satisfies SceneInfo
     )
+    // Our own timeline, offered as scene.timeline() (decisions §112.5).
+    await page.addInitScript(SCENE_TIMELINE)
     const name = `Scene ${index + 1}`
     await within(
       page.goto(urlOf(index), { waitUntil: 'load', timeout: LOAD_MS }),
@@ -670,6 +849,14 @@ export async function openStage(
         scene.page.evaluate(collectText),
         STEP_MS,
         `Scene ${index + 1}’s text couldn’t be read.`
+      )
+    },
+    async pictures(index, t) {
+      const scene = await move(index, t)
+      return within(
+        scene.page.evaluate(collectPictures),
+        STEP_MS,
+        `Scene ${index + 1}’s pictures couldn’t be read.`
       )
     },
     problems: (index) => [...(problems.get(index) ?? [])],

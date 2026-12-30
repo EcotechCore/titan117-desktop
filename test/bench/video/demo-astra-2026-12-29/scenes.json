@@ -1,0 +1,74 @@
+{
+ "scenes": [
+  {
+   "part": "punch-in",
+   "fill": {
+    "picture": "app/new-chat.png",
+    "area": "51.6 23.3 20.5 12",
+    "label": "Meet Titan117"
+   },
+   "say": "Your AI team, on your laptop.",
+   "seconds": 3.1
+  },
+  {
+   "part": "cursor-clicks",
+   "fill": {
+    "picture": "app/marketing-screen.png",
+    "areas": [
+     "23.3 20.4 16 12",
+     "56.2 20.4 16 12"
+    ],
+    "labels": [
+     "Enter URL",
+     "Create"
+    ]
+   },
+   "say": "Start with your website.",
+   "seconds": 3
+  },
+  {
+   "part": "one-lit",
+   "fill": {
+    "picture": "app/chat-agent-working.png",
+    "area": "66.7 7.7 16 12",
+    "label": "Video maker"
+   },
+   "say": "Titan makes your promo.",
+   "seconds": 2.9
+  },
+  {
+   "part": "pull-back",
+   "fill": {
+    "picture": "app/video-editor.png",
+    "area": "33.1 87.5 16 12",
+    "label": "Video editor"
+   },
+   "say": "Fine-tune each scene.",
+   "seconds": 2.9
+  },
+  {
+   "part": "cta-close",
+   "fill": {
+    "title": "Titan117",
+    "button": "Download",
+    "where": "titan117.com"
+   },
+   "say": "Download Titan one seventeen.",
+   "seconds": 3
+  }
+ ],
+ "formats": [
+  "landscape"
+ ],
+ "look": "clear",
+ "voiceover": true,
+ "voice": "liam",
+ "captions": true,
+ "caption_style": "box",
+ "transition": "cut",
+ "music": "steady",
+ "sound_effects": true,
+ "type": "plain",
+ "text_colour": "white",
+ "seconds": 15
+}

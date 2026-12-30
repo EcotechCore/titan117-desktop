@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 import type { ChatMessage } from '../src/shared/protocol'
-import { createBudgetMeter } from '../src/engine/budgets'
+import { createBudgetMeter, DEFAULT_BUDGET, RESEARCH_BUDGET } from '../src/engine/budgets'
+import { CODE_BUDGET } from '../src/engine/lib/code/service'
 import { fitFor, LOCAL_CATALOGUE, toHistory } from '../src/engine/lib/llama'
 import { engineFetch, NetworkError } from '../src/engine/lib/net'
 import {
@@ -428,6 +429,20 @@ describe('budgets', () => {
     many.beforeStep()
     expect(many.beforeStep()).toMatch(/3 steps/)
     expect(many.steps).toBe(3)
+  })
+
+  it('has no limit on steps for any kind of task: money, time and loops are what stop one', () => {
+    for (const kind of [DEFAULT_BUDGET, RESEARCH_BUDGET, CODE_BUDGET]) {
+      expect(kind.maxSteps).toBeUndefined()
+      expect(kind.maxCostUsd).toBeGreaterThan(0)
+      expect(kind.maxRepeats).toBeGreaterThanOrEqual(3)
+    }
+    const meter = createBudgetMeter(DEFAULT_BUDGET, () => 0)
+    for (let i = 0; i < 500; i++) expect(meter.beforeStep()).toBeNull()
+    expect(meter.steps).toBe(500)
+    // The money still stops it.
+    meter.addCost(DEFAULT_BUDGET.maxCostUsd)
+    expect(meter.beforeStep()).toMatch(/cost limit/)
   })
 
   it('spots the same call repeated, whatever the key order', () => {

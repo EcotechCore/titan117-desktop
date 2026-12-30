@@ -115,6 +115,11 @@ export interface MarketingAccess {
     url: string,
     options?: { part?: string; size?: 'desktop' | 'phone' }
   ): Promise<import('../../lib/marketing/brand').PartShot>
+  /** Click through a page, a picture of each state, through the task's network policy. */
+  walkPage(
+    url: string,
+    steps: import('../../lib/marketing/brand').WalkStep[]
+  ): Promise<import('../../lib/marketing/brand').PageWalk>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]
@@ -161,6 +166,11 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** The whole video looked at before it is made: beats, cuts, phone size, findings (decisions §112.6). */
+  reviewVideo(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video-review').VideoReview>
   /** A designed scene drawn at several moments, with what is wrong with it (decisions §111.5). */
   checkScene(
     input: unknown,
@@ -186,6 +196,10 @@ export interface MarketingAccess {
   ): Promise<import('../../lib/marketing/script').VideoScript>
   /** A video was built from an approved script. */
   scriptBuilt(id: string): void
+  /** Who reads a script approved in this chat, when it names a voice (decisions §112.3). */
+  scriptVoice(id: string): string | undefined
+  /** The longest the user said the video of an approved script may be. */
+  scriptLimit(id: string): number | undefined
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }

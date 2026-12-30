@@ -1,0 +1,776 @@
+{
+  "day": "2026-12-26",
+  "live": true,
+  "spent": 0.058195109999999994,
+  "rows": [
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "run": "presentation",
+      "title": "The baseline’s brief: a presentation of Titan117",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 7,
+      "tokensIn": 98882,
+      "costUsd": 0.005903465,
+      "seconds": 62,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "video_script"
+      ],
+      "tools": [
+        "tools_find",
+        "brand_get",
+        "brand_from_site",
+        "web_fetch",
+        "web_fetch",
+        "brand_save",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-presentation-landscape.mp4",
+          "seconds": 40.32,
+          "width": 1920,
+          "height": 1080,
+          "mb": 11.2
+        },
+        {
+          "name": "titan117-presentation-portrait.mp4",
+          "seconds": 40.32,
+          "width": 1080,
+          "height": 1920,
+          "mb": 14
+        }
+      ],
+      "errors": [],
+      "said": "The brand kit is saved and the presentation video is made in both shapes, 40 seconds each, with voiceover and captions. **Brand kit (from your site):** Titan117, tagline \"Your AI team, on your own laptop\", main colour #2f7cf6, second colour #0f172a, heading font Segoe UI, audience small companies, p"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "run": "fix-scene",
+      "title": "Fix one scene of the presentation",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The agent handed back a changed scene",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The change is the one asked for",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "What is said and its length were kept",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The saved video was not touched",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "No video was made again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Nothing was asked",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 3,
+      "tokensIn": 28196,
+      "costUsd": 0.00213263,
+      "seconds": 5,
+      "asked": [],
+      "tools": [
+        "tools_find",
+        "video_fix_propose"
+      ],
+      "videos": [],
+      "errors": [],
+      "said": "I changed the heading of scene 1 to \"Meet your AI team\" and handed the fix back. Nothing in the video has changed yet: you'll see the old and new scene side by side in the editor and can pick one. The rest of the scene is the same: the home-page screenshot, the caption \"Nine specialists for your sma"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "run": "pricing",
+      "title": "A pricing video that moves to each plan",
+      "result": "fail",
+      "why": "A picture fills the frame and moves to at least two places: no image scene with \"fill\" and two \"focus\" stops",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A named part of the page was captured",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A picture fills the frame and moves to at least two places",
+          "pass": false,
+          "why": "no image scene with \"fill\" and two \"focus\" stops"
+        }
+      ],
+      "status": "done",
+      "steps": 6,
+      "tokensIn": 98568,
+      "costUsd": 0.00701529,
+      "seconds": 35,
+      "asked": [
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "tools_find",
+        "past_tasks",
+        "brand_get",
+        "page_capture",
+        "web_fetch",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-pricing-landscape.mp4",
+          "seconds": 34.666667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 14.6
+        }
+      ],
+      "errors": [],
+      "said": "The video is made: **videos/titan117-pricing-landscape.mp4** (1920×1080, 35 seconds, voiceover on all four scenes). Four scenes, in the approved script: 1. \"Local models are free. You pay only for the cloud work you choose.\" Over the pricing section, filled edge to edge. 2. \"Every plan includes ever"
+    },
+    {
+      "model": "anthropic/claude-haiku-5.5",
+      "run": "bakery",
+      "title": "A small company’s site becomes a promo video",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 7,
+      "tokensIn": 115802,
+      "costUsd": 0.00794151,
+      "seconds": 51,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "video_script"
+      ],
+      "tools": [
+        "tools_find",
+        "brand_get",
+        "brand_from_site",
+        "brand_save",
+        "video_script (failed)",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "ana-s-bakery-promo-landscape.mp4",
+          "seconds": 27.413333,
+          "width": 1920,
+          "height": 1080,
+          "mb": 5.9
+        },
+        {
+          "name": "ana-s-bakery-promo-portrait.mp4",
+          "seconds": 27.413333,
+          "width": 1080,
+          "height": 1920,
+          "mb": 7
+        }
+      ],
+      "errors": [
+        "video_script: Refused: \"warm\" isn’t a look. Use clear, bold, calm, lively."
+      ],
+      "said": "The Ana's Bakery promo is made in both shapes, 27 seconds each, with a voiceover on all four scenes. - **Landscape:** videos/ana-s-bakery-promo-landscape.mp4 (1920×1080) - **Portrait:** videos/ana-s-bakery-promo-portrait.mp4 (1080×1920) The script you approved has four lines: the home page (\"Fresh b"
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "presentation",
+      "title": "The baseline’s brief: a presentation of Titan117",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 11,
+      "tokensIn": 105712,
+      "costUsd": 0.005388314999999999,
+      "seconds": 92,
+      "asked": [
+        "brand_from_site",
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_capture"
+      ],
+      "tools": [
+        "tools_find",
+        "past_tasks",
+        "memory_search",
+        "tools_find",
+        "tools_find",
+        "brand_get",
+        "read_site",
+        "brand_from_site",
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-presentation-landscape.mp4",
+          "seconds": 65.301333,
+          "width": 1920,
+          "height": 1080,
+          "mb": 18.5
+        },
+        {
+          "name": "titan117-presentation-portrait.mp4",
+          "seconds": 65.301333,
+          "width": 1080,
+          "height": 1920,
+          "mb": 14.4
+        }
+      ],
+      "errors": [],
+      "said": "Done. I read the home, agents, and pricing pages and saved Titan117’s brand kit from the site. The approved 65-second presentation video is ready in both formats, with voiceover and captions: - `videos/titan117-presentation-landscape.mp4` - `videos/titan117-presentation-portrait.mp4` You can open **"
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "fix-scene",
+      "title": "Fix one scene of the presentation",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The agent handed back a changed scene",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The change is the one asked for",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "What is said and its length were kept",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The saved video was not touched",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "No video was made again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Nothing was asked",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 3,
+      "tokensIn": 17046,
+      "costUsd": 0.002261025,
+      "seconds": 4,
+      "asked": [],
+      "tools": [
+        "tools_find",
+        "video_fix_propose"
+      ],
+      "videos": [],
+      "errors": [],
+      "said": "Changed scene 1’s heading to “Meet your AI team.” Everything else is unchanged; choose the version you prefer in the editor."
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "pricing",
+      "title": "A pricing video that moves to each plan",
+      "result": "fail",
+      "why": "A picture fills the frame and moves to at least two places: no image scene with \"fill\" and two \"focus\" stops",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A named part of the page was captured",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A picture fills the frame and moves to at least two places",
+          "pass": false,
+          "why": "no image scene with \"fill\" and two \"focus\" stops"
+        }
+      ],
+      "status": "done",
+      "steps": 10,
+      "tokensIn": 96481,
+      "costUsd": 0.012704375,
+      "seconds": 35,
+      "asked": [
+        "page_capture",
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "past_tasks",
+        "tools_find",
+        "brand_get",
+        "page_capture (failed)",
+        "tools_find",
+        "read_site",
+        "page_capture",
+        "video_script",
+        "tools_find",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-pricing-landscape.mp4",
+          "seconds": 34.986667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 8.8
+        }
+      ],
+      "errors": [
+        "page_capture: Nothing on http://127.0.0.1:65099/pricing says “pricing plans”. Its sections: One app, every kind of work · Simple pricing, local is free · Questions."
+      ],
+      "said": "Created **Titan117 pricing** as a 35-second landscape video with voiceover and captions. The plans section is shown full-frame so the plan names and pricing are readable. File: `videos/titan117-pricing-landscape.mp4` You can also open **Titan117 pricing** on the Marketing screen to review or adjust "
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "bakery",
+      "title": "A small company’s site becomes a promo video",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 10,
+      "tokensIn": 109002,
+      "costUsd": 0.014848500000000002,
+      "seconds": 66,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_capture"
+      ],
+      "tools": [
+        "past_tasks",
+        "tools_find",
+        "brand_get",
+        "read_site",
+        "brand_from_site",
+        "brand_save",
+        "video_script",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "promo_video (failed)",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "ana-s-bakery-promo-landscape.mp4",
+          "seconds": 29.738667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 8.9
+        },
+        {
+          "name": "ana-s-bakery-promo-portrait.mp4",
+          "seconds": 29.738667,
+          "width": 1080,
+          "height": 1920,
+          "mb": 8.5
+        }
+      ],
+      "errors": [
+        "promo_video: Refused: This isn’t the video the user approved: line 1 of the approved script (“Warm bread in the morning, baked fresh for your day.”) is missing. Build it as approved, or show the changed script with video_script (or leave \"script\" out to ask for this video as it is)."
+      ],
+      "said": "I read the home, order and about pages, and saved Ana’s Bakery’s brand kit from the site. The approved 30-second promo is ready with voiceover in both formats: - `videos/ana-s-bakery-promo-landscape.mp4` - `videos/ana-s-bakery-promo-portrait.mp4` Open **Ana’s Bakery promo** on the Marketing screen t"
+    }
+  ]
+}
