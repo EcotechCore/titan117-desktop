@@ -33,6 +33,18 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: music by mood and a shelf of public-domain tracks (decisions §117.9, no cost, no model)
+
+- **Not run:** on the owner's word no test, render suite or benchmark was run. It passes `pnpm typecheck` and eslint (0 errors on the changed files) only. `test/video-moods.test.ts` was written and never executed, and no sound was heard.
+- **Moods:** twelve scores in `src/shared/music-moods.ts`; `arrange` gives one video a thin start, a lift at a scene change and a landing on the home chord before the last frame. `"music"` takes a mood's name; the four beds keep theirs.
+- **Sound font:** `src/engine/lib/marketing/music-font.ts` plays the notes with `spessasynth_core` (Apache 2.0, added to `package.json`) through a sound font file when one is in the data folder's `components/music/` or the app's `resources/music/`. None is shipped: until the owner approves `MuseScore_General.sf3` (MIT, 40 MB) a mood is played by a bed at the mood's tempo.
+- **Shelf:** `resources/music/shelf.json` and `PROVENANCE.md` list twelve CC0 tracks with page, licence and day; no file is downloaded, and a track is offered only when its file is there. `"shelf"` picks by mood and length, cut or repeated to fit.
+- **Build:** a mood or a shelf track is made after the scenes are timed (`fit` in `music.ts`, used in `service.ts`), for the video's exact length.
+- **Editor:** "More music" under the beds, with the track's credit; route `video-music-shelf`.
+- **Video maker:** the script's ready call names the mood (`scriptMood`); one sentence of `agents.ts` changed, none added.
+- **Packaging:** `resources/music` ships beside the archive (`electron-builder.yml`), and the engine is told where (`TITAN117_MUSIC_DIR`).
+- **Left for the owner:** approve the downloads, run the tests, listen (owner checklist).
+
 ### 31 Dec 2026 · Phase 14: the loose ends of the livelier videos (decisions §117.1, no cost, no model)
 
 - **Not run:** on the owner's word no test, render suite or benchmark was run for this batch. It passes `pnpm typecheck` and eslint (0 errors) only. The tests written for it, `test/video-loose-ends.test.ts` and one changed line in `test/video-motion.test.ts`, have never run.
