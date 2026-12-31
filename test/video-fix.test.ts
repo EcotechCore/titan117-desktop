@@ -218,6 +218,31 @@ describe('pointing at a scene', () => {
     expect(request).not.toContain('"edits"')
     expect(request).not.toContain('"dx"')
   })
+
+  it('names only the selected code, and the HTML around it', () => {
+    const before = checkVideo({
+      scenes: [{ kind: 'page', html: '<h1>Meet the team</h1><p>On your laptop</p>', seconds: 4 }]
+    }).scenes[0]
+    const project = { title: 'T', formats: ['square'], scenes: [before] } as unknown as VideoProject
+    const start = before.kind === 'page' ? before.html.indexOf('Meet the team') : 0
+    const fix = {
+      id: 'fix_0123456789',
+      title: 'T',
+      scene: 0,
+      before,
+      at: 1,
+      range: null,
+      box: null,
+      code: { start, end: start + 13, text: 'Meet the team' },
+      words: 'Make it shorter',
+      formats: ['square']
+    } as unknown as VideoFix
+    const request = fixRequest(fix, project, [])
+    expect(request).toContain('Rewrite only this selection')
+    expect(request).toContain('Meet the team')
+    expect(request).toContain('On your laptop')
+    expect(request).not.toContain('The whole video')
+  })
 })
 
 describe('the scene an agent hands back', () => {
@@ -460,6 +485,14 @@ describe('pointing on the preview', () => {
     expect(textAt(boxes, 450 / 1920, 430 / 1080, frame)?.text).toBe('bold')
     expect(textAt(boxes, 900 / 1920, 500 / 1080, frame)?.text).toBe('A whole paragraph')
     expect(textAt(boxes, 0.9, 0.9, frame)).toBeNull()
+    const shot = {
+      ...boxes[0],
+      text: 'shot',
+      words: 0,
+      box: [1600, 900, 200, 120] as [number, number, number, number],
+      tag: 'img.shot'
+    }
+    expect(textAt([...boxes, shot], 0.9, 0.9, frame)?.tag).toBe('img.shot')
   })
 
   it('opens a scene’s page again only when the page itself changed', () => {

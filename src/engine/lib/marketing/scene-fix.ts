@@ -115,7 +115,9 @@ export function createScenePreview(deps: {
         }
         try {
           stage.setEdits(0, request.edits)
-          const boxes = request.text ? await stage.text(0, request.t) : undefined
+          const boxes = request.text
+            ? [...(await stage.text(0, request.t)), ...(await stage.pieces(0, request.t))]
+            : undefined
           const jpeg = await stage.shot(0, request.t, request.scale)
           return { jpeg, boxes }
         } catch (error) {
@@ -201,7 +203,9 @@ export function fixRequest(fix: VideoFix, project: VideoProject, pointed: TextBo
       : `at ${secs(fix.at)} into it`,
     fix.box
       ? `in the part of the frame from ${pct(fix.box[0])} to ${pct(fix.box[0] + fix.box[2])} across and ${pct(fix.box[1])} to ${pct(fix.box[1] + fix.box[3])} down`
-      : ''
+      : '',
+    fix.element ? `the ${fix.element.tag} “${fix.element.words.slice(0, 80)}”` : '',
+    fix.code ? `the selected code from character ${fix.code.start} to ${fix.code.end}` : ''
   ]
     .filter(Boolean)
     .join(', ')
@@ -217,6 +221,25 @@ export function fixRequest(fix: VideoFix, project: VideoProject, pointed: TextBo
       `What is shown there${fix.box ? '' : ' at that moment'}:`,
       ...pointed.map((b) => `- ${b.tag} “${b.text.slice(0, 100)}” (${Math.round(b.size)} px)`)
     )
+  if (fix.code && fix.before.kind === 'page') {
+    const html = fix.before.html
+    const from = Math.max(0, fix.code.start - 200)
+    const to = Math.min(html.length, fix.code.end + 200)
+    lines.push(
+      '',
+      'Rewrite only this selection. Leave the rest of the scene as it is.',
+      'The selected code:',
+      '```html',
+      fix.code.text,
+      '```',
+      'The HTML around it:',
+      '```html',
+      html.slice(from, to),
+      '```'
+    )
+  } else if (fix.element || fix.box) {
+    lines.push('', 'Change only what I pointed at. Leave the rest of the scene as it is.')
+  }
   lines.push(
     `The video is made as: ${fix.formats.join(', ')} (${fix.formats.map((f) => `${VIDEO_FORMATS[f].width}×${VIDEO_FORMATS[f].height}`).join(', ')}).`,
     `Before it: ${n > 0 ? sceneLine(project.scenes[n - 1]) : 'nothing, it opens the video'}. After it: ${n < project.scenes.length - 1 ? sceneLine(project.scenes[n + 1]) : 'nothing, it ends the video'}.`,

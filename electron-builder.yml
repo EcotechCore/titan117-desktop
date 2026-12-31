@@ -72,6 +72,9 @@ extraResources:
   # The music shelf's list, and a sound font or tracks once the owner has approved them (decisions §117.9).
   - from: resources/music
     to: music
+  # OFL faces the Video maker ships (decisions §118).
+  - from: resources/fonts
+    to: fonts
   # The computer-use helper (decisions §89.12), built by scripts/build-computer-helper.mjs.
   - from: build/helper
     to: helper

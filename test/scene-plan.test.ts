@@ -67,6 +67,26 @@ describe('a part for every line of a script', () => {
     expect(pictureIn('three points')).toBeNull()
   })
 
+  it('leaves out three cards, three numbers and a laptop mockup unless the line asks', () => {
+    const plan = planScenes([
+      { say: 'Meet your AI team.', shows: 'the name, large' },
+      { say: 'It builds apps, videos and tests.', shows: 'what the product does' },
+      {
+        say: 'See it on your laptop.',
+        shows: 'the screenshot marketing/brand/shots/home-desktop.png'
+      },
+      { say: 'Start today.', shows: 'the call to action' }
+    ])
+    expect(plan.map((p) => p.part.id)).not.toContain('stat-trio')
+    expect(plan.map((p) => p.part.id)).not.toContain('card-deal')
+    expect(plan.map((p) => p.part.id)).not.toContain('laptop-frame')
+    const asked = planScenes([
+      { say: 'Three numbers that matter.', shows: 'three figures' },
+      { say: 'Start today.', shows: 'the call to action' }
+    ])
+    expect(asked[0].part.group).toBe('numbers')
+  })
+
   it('never puts two parts of only words in a row', () => {
     const wordy = Array.from({ length: 7 }, (_, i) => ({
       say: `Line ${i + 1} of the words.`,
@@ -253,7 +273,7 @@ describe('words that repeat the voice, and a frame left empty', () => {
       input(scenes, full, { text: new Map([[0, [box('Nothing goes out without your OK')]]]) })
     )
     const twice = found.filter((f) => f.code === 'says_it_twice')
-    expect(twice.map((f) => `${f.rank}:${f.scene}`)).toEqual(['should:1'])
+    expect(twice.map((f) => `${f.rank}:${f.scene}`)).toEqual(['must:1'])
     expect(twice[0].fix).toContain('at most three words')
     // Two or three words that matter are what belongs on screen.
     const short = reviewFindings(

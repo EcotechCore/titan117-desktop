@@ -100,6 +100,24 @@ export const familyLimit = (n: number): number => Math.max(2, Math.ceil(n / 3))
 /** A scene that is only words: nothing of the product, no number, no picture. */
 export const onlyWords = (part: VideoPart): boolean => part.group === 'words'
 
+/**
+ * Layouts the 31 Dec frames still shipped (decisions §118): three cards or
+ * numbers in a row, a laptop mockup where the product should act. The planner
+ * uses them only when the line asks for that look.
+ */
+const BANNED_DEFAULT: Record<string, RegExp> = {
+  'stat-trio':
+    /\b(three|3)\b.*\b(numbers?|figures?|stats?|facts?)\b|\b(numbers?|figures?|stats?)\b/i,
+  'card-deal': /\b(cards?|dealt|grid of)\b/i,
+  'grid-lights': /\b(grid|tiles|six features)\b/i,
+  'laptop-frame': /\b(laptop|notebook|mockup|device frame)\b/i,
+  'fast-three': /\b(trailer|hook|three words|fast cards)\b/i
+}
+export const bannedUnlessAsked = (part: VideoPart, line: PlanLine): boolean => {
+  const ask = BANNED_DEFAULT[part.id]
+  return !!ask && !ask.test(`${line.shows} ${line.say}`)
+}
+
 /** A part that can't be drawn without a picture. */
 const needsPicture = (part: VideoPart): boolean =>
   part.slots.some((slot) => slot.picture && !slot.optional)
@@ -460,7 +478,7 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
           ? free(
               BUTTON_WORDS.test(about(one))
                 ? ['freeze-mark', 'one-lit', 'step-closer', 'punch-in']
-                : ['one-lit', 'step-closer', 'freeze-mark', 'punch-in', 'laptop-frame']
+                : ['one-lit', 'step-closer', 'freeze-mark', 'punch-in']
             )
           : []
       const was = { part: one.part, scene: one.scene }
@@ -705,6 +723,14 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
     if (pool.length > 60) pool = []
     if (picture && !last) pool = pool.filter(takesPicture)
     else pool = pool.filter((part) => !needsPicture(part))
+    pool = pool.filter((part) => !bannedUnlessAsked(part, line))
+    // The hero, after the opening: a rebuilt piece of the product when one fits.
+    if (i === 1 && !picture && !last) {
+      const pieces = findParts(asked, 'product').filter(
+        (part) => !needsPicture(part) && !bannedUnlessAsked(part, line)
+      )
+      if (pieces.length) pool = [...pieces, ...pool]
+    }
     // The last scene is an ending whatever it shows: words over a picture close nothing.
     if (last) {
       const endings = findParts(asked, 'ending')
@@ -715,16 +741,17 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
     }
     const fallback =
       picture && !last
-        ? ['punch-in', 'pull-back', 'tilt-glide', 'one-lit', 'laptop-frame', 'browser-tabs']
+        ? ['punch-in', 'pull-back', 'tilt-glide', 'one-lit', 'browser-tabs']
         : last
           ? ['cta-close', 'logo-sting']
           : i === 0
             ? ['headline-slam', 'blur-in', 'word-rise']
-            : ['word-rise', 'stat-trio', 'checklist', 'headline-slam']
-    const free = [
-      ...pool,
-      ...fallback.map((id) => partOf(id)).filter((p): p is VideoPart => !!p)
-    ].filter((part, n, all) => !used.has(part.id) && all.indexOf(part) === n)
+            : i === 1
+              ? ['ui-piece', 'card-fills', 'switch-over', 'word-rise']
+              : ['word-rise', 'checklist', 'headline-slam', 'one-lit']
+    const free = [...pool, ...fallback.map((id) => partOf(id)).filter((p): p is VideoPart => !!p)]
+      .filter((part) => !bannedUnlessAsked(part, line))
+      .filter((part, n, all) => !used.has(part.id) && all.indexOf(part) === n)
     const before = planned[planned.length - 1]
     // Two scenes of only words in a row read as slides: another kind when one fits as well.
     const shows = (part: VideoPart): boolean =>
@@ -748,7 +775,11 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
         ? (free.find((part) => !onlyWords(part) && fresh(part)) ??
           free.find((part) => !onlyWords(part)) ??
           VIDEO_PARTS.find(
-            (part) => shows(part) && part.group !== 'ending' && part.group !== 'opening'
+            (part) =>
+              shows(part) &&
+              part.group !== 'ending' &&
+              part.group !== 'opening' &&
+              !bannedUnlessAsked(part, line)
           ))
         : undefined) ??
       (last ? undefined : free.find(fresh)) ??

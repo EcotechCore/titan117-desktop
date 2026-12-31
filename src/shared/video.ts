@@ -489,6 +489,10 @@ export interface VideoFix {
   range: [number, number] | null
   /** The part of the frame pointed at: left, top, width, height, each 0 to 1. */
   box: [number, number, number, number] | null
+  /** A stretch of the scene's HTML the user selected in Code (decisions §118). */
+  code?: { start: number; end: number; text: string } | null
+  /** The element the user picked on the picture, by its tag and words. */
+  element?: { tag: string; words: string } | null
   /** What the user said is wrong. */
   words: string
   formats: VideoFormat[]
@@ -503,10 +507,27 @@ export interface VideoFix {
   createdAt: number
 }
 
-/** How much HTML one designed scene may hold, and all of a video's together. */
-export const MAX_PAGE_HTML = 60_000
-export const MAX_PAGES_HTML = 400_000
+/** How many pictures one designed scene may hold. HTML itself has no size cap (decisions §118). */
 export const MAX_PAGE_IMAGES = 6
+
+/**
+ * What is wrong with a designed scene's HTML before it is ever opened, or
+ * null. A scene can load nothing, so an address in it is a mistake the agent
+ * should hear about at once (the page's own policy refuses it anyway).
+ * The editor's Code view uses the same check (decisions §118).
+ */
+export function pageHtmlProblem(html: string): string | null {
+  if (!html.trim()) return 'a designed scene needs its "html".'
+  const loads =
+    /\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\/[^\s"'>]+/i.exec(html) ??
+    /url\(\s*["']?\s*(?:https?:)?\/\/[^\s"')]+/i.exec(html) ??
+    /@import\b[^;]{0,80}/i.exec(html)
+  if (loads)
+    return `it loads from the network (${loads[0].slice(0, 80)}). A designed scene can load nothing: no fonts, scripts, styles or pictures from an address. Put pictures in "images" and use {{image:0}}.`
+  if (/<\s*(?:iframe|frame|object|embed|portal)\b/i.test(html))
+    return 'it has a frame or an embedded object; a designed scene is one page.'
+  return null
+}
 
 /**
  * The four looks (decisions §111.9), drawn by us: a brand keeps one. A look is
@@ -596,46 +617,46 @@ export const VIDEO_STYLES: Record<LookStyle, LookRules> = {
 export const LOOK_STYLES = Object.keys(VIDEO_STYLES) as LookStyle[]
 
 /**
- * Pairs of type for a video (decisions §115): one family for headings, one for
- * the rest. Every family is one Windows and macOS already have, so nothing is
- * shipped, fetched or licensed; a laptop without the first takes the next.
- * Written without quotes: a family name of plain words needs none.
+ * Pairs of type for a video (decisions §115, §118): one family for headings, one
+ * for the rest. The first name of each pair is an OFL face shipped with the app;
+ * the names after it are fonts Windows and macOS already have, if that face is
+ * missing. Written without quotes: a family name of plain words needs none.
  */
 export const TYPE_PAIRS = {
   plain: {
     label: 'Plain',
     about: 'One clean sans for everything. Fits most products.',
     heading: '',
-    body: '',
+    body: 'Inter',
     scale: 1
   },
   editorial: {
     label: 'Editorial',
     about: 'Serif headings over a clean sans: a magazine, a studio, a considered brand.',
-    heading: 'Georgia, Times New Roman, serif',
-    body: '',
+    heading: 'Source Serif 4, Georgia, Times New Roman, serif',
+    body: 'Inter',
     scale: 0.94
   },
   classic: {
     label: 'Classic',
     about: 'A bookish serif for headings and text: law, finance, craft, trust.',
-    heading: 'Palatino Linotype, Palatino, Book Antiqua, Georgia, serif',
-    body: 'Georgia, Times New Roman, serif',
+    heading: 'Source Serif 4, Palatino Linotype, Palatino, Book Antiqua, Georgia, serif',
+    body: 'Source Serif 4, Georgia, Times New Roman, serif',
     scale: 0.96
   },
   condensed: {
     label: 'Condensed',
     about: 'Tall narrow headings that fit more words large: launches, sport, offers.',
     heading:
-      'Bahnschrift Condensed, Bahnschrift, Arial Narrow, Avenir Next Condensed, Impact, sans-serif',
-    body: '',
+      'Barlow Condensed, Bahnschrift Condensed, Bahnschrift, Arial Narrow, Avenir Next Condensed, Impact, sans-serif',
+    body: 'Inter',
     scale: 1
   },
   technical: {
     label: 'Technical',
     about: 'Headings in a coding face over a clean sans: developer tools, data, hardware.',
-    heading: 'Cascadia Code, Consolas, SF Mono, Menlo, monospace',
-    body: '',
+    heading: 'IBM Plex Mono, Cascadia Code, Consolas, SF Mono, Menlo, monospace',
+    body: 'Inter',
     scale: 0.8
   }
 } as const
@@ -687,13 +708,13 @@ export function styleVars(
   const pair = TYPE_PAIRS[typePairOf(look?.type)]
   const ink = inkOf(look?.ink, look?.primary ?? '#ffffff')
   const own = (look?.font ?? '').replace(/[^A-Za-z0-9 _-]/g, '')
-  const system = 'Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
+  const system = 'Inter, Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
   return {
     // A pair of type other than the plain one wins over the brand's own font for headings.
     '--font-heading': pair.heading
       ? `${pair.heading}, ${system}`
       : `${own ? `${own}, ` : ''}${system}`,
-    ...(pair.body ? { '--font': `${pair.body}, ${system}` } : {}),
+    ...(pair.body ? { '--font': `${pair.body}, ${system}` } : { '--font': system }),
     '--heading-scale': String(pair.scale),
     '--heading-colour': ink.heading,
     '--text-colour': ink.text,

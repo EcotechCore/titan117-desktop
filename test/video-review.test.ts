@@ -14,7 +14,9 @@ import {
   blankFill,
   decideBuild,
   describeReview,
+  DESIGN_PASS_COST,
   reviewFindings,
+  sheetPictures,
   splitSay,
   stillFix,
   type ReviewFinding,
@@ -300,13 +302,13 @@ describe('the review of a video', () => {
       )
     )
     expect(found.map((f) => `${f.rank}:${f.code}:${f.scene}`)).toEqual([
-      'should:says_it_twice:1',
+      'must:says_it_twice:1',
       'should:slow_pace:1',
       'could:long_tail:1'
     ])
     const told = describeReview({ ok: true, seconds: 11, scenes: 2, findings: found, sheets: [] })
     expect(told).toContain(
-      'Should fix:\n- Scene 1 shows the sentence that is being said, or most of it; the captions already show it. Fix: '
+      'Must fix:\n- Scene 1 shows the sentence that is being said, or most of it; the captions already show it. Fix: '
     )
     expect(told).toContain('- 2 scenes in 11.0 s: 5.5 s a scene on average')
   })
@@ -435,6 +437,11 @@ describe('the review of a video', () => {
     if (first.build) return
     expect(first.rank).toBe('must')
     expect(first.output).toContain('The video was NOT made.')
+    expect(DESIGN_PASS_COST).toMatch(/asks first/)
+    expect(DESIGN_PASS_COST).toMatch(/Luna stays the cheap draft/)
+    expect(
+      sheetPictures([{ name: 'beats', jpeg: Buffer.from('jpeg'), width: 10, height: 8 }])
+    ).toEqual([{ mime: 'image/jpeg', width: 10, height: 8, data: Buffer.from('jpeg') }])
     expect(first.output).toContain('time 1 of 2')
     expect(first.output).toContain('- must thing in scene 2. Do this: Change scene 2.')
     // What should be fixed rides along the first time; what could be better is never listed.

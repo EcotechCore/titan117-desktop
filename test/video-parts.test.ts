@@ -52,6 +52,36 @@ describe('ready video parts', () => {
     expect(last.seconds).toBe(2.5)
   })
 
+  it('keeps HTML the agent wrote after filling a part', () => {
+    const filled = fillPart('headline-slam', { title: 'Your AI team' })
+    const edited = filled.replace('Your AI team', 'Your AI team, live')
+    const spec = checkVideo({
+      scenes: [
+        {
+          part: 'headline-slam',
+          fill: { title: 'Your AI team' },
+          html: edited,
+          say: 'Meet your AI team.'
+        }
+      ]
+    })
+    const [scene] = spec.scenes
+    expect(scene.kind === 'page' && scene.html).toContain('Your AI team, live')
+    expect(scene.kind === 'page' && scene.html).not.toContain('>Your AI team<')
+    expect(scene.cue?.part).toBe('headline-slam')
+  })
+
+  it('rebuilds one product piece for a hero beat', () => {
+    const html = fillPart('ui-piece', {
+      title: 'Approve this post',
+      detail: 'Ready for LinkedIn',
+      action: 'Approve'
+    })
+    expect(pageHtmlProblem(html)).toBeNull()
+    expect(html).toContain('Approve this post')
+    expect(html).toContain('Approve')
+  })
+
   it('says what to change when the words don’t fit the part', () => {
     expect(() => fillPart('nope', {})).toThrow(/no part "nope".*video_parts/)
     expect(() => fillPart('headline-slam', {})).toThrow(/"title" is missing/)

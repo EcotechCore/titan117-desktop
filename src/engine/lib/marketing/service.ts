@@ -953,6 +953,32 @@ export function createMarketing(deps: {
             part && part.length === 4 && part[2] > 0.01 && part[3] > 0.01
               ? [part[0], part[1], Math.min(part[2], 1 - part[0]), Math.min(part[3], 1 - part[1])]
               : null,
+          code: (() => {
+            const raw = value.code
+            if (!raw || typeof raw !== 'object' || before.kind !== 'page') return null
+            const start = Math.max(
+              0,
+              Math.min(before.html.length, Number((raw as { start?: unknown }).start) || 0)
+            )
+            const end = Math.max(
+              start,
+              Math.min(before.html.length, Number((raw as { end?: unknown }).end) || 0)
+            )
+            if (end - start < 1) return null
+            return { start, end, text: before.html.slice(start, end) }
+          })(),
+          element: (() => {
+            const raw = value.element
+            if (!raw || typeof raw !== 'object') return null
+            const tag = String((raw as { tag?: unknown }).tag ?? '')
+              .replace(/[^a-z0-9-]/gi, '')
+              .slice(0, 20)
+            const wordsOf = String((raw as { words?: unknown }).words ?? '')
+              .replace(/\s+/g, ' ')
+              .trim()
+              .slice(0, 120)
+            return tag && wordsOf ? { tag, words: wordsOf } : null
+          })(),
           words: said,
           formats: project.formats,
           look: project.look,

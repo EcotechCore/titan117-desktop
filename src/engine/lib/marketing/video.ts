@@ -38,8 +38,6 @@ import {
   VIDEO_SIZES,
   fpsOf,
   sizeOf,
-  MAX_PAGES_HTML,
-  MAX_PAGE_HTML,
   MAX_PAGE_IMAGES,
   MAX_SCENE,
   MAX_SCENES,
@@ -73,7 +71,8 @@ import {
   type VideoLook,
   type VideoPainter,
   type WordTime,
-  type VideoSpec
+  type VideoSpec,
+  pageHtmlProblem
 } from '../../../shared/video'
 
 export {
@@ -94,25 +93,7 @@ const IMAGE_FILE = /\.(png|jpe?g|webp)$/i
 export const CLIP_FILE = /\.(mp4|m4v|webm)$/i
 const LOGO_FILE = /\.(png|jpe?g|webp|svg)$/i
 
-/**
- * What is wrong with a designed scene's HTML before it is ever opened, or
- * null. A scene can load nothing, so an address in it is a mistake the agent
- * should hear about at once (the page's own policy refuses it anyway).
- */
-export function pageHtmlProblem(html: string): string | null {
-  if (!html.trim()) return 'a designed scene needs its "html".'
-  if (html.length > MAX_PAGE_HTML)
-    return `its html is ${Math.round(html.length / 1000)} KB; a designed scene is at most ${MAX_PAGE_HTML / 1000} KB. Pictures go in "images", not in the html.`
-  const loads =
-    /\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\/[^\s"'>]+/i.exec(html) ??
-    /url\(\s*["']?\s*(?:https?:)?\/\/[^\s"')]+/i.exec(html) ??
-    /@import\b[^;]{0,80}/i.exec(html)
-  if (loads)
-    return `it loads from the network (${loads[0].slice(0, 80)}). A designed scene can load nothing: no fonts, scripts, styles or pictures from an address. Put pictures in "images" and use {{image:0}}.`
-  if (/<\s*(?:iframe|frame|object|embed|portal)\b/i.test(html))
-    return 'it has a frame or an embedded object; a designed scene is one page.'
-  return null
-}
+export { pageHtmlProblem }
 
 function line(value: unknown, max: number): string {
   return typeof value === 'string' || typeof value === 'number'
@@ -140,7 +121,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
     }
     // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
-    if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
+    if (typeof s.part === 'string' && s.part.trim()) {
       let made: ReturnType<typeof fillPartScene>
       try {
         made = fillPartScene(s.part, s.fill, s.enter)
@@ -156,7 +137,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
             : error.message
         )
       }
-      s.html = made.html
+      // A part is a starting file: HTML the agent wrote after filling it is kept (decisions §118).
+      const edited = typeof s.html === 'string' ? s.html : ''
+      s.html = edited.trim() ? edited : made.html
       // A part that shows pictures names them itself, from its fill.
       if (made.images.length) s.images = made.images
       s.kind = 'page'
@@ -407,11 +390,6 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(musicText(music) ? { music: musicText(music) } : {})
     }
   }
-  const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
-  if (pages > MAX_PAGES_HTML)
-    throw new MarketingError(
-      `The designed scenes hold ${Math.round(pages / 1000)} KB of html together; a video holds at most ${MAX_PAGES_HTML / 1000} KB.`
-    )
   const total = spec.scenes.reduce((sum, s) => sum + s.seconds, 0)
   if (total > MAX_SECONDS)
     throw new MarketingError(

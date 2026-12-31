@@ -1650,6 +1650,39 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(b.marketingLaunches()).toBe(0)
   },
 
+  async video_design_pass() {
+    const scenes = [{ kind: 'title', heading: 'Fresh bread, every morning' }]
+    const none = await bench({ noServices: true }).run(
+      { name: 'video_design_pass', input: { scenes } },
+      'approve'
+    )
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // A video that isn't one is sent back before the user is asked.
+    for (const input of [
+      { scenes: [] },
+      { scenes, format: 'cinema' },
+      { scenes: [{ kind: 'page', html: '<img src="https://example.com/a.png">' }] },
+      { scenes: [{ part: 'headline-slam', fill: {} }] },
+      { scenes: [{ part: 'headline-slam', fill: { title: '<three to six words>' } }] }
+    ])
+      expect((await b.run({ name: 'video_design_pass', input })).status).toBe('refused')
+    expect(b.asked()).toBe(0)
+    // It asks every time. Denied: no browser starts, and no picture is read.
+    const denied = await b.run({ name: 'video_design_pass', input: { scenes } }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.asked()).toBe(1)
+    expect(b.marketingLaunches()).toBe(0)
+    const outside = await b.run(
+      {
+        name: 'video_design_pass',
+        input: { scenes: [{ kind: 'image', image: join(b.outside, 'shot.png') }] }
+      },
+      'approve'
+    )
+    expect(outside.status).not.toBe('done')
+  },
+
   async video_fix_propose() {
     const scene = { kind: 'title', heading: 'Fresh bread, every morning' }
     const none = await bench({ noServices: true }).run({

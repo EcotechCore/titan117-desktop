@@ -67,10 +67,13 @@ import {
   wordsFixFrom,
   decideBuild,
   describeReview,
+  DESIGN_PASS_COST,
   pictureOfScene,
+  sheetPictures,
   splitOnPicture,
   stillFix,
-  type ReviewFinding
+  type ReviewFinding,
+  type VideoReview
 } from '../lib/marketing/video-review'
 import {
   VIDEO_PARTS,
@@ -969,7 +972,7 @@ async function planWithAreas(
 }
 
 /** How the scenes of a plan are used: said under every plan handed to an agent. */
-const PLAN_RULES = `Put these in promo_video’s "scenes" in this order. ${PLACEHOLDER_RULE} On screen go the two or three words that matter (a name, a number, the benefit), never the spoken sentence again. Areas already filled in were read from the picture; for one still <…> call picture_areas with every such picture in "pictures". Take another part only where this one can’t show its line: video_parts with "part" tells what it takes.`
+const PLAN_RULES = `Put these in promo_video’s "scenes" in this order. ${PLACEHOLDER_RULE} On screen go the two or three words that matter (a name, a number, the benefit), never the spoken sentence again. Areas already filled in were read from the picture; for one still <…> call picture_areas with every such picture in "pictures". A part is a starting file: edit its HTML if the fill cannot do the line. Take another part only where this one can’t show its line: video_parts with "part" tells what it takes.`
 
 interface CaptureInput {
   url?: string
@@ -1657,13 +1660,13 @@ export const promoVideo = defineTool<VideoInput>({
   description: [
     `Make a promo video as an MP4 file, drawn on this laptop for free (no AI video model): up to ${MAX_SCENES} scenes and ${MAX_SECONDS} seconds, in the brand kit's colours, font and logo.`,
     'Scenes, in order: {"kind":"title","heading","text"}, {"kind":"points","heading","points":[up to 5 short lines]}, {"kind":"image","image":"a PNG, JPEG or WebP in the allowed folders (a screenshot from brand_from_site, or a picture)","heading","text","frame":"browser" | "phone" | "none","fill": true to fill the whole frame with the picture (best for a part captured with page_capture),"focus":[up to 4 places the camera moves to, each {"x","y": the middle of what to show, 0 to 1 across and down the picture,"zoom": 1 to 4,"when": a word of "say" (the camera arrives as it is said) or "at": seconds}]}, {"kind":"clip","video":"an MP4 or WebM in the allowed folders (a clip from video_create, or the user’s own footage)","from": seconds into the clip,"to": where the piece ends (one file gives several scenes),"sound": "keep" its own sound (give no "say") | "quiet" under the voice | "off","heading","text"} (it fills the frame). A designed scene or a ready part lies over a clip with "under": the clip’s path (and "from", "sound"); the group "overlay" has parts made for that, {"kind":"quote","text","by"}, {"kind":"outro","heading":"the call to action","text","url"}.',
-    `A designed scene, for when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. Write and check it with video_check first (its description has the rules of a designed scene); one that doesn’t pass is refused here. ${PART_RULES}`,
+    `A designed scene, for a hero beat or when a layout above can’t show the idea: {"kind":"page","html","images":[pictures in the allowed folders],"heading":"its name"}. A ready part may also carry edited HTML: {"part","fill","html"}. Write and check it with video_check first (its description has the rules of a designed scene); one that doesn’t pass is refused here. ${PART_RULES}`,
     'Each scene may have "seconds" (2-30) and "say": one or two short sentences read aloud when "voiceover" is true (by "voice": the approved script’s, else the brand kit’s), also shown as captions. A scene lasts as long as its voice needs.',
     `Captions show three to five words at a time, following the voice word by word. "caption_style": ${CAPTION_STYLE_LIST.map((s) => `"${s}" (${CAPTION_STYLES[s].about})`).join(', ')}; leave it out and the look decides. "transition": how scenes change, ${TRANSITION_LIST.map((s) => `"${s}"`).join(', ')}; the look decides when left out.`,
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'With "script": the id of a script the user approved with video_script, the video is built without asking again, and with no "scenes" given it is built from the scenes that approval handed back (send the call it wrote out), as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
     'Beside each MP4 it writes the captions as two files (.vtt and .srt) when something is said. Only when the user asks: "fps": 60, "size": "4k" (made at 1080p where this laptop can’t encode 4K), and "also": ["gif"] for a small silent GIF or ["overlay"] for the designed scenes with no ground, as PNG pictures in a ZIP to lay over footage in another editor.',
-    'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy: change exactly that and call it again. It sends a video back twice at most, then makes it.',
+    'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy, and with the contact sheets as pictures: look at them. Change exactly that and call it again. It sends a video back twice at most, then makes it.',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
   ].join(' '),
   params: {
@@ -1852,12 +1855,11 @@ export const promoVideo = defineTool<VideoInput>({
     // The build reviews itself (decisions §117.2): what must be fixed sends the video back
     // before anything is drawn, with the fix written out; twice at most, then it is made.
     const load = (path: string): Promise<Buffer> => ctx.files.readBytes(path, 20_000_000)
-    const reviews: { format: string; findings: ReviewFinding[] }[] = []
-    for (const spec of specs)
-      reviews.push({
-        format: spec.format,
-        findings: (await ctx.marketing.reviewVideo(spec, load)).findings
-      })
+    const reviews: { format: string; findings: ReviewFinding[]; review: VideoReview }[] = []
+    for (const spec of specs) {
+      const review = await ctx.marketing.reviewVideo(spec, load)
+      reviews.push({ format: spec.format, findings: review.findings, review })
+    }
     const measured = mergeFindings(reviews)
     // A video of mostly words is sent back with a picture it already has (decisions §117.1).
     const wordy = wordsFindings(
@@ -1944,9 +1946,18 @@ export const promoVideo = defineTool<VideoInput>({
       const asSent = fromScript
         ? `\nThe scenes as they are now, to copy into "scenes" with those changes made (leave "words" out):\n${JSON.stringify(all)}`
         : ''
+      const sheets = reviews[0]?.review.sheets ?? []
       return {
-        output: `${decision.output.slice(0, 8000)}${asSent.slice(0, 6000)}`,
-        summary: decision.summary
+        output: [
+          `${decision.output.slice(0, 8000)}${asSent.slice(0, 6000)}`,
+          sheets.length
+            ? 'Look at the pictures: each scene’s start, middle and end; the four frames around each cut; each scene at the size of a phone. Fix what is unreadable, covered, cut off, or a mockup where the product should be doing something.'
+            : ''
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        summary: decision.summary,
+        pictures: sheets.length ? sheetPictures(sheets) : undefined
       }
     }
     const made: string[] = []
@@ -2088,7 +2099,7 @@ export const videoParts = defineTool<{
   description: [
     'The ready animated parts for a promo video: scenes that are already designed, animated and checked in every shape. You fill in a few words and the engine writes the page, so a scene costs a line instead of a page of HTML.',
     `There are ${VIDEO_PARTS.length}, in groups by what a scene is for: ${describeGroups()}. For a whole video in ONE call: "scenes": [{"shows": what the scene shows in a few words (a screenshot by its path, "a number counting up", "the name at the end"), "say": its line}, …] in order; you get a part for each, written out to copy, never the same one twice. For one scene: "find": what it should show; you get the ${PARTS_SHOWN} that fit best. "group" keeps the search to one group, or alone lists that group. "part": one part’s id, for everything it takes. With nothing: the groups.`,
-    'A part is a scene in video_check, promo_video or video_fix_propose: {"part": "<id>", "fill": {…}, "say": "…", "seconds": n}. Fill it only with words and numbers that are true for this company. A part in the group "app" takes a real screenshot ("picture": its path in the allowed folders) and areas of it as "left top width height" in percent. Write your own designed scene only when no part shows what the line says.'
+    'A part is a scene in video_check, promo_video or video_fix_propose: {"part": "<id>", "fill": {…}, "say": "…", "seconds": n}. Fill it only with words and numbers that are true for this company. A part is a starting file: after filling it you may edit its HTML and send {"part","fill","html"}. A part in the group "app" takes a real screenshot ("picture": its path in the allowed folders) and areas of it as "left top width height" in percent. For a hero beat, write your own designed scene.'
   ].join(' '),
   params: {
     type: 'object',
@@ -2186,7 +2197,7 @@ export const videoParts = defineTool<{
         output: [
           `No part matches “${asked.slice(0, 60)}”${group ? ` in "${group}"` : ''}. Say what the scene should show in other words, or look through a group:`,
           ...groups,
-          'No part fits? Write the scene yourself as {"kind":"page","html":…}.'
+          'A part is a starting file: edit its HTML if the fill cannot do the line. A hero beat may be your own {"kind":"page","html":…}.'
         ].join('\n'),
         summary: 'Found no ready video part'
       }
@@ -2198,7 +2209,7 @@ export const videoParts = defineTool<{
         '',
         'The best fit, ready to use. Put it in "scenes" as it is, with your own words and pictures in "fill"; it needs no HTML and no video_check of its own:',
         describePart(shown[0], true),
-        'Ask with "part" for all that another one takes. No part fits? Write the scene yourself as {"kind":"page","html":…}.'
+        'Ask with "part" for all that another one takes. A part is a starting file: edit its HTML if the fill cannot do the line. A hero beat may be your own {"kind":"page","html":…}.'
       ].join('\n'),
       summary: `Looked up ${shown.length} ready video part${shown.length === 1 ? '' : 's'}`
     }
@@ -2392,6 +2403,77 @@ export const videoReview = defineTool<VideoInput>({
             data: sheet.jpeg
           }))
         : undefined
+    }
+  }
+})
+
+export const videoDesignPass = defineTool<VideoInput>({
+  name: 'video_design_pass',
+  description: [
+    'Optional design pass after the cheap draft (decisions §118). Call it only when the user asks for a stronger look, and say the likely cost first.',
+    'Give it what promo_video will get. It reviews the video on this laptop (free) and returns the contact sheets as pictures. Then rewrite the HTML of scenes that look unreadable, covered, cut off, templated, or a mockup where the product should act. Luna stays the draft; this pass is the one that may use a stronger model, when the user set one on the Video maker.',
+    DESIGN_PASS_COST
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      scenes: { type: 'array', description: 'The scenes, as for promo_video' },
+      format: {
+        type: 'string',
+        description: `The shape to review (${FORMAT_LIST}; default: the first of "formats", else landscape)`
+      },
+      formats: {
+        type: 'array',
+        description: 'The shapes the video is made in; the first is reviewed'
+      },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
+      voiceover: { type: 'boolean', description: 'As for promo_video' },
+      captions: { type: 'boolean', description: 'As for promo_video' },
+      caption_style: { type: 'string', description: 'As for promo_video' },
+      transition: { type: 'string', description: 'As for promo_video' },
+      music: { type: 'string', description: 'As for promo_video' },
+      seconds: { type: 'number', description: 'As for promo_video: the longest it may be' },
+      sound_effects: { type: 'boolean', description: 'As for promo_video' },
+      type: { type: 'string', description: 'As for promo_video: the pair of type' },
+      text_colour: { type: 'string', description: 'As for promo_video: the colour of the words' },
+      voice: { type: 'string', description: 'As for promo_video' }
+    },
+    required: ['scenes']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: () => 'Design pass on a promo video',
+  assess(input) {
+    const unfilled = placeholderLeft(input.scenes)
+    if (unfilled) return { risk: 'read', summary: 'Design pass on a promo video', refuse: unfilled }
+    try {
+      const spec = checkVideo(reviewSpec(input))
+      return {
+        risk: 'write',
+        summary: `Design pass on a promo video of ${spec.scenes.length} scene(s). ${DESIGN_PASS_COST}`,
+        alwaysAsks: true
+      }
+    } catch (error) {
+      return {
+        risk: 'read',
+        summary: 'Design pass on a promo video',
+        refuse: (error as Error).message
+      }
+    }
+  },
+  async run(input, ctx) {
+    const spec = ctx.marketing.checkVideo(reviewSpec(input))
+    const review = await ctx.marketing.reviewVideo(spec, (path) =>
+      ctx.files.readBytes(path, 20_000_000)
+    )
+    return {
+      output: [
+        describeReview(review),
+        'Look at the pictures. Rewrite only the scenes that fail the look, as {"kind":"page"} HTML or as a part with edited HTML. Then call promo_video.',
+        DESIGN_PASS_COST
+      ].join('\n'),
+      summary: 'Design pass: look at the frames and rewrite what fails',
+      pictures: review.sheets.length ? sheetPictures(review.sheets) : undefined
     }
   }
 })
@@ -2796,6 +2878,7 @@ export const marketingTools = [
   videoLike,
   videoCheck,
   videoReview,
+  videoDesignPass,
   videoFixPropose,
   postResults,
   campaignReportTool,

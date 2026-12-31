@@ -2260,6 +2260,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
       /** One frame of a designed scene, for the editor's preview (decisions §111.6). */
       frame: (input: unknown) =>
         marketing.sceneFrame(input, async (path) => readFile(await resolveAllowed(policy(), path))),
+      checkPage: async (input: unknown) => {
+        const check = await marketing.checkScene(input, async (path) =>
+          readFile(await resolveAllowed(policy(), path))
+        )
+        return { ok: check.ok, findings: check.findings }
+      },
       /** The user points at a scene and says what is wrong; returns what to ask the Video maker. */
       fixOpen: (input: unknown) =>
         marketing.fixes.open(input, async (path) => readFile(await resolveAllowed(policy(), path))),

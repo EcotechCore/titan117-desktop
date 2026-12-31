@@ -509,7 +509,7 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
     if (said.length >= 4 && shown.some(again))
       found.push({
         code: 'says_it_twice',
-        rank: 'should',
+        rank: 'must',
         message: `Scene ${i + 1} shows the sentence that is being said, or most of it; the captions already show it.`,
         fix: `In scene ${i + 1} put at most three words on screen, the ones that matter, in place of “${(shown.find(again) ?? scene.say).slice(0, 50)}”: a name, a number, the benefit. Keep "say" as it is.`,
         at: entry.start,
@@ -740,8 +740,8 @@ export function layoutFindings(scenes: TimedScene['scene'][]): ReviewFinding[] {
     if (found.some((f) => f.scene === i || f.scene === i + 1)) continue
     const others = (
       picture && !/\/photos\//.test(picture)
-        ? ['one-lit', 'step-closer', 'laptop-frame', 'freeze-mark', 'punch-in']
-        : ['stat-trio', 'checklist', 'steps-in-turn', 'quote-wall', 'word-rise']
+        ? ['one-lit', 'step-closer', 'freeze-mark', 'punch-in']
+        : ['checklist', 'steps-in-turn', 'quote-wall', 'word-rise']
     )
       .map((id) => partOf(id))
       .filter((part): part is NonNullable<typeof part> => !!part)
@@ -1118,6 +1118,22 @@ const RANKS: Record<ReviewRank, string> = {
 }
 
 /** The review as the agent reads it. */
+/** The contact sheets as pictures a model can look at (decisions §118). */
+export function sheetPictures(
+  sheets: ReviewSheet[]
+): { mime: 'image/jpeg'; width: number; height: number; data: Buffer }[] {
+  return sheets.map((sheet) => ({
+    mime: 'image/jpeg' as const,
+    width: sheet.width,
+    height: sheet.height,
+    data: sheet.jpeg
+  }))
+}
+
+/** What the approval card says a design pass may cost (decisions §118). */
+export const DESIGN_PASS_COST =
+  'A design pass uses this task’s model on the contact sheets and may rewrite scene HTML. Luna stays the cheap draft. A stronger model costs more than a few cents; the approval shows that this call asks first.'
+
 export function describeReview(review: VideoReview): string {
   const head = `The video as it will be made: ${review.scenes} scene${review.scenes === 1 ? '' : 's'}, ${review.seconds.toFixed(1)} s.`
   if (!review.findings.length)
