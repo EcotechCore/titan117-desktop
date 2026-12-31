@@ -297,6 +297,7 @@ export function VideoStudio({
   const [codeDraft, setCodeDraft] = useState('')
   const [codeProblem, setCodeProblem] = useState<string | null>(null)
   const [codeChecking, setCodeChecking] = useState(false)
+  const [codeSel, setCodeSel] = useState<{ start: number; end: number } | null>(null)
   const [boxSize, setBoxSize] = useState({ width: 0, height: 0 })
   const boxRef = useRef<HTMLDivElement | null>(null)
   /** Select a scene. What was pointed at belongs to the scene it was pointed at in. */
@@ -897,6 +898,20 @@ export function VideoStudio({
   /** Hand the scene, the moment, the marked part and the user's words to the Video maker. */
   async function askFix(): Promise<void> {
     if (!client || !project || selected === null || !timed[selected]) return
+    const said =
+      fixWords.trim() ||
+      (sceneView === 'code' && codeSel
+        ? 'Rewrite only the selected code.'
+        : picked
+          ? 'Rewrite only the element I picked.'
+          : part
+            ? 'Rewrite only the part of the frame I marked.'
+            : '')
+    if (!said) return
+    if (sceneView === 'code' && scene?.kind === 'page' && codeDraft !== scene.html) {
+      setCodeProblem('Apply your code first, then rewrite a selection.')
+      return
+    }
     setAsking(true)
     setPlaying(false)
     try {
@@ -905,7 +920,21 @@ export function VideoStudio({
       const { fix, request } = await client.send<{ fix: VideoFix; request: string }>(
         'POST',
         '/v1/marketing/video-fix-open',
-        { id, project, scene: selected, at, range, box: part, words: fixWords, format }
+        {
+          id,
+          project,
+          scene: selected,
+          at,
+          range,
+          box: part,
+          words: said,
+          format,
+          code:
+            sceneView === 'code' && codeSel && codeSel.end > codeSel.start
+              ? { start: codeSel.start, end: codeSel.end }
+              : null,
+          element: picked ? { tag: picked.tag, words: picked.was } : null
+        }
       )
       const task = await onAsk('Video maker', request)
       if (!task) {
@@ -1440,6 +1469,14 @@ export function VideoStudio({
                   setCodeDraft(e.target.value)
                   setCodeProblem(null)
                 }}
+                onSelect={(e) => {
+                  const field = e.currentTarget
+                  setCodeSel(
+                    field.selectionEnd > field.selectionStart
+                      ? { start: field.selectionStart, end: field.selectionEnd }
+                      : null
+                  )
+                }}
               />
               {codeProblem && <p className="vt-warn">{codeProblem}</p>}
               <div className="vt-code-row">
@@ -1459,6 +1496,13 @@ export function VideoStudio({
                   }}
                 >
                   Revert
+                </button>
+                <button
+                  className="btn"
+                  disabled={!codeSel || asking || !!problems.length}
+                  onClick={() => void askFix()}
+                >
+                  Rewrite only this
                 </button>
                 <p className="vt-hint">
                   Apply keeps your HTML. The preview stays pictures from a boxed browser; this
@@ -2147,14 +2191,19 @@ export function VideoStudio({
                 )}
                 <button
                   className="btn btn-primary"
-                  disabled={!fixWords.trim() || asking || !!problems.length}
+                  disabled={
+                    asking ||
+                    !!problems.length ||
+                    (!fixWords.trim() && !picked && !part && !(sceneView === 'code' && codeSel))
+                  }
                   onClick={() => void askFix()}
                 >
                   {asking ? 'Asking…' : 'Ask the Video maker'}
                 </button>
                 <p className="vt-hint">
-                  It changes only this scene. You see the old and the new side by side and choose.
-                  It uses a model, so it costs credits like any chat.
+                  It changes only this scene, or only the code, element or part you selected. You
+                  see the old and the new side by side and choose. It uses a model, so it costs
+                  credits like any chat.
                 </p>
               </div>
             </>

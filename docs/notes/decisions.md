@@ -3627,11 +3627,13 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 
 **Batch 2 as built (31 Dec 2026, titan117-desktop):** a designed scene has **Picture** and **Code**. Code shows the scene's HTML. Apply runs `pageHtmlProblem` (now in `src/shared/video.ts`, the same check the engine uses) and then the scene check; a scene that fails is not kept. The user's Apply is the approval. Scene code still never runs in the app's window. Checks: `test/video-scenes.test.ts`.
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 3 to 9 is built):
+**Batch 3 as built (31 Dec 2026, titan117-desktop):** in Code, select a stretch and **Rewrite only this**; on Picture, pick an element or mark a part. The request names that selection and the HTML around it. The agent proposes; the user keeps. Checks: `test/video-fix.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 4 to 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
 2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
-3. Rewrite only the selected code, element or region; propose, old and new, the user keeps.
+3. Rewrite only the selected code, element or region; propose, old and new, the user keeps. **Built 31 Dec 2026.**
 4. Planner bans the layouts today's frames still ship.
 5. Parts become editable HTML; custom page scenes become normal for hero beats.
 6. Vision director pass on contact sheets, after the measured review.

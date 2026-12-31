@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: rewrite only a selection (decisions §118, batch 3)
+
+- In Code, select a stretch and **Rewrite only this**. On Picture, pick an element or mark a part. The Video maker is asked to change only that; the user keeps or drops the proposal.
+- **Checks:** typecheck; `test/video-fix.test.ts`, 20 passed.
+- **Not tried with a model:** that spends credits.
+
 ### 31 Dec 2026 · Phase 14: Picture and Code in the video editor (decisions §118, batch 2)
 
 - A designed scene has **Picture** and **Code**. Code shows its HTML. **Apply** runs the sandbox check and the scene check; a scene that fails is not kept. The scene's code still never runs in the app's window.

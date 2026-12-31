@@ -489,6 +489,10 @@ export interface VideoFix {
   range: [number, number] | null
   /** The part of the frame pointed at: left, top, width, height, each 0 to 1. */
   box: [number, number, number, number] | null
+  /** A stretch of the scene's HTML the user selected in Code (decisions §118). */
+  code?: { start: number; end: number; text: string } | null
+  /** The element the user picked on the picture, by its tag and words. */
+  element?: { tag: string; words: string } | null
   /** What the user said is wrong. */
   words: string
   formats: VideoFormat[]
