@@ -3629,12 +3629,14 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 
 **Batch 3 as built (31 Dec 2026, titan117-desktop):** in Code, select a stretch and **Rewrite only this**; on Picture, pick an element or mark a part. The request names that selection and the HTML around it. The agent proposes; the user keeps. Checks: `test/video-fix.test.ts`.
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 4 to 9 is built):
+**Batch 4 as built (31 Dec 2026, titan117-desktop):** the planner leaves out `stat-trio`, `card-deal`, `grid-lights`, `laptop-frame` and `fast-three` unless the line asks for that look. A caption that repeats the spoken line is a must-fix. Checks: `test/scene-plan.test.ts`, `test/video-review.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 5 to 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
 2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
 3. Rewrite only the selected code, element or region; propose, old and new, the user keeps. **Built 31 Dec 2026.**
-4. Planner bans the layouts today's frames still ship.
+4. Planner bans the layouts today's frames still ship. **Built 31 Dec 2026.**
 5. Parts become editable HTML; custom page scenes become normal for hero beats.
 6. Vision director pass on contact sheets, after the measured review.
 7. OFL fonts; rebuilt product pieces.

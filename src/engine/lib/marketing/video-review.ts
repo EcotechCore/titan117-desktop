@@ -509,7 +509,7 @@ export function reviewFindings(input: ReviewInput): ReviewFinding[] {
     if (said.length >= 4 && shown.some(again))
       found.push({
         code: 'says_it_twice',
-        rank: 'should',
+        rank: 'must',
         message: `Scene ${i + 1} shows the sentence that is being said, or most of it; the captions already show it.`,
         fix: `In scene ${i + 1} put at most three words on screen, the ones that matter, in place of “${(shown.find(again) ?? scene.say).slice(0, 50)}”: a name, a number, the benefit. Keep "say" as it is.`,
         at: entry.start,
@@ -740,8 +740,8 @@ export function layoutFindings(scenes: TimedScene['scene'][]): ReviewFinding[] {
     if (found.some((f) => f.scene === i || f.scene === i + 1)) continue
     const others = (
       picture && !/\/photos\//.test(picture)
-        ? ['one-lit', 'step-closer', 'laptop-frame', 'freeze-mark', 'punch-in']
-        : ['stat-trio', 'checklist', 'steps-in-turn', 'quote-wall', 'word-rise']
+        ? ['one-lit', 'step-closer', 'freeze-mark', 'punch-in']
+        : ['checklist', 'steps-in-turn', 'quote-wall', 'word-rise']
     )
       .map((id) => partOf(id))
       .filter((part): part is NonNullable<typeof part> => !!part)

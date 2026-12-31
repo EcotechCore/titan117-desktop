@@ -300,13 +300,13 @@ describe('the review of a video', () => {
       )
     )
     expect(found.map((f) => `${f.rank}:${f.code}:${f.scene}`)).toEqual([
-      'should:says_it_twice:1',
+      'must:says_it_twice:1',
       'should:slow_pace:1',
       'could:long_tail:1'
     ])
     const told = describeReview({ ok: true, seconds: 11, scenes: 2, findings: found, sheets: [] })
     expect(told).toContain(
-      'Should fix:\n- Scene 1 shows the sentence that is being said, or most of it; the captions already show it. Fix: '
+      'Must fix:\n- Scene 1 shows the sentence that is being said, or most of it; the captions already show it. Fix: '
     )
     expect(told).toContain('- 2 scenes in 11.0 s: 5.5 s a scene on average')
   })

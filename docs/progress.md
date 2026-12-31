@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the planner leaves out the layouts the frames still shipped (decisions §118, batch 4)
+
+- Three numbers, three cards, a laptop mockup and three fast cards are used only when the line asks. A caption that repeats the spoken line is a must-fix.
+- **Checks:** `test/scene-plan.test.ts`, `test/video-review.test.ts`, `test/video-motion.test.ts`, `test/video-loose-ends.test.ts`, `test/video-labels.test.ts`, 69 passed.
+
 ### 31 Dec 2026 · Phase 14: rewrite only a selection (decisions §118, batch 3)
 
 - In Code, select a stretch and **Rewrite only this**. On Picture, pick an element or mark a part. The Video maker is asked to change only that; the user keeps or drops the proposal.
