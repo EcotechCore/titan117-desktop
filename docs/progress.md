@@ -32,6 +32,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: `video_design_pass` has its denial test
+
+- CI on PR #159 failed because `video_design_pass` was a built-in tool with no denial test. The test now covers a missing marketing service, a video that isn't one, a deny, and a picture outside the allowed folders.
+- **Checks:** `test/tool-denials.test.ts`, including the coverage case that every built-in tool has a denial test.
+
 ### 31 Dec 2026 · Phase 14: the editor, tried in the running app (decisions §118)
 
 - In `pnpm dev`, Marketing, a new video, then a designed scene: Picture and Code, Apply kept a hand change ("Meet the team today") and the boxed preview drew it at 1920×1080. Start, Middle and End and the inner scrubber moved the playhead. A click on the heading selected its words.
