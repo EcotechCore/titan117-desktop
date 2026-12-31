@@ -33,6 +33,19 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the loose ends of the livelier videos (decisions §117.1, no cost, no model)
+
+- **Not run:** on the owner's word no test, render suite or benchmark was run for this batch. It passes `pnpm typecheck` and eslint (0 errors) only. The tests written for it, `test/video-loose-ends.test.ts` and one changed line in `test/video-motion.test.ts`, have never run.
+- **Square:** a square video takes the phone twin (`takesTwin` in `src/shared/video.ts`); the scene panel says so.
+- **Editor:** "Arrives" and "Leaves" on a scene, "Chosen for you" by default; the video's transition leaves a hand-set exit alone (`setSceneEnter`, `setSceneLeave`, `scenesForTransition`). The entrance code moved to `src/shared/video.ts`.
+- **Fix handed back:** `video_fix_propose` gives the scene its phone twin at once, and keeps the one it had for the same capture.
+- **Sounds:** a whoosh follows the scene's own `leave`.
+- **Sparse captures:** a later line on a capture already set in type gets its next words on `word-rise` or `headline-slam`, no camera.
+- **Devices:** `laptop-frame`, `browser-tabs` and the laptop of `phone-and-laptop` fit the page to the screen's width, or show the named area whole; a short page stands on its own colour.
+- **Short wide capture:** a picture scene's card is made taller in the page's own colour.
+- **Dry benchmark:** its checks read none of the new fields and were left; its send-back counts are unverified.
+- **Left open:** all of it is unseen in a frame and in the running app. Owner checklist: run the suites and the dry benchmark.
+
 ### 31 Dec 2026 · Phase 14: the editor draws the phone twin, sparse sections in our own type, entrances and exits (decisions §117.1, no cost, no model)
 
 - **Editor:** what an upright video shows is kept with each scene (`upright`) and swapped in by one function, `sceneIn` in `src/shared/video.ts`, for the build, the editor's preview and the editor's render; the scene panel says which picture a shape shows.
