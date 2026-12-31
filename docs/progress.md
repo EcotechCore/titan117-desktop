@@ -33,6 +33,13 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the moods play through the sound font; its fetch step and notice; the unit tests of three batches run
+
+- **Heard by the owner:** all twelve moods were rendered through `MuseScore_General.sf3` to 30-second files, under a second each; the owner listened and said to carry on.
+- **Fetch step:** `pnpm fetch:music` (`scripts/fetch-music-font.mjs`) downloads the sound font before a build and keeps it only when its size and SHA-256 match the file checked. It is not wired into the build commands, like the Microsoft redistributable.
+- **Notice:** the sound font's licence file is in `resources/THIRD-PARTY-NOTICES.md` in full.
+- **Tests:** `pnpm test` gives "2450 passed | 7 skipped", the first run since the loose ends, the entrances and the music were written. The render suite and the dry benchmark are still not run.
+
 ### 31 Dec 2026 · Phase 14: the sound font is on the laptop; the shelf's tracks need a sign-in (decisions §117.9)
 
 - **Sound font:** `MuseScore_General.sf3` (MIT, 39.9 MB) downloaded on the owner's yes to `resources/music/`, kept out of git; its licence text is committed beside it.

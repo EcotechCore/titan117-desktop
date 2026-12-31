@@ -19,6 +19,7 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:helper": "node scripts/build-computer-helper.mjs",
+    "fetch:music": "node scripts/fetch-music-font.mjs",
     "check:helper": "node scripts/check-computer-helper.mjs",
     "check:overlay": "electron scripts/check-computer-overlay.mjs",
     "bench:computer": "node scripts/bench-computer.mjs",
