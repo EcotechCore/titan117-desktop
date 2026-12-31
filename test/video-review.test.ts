@@ -15,6 +15,7 @@ import {
   decideBuild,
   describeReview,
   reviewFindings,
+  sheetPictures,
   splitSay,
   stillFix,
   type ReviewFinding,
@@ -435,6 +436,9 @@ describe('the review of a video', () => {
     if (first.build) return
     expect(first.rank).toBe('must')
     expect(first.output).toContain('The video was NOT made.')
+    expect(
+      sheetPictures([{ name: 'beats', jpeg: Buffer.from('jpeg'), width: 10, height: 8 }])
+    ).toEqual([{ mime: 'image/jpeg', width: 10, height: 8, data: Buffer.from('jpeg') }])
     expect(first.output).toContain('time 1 of 2')
     expect(first.output).toContain('- must thing in scene 2. Do this: Change scene 2.')
     // What should be fixed rides along the first time; what could be better is never listed.

@@ -1118,6 +1118,18 @@ const RANKS: Record<ReviewRank, string> = {
 }
 
 /** The review as the agent reads it. */
+/** The contact sheets as pictures a model can look at (decisions §118). */
+export function sheetPictures(
+  sheets: ReviewSheet[]
+): { mime: 'image/jpeg'; width: number; height: number; data: Buffer }[] {
+  return sheets.map((sheet) => ({
+    mime: 'image/jpeg' as const,
+    width: sheet.width,
+    height: sheet.height,
+    data: sheet.jpeg
+  }))
+}
+
 export function describeReview(review: VideoReview): string {
   const head = `The video as it will be made: ${review.scenes} scene${review.scenes === 1 ? '' : 's'}, ${review.seconds.toFixed(1)} s.`
   if (!review.findings.length)

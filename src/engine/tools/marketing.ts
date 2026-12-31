@@ -68,9 +68,11 @@ import {
   decideBuild,
   describeReview,
   pictureOfScene,
+  sheetPictures,
   splitOnPicture,
   stillFix,
-  type ReviewFinding
+  type ReviewFinding,
+  type VideoReview
 } from '../lib/marketing/video-review'
 import {
   VIDEO_PARTS,
@@ -1663,7 +1665,7 @@ export const promoVideo = defineTool<VideoInput>({
     `"formats": one or more of ${FORMAT_LIST}; the same scenes are laid out for each shape. Use phone screenshots with frame "phone" in portrait videos.`,
     'With "script": the id of a script the user approved with video_script, the video is built without asking again, and with no "scenes" given it is built from the scenes that approval handed back (send the call it wrote out), as long as its title, formats, folder and voiceover are the approved ones and the scenes say the script’s words, all of them, in order (one line may be said over two scenes). "look": one of the four looks for this video (default: the brand kit’s).',
     'Beside each MP4 it writes the captions as two files (.vtt and .srt) when something is said. Only when the user asks: "fps": 60, "size": "4k" (made at 1080p where this laptop can’t encode 4K), and "also": ["gif"] for a small silent GIF or ["overlay"] for the designed scenes with no ground, as PNG pictures in a ZIP to lay over footage in another editor.',
-    'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy: change exactly that and call it again. It sends a video back twice at most, then makes it.',
+    'It reviews the video itself before making it, so call it as soon as the scenes are written. When something is wrong it makes nothing and answers with what to change, scene by scene, with scenes written out to copy, and with the contact sheets as pictures: look at them. Change exactly that and call it again. It sends a video back twice at most, then makes it.',
     'A good promo: a title that states the benefit, two or three scenes showing the product, three points, a quote if there is a real one, an outro with one call to action. 20 to 45 seconds. Never invent quotes, numbers or customers.'
   ].join(' '),
   params: {
@@ -1852,12 +1854,11 @@ export const promoVideo = defineTool<VideoInput>({
     // The build reviews itself (decisions §117.2): what must be fixed sends the video back
     // before anything is drawn, with the fix written out; twice at most, then it is made.
     const load = (path: string): Promise<Buffer> => ctx.files.readBytes(path, 20_000_000)
-    const reviews: { format: string; findings: ReviewFinding[] }[] = []
-    for (const spec of specs)
-      reviews.push({
-        format: spec.format,
-        findings: (await ctx.marketing.reviewVideo(spec, load)).findings
-      })
+    const reviews: { format: string; findings: ReviewFinding[]; review: VideoReview }[] = []
+    for (const spec of specs) {
+      const review = await ctx.marketing.reviewVideo(spec, load)
+      reviews.push({ format: spec.format, findings: review.findings, review })
+    }
     const measured = mergeFindings(reviews)
     // A video of mostly words is sent back with a picture it already has (decisions §117.1).
     const wordy = wordsFindings(
@@ -1944,9 +1945,18 @@ export const promoVideo = defineTool<VideoInput>({
       const asSent = fromScript
         ? `\nThe scenes as they are now, to copy into "scenes" with those changes made (leave "words" out):\n${JSON.stringify(all)}`
         : ''
+      const sheets = reviews[0]?.review.sheets ?? []
       return {
-        output: `${decision.output.slice(0, 8000)}${asSent.slice(0, 6000)}`,
-        summary: decision.summary
+        output: [
+          `${decision.output.slice(0, 8000)}${asSent.slice(0, 6000)}`,
+          sheets.length
+            ? 'Look at the pictures: each scene’s start, middle and end; the four frames around each cut; each scene at the size of a phone. Fix what is unreadable, covered, cut off, or a mockup where the product should be doing something.'
+            : ''
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        summary: decision.summary,
+        pictures: sheets.length ? sheetPictures(sheets) : undefined
       }
     }
     const made: string[] = []

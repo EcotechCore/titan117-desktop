@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: a send-back shows the contact sheets (decisions §118, batch 6)
+
+- When the build sends a video back, the model gets the beats, the cuts and the phone-size frames as pictures, and is told to look.
+- **Checks:** `test/video-review.test.ts`, `test/tool-denials.test.ts`, 175 passed.
+
 ### 31 Dec 2026 · Phase 14: a ready part is a starting file the agent may edit (decisions §118, batch 5)
 
 - Filling a part still writes the page. HTML sent with the part is kept. A hero beat may be a designed scene of its own.

@@ -3633,14 +3633,16 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 
 **Batch 5 as built (31 Dec 2026, titan117-desktop):** a ready part is a starting file. `checkVideo` fills the part, then keeps HTML the agent wrote after that (`{"part","fill","html"}`). Custom `kind:"page"` is normal for a hero beat. Checks: `test/video-parts.test.ts`.
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 6 to 9 is built):
+**Batch 6 as built (31 Dec 2026, titan117-desktop):** when `promo_video` sends a video back, it attaches the review's contact sheets as pictures and tells the model to look: unreadable, covered, cut off, or a mockup where the product should act. Checks: `test/video-review.test.ts`, `test/tool-denials.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 7 to 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
 2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
 3. Rewrite only the selected code, element or region; propose, old and new, the user keeps. **Built 31 Dec 2026.**
 4. Planner bans the layouts today's frames still ship. **Built 31 Dec 2026.**
 5. Parts become editable HTML; custom page scenes become normal for hero beats. **Built 31 Dec 2026.**
-6. Vision director pass on contact sheets, after the measured review.
+6. Vision director pass on contact sheets, after the measured review. **Built 31 Dec 2026.**
 7. OFL fonts; rebuilt product pieces.
 8. Editor: live HTML preview, click-to-edit, inner timeline of the scene.
 9. Optional stronger model for the design pass.
