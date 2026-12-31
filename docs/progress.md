@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the three layout faults of the fourth paid run (decisions §117.1, no cost)
+
+- **Label on the page's words:** every "app" part ties its label to its area, on a side where the capture has nothing written (read from its pixels); with no free side, the least written place and a line to the area. New must-fix in the scene check for hand-written scenes: `label_covers`.
+- **Label far from its area:** no part draws a label at the top of the frame any more (`pull-back` and five others did); `pull-back` keeps its area ringed. `promo_video` ties labels to areas by their words (`tieLabels`).
+- **Sparse section in an empty frame:** the first line on a sparse capture takes `words-and-shot` even when the plan gave that part to a later line; `picture_leaves_empty` finds a lone capture with little in it, in any shape.
+- **Checks:** `pnpm test` "2465 passed | 7 skipped"; `test/live/video-labels.live.ts` "1 passed" (nine cases in both shapes, frames looked at); typecheck and eslint on the changed files pass.
+- **Not run, on the owner's word:** the whole render suite and the benchmark. Not proven with a model.
+
 ### 31 Dec 2026 · Phase 14: the fourth paid benchmark, GPT-6 Luna only, on the owner's yes ($0.055)
 
 - **Result:** 4 of 4 jobs, 33 steps, 9 minutes, no failed tool call (`test/live/results/video-bench-live-117d-2026-12-31.md`). The presentation is 46 seconds in two shapes for 0.6 cents.
