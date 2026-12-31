@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: full-size preview, click a piece, inner timeline (decisions §118, batch 8)
+
+- The preview is full size. A click can pick a picture or a button as well as text. A selected scene has its own Start, Middle, End and scrubber. Scene code still never runs in the app window.
+- **Checks:** `test/video-fix.test.ts`; `pnpm typecheck` passed. ESLint: 0 errors; the hook warnings in `VideoStudio.tsx` were already there.
+
 ### 31 Dec 2026 · Phase 14: OFL fonts and a rebuilt product piece (decisions §118, batch 7)
 
 - Inter, Source Serif 4, Barlow Condensed and IBM Plex Mono ship with the app. The hero beat prefers a rebuilt piece of the product.

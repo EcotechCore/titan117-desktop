@@ -115,7 +115,9 @@ export function createScenePreview(deps: {
         }
         try {
           stage.setEdits(0, request.edits)
-          const boxes = request.text ? await stage.text(0, request.t) : undefined
+          const boxes = request.text
+            ? [...(await stage.text(0, request.t)), ...(await stage.pieces(0, request.t))]
+            : undefined
           const jpeg = await stage.shot(0, request.t, request.scale)
           return { jpeg, boxes }
         } catch (error) {

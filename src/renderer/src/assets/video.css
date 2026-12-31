@@ -249,6 +249,17 @@
   margin: 0;
   flex: 1;
 }
+.vt-inner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.vt-inner-scrub {
+  flex: 1;
+  min-width: 80px;
+  accent-color: var(--accent);
+}
 .vt-transport {
   flex: none;
   display: flex;

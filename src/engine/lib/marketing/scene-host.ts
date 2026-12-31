@@ -549,6 +549,66 @@ function collectText(): TextBox[] {
   return out
 }
 
+/**
+ * Runs in the scene's page: pictures, buttons and named pieces that show no
+ * words of their own, so the editor can pick them (decisions §118). Self-contained.
+ */
+function collectPieces(): TextBox[] {
+  if (!document.body) return []
+  const seen = new Set<Element>()
+  const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeValue?.trim() && node.parentElement) seen.add(node.parentElement)
+  }
+  const counts = new Map<string, number>()
+  const out: TextBox[] = []
+  for (const el of document.body.querySelectorAll('img,button,svg,canvas,video,[class]')) {
+    if (out.length >= 80) break
+    if (seen.has(el) || el.closest('[data-decor]')) continue
+    if (/^(SCRIPT|STYLE|HTML|BODY|MAIN)$/.test(el.tagName)) continue
+    const style = getComputedStyle(el)
+    if (style.visibility === 'hidden' || style.display === 'none') continue
+    const box = el.getBoundingClientRect()
+    if (box.width < 8 || box.height < 8) continue
+    if (box.width * box.height > innerWidth * innerHeight * 0.92) continue
+    let opacity = 1
+    for (let a: Element | null = el; a && a !== document.documentElement; a = a.parentElement)
+      opacity *= parseFloat(getComputedStyle(a).opacity) || 0
+    if (opacity < 0.3) continue
+    const cls = typeof el.className === 'string' && el.className.trim().split(/\s+/)[0]
+    const tag = `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : cls ? `.${cls}` : ''}`.slice(
+      0,
+      40
+    )
+    const nth = counts.get(tag) ?? 0
+    counts.set(tag, nth + 1)
+    const name = (
+      el.getAttribute('alt') ||
+      el.getAttribute('aria-label') ||
+      cls ||
+      el.tagName.toLowerCase()
+    ).slice(0, 80)
+    out.push({
+      id: 10_000 + out.length,
+      text: name,
+      words: 0,
+      rects: [[box.left, box.top, box.width, box.height]],
+      box: [box.left, box.top, box.width, box.height],
+      size: 0,
+      bold: false,
+      colour: null,
+      opacity,
+      clipped: false,
+      inside: [],
+      decor: false,
+      nth,
+      was: name,
+      tag
+    })
+  }
+  return out
+}
+
 /** Runs in the scene's page: every picture it shows now, and how big. Self-contained. */
 function collectPictures(): PictureBox[] {
   const w = window as unknown as {
@@ -850,6 +910,8 @@ export interface SceneStage {
   setEdits(index: number, edits: SceneEdit[]): void
   /** Move a scene to `t` and read the text it shows there. */
   text(index: number, t: number): Promise<TextBox[]>
+  /** Move a scene to `t` and read pictures, buttons and named pieces with no words. */
+  pieces(index: number, t: number): Promise<TextBox[]>
   /** Move a scene to `t` and read the pictures it shows there. */
   pictures(index: number, t: number): Promise<PictureBox[]>
   /** What went wrong in a scene's page so far: what its script threw, what it tried to load. */
@@ -1067,6 +1129,14 @@ export async function openStage(
         scene.page.evaluate(collectText),
         STEP_MS,
         `Scene ${index + 1}’s text couldn’t be read.`
+      )
+    },
+    async pieces(index, t) {
+      const scene = await move(index, t)
+      return within(
+        scene.page.evaluate(collectPieces),
+        STEP_MS,
+        `Scene ${index + 1}’s pieces couldn’t be read.`
       )
     },
     async pictures(index, t) {

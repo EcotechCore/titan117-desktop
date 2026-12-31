@@ -167,8 +167,8 @@ const FORMAT_LABEL: Record<VideoFormat, string> = {
   portrait: 'Portrait',
   square: 'Square'
 }
-/** The preview is drawn at half size: the same picture, a quarter of the work. */
-const PREVIEW_SCALE = 0.5
+/** The preview is drawn at full size, as pictures from the boxed browser (decisions §118). */
+const PREVIEW_SCALE = 1
 const TRACK_PAD = 12
 
 function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
@@ -1545,6 +1545,41 @@ export function VideoStudio({
           )}
           {pageProblem && scene?.kind === 'page' && sceneView === 'picture' && (
             <p className="vt-warn">This designed scene can’t be drawn: {pageProblem}</p>
+          )}
+          {selected !== null && timed[selected] && (
+            <div className="vt-inner" role="group" aria-label="This scene’s timeline">
+              {(
+                [
+                  ['Start', 0.08],
+                  ['Middle', 0.5],
+                  ['End', 0.92]
+                ] as const
+              ).map(([label, share]) => (
+                <button
+                  key={label}
+                  className="btn"
+                  onClick={() => {
+                    setPlaying(false)
+                    seek(timed[selected].start + timed[selected].seconds * share)
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+              <input
+                className="vt-inner-scrub"
+                type="range"
+                min={0}
+                max={Math.max(0.1, timed[selected].seconds)}
+                step={1 / 30}
+                value={Math.min(timed[selected].seconds, Math.max(0, time - timed[selected].start))}
+                aria-label="Moment in this scene"
+                onChange={(event) => {
+                  setPlaying(false)
+                  seek(timed[selected].start + Number(event.target.value))
+                }}
+              />
+            </div>
           )}
           <div className="vt-transport">
             <button

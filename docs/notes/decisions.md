@@ -3637,7 +3637,9 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 
 **Batch 7 as built (31 Dec 2026, titan117-desktop):** Inter, Source Serif 4, Barlow Condensed and IBM Plex Mono ship in `resources/fonts/` under the SIL Open Font License 1.1 (a named exception to §4: fonts, not code). The boxed scene page is handed each face as data. System fonts stay the fallback. The hero beat prefers a rebuilt product piece (`ui-piece`, `card-fills`, `switch-over`). Checks: `test/video-type.test.ts`, `test/video-parts.test.ts`, `test/video-scenes.test.ts`.
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 8 to 9 is built):
+**Batch 8 as built (31 Dec 2026, titan117-desktop):** the preview is drawn at full size, still as pictures from the boxed browser. A click can pick a picture, a button or a named piece as well as text. A selected scene has Start, Middle, End and a scrubber of its own length. Checks: `test/video-fix.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
 2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
@@ -3646,7 +3648,7 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 5. Parts become editable HTML; custom page scenes become normal for hero beats. **Built 31 Dec 2026.**
 6. Vision director pass on contact sheets, after the measured review. **Built 31 Dec 2026.**
 7. OFL fonts; rebuilt product pieces. **Built 31 Dec 2026.**
-8. Editor: live HTML preview, click-to-edit, inner timeline of the scene.
+8. Editor: live HTML preview, click-to-edit, inner timeline of the scene. **Built 31 Dec 2026.**
 9. Optional stronger model for the design pass.
 
 **Choices to be confirmed:** a stronger model for the design pass; parts as editable HTML; OFL fonts; GSAP stays out; Code apply is the user's own change with no extra approval; a rewrite stays a proposal.

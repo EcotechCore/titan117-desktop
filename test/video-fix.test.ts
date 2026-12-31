@@ -485,6 +485,14 @@ describe('pointing on the preview', () => {
     expect(textAt(boxes, 450 / 1920, 430 / 1080, frame)?.text).toBe('bold')
     expect(textAt(boxes, 900 / 1920, 500 / 1080, frame)?.text).toBe('A whole paragraph')
     expect(textAt(boxes, 0.9, 0.9, frame)).toBeNull()
+    const shot = {
+      ...boxes[0],
+      text: 'shot',
+      words: 0,
+      box: [1600, 900, 200, 120] as [number, number, number, number],
+      tag: 'img.shot'
+    }
+    expect(textAt([...boxes, shot], 0.9, 0.9, frame)?.tag).toBe('img.shot')
   })
 
   it('opens a scene’s page again only when the page itself changed', () => {
