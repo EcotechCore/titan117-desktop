@@ -949,5 +949,35 @@ export const PRODUCT_PARTS: VideoPart[] = [
           });
         });`
       )
+  },
+  {
+    id: 'ui-piece',
+    group: 'product',
+    name: 'Product piece',
+    about:
+      'One rebuilt piece of the product, large: a card, a name, a line of detail and a button that presses.',
+    use: 'The hero beat: the thing the product does, shown as one piece at about twice its size, with its real labels.',
+    tags: ['hero', 'card', 'button', 'piece', 'product', 'ui', 'rebuild', 'action', 'price', 'row'],
+    seconds: 4.5,
+    slots: [
+      { name: 'title', about: 'The piece’s name', example: 'Approve this post', max: 28 },
+      { name: 'detail', about: 'One line under the name', example: 'Ready for LinkedIn', max: 36 },
+      { name: 'action', about: 'The button’s words', example: 'Approve', max: 16 }
+    ],
+    html: (f) =>
+      page(
+        `.piece{width:min(78vw,96vmin);padding:6vmin 6.4vmin;border-radius:calc(var(--radius) * 1.8);background:var(--light);box-shadow:0 5vmin 12vmin rgba(0,0,0,.45);display:flex;flex-direction:column;align-items:flex-start;gap:2.4vmin;box-sizing:border-box}
+        .piece b{font-size:8.4vmin;line-height:1.08;font-weight:var(--heading-weight);letter-spacing:-.02em;color:${INK}}
+        .piece span{font-size:4.6vmin;font-weight:600;color:#475467}
+        .go{margin-top:1.2vmin;padding:2.2vmin 4.4vmin;border:0;border-radius:12vmin;background:var(--primary);color:var(--on-primary);font:inherit;font-size:4.4vmin;font-weight:800}
+        .tap{position:absolute;width:8vmin;height:8vmin;border-radius:50%;border:.6vmin solid #fff;opacity:0;box-sizing:border-box}`,
+        `<main class="stage centre"><div class="piece"><b>${f.text('title')}</b><span>${f.text('detail')}</span><button class="go" type="button">${f.text('action')}</button></div><i class="tap"></i></main>`,
+        `${UNIT}${CLEAR}const press = clear(Math.min(1.6, S * .38), .45);const go = document.querySelector('.go');const tap = document.querySelector('.tap');
+        const box = go.getBoundingClientRect();tap.style.left = (box.left + box.width / 2 - tap.offsetWidth / 2) + 'px';tap.style.top = (box.top + box.height / 2 - tap.offsetHeight / 2) + 'px';
+        tl.from('.piece', { y: '5vmin', scale: .92, duration: m.move * 1.2, ease: 'expo.out' }, 0)
+          .to(go, { scale: .92, duration: .1, ease: 'power2.in' }, press)
+          .to(go, { scale: 1, duration: .22, ease: 'back.out' }, press + .1)
+          .fromTo(tap, { opacity: .9, scale: .4 }, { opacity: 0, scale: 1.7, duration: .5, ease: 'power2.out', immediateRender: false }, press)`
+      )
   }
 ]

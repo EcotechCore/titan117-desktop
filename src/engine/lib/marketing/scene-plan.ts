@@ -724,6 +724,13 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
     if (picture && !last) pool = pool.filter(takesPicture)
     else pool = pool.filter((part) => !needsPicture(part))
     pool = pool.filter((part) => !bannedUnlessAsked(part, line))
+    // The hero, after the opening: a rebuilt piece of the product when one fits.
+    if (i === 1 && !picture && !last) {
+      const pieces = findParts(asked, 'product').filter(
+        (part) => !needsPicture(part) && !bannedUnlessAsked(part, line)
+      )
+      if (pieces.length) pool = [...pieces, ...pool]
+    }
     // The last scene is an ending whatever it shows: words over a picture close nothing.
     if (last) {
       const endings = findParts(asked, 'ending')
@@ -739,7 +746,9 @@ export function planScenes(lines: PlanLine[], brand: PlanBrand = {}): PlannedSce
           ? ['cta-close', 'logo-sting']
           : i === 0
             ? ['headline-slam', 'blur-in', 'word-rise']
-            : ['word-rise', 'checklist', 'headline-slam', 'one-lit']
+            : i === 1
+              ? ['ui-piece', 'card-fills', 'switch-over', 'word-rise']
+              : ['word-rise', 'checklist', 'headline-slam', 'one-lit']
     const free = [...pool, ...fallback.map((id) => partOf(id)).filter((p): p is VideoPart => !!p)]
       .filter((part) => !bannedUnlessAsked(part, line))
       .filter((part, n, all) => !used.has(part.id) && all.indexOf(part) === n)

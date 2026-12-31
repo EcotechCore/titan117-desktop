@@ -162,6 +162,7 @@ describe('a scene’s page', () => {
     // A font's name can't close the style and write its own rules.
     expect(doc).toContain('--font:"InterbodydisplaynonE'.slice(0, 12))
     expect(doc).not.toContain('"};body{display:none')
+    expect(doc).toContain("@font-face{font-family:'Inter'")
   })
 
   it('is allowed its own script and styles and nothing else', () => {
@@ -170,6 +171,7 @@ describe('a scene’s page', () => {
     expect(SCENE_POLICY).toContain("frame-src 'none'")
     expect(SCENE_POLICY).toContain("form-action 'none'")
     expect(SCENE_POLICY).toContain('sandbox allow-scripts')
+    expect(SCENE_POLICY).toContain('font-src data:')
     expect(SCENE_POLICY).not.toMatch(/https?:|\*|unsafe-eval|allow-same-origin|allow-popups/)
   })
 })

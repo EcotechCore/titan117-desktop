@@ -2447,7 +2447,8 @@ export function VideoStudio({
                   ))}
                 </div>
                 <span className="vt-hint">
-                  {TYPE_PAIRS[typePairOf(project.look.type)].about} Fonts this laptop already has.
+                  {TYPE_PAIRS[typePairOf(project.look.type)].about} Fonts shipped with the app, then
+                  this laptop’s.
                 </span>
               </div>
               <div className="vt-field">

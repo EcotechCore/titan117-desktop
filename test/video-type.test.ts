@@ -38,10 +38,13 @@ describe('a video’s pair of type and text colour', () => {
     expect(textColourOf(undefined)).toBe('white')
   })
 
-  it('names only fonts a laptop has, with nothing a page could load', () => {
+  it('names shipped OFL faces first, then fonts a laptop has, with nothing a page could load', () => {
     for (const id of TYPE_PAIR_IDS) {
       const pair = TYPE_PAIRS[id]
-      expect(`${pair.heading}${pair.body}`).toMatch(/^[A-Za-z ,-]*$/)
+      expect(`${pair.heading}${pair.body}`).toMatch(/^[A-Za-z0-9 ,-]*$/)
+      expect(`${pair.heading} ${pair.body}`).toMatch(
+        /Inter|Source Serif 4|Barlow Condensed|IBM Plex Mono/
+      )
       expect(pair.scale).toBeGreaterThan(0.7)
       expect(pair.scale).toBeLessThanOrEqual(1)
     }
@@ -72,14 +75,14 @@ describe('a video’s pair of type and text colour', () => {
       look: { type: 'technical', ink: 'brand', primary: '#2f7cf6' }
     }).look
     const vars = sceneLook(look, '').vars!
-    expect(vars['--font-heading']).toMatch(/^Cascadia Code, Consolas/)
+    expect(vars['--font-heading']).toMatch(/^IBM Plex Mono, Cascadia Code, Consolas/)
     expect(vars['--heading-scale']).toBe('0.8')
     expect(vars['--heading-colour']).toMatch(/^#[0-9a-f]{6}$/)
     expect(vars['--heading-colour']).not.toBe('#ffffff')
     expect(vars['--text-colour']).toBe('#ffffff')
     // The plain pair keeps the brand's own font for headings.
     expect(styleVars('clear', { font: 'Figtree', primary: '#2f7cf6' })['--font-heading']).toMatch(
-      /^Figtree, Segoe UI/
+      /^Figtree, Inter, Segoe UI/
     )
     expect(styleVars('clear')['--heading-colour']).toBe('#ffffff')
   })

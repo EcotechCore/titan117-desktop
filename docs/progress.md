@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: OFL fonts and a rebuilt product piece (decisions §118, batch 7)
+
+- Inter, Source Serif 4, Barlow Condensed and IBM Plex Mono ship with the app. The hero beat prefers a rebuilt piece of the product.
+- **Checks:** `test/video-type.test.ts`, `test/video-parts.test.ts`, `test/video-scenes.test.ts`, `test/scene-plan.test.ts`, `test/video-script.test.ts`, `test/video-formats.test.ts`, 90 passed.
+
 ### 31 Dec 2026 · Phase 14: a send-back shows the contact sheets (decisions §118, batch 6)
 
 - When the build sends a video back, the model gets the beats, the cuts and the phone-size frames as pictures, and is told to look.

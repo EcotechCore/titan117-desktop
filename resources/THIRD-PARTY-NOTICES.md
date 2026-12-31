@@ -459,3 +459,8 @@ Apache License
    See the License for the specific language governing permissions and
    limitations under the License.
 ```
+
+## Video fonts (SIL Open Font License 1.1)
+
+Inter, Source Serif 4, IBM Plex Mono and Barlow Condensed ship unmodified in `resources/fonts/` for the Video maker (decisions §118). Each family's copyright notice and the full OFL 1.1 text are in that folder (`Inter-OFL.txt`, `SourceSerif4-OFL.txt`, `IBMPlexMono-OFL.txt`, `BarlowCondensed-OFL.txt`). IBM Plex Mono has the Reserved Font Name "Plex"; the files are unmodified.
+

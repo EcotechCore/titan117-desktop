@@ -71,6 +71,17 @@ describe('ready video parts', () => {
     expect(scene.cue?.part).toBe('headline-slam')
   })
 
+  it('rebuilds one product piece for a hero beat', () => {
+    const html = fillPart('ui-piece', {
+      title: 'Approve this post',
+      detail: 'Ready for LinkedIn',
+      action: 'Approve'
+    })
+    expect(pageHtmlProblem(html)).toBeNull()
+    expect(html).toContain('Approve this post')
+    expect(html).toContain('Approve')
+  })
+
   it('says what to change when the words don’t fit the part', () => {
     expect(() => fillPart('nope', {})).toThrow(/no part "nope".*video_parts/)
     expect(() => fillPart('headline-slam', {})).toThrow(/"title" is missing/)

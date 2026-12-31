@@ -21,6 +21,7 @@ import { MarketingError } from './brand'
 import { SCENE_TIMELINE } from './scene-timeline'
 import { DEFAULT_BEAT, beatTimes } from '../../../shared/music'
 import type { PictureBox, SceneEdit, TextBox } from '../../../shared/video'
+import { videoFontCss } from './video-fonts'
 
 export type { PictureBox, TextBox } from '../../../shared/video'
 
@@ -239,12 +240,13 @@ const cssText = (value: string): string => value.replace(/[^#A-Za-z0-9 _.,()%-]/
 /** The whole page for a scene: our base styles and the look's colours, then what the agent wrote. */
 export function sceneDocument(html: string, info: SceneInfo): string {
   const look = info.look
-  const font = `${look.font ? `"${cssText(look.font)}", ` : ''}"Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`
+  const font = `${look.font ? `"${cssText(look.font)}", ` : ''}Inter, "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif`
   const body = html
     .replace(/\{\{\s*image:(\d+)\s*\}\}/g, (_, n: string) => info.images[Number(n)] ?? '')
     .replace(/\{\{\s*logo\s*\}\}/g, look.logo)
   return [
     '<!doctype html><html><head><meta charset="utf-8"><title>Scene</title><style>',
+    videoFontCss(),
     `:root{--primary:${cssText(look.primary)};--on-primary:${cssText(look.onPrimary)};--accent:${cssText(look.accent)};--dark:${cssText(look.dark)};--light:${cssText(look.light)};--font:${font}${Object.entries(
       look.vars ?? {}
     )

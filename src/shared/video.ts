@@ -617,46 +617,46 @@ export const VIDEO_STYLES: Record<LookStyle, LookRules> = {
 export const LOOK_STYLES = Object.keys(VIDEO_STYLES) as LookStyle[]
 
 /**
- * Pairs of type for a video (decisions §115): one family for headings, one for
- * the rest. Every family is one Windows and macOS already have, so nothing is
- * shipped, fetched or licensed; a laptop without the first takes the next.
- * Written without quotes: a family name of plain words needs none.
+ * Pairs of type for a video (decisions §115, §118): one family for headings, one
+ * for the rest. The first name of each pair is an OFL face shipped with the app;
+ * the names after it are fonts Windows and macOS already have, if that face is
+ * missing. Written without quotes: a family name of plain words needs none.
  */
 export const TYPE_PAIRS = {
   plain: {
     label: 'Plain',
     about: 'One clean sans for everything. Fits most products.',
     heading: '',
-    body: '',
+    body: 'Inter',
     scale: 1
   },
   editorial: {
     label: 'Editorial',
     about: 'Serif headings over a clean sans: a magazine, a studio, a considered brand.',
-    heading: 'Georgia, Times New Roman, serif',
-    body: '',
+    heading: 'Source Serif 4, Georgia, Times New Roman, serif',
+    body: 'Inter',
     scale: 0.94
   },
   classic: {
     label: 'Classic',
     about: 'A bookish serif for headings and text: law, finance, craft, trust.',
-    heading: 'Palatino Linotype, Palatino, Book Antiqua, Georgia, serif',
-    body: 'Georgia, Times New Roman, serif',
+    heading: 'Source Serif 4, Palatino Linotype, Palatino, Book Antiqua, Georgia, serif',
+    body: 'Source Serif 4, Georgia, Times New Roman, serif',
     scale: 0.96
   },
   condensed: {
     label: 'Condensed',
     about: 'Tall narrow headings that fit more words large: launches, sport, offers.',
     heading:
-      'Bahnschrift Condensed, Bahnschrift, Arial Narrow, Avenir Next Condensed, Impact, sans-serif',
-    body: '',
+      'Barlow Condensed, Bahnschrift Condensed, Bahnschrift, Arial Narrow, Avenir Next Condensed, Impact, sans-serif',
+    body: 'Inter',
     scale: 1
   },
   technical: {
     label: 'Technical',
     about: 'Headings in a coding face over a clean sans: developer tools, data, hardware.',
-    heading: 'Cascadia Code, Consolas, SF Mono, Menlo, monospace',
-    body: '',
+    heading: 'IBM Plex Mono, Cascadia Code, Consolas, SF Mono, Menlo, monospace',
+    body: 'Inter',
     scale: 0.8
   }
 } as const
@@ -708,13 +708,13 @@ export function styleVars(
   const pair = TYPE_PAIRS[typePairOf(look?.type)]
   const ink = inkOf(look?.ink, look?.primary ?? '#ffffff')
   const own = (look?.font ?? '').replace(/[^A-Za-z0-9 _-]/g, '')
-  const system = 'Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
+  const system = 'Inter, Segoe UI, system-ui, -apple-system, Helvetica Neue, Arial, sans-serif'
   return {
     // A pair of type other than the plain one wins over the brand's own font for headings.
     '--font-heading': pair.heading
       ? `${pair.heading}, ${system}`
       : `${own ? `${own}, ` : ''}${system}`,
-    ...(pair.body ? { '--font': `${pair.body}, ${system}` } : {}),
+    ...(pair.body ? { '--font': `${pair.body}, ${system}` } : { '--font': system }),
     '--heading-scale': String(pair.scale),
     '--heading-colour': ink.heading,
     '--text-colour': ink.text,

@@ -263,6 +263,10 @@ function startEngine(): void {
       TITAN117_MUSIC_DIR: is.dev
         ? join(app.getAppPath(), 'resources', 'music')
         : join(process.resourcesPath, 'music'),
+      // OFL faces the Video maker ships (decisions §118).
+      TITAN117_FONTS_DIR: is.dev
+        ? join(app.getAppPath(), 'resources', 'fonts')
+        : join(process.resourcesPath, 'fonts'),
       // Started with --safe-mode (decisions §66.8): add-ons stay off for this run.
       TITAN117_SAFE_MODE: process.argv.includes('--safe-mode') ? '1' : '',
       TITAN117_ORIGINS: JSON.stringify([devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN])
