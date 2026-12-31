@@ -28,13 +28,7 @@ import {
 } from '../src/engine/lib/marketing/scene-host'
 import { checkVideo, pageHtmlProblem, stageScenes } from '../src/engine/lib/marketing/video'
 import { HAND_KINDS, KIND_LABEL, newScene } from '../src/renderer/src/video-timeline-lib'
-import {
-  MAX_PAGES_HTML,
-  MAX_PAGE_HTML,
-  buildJob,
-  timeScenes,
-  type VideoSpec
-} from '../src/shared/video'
+import { buildJob, timeScenes, type VideoSpec } from '../src/shared/video'
 
 const PAGE = '<style>h1{font-size:9vmin}</style><h1>Meet your AI team</h1>'
 
@@ -63,16 +57,18 @@ describe('a designed scene in a video', () => {
     })
   })
 
-  it('is refused when it is empty, too large or has too many pictures', () => {
+  it('is refused when it is empty or has too many pictures, and kept when its html is long', () => {
     const page = (extra: object): unknown => ({ scenes: [{ kind: 'page', html: PAGE, ...extra }] })
     expect(() => checkVideo(page({ html: '  ' }))).toThrow(/needs its "html"/)
-    expect(() => checkVideo(page({ html: 'x'.repeat(MAX_PAGE_HTML + 1) }))).toThrow(/at most 60 KB/)
     expect(() => checkVideo(page({ images: Array(7).fill('a.png') }))).toThrow(/at most 6 pictures/)
     expect(() => checkVideo(page({ images: ['notes.txt'] }))).toThrow(/PNG, JPEG or WebP/)
-    const big = { kind: 'page', html: `<p>${'x'.repeat(MAX_PAGE_HTML - 100)}</p>` }
-    expect(() =>
-      checkVideo({ scenes: Array(Math.ceil(MAX_PAGES_HTML / MAX_PAGE_HTML) + 1).fill(big) })
-    ).toThrow(/at most 400 KB/)
+    const long = `<p>${'x'.repeat(80_000)}</p>`
+    expect(checkVideo(page({ html: long })).scenes[0]).toMatchObject({ kind: 'page', html: long })
+    expect(
+      checkVideo({
+        scenes: Array(8).fill({ kind: 'page', html: long, heading: 'Long', seconds: 3, say: '' })
+      }).scenes
+    ).toHaveLength(8)
   })
 
   it('is refused when it would load anything, before a browser ever starts', () => {

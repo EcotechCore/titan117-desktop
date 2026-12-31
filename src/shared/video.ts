@@ -503,9 +503,7 @@ export interface VideoFix {
   createdAt: number
 }
 
-/** How much HTML one designed scene may hold, and all of a video's together. */
-export const MAX_PAGE_HTML = 60_000
-export const MAX_PAGES_HTML = 400_000
+/** How many pictures one designed scene may hold. HTML itself has no size cap (decisions §118). */
 export const MAX_PAGE_IMAGES = 6
 
 /**

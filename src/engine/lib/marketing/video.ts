@@ -38,8 +38,6 @@ import {
   VIDEO_SIZES,
   fpsOf,
   sizeOf,
-  MAX_PAGES_HTML,
-  MAX_PAGE_HTML,
   MAX_PAGE_IMAGES,
   MAX_SCENE,
   MAX_SCENES,
@@ -101,8 +99,6 @@ const LOGO_FILE = /\.(png|jpe?g|webp|svg)$/i
  */
 export function pageHtmlProblem(html: string): string | null {
   if (!html.trim()) return 'a designed scene needs its "html".'
-  if (html.length > MAX_PAGE_HTML)
-    return `its html is ${Math.round(html.length / 1000)} KB; a designed scene is at most ${MAX_PAGE_HTML / 1000} KB. Pictures go in "images", not in the html.`
   const loads =
     /\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\/[^\s"'>]+/i.exec(html) ??
     /url\(\s*["']?\s*(?:https?:)?\/\/[^\s"')]+/i.exec(html) ??
@@ -407,11 +403,6 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(musicText(music) ? { music: musicText(music) } : {})
     }
   }
-  const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
-  if (pages > MAX_PAGES_HTML)
-    throw new MarketingError(
-      `The designed scenes hold ${Math.round(pages / 1000)} KB of html together; a video holds at most ${MAX_PAGES_HTML / 1000} KB.`
-    )
   const total = spec.scenes.reduce((sum, s) => sum + s.seconds, 0)
   if (total > MAX_SECONDS)
     throw new MarketingError(
