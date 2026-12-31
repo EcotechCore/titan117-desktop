@@ -2,7 +2,7 @@
 
 Every track the app may offer under "Public-domain tracks" (decisions §117.9), with the page it is from, the licence that page states and the day it was read. A claim on a platform is answered from this file.
 
-**No track file is in the repository or the installer yet.** The list below is what was checked; a track is offered in the app only once its file is in `resources/music/shelf/` (or in the data folder's `components/music/shelf/`). The owner listens first and approves each download (`docs/owner-checklist.md`).
+**No track file is in the repository or the installer yet.** On 31 Dec 2026 the owner said yes to the twelve downloads, but every download address below answered with the Free Music Archive's "Log in" page: the site gives a file only to a signed-in account. Nothing was kept. The owner downloads them signed in, or names another source. The list below is what was checked; a track is offered in the app only once its file is in `resources/music/shelf/` (or in the data folder's `components/music/shelf/`). The owner listens first and approves each download (`docs/owner-checklist.md`).
 
 The moods are a guess from each track's own title; nobody of ours has listened (`"heard": false` in `shelf.json`). Lengths, tempos and loop points are filled in when a file is added.
 
@@ -29,4 +29,4 @@ How each was checked: the track's own page on the Free Music Archive was opened 
 |---|---|---|---|---|
 | MuseScore_General.sf3 | MIT (its `MuseScore_General_License.md`: "shared under the MIT license", as FluidR3Mono and FluidR3 before it; the copyright lines of Frank Wen, Michael Cowgill, S. Christian Collins, Ethan Winer and Michael Schorsch must be kept) | https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 | 39,900,972 bytes | 2026-12-31 |
 
-Not in the repository or the installer yet either: it waits on the owner's yes. Its licence text goes into `resources/THIRD-PARTY-NOTICES.md` when the file is added.
+Downloaded on 31 Dec 2026 on the owner's yes, to `resources/music/MuseScore_General.sf3` on the laptop (39,900,972 bytes). It is not kept in git (`.gitignore`): a build machine fetches it from the address above before a build, a step that is not written yet. Its licence text is beside it, `MuseScore_General_License.md`. Its licence text goes into `resources/THIRD-PARTY-NOTICES.md` when the file is added.

@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the sound font is on the laptop; the shelf's tracks need a sign-in (decisions §117.9)
+
+- **Sound font:** `MuseScore_General.sf3` (MIT, 39.9 MB) downloaded on the owner's yes to `resources/music/`, kept out of git; its licence text is committed beside it.
+- **Tracks:** none. The Free Music Archive answers every download with its sign-in page.
+- **Not done:** no mood has been played through the font or heard; no step fetches the font before a build; the licence text is not yet in `resources/THIRD-PARTY-NOTICES.md`.
+
 ### 31 Dec 2026 · Phase 14: music by mood and a shelf of public-domain tracks (decisions §117.9, no cost, no model)
 
 - **Not run:** on the owner's word no test, render suite or benchmark was run. It passes `pnpm typecheck` and eslint (0 errors on the changed files) only. `test/video-moods.test.ts` was written and never executed, and no sound was heard.

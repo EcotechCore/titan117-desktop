@@ -16,3 +16,8 @@ build/helper/
 
 # The video benchmark keeps its scenes, pictures and page; the videos are made again from them.
 test/bench/video/**/*.mp4
+
+# The sound font and the shelf's tracks are fetched, not kept in git (decisions §117.9; resources/music/PROVENANCE.md).
+resources/music/*.sf2
+resources/music/*.sf3
+resources/music/shelf/
