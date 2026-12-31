@@ -223,8 +223,8 @@ importers:
         specifier: ^4.4.0
         version: 4.4.0
       fflate:
-        specifier: 0.8.3
-        version: 0.8.3
+        specifier: 0.8.4
+        version: 0.8.4
       imapflow:
         specifier: 2.12.2
         version: 2.12.2
@@ -2705,6 +2705,9 @@ packages:
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
 
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
+
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
 
@@ -4320,9 +4323,9 @@ packages:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
     engines: {node: '>= 0.8'}
 
-  stb-vorbis@0.0.9:
-    resolution: {integrity: sha512-yCA/KSil2gg+acFDn+n+5q8GzNGM2eItdvDfpcmhy9Wa7qsm5w6Mpe/k1zI5FSYRucYMHFuCNvqwmqXQcAzMVQ==}
-    engines: {node: '>=20'}
+  stb-vorbis@0.0.8:
+    resolution: {integrity: sha512-Ie2aMUt/su9FkfDefNy0Zmbx1U3/UO8MQU0vpdPfrymgGL4DaWXt17aT6KX7ZjrpLHicij4x+e3pTtGQEP3duw==}
+    engines: {node: '>=18'}
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
@@ -6894,7 +6897,7 @@ snapshots:
   docx@9.16.2:
     dependencies:
       '@types/node': 26.6.6
-      fflate: 0.8.3
+      fflate: 0.8.4
       nanoid: 6.0.2
 
   dom-serializer@3.2.0:
@@ -7396,6 +7399,8 @@ snapshots:
       picomatch: 4.0.7
 
   fflate@0.8.3: {}
+
+  fflate@0.8.4: {}
 
   file-entry-cache@11.1.5:
     dependencies:
@@ -9192,7 +9197,7 @@ snapshots:
   spessasynth_core@4.4.16:
     dependencies:
       fflate: 0.8.3
-      stb-vorbis: 0.0.9
+      stb-vorbis: 0.0.8
 
   split2@4.2.0: {}
 
@@ -9210,7 +9215,7 @@ snapshots:
 
   statuses@2.0.2: {}
 
-  stb-vorbis@0.0.9: {}
+  stb-vorbis@0.0.8: {}
 
   std-env@4.3.0: {}
 
