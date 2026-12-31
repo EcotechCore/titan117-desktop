@@ -11,6 +11,8 @@ allowBuilds:
 # Fixed versions of packages inside our dependencies, for known advisories
 # (CI fails on high ones, guardrails §11):
 overrides:
+  # GHSA-2xrw-5p2q-h55j (high), inside electron-builder and electron-updater.
+  js-yaml: 4.3.3
   # GHSA-5p2g-fcmc-qvqq, GHSA-w3rx-r6r6-pgpr (high), inside PptxGenJS; only used for images in slides.
   image-size: 2.0.3
   # GHSA-w5hq-g745-h8pq (moderate), inside ExcelJS.
