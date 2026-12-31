@@ -33,6 +33,14 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the editor draws the phone twin, sparse sections in our own type, entrances and exits (decisions §117.1, no cost, no model)
+
+- **Editor:** what an upright video shows is kept with each scene (`upright`) and swapped in by one function, `sceneIn` in `src/shared/video.ts`, for the build, the editor's preview and the editor's render; the scene panel says which picture a shape shows.
+- **Sparse sections:** a captured section with only a heading and a line becomes the new part `words-and-shot` (108 parts): the words in our own type, the capture small beside them.
+- **Entrances and exits:** `"enter"` on a part scene (seven kinds, one place in the part runtime) and `"leave"` on any scene (one of our transitions); the plan chooses both, never the same twice in a row.
+- **Checked:** `pnpm test` (2430 passed), typecheck, and `test/live/video-motion.live.ts` alone (3 passed). On the owner's word the whole render suite and the benchmark were not run.
+- **Open:** square still shows the desktop capture; no editor control for one scene's entrance or exit; nothing here has run with a model.
+
 ### 30 Dec 2026 · Phase 14: livelier videos after the third paid run (decisions §117.1, no cost, no model)
 
 - **Portrait:** `page_capture` saves a phone-size twin with every desktop capture, and an upright video shows the twin by itself, its areas and camera stops moved to the same words (`scene-shape.ts`).
