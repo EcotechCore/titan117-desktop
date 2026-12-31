@@ -37,6 +37,7 @@ import {
   TYPE_PAIR_IDS,
   textColourOf,
   typePairOf,
+  pageHtmlProblem,
   MAX_SCENES,
   TRANSITIONS,
   TRANSITION_LIST,
@@ -291,6 +292,11 @@ export function VideoStudio({
   const [seen, setSeen] = useState<{ index: number; boxes: TextBox[] } | null>(null)
   const [picked, setPicked] = useState<EditTarget | null>(null)
   const [pageProblem, setPageProblem] = useState<string | null>(null)
+  /** Picture or Code of a designed scene (decisions §118). */
+  const [sceneView, setSceneView] = useState<'picture' | 'code'>('picture')
+  const [codeDraft, setCodeDraft] = useState('')
+  const [codeProblem, setCodeProblem] = useState<string | null>(null)
+  const [codeChecking, setCodeChecking] = useState(false)
   const [boxSize, setBoxSize] = useState({ width: 0, height: 0 })
   const boxRef = useRef<HTMLDivElement | null>(null)
   /** Select a scene. What was pointed at belongs to the scene it was pointed at in. */
@@ -300,6 +306,9 @@ export function VideoStudio({
         setPart(null)
         setRange(null)
         setPicked(null)
+        setSceneView('picture')
+        setCodeDraft('')
+        setCodeProblem(null)
       }
       return index
     })
@@ -1090,6 +1099,46 @@ export function VideoStudio({
     if (selected !== null)
       setScenes(patchScene(project.scenes, selected, patch), `${selected}:${field}`)
   }
+  /** Apply the Code view: sandbox checks, then the scene check (decisions §118). */
+  async function applyCode(): Promise<void> {
+    if (!scene || scene.kind !== 'page' || selected === null) return
+    const problem = pageHtmlProblem(codeDraft)
+    if (problem) {
+      setCodeProblem(problem)
+      return
+    }
+    setCodeProblem(null)
+    if (!client || !project) {
+      edit({ html: codeDraft }, 'html')
+      return
+    }
+    setCodeChecking(true)
+    try {
+      const check = await client.send<{ ok: boolean; findings: { message: string }[] }>(
+        'POST',
+        '/v1/marketing/video-page-check',
+        {
+          html: codeDraft,
+          images: scene.images,
+          seconds: scene.seconds,
+          format,
+          look: project.look
+        }
+      )
+      if (!check.ok) {
+        setCodeProblem(
+          check.findings.map((f) => f.message).join(' ') || 'This scene did not pass the check.'
+        )
+        return
+      }
+      edit({ html: codeDraft }, 'html')
+      setSceneView('picture')
+    } catch (error) {
+      onProblem(error)
+    } finally {
+      setCodeChecking(false)
+    }
+  }
   const stretched =
     selected !== null && scene && timed[selected] && timed[selected].seconds > scene.seconds + 0.05
       ? timed[selected].seconds
@@ -1357,38 +1406,100 @@ export function VideoStudio({
 
       <div className="vt-stage">
         <section className="vt-preview" aria-label="Preview">
-          <div
-            className="vt-canvas-box"
-            ref={boxRef}
-            onPointerDown={pointerDown}
-            onPointerMove={(event) => marking && setMarking({ ...marking, to: pointOf(event) })}
-            onPointerUp={pointerUp}
-            onPointerCancel={() => setMarking(null)}
-          >
-            <canvas
-              ref={canvasRef}
-              className={`vt-canvas vt-${format}`}
-              width={VIDEO_FORMATS[format].width * PREVIEW_SCALE}
-              height={VIDEO_FORMATS[format].height * PREVIEW_SCALE}
-            />
-            {pickedBox && (
-              <div
-                className="vt-mark vt-mark-text"
-                style={{
-                  ...place(fractions(pickedBox)),
-                  ...(marking?.mode === 'move'
-                    ? {
-                        transform: `translate(${marking.to.x - marking.from.x}px, ${marking.to.y - marking.from.y}px)`
-                      }
-                    : {})
+          {scene?.kind === 'page' && (
+            <div className="vt-seg" role="group" aria-label="Picture or Code">
+              <button
+                className={`seg${sceneView === 'picture' ? ' on' : ''}`}
+                aria-pressed={sceneView === 'picture'}
+                onClick={() => setSceneView('picture')}
+              >
+                Picture
+              </button>
+              <button
+                className={`seg${sceneView === 'code' ? ' on' : ''}`}
+                aria-pressed={sceneView === 'code'}
+                onClick={() => {
+                  setPlaying(false)
+                  setCodeDraft(scene.html)
+                  setCodeProblem(null)
+                  setSceneView('code')
+                }}
+              >
+                Code
+              </button>
+            </div>
+          )}
+          {scene?.kind === 'page' && sceneView === 'code' ? (
+            <div className="vt-code">
+              <textarea
+                className="vt-code-edit"
+                spellCheck={false}
+                value={codeDraft}
+                aria-label="This scene's HTML"
+                onChange={(e) => {
+                  setCodeDraft(e.target.value)
+                  setCodeProblem(null)
                 }}
               />
-            )}
-            {(liveMark ?? (pointable ? part : null)) && (
-              <div className="vt-mark vt-mark-part" style={place((liveMark ?? part)!)} />
-            )}
-          </div>
-          {pageProblem && scene?.kind === 'page' && (
+              {codeProblem && <p className="vt-warn">{codeProblem}</p>}
+              <div className="vt-code-row">
+                <button
+                  className="btn btn-primary"
+                  disabled={codeChecking || codeDraft === scene.html}
+                  onClick={() => void applyCode()}
+                >
+                  {codeChecking ? 'Checking…' : 'Apply'}
+                </button>
+                <button
+                  className="btn"
+                  disabled={codeDraft === scene.html}
+                  onClick={() => {
+                    setCodeDraft(scene.html)
+                    setCodeProblem(null)
+                  }}
+                >
+                  Revert
+                </button>
+                <p className="vt-hint">
+                  Apply keeps your HTML. The preview stays pictures from a boxed browser; this
+                  scene’s code never runs in this window.
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div
+              className="vt-canvas-box"
+              ref={boxRef}
+              onPointerDown={pointerDown}
+              onPointerMove={(event) => marking && setMarking({ ...marking, to: pointOf(event) })}
+              onPointerUp={pointerUp}
+              onPointerCancel={() => setMarking(null)}
+            >
+              <canvas
+                ref={canvasRef}
+                className={`vt-canvas vt-${format}`}
+                width={VIDEO_FORMATS[format].width * PREVIEW_SCALE}
+                height={VIDEO_FORMATS[format].height * PREVIEW_SCALE}
+              />
+              {pickedBox && (
+                <div
+                  className="vt-mark vt-mark-text"
+                  style={{
+                    ...place(fractions(pickedBox)),
+                    ...(marking?.mode === 'move'
+                      ? {
+                          transform: `translate(${marking.to.x - marking.from.x}px, ${marking.to.y - marking.from.y}px)`
+                        }
+                      : {})
+                  }}
+                />
+              )}
+              {(liveMark ?? (pointable ? part : null)) && (
+                <div className="vt-mark vt-mark-part" style={place((liveMark ?? part)!)} />
+              )}
+            </div>
+          )}
+          {pageProblem && scene?.kind === 'page' && sceneView === 'picture' && (
             <p className="vt-warn">This designed scene can’t be drawn: {pageProblem}</p>
           )}
           <div className="vt-transport">

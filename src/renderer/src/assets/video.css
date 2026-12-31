@@ -213,6 +213,42 @@
   object-fit: contain;
   cursor: pointer;
 }
+.vt-code {
+  flex: 1;
+  min-height: 120px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.vt-code-edit {
+  flex: 1;
+  min-height: 160px;
+  width: 100%;
+  resize: none;
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--white);
+  color: var(--ink);
+  font-family:
+    Cascadia Code,
+    Consolas,
+    ui-monospace,
+    monospace;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 0 0 1px var(--line-faint);
+}
+.vt-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.vt-code-row .vt-hint {
+  margin: 0;
+  flex: 1;
+}
 .vt-transport {
   flex: none;
   display: flex;

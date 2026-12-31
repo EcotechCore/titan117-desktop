@@ -365,6 +365,8 @@ export function createApi(deps: {
       make(project: unknown, format: string, kind?: string): Promise<unknown>
       /** A designed scene's frame, and "fix this scene" (decisions §111.6). */
       frame(input: unknown): Promise<unknown>
+      /** Check a designed scene the user just applied in Code (decisions §118). */
+      checkPage(input: unknown): Promise<unknown>
       fixOpen(input: unknown): Promise<unknown>
       fixes(id: string): unknown
       fixSet(fix: string, patch: { status?: unknown; task?: unknown }): unknown
@@ -711,6 +713,8 @@ export function createApi(deps: {
         )
       case 'video-scene-frame':
         return m.videos.frame(body)
+      case 'video-page-check':
+        return m.videos.checkPage(body)
       case 'video-fix-open':
         return m.videos.fixOpen(body)
       case 'video-fixes':

@@ -28,7 +28,12 @@ import {
 } from '../src/engine/lib/marketing/scene-host'
 import { checkVideo, pageHtmlProblem, stageScenes } from '../src/engine/lib/marketing/video'
 import { HAND_KINDS, KIND_LABEL, newScene } from '../src/renderer/src/video-timeline-lib'
-import { buildJob, timeScenes, type VideoSpec } from '../src/shared/video'
+import {
+  buildJob,
+  pageHtmlProblem as sharedPageHtmlProblem,
+  timeScenes,
+  type VideoSpec
+} from '../src/shared/video'
 
 const PAGE = '<style>h1{font-size:9vmin}</style><h1>Meet your AI team</h1>'
 
@@ -82,6 +87,8 @@ describe('a designed scene in a video', () => {
     ])
       expect(pageHtmlProblem(html), html).toMatch(/can load nothing/)
     expect(pageHtmlProblem('<iframe srcdoc="<p>hi</p>"></iframe>')).toMatch(/one page/)
+    expect(sharedPageHtmlProblem('<iframe srcdoc="<p>hi</p>"></iframe>')).toMatch(/one page/)
+    expect(sharedPageHtmlProblem(PAGE)).toBeNull()
     // An address shown as words is fine, and so are pictures given as data.
     expect(pageHtmlProblem('<p>titan117.com</p><p>https://titan117.com</p>')).toBeNull()
     expect(

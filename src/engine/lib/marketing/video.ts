@@ -71,7 +71,8 @@ import {
   type VideoLook,
   type VideoPainter,
   type WordTime,
-  type VideoSpec
+  type VideoSpec,
+  pageHtmlProblem
 } from '../../../shared/video'
 
 export {
@@ -92,23 +93,7 @@ const IMAGE_FILE = /\.(png|jpe?g|webp)$/i
 export const CLIP_FILE = /\.(mp4|m4v|webm)$/i
 const LOGO_FILE = /\.(png|jpe?g|webp|svg)$/i
 
-/**
- * What is wrong with a designed scene's HTML before it is ever opened, or
- * null. A scene can load nothing, so an address in it is a mistake the agent
- * should hear about at once (the page's own policy refuses it anyway).
- */
-export function pageHtmlProblem(html: string): string | null {
-  if (!html.trim()) return 'a designed scene needs its "html".'
-  const loads =
-    /\b(?:src|href|action|poster|data)\s*=\s*["']?\s*(?:https?:)?\/\/[^\s"'>]+/i.exec(html) ??
-    /url\(\s*["']?\s*(?:https?:)?\/\/[^\s"')]+/i.exec(html) ??
-    /@import\b[^;]{0,80}/i.exec(html)
-  if (loads)
-    return `it loads from the network (${loads[0].slice(0, 80)}). A designed scene can load nothing: no fonts, scripts, styles or pictures from an address. Put pictures in "images" and use {{image:0}}.`
-  if (/<\s*(?:iframe|frame|object|embed|portal)\b/i.test(html))
-    return 'it has a frame or an embedded object; a designed scene is one page.'
-  return null
-}
+export { pageHtmlProblem }
 
 function line(value: unknown, max: number): string {
   return typeof value === 'string' || typeof value === 'number'

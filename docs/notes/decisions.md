@@ -3625,10 +3625,12 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 6. **Rewrite only this.** The user selects a stretch of the code, or points at an element or a region of the frame, and asks the Video maker to change only that. The request names the video, the scene, the selection, and enough of the surrounding HTML to rewrite it; it does not send the whole video. The agent proposes; nothing in the saved video changes until the user, seeing old and new side by side, keeps it (§111 batch 2). Hand edits stay beside the scene and apply again after a rewrite, while the element still exists.
 7. **Optional stronger model for the design pass.** Luna stays the draft. A stronger model may write or rewrite scene HTML after the script, when the user asks and the cost is shown. Their demo films assumed a top model; ours can offer that without making it the default. A paid run still asks first (§111.13).
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 2 to 9 is built):
+**Batch 2 as built (31 Dec 2026, titan117-desktop):** a designed scene has **Picture** and **Code**. Code shows the scene's HTML. Apply runs `pageHtmlProblem` (now in `src/shared/video.ts`, the same check the engine uses) and then the scene check; a scene that fails is not kept. The user's Apply is the approval. Scene code still never runs in the app's window. Checks: `test/video-scenes.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 3 to 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
-2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks.
+2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
 3. Rewrite only the selected code, element or region; propose, old and new, the user keeps.
 4. Planner bans the layouts today's frames still ship.
 5. Parts become editable HTML; custom page scenes become normal for hero beats.

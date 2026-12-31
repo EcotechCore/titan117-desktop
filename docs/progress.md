@@ -33,6 +33,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: Picture and Code in the video editor (decisions §118, batch 2)
+
+- A designed scene has **Picture** and **Code**. Code shows its HTML. **Apply** runs the sandbox check and the scene check; a scene that fails is not kept. The scene's code still never runs in the app's window.
+- **Checks:** typecheck; `test/video-scenes.test.ts` and `test/video-parts.test.ts`, 37 passed.
+- **Not seen in the running app yet:** the owner is away; a look at Picture and Code waits.
+
 ### 31 Dec 2026 · Phase 14: a designed scene's HTML has no size cap (decisions §118)
 
 - **The owner's word:** "let's remove this 60kb limit ok? no limit". `MAX_PAGE_HTML` (60 KB a scene) and `MAX_PAGES_HTML` (400 KB a video) are gone. Empty HTML, a network address, a frame and more than six pictures are still refused.
