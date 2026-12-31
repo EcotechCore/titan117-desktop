@@ -32,6 +32,12 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · An app map for the owner: `app-map/index.html`
+
+- One self-contained page that walks through the whole product: the architecture as a picture (cloud, laptop, rules), each area opening into cards, and for each card what it is, how it works, why, how it behaves, its buttons and where they sit, its styling, its leftovers and fixed things, its files and its decisions. 1,305 stops, 1,574 controls, 1,856 leftovers, over the three repos and every doc. Also a list of every control, a list of every leftover, search, and Next and Back.
+- Made by reading the files on disk (uncommitted work on `claude/d117-video-cheap-models` included). Nothing was run for it, so it is a snapshot of 31 Dec 2026 and is not rebuilt by any script in the repo. No product code changed.
+- **Checks:** opened in the browser pane: the map, a card with its lines, the two lists, search and the walkthrough, no console errors.
+
 ### 31 Dec 2026 · Phase 14: `video_design_pass` has its denial test
 
 - CI on PR #159 failed because `video_design_pass` was a built-in tool with no denial test. The test now covers a missing marketing service, a video that isn't one, a deny, and a picture outside the allowed folders.
