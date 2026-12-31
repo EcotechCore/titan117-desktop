@@ -67,6 +67,7 @@ import {
   wordsFixFrom,
   decideBuild,
   describeReview,
+  DESIGN_PASS_COST,
   pictureOfScene,
   sheetPictures,
   splitOnPicture,
@@ -2406,6 +2407,77 @@ export const videoReview = defineTool<VideoInput>({
   }
 })
 
+export const videoDesignPass = defineTool<VideoInput>({
+  name: 'video_design_pass',
+  description: [
+    'Optional design pass after the cheap draft (decisions §118). Call it only when the user asks for a stronger look, and say the likely cost first.',
+    'Give it what promo_video will get. It reviews the video on this laptop (free) and returns the contact sheets as pictures. Then rewrite the HTML of scenes that look unreadable, covered, cut off, templated, or a mockup where the product should act. Luna stays the draft; this pass is the one that may use a stronger model, when the user set one on the Video maker.',
+    DESIGN_PASS_COST
+  ].join(' '),
+  params: {
+    type: 'object',
+    properties: {
+      scenes: { type: 'array', description: 'The scenes, as for promo_video' },
+      format: {
+        type: 'string',
+        description: `The shape to review (${FORMAT_LIST}; default: the first of "formats", else landscape)`
+      },
+      formats: {
+        type: 'array',
+        description: 'The shapes the video is made in; the first is reviewed'
+      },
+      look: { type: 'string', description: 'One of the four looks (default: the brand kit’s)' },
+      voiceover: { type: 'boolean', description: 'As for promo_video' },
+      captions: { type: 'boolean', description: 'As for promo_video' },
+      caption_style: { type: 'string', description: 'As for promo_video' },
+      transition: { type: 'string', description: 'As for promo_video' },
+      music: { type: 'string', description: 'As for promo_video' },
+      seconds: { type: 'number', description: 'As for promo_video: the longest it may be' },
+      sound_effects: { type: 'boolean', description: 'As for promo_video' },
+      type: { type: 'string', description: 'As for promo_video: the pair of type' },
+      text_colour: { type: 'string', description: 'As for promo_video: the colour of the words' },
+      voice: { type: 'string', description: 'As for promo_video' }
+    },
+    required: ['scenes']
+  },
+  risk: 'read',
+  permissions: { marketing: 'read', folders: 'read' },
+  describe: () => 'Design pass on a promo video',
+  assess(input) {
+    const unfilled = placeholderLeft(input.scenes)
+    if (unfilled) return { risk: 'read', summary: 'Design pass on a promo video', refuse: unfilled }
+    try {
+      const spec = checkVideo(reviewSpec(input))
+      return {
+        risk: 'write',
+        summary: `Design pass on a promo video of ${spec.scenes.length} scene(s). ${DESIGN_PASS_COST}`,
+        alwaysAsks: true
+      }
+    } catch (error) {
+      return {
+        risk: 'read',
+        summary: 'Design pass on a promo video',
+        refuse: (error as Error).message
+      }
+    }
+  },
+  async run(input, ctx) {
+    const spec = ctx.marketing.checkVideo(reviewSpec(input))
+    const review = await ctx.marketing.reviewVideo(spec, (path) =>
+      ctx.files.readBytes(path, 20_000_000)
+    )
+    return {
+      output: [
+        describeReview(review),
+        'Look at the pictures. Rewrite only the scenes that fail the look, as {"kind":"page"} HTML or as a part with edited HTML. Then call promo_video.',
+        DESIGN_PASS_COST
+      ].join('\n'),
+      summary: 'Design pass: look at the frames and rewrite what fails',
+      pictures: review.sheets.length ? sheetPictures(review.sheets) : undefined
+    }
+  }
+})
+
 /** What a review is given, as the one video it looks at. */
 function reviewSpec(input: VideoInput & { format?: unknown }): Record<string, unknown> {
   const format = String(
@@ -2806,6 +2878,7 @@ export const marketingTools = [
   videoLike,
   videoCheck,
   videoReview,
+  videoDesignPass,
   videoFixPropose,
   postResults,
   campaignReportTool,

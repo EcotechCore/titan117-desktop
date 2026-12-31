@@ -33,6 +33,11 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: optional design pass that asks first (decisions §118, batch 9)
+
+- `video_design_pass` asks every time, shows the contact sheets, and tells the model to rewrite HTML that fails the look. Luna stays the cheap draft. No paid run.
+- **Checks:** `test/video-review.test.ts`, 18 passed; `pnpm typecheck` passed. ESLint on the changed files: 0 errors.
+
 ### 31 Dec 2026 · Phase 14: full-size preview, click a piece, inner timeline (decisions §118, batch 8)
 
 - The preview is full size. A click can pick a picture or a button as well as text. A selected scene has its own Start, Middle, End and scrubber. Scene code still never runs in the app window.

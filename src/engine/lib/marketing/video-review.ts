@@ -1130,6 +1130,10 @@ export function sheetPictures(
   }))
 }
 
+/** What the approval card says a design pass may cost (decisions §118). */
+export const DESIGN_PASS_COST =
+  'A design pass uses this task’s model on the contact sheets and may rewrite scene HTML. Luna stays the cheap draft. A stronger model costs more than a few cents; the approval shows that this call asks first.'
+
 export function describeReview(review: VideoReview): string {
   const head = `The video as it will be made: ${review.scenes} scene${review.scenes === 1 ? '' : 's'}, ${review.seconds.toFixed(1)} s.`
   if (!review.findings.length)
