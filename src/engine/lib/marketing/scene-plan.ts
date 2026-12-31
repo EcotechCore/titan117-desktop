@@ -366,6 +366,8 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
   for (const one of planned)
     if (one.picture) uses.set(one.picture, (uses.get(one.picture) ?? 0) + 1)
   let photos = 0
+  // Sparse captures already set in our own type, and how many of their runs of words were used.
+  const typed = new Map<string, number>()
   for (const one of planned) {
     // A picture that couldn't be opened keeps its places to fill in: the build says it is missing.
     if (!one.picture || !takesPicture(one.part) || !areas.has(one.picture)) continue
@@ -383,8 +385,33 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     // A section with little in it (a heading and a line or two) is mostly blank as a card:
     // its words are set in our own type, the capture small beside them. Once a plan.
     const beside = partOf('words-and-shot')
+    // A later line on a capture already set in type: the camera is not sent over a near-empty
+    // picture. Its next run of words comes in our own type, on a part of only words, and the
+    // capture is not shown again (decisions §117.1).
+    const used = typed.get(one.picture)
+    if (used !== undefined) {
+      const at = planned.indexOf(one)
+      const before = at > 0 ? familyOf(planned[at - 1]) : ''
+      const words = ['word-rise', 'headline-slam']
+        .map((id) => partOf(id))
+        .find((p): p is VideoPart => !!p && familyOfPart(p.id) !== before)
+      if (words) {
+        const shot = one.picture
+        const rest = [...read].sort((a, b) => a.area[1] - b.area[1]).slice(used)
+        const next = rest.find((area) => !mostlySaid(area.name, one.scene.say))
+        one.picture = null
+        swapPart(one, words)
+        if (next) {
+          const title = words.slots.find((slot) => slot.name === 'title')
+          one.scene.fill.title = cutAtWord(next.name, title?.max ?? 44)
+          typed.set(shot, used + rest.indexOf(next) + 1)
+        }
+        continue
+      }
+    }
     if (beside && sparse(read) && !planned.some((p) => !p.plain && p.part.id === beside.id)) {
       const [head, line] = [...read].sort((a, b) => a.area[1] - b.area[1])
+      typed.set(one.picture, line ? 2 : 1)
       swapPart(one, beside)
       one.scene.fill.title = labelFrom(head.name, 34)
       const text = line ? cutAtWord(line.name, 80) : ''

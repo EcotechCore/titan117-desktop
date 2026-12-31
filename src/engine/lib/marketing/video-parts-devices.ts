@@ -6,7 +6,8 @@
  * A screenshot drawn whole inside a small device can't be read, so every one
  * of these starts on the whole screen and then goes close to the part that
  * matters, or shows a part of it from the start: the picture ends at three
- * quarters of its own size or more (the scene check's rule for a capture).
+ * quarters of its own size or more (the scene check's rule for a capture). A desk's
+ * screen never cuts the page at its sides: it holds the page whole, or the named area whole.
  *
  * The devices are plain boxes of our own: no maker's phone or laptop is drawn.
  */
@@ -49,13 +50,24 @@ const shot = (src: string, id: string): string =>
 /**
  * Lay a picture in its screen: at p = 0 it fills the screen from its top, at p = 1 the area
  * is in the middle and the picture is close enough to read. Never past the picture's edge.
+ *
+ * "whole" is a desk's screen (a laptop, a browser window; decisions §117.1): the page is
+ * fitted to the screen's width, so its sides are never cut. Where its words can be read
+ * like that it stays whole; where they would be too small, the named area is shown
+ * enlarged, itself whole inside the screen. A page shorter than the screen stands in the
+ * middle of it, on its own colour, read from its lower edge.
  */
-const PAN = `const pan = (st, sc, a, p) => {const nw = st.offsetWidth, nh = st.offsetHeight, fw = sc.clientWidth, fh = sc.clientHeight;if (!nw || !nh || !fw) return;
-  const s0 = Math.max(fw / nw, fh / nh);const aw = Math.max(1, a[2] / 100 * nw), ah = Math.max(1, a[3] / 100 * nh);
-  const s1 = Math.max(.76, s0, Math.min(1.5, Math.min(fw / aw, fh / ah) * .9));
+const PAN = `const tint = (st, sc) => {if (sc.dataset.g) return;const im = st.querySelector('img');if (!im || !im.naturalWidth) return;sc.dataset.g = '1';
+    try {const c = document.createElement('canvas');c.width = c.height = 1;const g = c.getContext('2d'), h = Math.max(1, Math.round(im.naturalHeight * .02));
+      g.drawImage(im, 0, im.naturalHeight - h, Math.max(1, Math.round(im.naturalWidth * .02)), h, 0, 0, 1, 1);const d = g.getImageData(0, 0, 1, 1).data;sc.style.background = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'} catch (e) {}};
+  const pan = (st, sc, a, p, whole) => {const nw = st.offsetWidth, nh = st.offsetHeight, fw = sc.clientWidth, fh = sc.clientHeight;if (!nw || !nh || !fw) return;
+  if (whole) tint(st, sc);
+  const s0 = whole ? fw / nw : Math.max(fw / nw, fh / nh);const aw = Math.max(1, a[2] / 100 * nw), ah = Math.max(1, a[3] / 100 * nh);
+  const near = Math.min(1.5, Math.min(fw / aw, fh / ah) * .9);
+  const s1 = whole ? (s0 >= .72 ? s0 : Math.max(s0, near)) : Math.max(.76, s0, near);
   const s = Math.exp(Math.log(s0) + (Math.log(s1) - Math.log(s0)) * p);
   const cx = nw / 2 + ((a[0] / 100 * nw + aw / 2) - nw / 2) * p, cy = fh / (2 * s0) + ((a[1] / 100 * nh + ah / 2) - fh / (2 * s0)) * p;
-  const x = Math.min(0, Math.max(fw - nw * s, fw / 2 - cx * s)), y = Math.min(0, Math.max(fh - nh * s, fh / 2 - cy * s));
+  const x = Math.min(0, Math.max(fw - nw * s, fw / 2 - cx * s)), y = nh * s < fh ? (fh - nh * s) / 2 : Math.min(0, Math.max(fh - nh * s, fh / 2 - cy * s));
   st.style.transform = 'translate(' + r2(x) + 'px,' + r2(y) + 'px) scale(' + Math.round(s * 100000) / 100000 + ')'};
   /** A picture that only shows a part of itself, from its top left, close enough to read. */
   const crop = (img, sc) => {const nw = img.naturalWidth, nh = img.naturalHeight, fw = sc.clientWidth, fh = sc.clientHeight;if (!nw || !fw) return;
@@ -130,7 +142,7 @@ export const DEVICE_PARTS: VideoPart[] = [
         `<main class="stage centre" style="gap:3.2vmin">${f.text('label') ? `<div class="tag">${f.text('label')}</div>` : ''}<div class="lp"><div class="lid">${shot(f.image('picture'), '')}</div><div class="base"></div></div></main>`,
         `${SUMS}${PAN}const st = $('#shot'), sc = $('#scr'), a = ${areaOf(f, 'area', [20, 6, 60, 44])};
         const z0 = S * .33, zd = Math.min(.8, S * .13);
-        scene.onFrame((t) => pan(st, sc, a, io((t - z0) / zd)));
+        scene.onFrame((t) => pan(st, sc, a, io((t - z0) / zd), true));
         tl.fromTo('.lid', { rotationX: -84, perspective: 1600 }, { rotationX: 0, perspective: 1600, duration: .7, ease: 'power3.out' }, .05)
           .from('.lp', { y: '5vmin', duration: .6, ease: 'expo.out' }, 0)
           .from('.tag', { opacity: 0, y: '-2vmin' }, .45)`
@@ -183,7 +195,7 @@ export const DEVICE_PARTS: VideoPart[] = [
           )}</div>${f.text('address') ? `<div class="addr">${f.text('address')}</div>` : '<div style="height:1.4vmin"></div>'}${shot(f.image('picture'), '')}</div></main>`,
         `${SUMS}${PAN}const st = $('#shot'), sc = $('#scr'), a = ${areaOf(f, 'area', [20, 6, 60, 44])};
         const z0 = S * .33, zd = Math.min(.8, S * .13);
-        scene.onFrame((t) => pan(st, sc, a, io((t - z0) / zd)));
+        scene.onFrame((t) => pan(st, sc, a, io((t - z0) / zd), true));
         tl.from('.bw', { y: '7vmin', scale: .93, duration: m.move * 1.2, ease: 'expo.out' }, 0)
           .from('.tab', { y: '3vmin', opacity: 0, duration: .3, stagger: .08 }, .15)
           .from('.addr', { opacity: 0, duration: .3 }, .3)`
@@ -235,7 +247,7 @@ export const DEVICE_PARTS: VideoPart[] = [
         `${SUMS}${PAN}const st = $('#shot'), sc = $('#scr'), st2 = $('#shot2'), sc2 = $('#scr2');
         const a = ${areaOf(f, 'area', [20, 6, 60, 44])}, b = ${areaOf(f, 'phoneArea', [2, 8, 36, 60])};
         const z0 = S * .32, zd = Math.min(.7, S * .12);
-        scene.onFrame((t) => {pan(st, sc, a, io((t - z0) / zd));pan(st2, sc2, b, io((t - z0 - .12) / zd))});
+        scene.onFrame((t) => {pan(st, sc, a, io((t - z0) / zd), true);pan(st2, sc2, b, io((t - z0 - .12) / zd))});
         tl.from('.lp', { x: '-6vmin', y: '4vmin', duration: m.move * 1.2, ease: 'expo.out' }, 0)
           .from('.duo .ph', { x: '14vmin', y: '10vmin', rotation: 8, duration: m.move * 1.4, ease: 'back.out' }, .12)
           .from('.tag', { opacity: 0, y: '-2vmin' }, .4)`

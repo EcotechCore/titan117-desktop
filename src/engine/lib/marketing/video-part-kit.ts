@@ -142,38 +142,5 @@ export const GROW = `const grow = (el, most) => {if (!el || innerWidth < innerHe
   let size = base;
   for (let i = 0; i < 24; i++) {const next = size * 1.04;if (next > base * most) break;el.style.fontSize = next + 'px';if (!fits()) {el.style.fontSize = size + 'px';break}size = next}};`
 
-/**
- * How a part arrives (decisions §117.1): one entrance for the whole part, drawn by the
- * shared runtime with our own timeline, so every part has every entrance and two scenes
- * in a row need not arrive the same way. "cut" is no entrance: the part is simply there.
- */
-export const ENTRANCES = ['rise', 'drop', 'left', 'right', 'scale', 'push', 'cut'] as const
-export type Entrance = (typeof ENTRANCES)[number]
-export const entranceOf = (value: unknown): Entrance | null =>
-  ENTRANCES.includes(value as Entrance) ? (value as Entrance) : null
-
-/** Where each entrance starts from, as our timeline reads it; the part ends where it stands. */
-const ENTER_FROM: Record<Exclude<Entrance, 'cut'>, string> = {
-  rise: '{ y: innerHeight * .06, opacity: 0 }',
-  drop: '{ y: -innerHeight * .06, opacity: 0 }',
-  left: '{ x: -innerWidth * .07, opacity: 0 }',
-  right: '{ x: innerWidth * .07, opacity: 0 }',
-  scale: '{ scale: .9, opacity: 0 }',
-  push: '{ scale: 1.1, opacity: 0 }'
-}
-
-/**
- * A part's page with an entrance: everything it draws is put in one box, and the box
- * arrives. It is over within a fifth of the scene and never later than half a second, so
- * the moments the scene check looks at (30%, 50%, 75%) show the part as it stands.
- */
-export function withEntrance(html: string, enter: Entrance | null): string {
-  if (!enter || enter === 'cut') return html
-  const open = html.indexOf('</style>')
-  const close = html.lastIndexOf('<script>')
-  if (open < 0 || close < open) return html
-  const head = html.slice(0, open + 8)
-  const body = html.slice(open + 8, close)
-  const script = html.slice(close)
-  return `${head}<div class="tn-enter" data-enter="${enter}" style="position:absolute;inset:0;transform-origin:50% 50%">${body}</div>${script}<script>(() => {const d = Math.min(.5, scene.seconds * .2);scene.timeline().from('.tn-enter', Object.assign(${ENTER_FROM[enter]}, { duration: d, ease: 'expo.out' }), 0)})()</script>`
-}
+/** How a part arrives (decisions §117.1): kept with the scene's shape, where the editor reads it too. */
+export { ENTRANCES, entranceOf, withEntrance, type Entrance } from '../../../shared/video'

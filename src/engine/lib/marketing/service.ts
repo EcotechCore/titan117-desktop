@@ -999,6 +999,17 @@ export function createMarketing(deps: {
               )
             )
         }
+        // The same capture as before, and no twin found for it now: the one it had is kept.
+        if (
+          scene.kind === 'image' &&
+          !scene.upright &&
+          open.before.kind === 'image' &&
+          open.before.upright &&
+          open.before.image === scene.image
+        )
+          scene = { ...scene, upright: open.before.upright }
+        // What the user chose for the scene by hand stays theirs.
+        if (open.before.set && !scene.set) scene = { ...scene, set: open.before.set }
         // Read again: the check took a while, and the user may have dropped it meanwhile.
         const fixes = readFixes()
         const fix = fixes.find((f) => f.id === id)

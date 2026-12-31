@@ -244,7 +244,8 @@ describe('the editor draws an upright video from the phone twin, as the build do
     expect(tall[1].kind === 'page' && tall[1].images).toEqual([HOW_PHONE])
     expect(tall[1].kind === 'page' && tall[1].html).toContain('How it works')
     for (const scene of [...wide, ...tall]) expect('upright' in scene).toBe(false)
-    expect(scenesIn(spec.scenes, 'square')[0]).toEqual(wide[0])
+    // A square frame is as narrow as an upright one: it takes the twin too.
+    expect(scenesIn(spec.scenes, 'square')[0]).toEqual(tall[0])
 
     // The editor's own spec for a shape is that same swap, and the panel can name the picture.
     const project = { ...spec, formats: ['landscape', 'portrait'] as const, folder: '' }

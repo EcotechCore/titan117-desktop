@@ -7,7 +7,7 @@
  */
 import { partOf } from './video-parts'
 import type { PlanArea } from './scene-plan'
-import { twinOf } from '../../../shared/video'
+import { takesTwin, twinOf } from '../../../shared/video'
 
 type Rect = [number, number, number, number]
 
@@ -146,7 +146,7 @@ export async function sceneForShape(
   format: string,
   deps: ShapeDeps
 ): Promise<unknown> {
-  if (format !== 'portrait' || !scene || typeof scene !== 'object') return scene
+  if (!takesTwin(format) || !scene || typeof scene !== 'object') return scene
   const s = scene as Record<string, unknown>
   // A picture scene: the picture, and its camera's stops.
   if (s.kind === 'image' && typeof s.image === 'string') {
@@ -218,7 +218,7 @@ export async function scenesForShape(
   format: string,
   deps: ShapeDeps
 ): Promise<unknown[]> {
-  if (format !== 'portrait') return scenes
+  if (!takesTwin(format)) return scenes
   const out: unknown[] = []
   for (const scene of scenes) out.push(await sceneForShape(scene, format, deps))
   return out

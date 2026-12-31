@@ -841,3 +841,10 @@
   color: var(--soft);
   overflow-wrap: anywhere;
 }
+
+/* A scene's own entrance and exit, side by side (decisions §117.1). */
+.vt-motion {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}

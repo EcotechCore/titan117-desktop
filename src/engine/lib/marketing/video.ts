@@ -57,6 +57,7 @@ import {
   styleOf,
   textColourOf,
   transitionOf,
+  entranceOf,
   typePairOf,
   styleVars,
   timeScenes,
@@ -327,11 +328,21 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       const made = one(item, i)
       // Its own way of giving way to the next scene, when it names one we draw.
       const leave = (item as { leave?: unknown } | null)?.leave
-      scenes.push(
-        TRANSITION_LIST.includes(leave as TransitionStyle) && i < raw.length - 1
-          ? { ...made, leave: leave as TransitionStyle }
-          : made
-      )
+      // What the user chose by hand in the editor, kept as what stood there before.
+      const was = (item as { set?: { leave?: unknown; enter?: unknown } } | null)?.set
+      const set = {
+        ...(was && (was.leave === 'video' || TRANSITION_LIST.includes(was.leave as TransitionStyle))
+          ? { leave: was.leave as TransitionStyle | 'video' }
+          : {}),
+        ...(was && entranceOf(was.enter) ? { enter: entranceOf(was.enter)! } : {})
+      }
+      scenes.push({
+        ...made,
+        ...(TRANSITION_LIST.includes(leave as TransitionStyle) && i < raw.length - 1
+          ? { leave: leave as TransitionStyle }
+          : {}),
+        ...(Object.keys(set).length ? { set } : {})
+      })
     } catch (error) {
       if (!(error instanceof MarketingError)) throw error
       wrong.push(error.message)
@@ -440,9 +451,10 @@ export function timeline(
 export function soundCues(spec: VideoSpec, timed: TimedScene[]): SoundCue[] {
   if (!spec.look.effects) return []
   const cues: SoundCue[] = []
-  const soft = transitionOf(spec.look) === 'fade'
   timed.forEach(({ scene, start, seconds }, i) => {
-    // A fade makes no sound of its own; every other change of scene is a move of air.
+    // A fade makes no sound of its own; every other change of scene is a move of air. A
+    // scene that leaves its own way sounds that way, not the video's (decisions §117.1).
+    const soft = i > 0 && (timed[i - 1].scene.leave ?? transitionOf(spec.look)) === 'fade'
     if (i > 0 && !soft && !footageCarriesOn(timed[i - 1], timed[i]))
       cues.push({ at: start, kind: 'whoosh' })
     if (scene.kind === 'page' && scene.cue)

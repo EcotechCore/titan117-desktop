@@ -45,6 +45,17 @@ import {
   footageOf,
   scenesIn,
   uprightPicture,
+  takesTwin,
+  entranceIn,
+  chosenEnter,
+  chosenLeave,
+  setSceneEnter,
+  setSceneLeave,
+  scenesForTransition,
+  ENTRANCES,
+  ENTRANCE_NAMES,
+  type Entrance,
+  type TransitionStyle,
   type ClipSound,
   VIDEO_STYLES,
   VOICES,
@@ -1419,10 +1430,65 @@ export function VideoStudio({
               </div>
               {uprightPicture(scene) && (
                 <p className="vt-shape-note">
-                  {format === 'portrait'
+                  {takesTwin(format)
                     ? `This shape shows the phone capture: ${uprightPicture(scene)}`
-                    : `Upright shows the phone capture (${uprightPicture(scene)!.split('/').pop()}); this shape shows the picture named here.`}
+                    : `Upright and square show the phone capture (${uprightPicture(scene)!.split('/').pop()}); this shape shows the picture named here.`}
                 </p>
+              )}
+              {((scene.kind === 'page' && entranceIn(scene.html)) ||
+                selected < project.scenes.length - 1) && (
+                <div className="vt-motion">
+                  {scene.kind === 'page' && entranceIn(scene.html) && (
+                    <label className="vt-field">
+                      <span>Arrives</span>
+                      <select
+                        aria-label="How this scene arrives"
+                        value={chosenEnter(scene)}
+                        onChange={(e) =>
+                          setScenes(
+                            project.scenes.map((one, i) =>
+                              i === selected
+                                ? setSceneEnter(one, e.target.value as Entrance | '')
+                                : one
+                            )
+                          )
+                        }
+                      >
+                        <option value="">Chosen for you</option>
+                        {ENTRANCES.map((enter) => (
+                          <option key={enter} value={enter}>
+                            {ENTRANCE_NAMES[enter]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {selected < project.scenes.length - 1 && (
+                    <label className="vt-field">
+                      <span>Leaves</span>
+                      <select
+                        aria-label="How this scene gives way to the next"
+                        value={chosenLeave(scene)}
+                        onChange={(e) =>
+                          setScenes(
+                            project.scenes.map((one, i) =>
+                              i === selected
+                                ? setSceneLeave(one, e.target.value as TransitionStyle | '')
+                                : one
+                            )
+                          )
+                        }
+                      >
+                        <option value="">Chosen for you</option>
+                        {TRANSITION_LIST.map((style) => (
+                          <option key={style} value={style}>
+                            {TRANSITIONS[style].label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
               )}
               {scene.kind === 'image' && (
                 <>
@@ -2142,12 +2208,9 @@ export function VideoStudio({
                       onClick={() =>
                         change({
                           ...project,
-                          // The change of scene chosen here holds for every scene: a scene's own is dropped.
-                          scenes: project.scenes.map((scene) => {
-                            const plain = { ...scene }
-                            delete plain.leave
-                            return plain
-                          }),
+                          // The change of scene chosen here holds for every scene but one whose
+                          // exit the user set by hand.
+                          scenes: scenesForTransition(project.scenes),
                           look: { ...project.look, transition: style }
                         })
                       }

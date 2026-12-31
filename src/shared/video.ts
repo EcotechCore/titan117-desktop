@@ -46,7 +46,158 @@ export const VOICE_TIGHT = 0.15
  * a plan our code writes varies it, so a video is not the same change of scene every time.
  * Without it the video's own transition is used.
  */
-export type Scene = SceneBody & { leave?: TransitionStyle }
+export type Scene = SceneBody & {
+  leave?: TransitionStyle
+  /**
+   * What the user chose for this scene by hand in the editor, kept as what stood there
+   * before, so "chosen for you" brings it back: its exit ("video" when it had none of its
+   * own) and its entrance. An exit named here is the user's: the video's transition leaves it.
+   */
+  set?: { leave?: TransitionStyle | 'video'; enter?: Entrance }
+}
+
+/**
+ * How a part arrives (decisions §117.1): one entrance for the whole part, drawn by the
+ * shared runtime with our own timeline, so every part has every entrance and two scenes
+ * in a row need not arrive the same way. "cut" is no entrance: the part is simply there.
+ */
+export const ENTRANCES = ['rise', 'drop', 'left', 'right', 'scale', 'push', 'cut'] as const
+export type Entrance = (typeof ENTRANCES)[number]
+export const entranceOf = (value: unknown): Entrance | null =>
+  ENTRANCES.includes(value as Entrance) ? (value as Entrance) : null
+export const ENTRANCE_NAMES: Record<Entrance, string> = {
+  rise: 'Rises',
+  drop: 'Drops in',
+  left: 'From the left',
+  right: 'From the right',
+  scale: 'Grows',
+  push: 'Settles back',
+  cut: 'Is simply there'
+}
+
+/** Where each entrance starts from, as our timeline reads it; the part ends where it stands. */
+const ENTER_FROM: Record<Exclude<Entrance, 'cut'>, string> = {
+  rise: '{ y: innerHeight * .06, opacity: 0 }',
+  drop: '{ y: -innerHeight * .06, opacity: 0 }',
+  left: '{ x: -innerWidth * .07, opacity: 0 }',
+  right: '{ x: innerWidth * .07, opacity: 0 }',
+  scale: '{ scale: .9, opacity: 0 }',
+  push: '{ scale: 1.1, opacity: 0 }'
+}
+const ENTER_OPEN =
+  /<div class="tn-enter" data-enter="(\w+)" style="position:absolute;inset:0;transform-origin:50% 50%">/
+const ENTER_SCRIPT =
+  "<script>(() => {const d = Math.min(.5, scene.seconds * .2);scene.timeline().from('.tn-enter'"
+
+/**
+ * A part's page with an entrance: everything it draws is put in one box, and the box
+ * arrives. It is over within a fifth of the scene and never later than half a second, so
+ * the moments the scene check looks at (30%, 50%, 75%) show the part as it stands.
+ */
+export function withEntrance(html: string, enter: Entrance | null): string {
+  if (!enter || enter === 'cut') return html
+  const open = html.indexOf('</style>')
+  const close = html.lastIndexOf('<script>')
+  if (open < 0 || close < open) return html
+  const head = html.slice(0, open + 8)
+  const body = html.slice(open + 8, close)
+  const script = html.slice(close)
+  return `${head}<div class="tn-enter" data-enter="${enter}" style="position:absolute;inset:0;transform-origin:50% 50%">${body}</div>${script}${ENTER_SCRIPT}, Object.assign(${ENTER_FROM[enter]}, { duration: d, ease: 'expo.out' }), 0)})()</script>`
+}
+
+/** The entrance a page was given by withEntrance: "cut" for a page with none, null for no page of ours. */
+export function entranceIn(html: string): Entrance | null {
+  if (html.indexOf('</style>') < 0 || html.lastIndexOf('<script>') < html.indexOf('</style>'))
+    return null
+  return entranceOf(ENTER_OPEN.exec(html)?.[1]) ?? 'cut'
+}
+
+/** A page without the entrance withEntrance gave it; any other page as it is. */
+export function withoutEntrance(html: string): string {
+  const open = ENTER_OPEN.exec(html)
+  const tail = html.lastIndexOf(ENTER_SCRIPT)
+  if (!open || tail < 0) return html
+  const inner = html.slice(open.index + open[0].length, tail)
+  const script = inner.lastIndexOf('<script>')
+  if (script < 6 || inner.slice(script - 6, script) !== '</div>') return html
+  return html.slice(0, open.index) + inner.slice(0, script - 6) + inner.slice(script)
+}
+
+/** The same page arriving another way (the editor's choice for one scene). */
+export const changeEntrance = (html: string, enter: Entrance): string =>
+  withEntrance(withoutEntrance(html), enter)
+
+/** A scene without an empty note of what the user chose. */
+const tidySet = (scene: Scene): Scene => {
+  if (!scene.set || Object.keys(scene.set).length) return scene
+  const { set: _none, ...plain } = scene
+  void _none
+  return plain as Scene
+}
+
+/** The entrance the user chose for a scene in the editor, or "" while it is the one chosen for them. */
+export const chosenEnter = (scene: Scene): Entrance | '' =>
+  scene.kind === 'page' && scene.set?.enter !== undefined ? (entranceIn(scene.html) ?? '') : ''
+
+/** The exit the user chose for a scene in the editor, or "" while it is the one chosen for them. */
+export const chosenLeave = (scene: Scene): TransitionStyle | '' =>
+  scene.set?.leave !== undefined ? (scene.leave ?? '') : ''
+
+/**
+ * A scene arriving the way the user chose in the editor; "" gives back the entrance it had.
+ * Only a page of ours (a ready part) has an entrance to change: any other scene comes back as it is.
+ */
+export function setSceneEnter(scene: Scene, enter: Entrance | ''): Scene {
+  if (scene.kind !== 'page') return scene
+  const now = entranceIn(scene.html)
+  if (!now) return scene
+  const had = scene.set?.enter
+  if (enter === '' && had === undefined) return scene
+  const next = enter === '' ? had! : enter
+  const set = { ...scene.set }
+  if (enter === '') delete set.enter
+  else set.enter = had ?? now
+  return tidySet({
+    ...scene,
+    html: changeEntrance(scene.html, next),
+    ...(scene.upright
+      ? { upright: { ...scene.upright, html: changeEntrance(scene.upright.html, next) } }
+      : {}),
+    set
+  })
+}
+
+/** A scene leaving the way the user chose in the editor; "" gives back what it had (its own, or the video's). */
+export function setSceneLeave(scene: Scene, leave: TransitionStyle | ''): Scene {
+  const had = scene.set?.leave
+  if (leave === '' && had === undefined) return scene
+  const set = { ...scene.set }
+  const next = { ...scene }
+  if (leave === '') {
+    delete set.leave
+    if (had === 'video') delete next.leave
+    else next.leave = had
+  } else {
+    set.leave = had ?? scene.leave ?? 'video'
+    next.leave = leave
+  }
+  return tidySet({ ...next, set })
+}
+
+/**
+ * The scenes once the user chooses the video's transition: it holds for every scene whose
+ * exit our plan chose, and leaves alone an exit the user set on a scene by hand.
+ */
+export const scenesForTransition = (scenes: Scene[]): Scene[] =>
+  scenes.map((scene) => {
+    if (scene.set?.leave !== undefined || scene.leave === undefined) return scene
+    const { leave: _plan, ...plain } = scene
+    void _plan
+    return plain as Scene
+  })
+
+/** Whether a shape shows the phone twin of a desktop capture: an upright frame and a square one. */
+export const takesTwin = (format: string): boolean => format === 'portrait' || format === 'square'
 
 type SceneBody =
   | { kind: 'title'; heading: string; text: string; seconds: number; say: string }
@@ -136,7 +287,7 @@ export function sceneIn(scene: Scene, format: string): Scene {
   const same = (a: string | null, b: string): boolean => !!a && a === b.replace(/\\/g, '/')
   if (scene.kind === 'image' && scene.upright) {
     const { upright, focus, ...plain } = scene
-    return format === 'portrait' && same(twinOf(scene.image), upright.image)
+    return takesTwin(format) && same(twinOf(scene.image), upright.image)
       ? {
           ...plain,
           image: upright.image,
@@ -147,7 +298,7 @@ export function sceneIn(scene: Scene, format: string): Scene {
   if (scene.kind === 'page' && scene.upright) {
     const { upright, ...plain } = scene
     const twins = scene.images.map((path) => twinOf(path))
-    return format === 'portrait' &&
+    return takesTwin(format) &&
       upright.images.some((path) => twins.some((twin) => same(twin, path)))
       ? { ...plain, html: upright.html, images: upright.images }
       : plain
@@ -1760,6 +1911,28 @@ export async function videoPainter(
     }
   }
 
+  /** A picture's own ground, read once from its lower left corner; white when it can't be read. */
+  const edges = new Map<number, string>()
+  const edgeColour = (key: number, img: HTMLImageElement): string => {
+    const known = edges.get(key)
+    if (known) return known
+    let colour = '#ffffff'
+    try {
+      const s = sizeOf(img)
+      const one = document.createElement('canvas')
+      one.width = one.height = 1
+      const g = one.getContext('2d')!
+      const h = Math.max(1, Math.round(s.h * 0.02))
+      g.drawImage(img, 0, s.h - h, Math.max(1, Math.round(s.w * 0.02)), h, 0, 0, 1, 1)
+      const d = g.getImageData(0, 0, 1, 1).data
+      colour = `rgb(${d[0]},${d[1]},${d[2]})`
+    } catch {
+      // A picture the page may not read back: the card stays white.
+    }
+    edges.set(key, colour)
+    return colour
+  }
+
   /**
    * A picture as large as the frame allows, under its heading (decisions §111.10).
    * A page longer than the frame fills it edge to edge and is looked down. A
@@ -1809,19 +1982,25 @@ export async function videoPainter(
     const bh = Math.min(box.h, s.h * base)
     const view = cameraView(scene, t, s, bw, bh, base, img)
     const x = box.x + (box.w - bw) / 2
-    const y = box.y + (box.h - bh) / 2
     const card = bw < W - 1
+    // A short wide capture alone in a frame leaves bands of the video's ground above and
+    // below it (the videos of 30 Dec 2026): its card is made taller, on the page's own
+    // colour, and the capture stands in the middle of it like a page with room around it.
+    const short = card && whole && bh < box.h * 0.6 && bw > bh * 2
+    const ch = short ? Math.min(box.h, bw * 0.5) : bh
+    const cy = box.y + (box.h - ch) / 2
+    const y = cy + (ch - bh) / 2
     ctx.save()
     ctx.globalAlpha *= ease(t / 0.5)
     if (card) {
       ctx.shadowColor = 'rgba(0,0,0,0.35)'
       ctx.shadowBlur = 6 * u
       ctx.shadowOffsetY = 2 * u
-      ctx.fillStyle = '#ffffff'
-      rounded(x, y, bw, bh, 1.8 * u)
+      ctx.fillStyle = short ? edgeColour(scene.image, img) : '#ffffff'
+      rounded(x, cy, bw, ch, 1.8 * u)
       ctx.fill()
       ctx.shadowColor = 'transparent'
-      rounded(x, y, bw, bh, 1.8 * u)
+      rounded(x, cy, bw, ch, 1.8 * u)
       ctx.clip()
     }
     ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, x, y, bw, bh)

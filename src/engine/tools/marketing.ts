@@ -102,7 +102,8 @@ import {
   type LookStyle,
   VOICES,
   VOICE_IDS,
-  scenesIn
+  scenesIn,
+  takesTwin
 } from '../../shared/video'
 import { MUSIC_BEDS, MUSIC_BED_IDS } from '../../shared/music'
 import {
@@ -1535,7 +1536,7 @@ async function picturesAtHand(
       for (const entry of await ctx.files.list(folder)) {
         if (entry.kind !== 'file' || !/\.(png|jpe?g|webp)$/i.test(entry.name)) continue
         const phone = /-phone\.\w+$/i.test(entry.name)
-        if (folder.endsWith('shots') && phone !== (format === 'portrait')) continue
+        if (folder.endsWith('shots') && phone !== takesTwin(format)) continue
         if (!found.includes(`${folder}/${entry.name}`)) found.push(`${folder}/${entry.name}`)
       }
     } catch {
@@ -2511,8 +2512,16 @@ export const videoFixPropose = defineTool<{ fix: string; scene: unknown; note?: 
     return { risk: 'read', summary: 'Hand a changed video scene to the user to look at' }
   },
   async run(input, ctx) {
-    const fix = await ctx.marketing.proposeFix(input.fix, input.scene, input.note, (path) =>
-      ctx.files.readBytes(path, 20_000_000)
+    // The changed scene gets its phone twin at once, as a built video's scenes do: the editor
+    // shows an upright shape rightly before the video is made again (decisions §117.1).
+    const [scene] = await keepUpright([input.scene], shapeDeps(ctx), (one) =>
+      ctx.marketing.checkVideo({ title: 'One scene', scenes: [one], format: 'portrait' })
+    )
+    const fix = await ctx.marketing.proposeFix(
+      input.fix,
+      scene ?? input.scene,
+      input.note,
+      (path) => ctx.files.readBytes(path, 20_000_000)
     )
     return {
       output: `Handed over. The user now sees scene ${fix.scene + 1} of “${fix.title}” as it was and as you changed it, side by side in the video editor, and chooses. Tell them in one or two lines what you changed; don’t call promo_video for this.`,
