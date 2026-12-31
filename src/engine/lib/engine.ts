@@ -14,6 +14,7 @@ import { createAddonService } from './addons/service'
 import { createFileAccess } from './folders'
 
 import type { EngineEvent } from '../../shared/protocol'
+import { scenesIn } from '../../shared/video'
 import { createApi } from '../api'
 import { DEFAULT_BUDGET, type Budget } from '../budgets'
 import {
@@ -2236,6 +2237,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         const project = marketing.checkProject(input)
         for (const scene of project.scenes) {
           if (scene.kind === 'image') await resolveAllowed(policy(), scene.image)
+          // What an upright video shows in a scene's place is a file in the allowed folders too.
+          if (scene.kind === 'image' && scene.upright)
+            await resolveAllowed(policy(), scene.upright.image)
+          if (scene.kind === 'page' && scene.upright)
+            for (const path of scene.upright.images) await resolveAllowed(policy(), path)
           if (scene.kind === 'clip') await resolveAllowed(policy(), scene.video)
           if (scene.kind === 'page' && scene.under)
             await resolveAllowed(policy(), scene.under.video)
@@ -2308,7 +2314,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         const spec = {
           title: project.title,
           format: formats[0],
-          scenes: project.scenes,
+          // An upright video shows a capture's phone twin, as the build does (decisions §117.1).
+          scenes: scenesIn(project.scenes, formats[0]),
           voiceover: project.voiceover,
           captions: project.captions,
           look: project.look

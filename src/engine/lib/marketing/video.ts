@@ -142,7 +142,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
       let made: ReturnType<typeof fillPartScene>
       try {
-        made = fillPartScene(s.part, s.fill)
+        made = fillPartScene(s.part, s.fill, s.enter)
       } catch (error) {
         if (!(error instanceof MarketingError)) throw error
         // A part's own faults name the scene too, each on its line.
@@ -202,6 +202,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         const image = line(s.image, 500)
         if (!IMAGE_FILE.test(image))
           fail('give a PNG, JPEG or WebP picture in the allowed folders.')
+        const twin =
+          s.upright && typeof s.upright === 'object' ? (s.upright as Record<string, unknown>) : null
+        const twinImage = twin ? line(twin.image, 500) : ''
         const frame = ['browser', 'phone', 'none'].includes(String(s.frame))
           ? (s.frame as 'browser' | 'phone' | 'none')
           : 'browser'
@@ -213,6 +216,14 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           frame: s.fill === true ? 'none' : frame,
           ...(s.fill === true ? { fill: true } : {}),
           ...(cleanFocus(s.focus).length ? { focus: cleanFocus(s.focus) } : {}),
+          ...(twinImage && IMAGE_FILE.test(twinImage)
+            ? {
+                upright: {
+                  image: twinImage,
+                  ...(cleanFocus(twin!.focus).length ? { focus: cleanFocus(twin!.focus) } : {})
+                }
+              }
+            : {}),
           seconds,
           say
         }
@@ -254,10 +265,25 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
             : 'off'
           : sound
         const cue = s.cue as { part?: unknown; n?: unknown } | undefined
+        // The page an upright video draws in its place, kept only when it is a page that would pass.
+        const twin =
+          s.upright && typeof s.upright === 'object' ? (s.upright as Record<string, unknown>) : null
+        const twinImages = (twin && Array.isArray(twin.images) ? twin.images : []).map((p) =>
+          line(p, 500)
+        )
+        const upright =
+          twin &&
+          typeof twin.html === 'string' &&
+          !pageHtmlProblem(twin.html) &&
+          twinImages.length <= MAX_PAGE_IMAGES &&
+          twinImages.every((p) => IMAGE_FILE.test(p))
+            ? { html: twin.html, images: twinImages }
+            : null
         return {
           kind,
           html,
           images,
+          ...(upright ? { upright } : {}),
           heading: line(s.heading, 80),
           seconds,
           say,
@@ -298,7 +324,14 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
   const scenes: Scene[] = []
   raw.forEach((item, i) => {
     try {
-      scenes.push(one(item, i))
+      const made = one(item, i)
+      // Its own way of giving way to the next scene, when it names one we draw.
+      const leave = (item as { leave?: unknown } | null)?.leave
+      scenes.push(
+        TRANSITION_LIST.includes(leave as TransitionStyle) && i < raw.length - 1
+          ? { ...made, leave: leave as TransitionStyle }
+          : made
+      )
     } catch (error) {
       if (!(error instanceof MarketingError)) throw error
       wrong.push(error.message)

@@ -101,7 +101,8 @@ import {
   type TransitionStyle,
   type LookStyle,
   VOICES,
-  VOICE_IDS
+  VOICE_IDS,
+  scenesIn
 } from '../../shared/video'
 import { MUSIC_BEDS, MUSIC_BED_IDS } from '../../shared/music'
 import {
@@ -114,6 +115,7 @@ import {
 } from '../lib/marketing/script'
 import {
   cameraScene,
+  chooseMotion,
   describePlan,
   finishPictures,
   placePhotos,
@@ -125,7 +127,7 @@ import {
   type PlanBrand,
   type PlannedScene
 } from '../lib/marketing/scene-plan'
-import { sceneForShape, scenesForShape, type ShapeDeps } from '../lib/marketing/scene-shape'
+import { sceneForShape, type ShapeDeps } from '../lib/marketing/scene-shape'
 import { PermissionError } from '../lib/folders'
 import {
   GOOGLE,
@@ -812,6 +814,39 @@ async function areasOfPicture(ctx: PictureReader, picture: string): Promise<Plan
   }
 }
 
+/**
+ * Each scene with what an upright video shows in its place kept beside it: the phone twin of
+ * its desktop capture, as a checked scene. A scene with no twin, or whose twin doesn't pass,
+ * comes back as it is.
+ */
+export async function keepUpright(
+  scenes: unknown[],
+  deps: ShapeDeps,
+  check: (scene: unknown) => VideoSpec
+): Promise<unknown[]> {
+  const out: unknown[] = []
+  for (const scene of Array.isArray(scenes) ? scenes : []) {
+    let kept = scene
+    try {
+      const drawn = await sceneForShape(scene, 'portrait', deps)
+      if (drawn !== scene) {
+        const twin = check(drawn).scenes[0]
+        if (twin?.kind === 'image')
+          kept = {
+            ...(scene as object),
+            upright: { image: twin.image, ...(twin.focus ? { focus: twin.focus } : {}) }
+          }
+        else if (twin?.kind === 'page')
+          kept = { ...(scene as object), upright: { html: twin.html, images: twin.images } }
+      }
+    } catch {
+      // A twin that can't be drawn: the scene shows the picture it names in every shape.
+    }
+    out.push(kept)
+  }
+  return out
+}
+
 /** What turns a scene into the one an upright video shows: files looked for and pictures read once. */
 function shapeDeps(ctx: PictureReader): ShapeDeps {
   const there = new Map<string, Promise<boolean>>()
@@ -897,6 +932,8 @@ async function planWithAreas(
         })
       )
   }
+  // How each scene arrives and gives way to the next: never the same twice in a row.
+  chooseMotion(planned)
   return planned
 }
 
@@ -1741,16 +1778,15 @@ export const promoVideo = defineTool<VideoInput>({
       seconds: input.seconds ?? ctx.marketing.scriptLimit(String(input.script ?? ''))
     }
     // An upright video shows the phone twin of a desktop capture, where one was saved.
-    const shapes = shapeDeps(ctx)
+    // It is kept with each scene ("upright"), so the editor draws the same (sceneIn is the one place).
+    const kept = await keepUpright(asked.scenes as unknown[], shapeDeps(ctx), (scene) =>
+      ctx.marketing.checkVideo({ title: 'One scene', scenes: [scene], format: 'portrait' })
+    )
     const specs: VideoSpec[] = []
-    for (const format of formats)
-      specs.push(
-        ctx.marketing.checkVideo({
-          ...withLook(asked),
-          scenes: await scenesForShape(asked.scenes as unknown[], format, shapes),
-          format
-        })
-      )
+    for (const format of formats) {
+      const spec = ctx.marketing.checkVideo({ ...withLook(asked), scenes: kept, format })
+      specs.push({ ...spec, scenes: scenesIn(spec.scenes, format) })
+    }
     // Every file the video names is there before anything is drawn.
     const missing = await missingMedia(specs[0], ctx.files)
     if (missing.length)
@@ -1917,7 +1953,7 @@ export const promoVideo = defineTool<VideoInput>({
       }
     }
     // Its scenes are kept too, so the user can change it in the timeline editor.
-    const saved = ctx.marketing.saveVideo({ ...withLook(asked), formats, folder })
+    const saved = ctx.marketing.saveVideo({ ...withLook(asked), scenes: kept, formats, folder })
     if (input.script !== undefined) ctx.marketing.scriptBuilt(String(input.script))
     // A later change to this video is reviewed afresh.
     ctx.marketing.clearSentBack(which)

@@ -832,3 +832,12 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+
+/* Which picture a shape shows (the phone capture in an upright video). */
+.vt-shape-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}

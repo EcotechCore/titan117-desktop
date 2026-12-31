@@ -4,7 +4,8 @@
  * the part that fits what it shows, written out as a scene to copy, with
  * `<what goes here>` where only the agent knows the words. No model is asked.
  */
-import { VIDEO_PARTS, findParts, partOf } from './video-parts'
+import { VIDEO_PARTS, findParts, partOf, type Entrance } from './video-parts'
+import type { TransitionStyle } from '../../../shared/video'
 import type { VideoPart } from './video-part-kit'
 
 /** One line of a video: what is said and what the scene shows while it is said. */
@@ -22,7 +23,15 @@ export interface PlannedScene {
   /** The picture the line names, if it names one. */
   picture: string | null
   /** The scene to copy into promo_video. */
-  scene: { part: string; fill: Record<string, unknown>; say: string; seconds?: number }
+  scene: {
+    part: string
+    fill: Record<string, unknown>
+    say: string
+    seconds?: number
+    /** How the part arrives, and how the scene gives way to the next: chosen by `chooseMotion`. */
+    enter?: Entrance
+    leave?: TransitionStyle
+  }
   /** What the line shows, in the script's words: the areas it names are looked for in them too. */
   shows?: string
   /**
@@ -77,7 +86,8 @@ const FAMILIES: Record<string, string> = {
   'laptop-frame': 'device',
   'browser-tabs': 'device',
   'phone-and-laptop': 'device',
-  'photo-band': 'photo'
+  'photo-band': 'photo',
+  'words-and-shot': 'split'
 }
 /** The family of a part, by its id; of a picture scene with a camera: "camera". */
 export const familyOfPart = (id: string): string => FAMILIES[id] ?? partOf(id)?.group ?? 'other'
@@ -169,6 +179,36 @@ function labelUnsaid(area: PlanArea, max: number, say: string): string {
   const own = plainWords(whole)
   if (own.length <= 3 || own.filter((w) => said.has(w)).length < own.length * 0.6) return whole
   return labelFrom(whole.split(' ').slice(0, 2).join(' '), max)
+}
+
+/**
+ * A captured section with little in it: at most three runs of words and two dozen words in
+ * all ("How it works" and one line, in the videos of 30 Dec 2026). Shown as a card it is
+ * mostly blank ground.
+ */
+export function sparse(areas: PlanArea[]): boolean {
+  if (!areas.length || areas.length > 3) return false
+  return areas.reduce((n, area) => n + area.name.split(/\s+/).filter(Boolean).length, 0) <= 24
+}
+
+/** A line cut to a length at a whole word, with no small word or comma left at its end. */
+export function cutAtWord(text: string, max: number): string {
+  const clean = text.replace(/\s+/g, ' ').trim()
+  if (clean.length <= max) return clean
+  const kept = clean
+    .slice(0, max + 1)
+    .split(' ')
+    .slice(0, -1)
+  while (kept.length > 1 && SMALL_WORDS.has(kept[kept.length - 1].toLowerCase().replace(/\W/g, '')))
+    kept.pop()
+  return kept.join(' ').replace(/[\s,;:.·–-]+$/, '')
+}
+
+/** Most of a line's words are in what is said: on screen it would be the voice again. */
+const mostlySaid = (text: string, say: string): boolean => {
+  const said = new Set(plainWords(say))
+  const own = plainWords(text)
+  return own.length > 0 && own.filter((w) => said.has(w)).length >= own.length * 0.6
 }
 
 /** Areas that stand one right under another are one thing: the upper names it. */
@@ -338,6 +378,18 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
         one.scene.fill.title = titleFromFile(one.picture, 34)
       } else if (one.part.slots.some((s) => !s.optional && !s.picture))
         one.plain = cameraScene(one, [])
+      continue
+    }
+    // A section with little in it (a heading and a line or two) is mostly blank as a card:
+    // its words are set in our own type, the capture small beside them. Once a plan.
+    const beside = partOf('words-and-shot')
+    if (beside && sparse(read) && !planned.some((p) => !p.plain && p.part.id === beside.id)) {
+      const [head, line] = [...read].sort((a, b) => a.area[1] - b.area[1])
+      swapPart(one, beside)
+      one.scene.fill.title = labelFrom(head.name, 34)
+      const text = line ? cutAtWord(line.name, 80) : ''
+      // Never the spoken sentence again on screen: the line is shown only when it says more.
+      if (text && !mostlySaid(text, one.scene.say)) one.scene.fill.text = text
       continue
     }
     // Several lines on one picture, or one line that names several of its areas alike
@@ -619,4 +671,78 @@ export function describePlan(planned: PlannedScene[]): string[] {
     (p, i) =>
       `${i + 1}. ${JSON.stringify(sceneOf(p))}${!p.plain && p.others.length ? ` (or: ${p.others.map((o) => o.id).join(', ')})` : ''}`
   )
+}
+
+/** The entrances that suit a family of parts, best first: a capture pushes in, words rise, figures are simply there and count. */
+const ENTERS: Record<string, Entrance[]> = {
+  camera: ['push', 'scale', 'right', 'left'],
+  move: ['push', 'scale', 'right', 'left'],
+  mark: ['scale', 'push', 'left', 'right'],
+  cursor: ['right', 'scale', 'push', 'left'],
+  device: ['rise', 'scale', 'left', 'right'],
+  photo: ['push', 'scale', 'left'],
+  split: ['left', 'right', 'rise'],
+  app: ['push', 'scale', 'right', 'left'],
+  words: ['rise', 'drop', 'left', 'cut'],
+  numbers: ['cut', 'scale', 'rise'],
+  proof: ['right', 'rise', 'scale', 'left'],
+  steps: ['left', 'rise', 'right', 'scale'],
+  product: ['scale', 'rise', 'push', 'right'],
+  code: ['rise', 'left', 'scale'],
+  // An opening has its own way in; an ending settles.
+  opening: ['cut'],
+  ending: ['rise', 'scale', 'drop']
+}
+/** How a scene gives way to the next, by what the next one is: into a capture the camera moves, into words it cuts. */
+const LEAVES: Record<string, TransitionStyle[]> = {
+  capture: ['zoom', 'push', 'slide', 'fade'],
+  words: ['cut', 'slide', 'wipe', 'fade'],
+  other: ['push', 'fade', 'wipe', 'slide', 'zoom']
+}
+const CAPTURES = new Set(['camera', 'move', 'mark', 'cursor', 'device', 'photo', 'split', 'app'])
+
+/**
+ * How each scene of a plan arrives and leaves (decisions §117.1): chosen here, so no
+ * entrance and no change of scene comes twice in a row, each suits what it carries, and
+ * the least used is taken first. A picture scene with a camera has its own way in (the
+ * camera), counted as a push; the last scene leaves nothing behind it.
+ */
+export function chooseMotion(planned: PlannedScene[]): void {
+  const entered = new Map<string, number>()
+  const left = new Map<string, number>()
+  let lastEnter: Entrance | null = null
+  let lastLeave: TransitionStyle | null = null
+  const pick = <T extends string>(from: T[], last: T | null, used: Map<string, number>): T => {
+    const free = from.filter((one) => one !== last)
+    const pool = free.length ? free : from
+    // The least used so far; among those, the one that suits best (first in its list).
+    const best = [...pool].sort(
+      (a, b) => (used.get(a) ?? 0) - (used.get(b) ?? 0) || pool.indexOf(a) - pool.indexOf(b)
+    )[0]
+    used.set(best, (used.get(best) ?? 0) + 1)
+    return best
+  }
+  planned.forEach((one, i) => {
+    const family = familyOf(one)
+    if (one.plain) lastEnter = 'push'
+    else if (one.part.group === 'overlay') lastEnter = null
+    else {
+      // The first scene is the video's first frame: it is there at once, as its part draws it.
+      const enter =
+        i === 0 ? 'cut' : pick(ENTERS[family] ?? ['rise', 'scale', 'left'], lastEnter, entered)
+      one.scene.enter = enter
+      lastEnter = enter
+    }
+    const next = planned[i + 1]
+    if (!next) return
+    const to = familyOf(next)
+    const leave = pick(
+      LEAVES[CAPTURES.has(to) ? 'capture' : to === 'words' ? 'words' : 'other'],
+      lastLeave,
+      left
+    )
+    if (one.plain) one.plain.leave = leave
+    else one.scene.leave = leave
+    lastLeave = leave
+  })
 }

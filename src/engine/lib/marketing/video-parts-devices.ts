@@ -412,5 +412,60 @@ export const DEVICE_PARTS: VideoPart[] = [
           .from('.pc', { x: '-5vmin', opacity: 0, duration: m.move, ease: 'expo.out' }, .15)
           .from('.pc p', { opacity: 0, y: '1.6vmin' }, '>-0.1')`
       )
+  },
+  {
+    // Decisions §117.1: a captured section with little in it (a heading and a line) is not
+    // shown as a card that is mostly blank: its words are set in our own type, the capture small beside them.
+    id: 'words-and-shot',
+    group: 'app',
+    name: 'Words, with the page beside them',
+    about:
+      'A heading and a line in large type on one side; the screenshot they come from stands small on the other, tilted a little, and settles.',
+    use: 'A part of a page that holds only a heading and a line or two: say it in our own type and show where it is from. Not for a screen full of things; use a camera part there.',
+    tags: [
+      'section',
+      'heading',
+      'beside',
+      'split',
+      'words',
+      'sparse',
+      'short',
+      'screenshot',
+      'page'
+    ],
+    seconds: 3.5,
+    slots: [
+      {
+        name: 'picture',
+        about: 'The screenshot the words come from',
+        example: 'marketing/brand/shots/home-how-it-works-desktop.png',
+        picture: true,
+        max: 300
+      },
+      { name: 'title', about: 'The heading, two to five words', example: 'How it works', max: 34 },
+      {
+        name: 'text',
+        about: 'The line under it',
+        example: 'Tell Titan the job in plain words',
+        optional: true,
+        max: 80
+      }
+    ],
+    html: (f) =>
+      page(
+        `.ws{flex-direction:row;align-items:center;gap:6vw;padding:9vmin 7vw 16vh}
+        .wt{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:3vmin}
+        .wt h2{font-size:10.5vmin}.wt p{font-size:4.8vmin}
+        .wt i{display:block;width:14vmin;height:1vmin;border-radius:1vmin;background:var(--primary);transform-origin:0 50%}
+        .wp{flex:0 0 36%;min-width:0;border-radius:calc(var(--radius) + .6vmin);overflow:hidden;box-shadow:0 3vmin 9vmin rgba(0,0,0,.5);background:#fff}
+        .wp img{display:block;width:100%;max-height:52vh;object-fit:cover;object-position:0 0}
+        @media (max-aspect-ratio:11/10){.ws{flex-direction:column;align-items:stretch;justify-content:center;gap:7vmin;padding:9vmin 8vw 20vh}.wt{flex:0 0 auto}.wp{flex:0 0 auto}.wp img{max-height:30vh}}`,
+        `<div class="stage ws"><div class="wt"><h2>${f.text('title')}</h2><i></i>${f.text('text') ? `<p>${f.text('text')}</p>` : ''}</div><div class="wp"><img data-decor alt="The page these words are from" src="${f.image('picture')}"></div></div>`,
+        `tl.from('.wt h2', { y: '4vmin', opacity: 0, duration: m.move, ease: 'expo.out' }, .1)
+          .from('.wt i', { scaleX: 0, duration: m.move * .8 }, '>-0.25')
+          .from('.wt p', { y: '2vmin', opacity: 0 }, '>-0.2')
+          .fromTo('.wp', { rotation: 3, scale: .9, opacity: 0 }, { rotation: 0, scale: 1, opacity: 1, duration: m.move * 1.2, ease: 'expo.out' }, .25)
+          .to('.wp', { scale: 1.04, duration: Math.max(.5, scene.seconds - 1.2), ease: 'none' }, '>')`
+      )
   }
 ]

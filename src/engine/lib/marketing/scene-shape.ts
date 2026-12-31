@@ -7,6 +7,7 @@
  */
 import { partOf } from './video-parts'
 import type { PlanArea } from './scene-plan'
+import { twinOf } from '../../../shared/video'
 
 type Rect = [number, number, number, number]
 
@@ -17,13 +18,7 @@ export interface ShapeDeps {
   areas(path: string): Promise<PlanArea[]>
 }
 
-/** The phone-size twin of a desktop capture, by its name; null for any other picture. */
-export function twinOf(path: string): string | null {
-  const clean = path.replace(/\\/g, '/')
-  return /-desktop\.(png|jpe?g|webp)$/i.test(clean)
-    ? clean.replace(/-desktop\.(png|jpe?g|webp)$/i, '-phone.$1')
-    : null
-}
+export { twinOf }
 
 const words = (text: string): string[] =>
   text

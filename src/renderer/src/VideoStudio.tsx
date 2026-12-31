@@ -43,6 +43,8 @@ import {
   CLIP_SOUNDS,
   clipSoundOf,
   footageOf,
+  scenesIn,
+  uprightPicture,
   type ClipSound,
   VIDEO_STYLES,
   VOICES,
@@ -202,8 +204,10 @@ const CLIP_SOUND_LABELS: Record<ClipSound, string> = {
 }
 
 function pathsOf(project: VideoProject, more: Scene[] = []): string[] {
-  const paths = [...project.scenes, ...more].map((s) =>
-    s.kind === 'image' ? s.image.trim() : (footageOf(s)?.video.trim() ?? '')
+  const paths = [...project.scenes, ...more].flatMap((s) =>
+    s.kind === 'image'
+      ? [s.image.trim(), s.upright?.image.trim() ?? '']
+      : [footageOf(s)?.video.trim() ?? '']
   )
   return [...new Set([...paths, project.look.logo].filter(Boolean))]
 }
@@ -517,7 +521,7 @@ export function VideoStudio({
     if (!shown || !shown.scenes.length) return null
     const images = new Map<string, string>()
     const clips = new Map<string, string>()
-    for (const scene of shown.scenes) {
+    for (const scene of scenesIn(shown.scenes, format)) {
       if (scene.kind === 'image') images.set(scene.image, assets[scene.image.trim()] ?? '')
       const footage = footageOf(scene)
       if (footage) clips.set(footage.video, assets[footage.video.trim()] ?? '')
@@ -1413,6 +1417,13 @@ export function VideoStudio({
                   <Icon name="x" />
                 </button>
               </div>
+              {uprightPicture(scene) && (
+                <p className="vt-shape-note">
+                  {format === 'portrait'
+                    ? `This shape shows the phone capture: ${uprightPicture(scene)}`
+                    : `Upright shows the phone capture (${uprightPicture(scene)!.split('/').pop()}); this shape shows the picture named here.`}
+                </p>
+              )}
               {scene.kind === 'image' && (
                 <>
                   <label className="vt-field">
@@ -2129,7 +2140,16 @@ export function VideoStudio({
                       aria-pressed={transitionOf(project.look) === style}
                       title={TRANSITIONS[style].about}
                       onClick={() =>
-                        change({ ...project, look: { ...project.look, transition: style } })
+                        change({
+                          ...project,
+                          // The change of scene chosen here holds for every scene: a scene's own is dropped.
+                          scenes: project.scenes.map((scene) => {
+                            const plain = { ...scene }
+                            delete plain.leave
+                            return plain
+                          }),
+                          look: { ...project.look, transition: style }
+                        })
                       }
                     >
                       {TRANSITIONS[style].label}

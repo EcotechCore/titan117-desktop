@@ -41,7 +41,14 @@ export const VOICE_TAIL = 0.5
 /** The least a scene stays after its last word: used on the beat, and to fit a length asked for. */
 export const VOICE_TIGHT = 0.15
 
-export type Scene =
+/**
+ * A scene, and how it gives way to the next when that is its own ("leave", decisions §117.1):
+ * a plan our code writes varies it, so a video is not the same change of scene every time.
+ * Without it the video's own transition is used.
+ */
+export type Scene = SceneBody & { leave?: TransitionStyle }
+
+type SceneBody =
   | { kind: 'title'; heading: string; text: string; seconds: number; say: string }
   | { kind: 'points'; heading: string; points: string[]; seconds: number; say: string }
   | {
@@ -55,6 +62,8 @@ export type Scene =
       fill?: boolean
       /** Where the camera goes, in order: the picture moves to the part being talked about. */
       focus?: FocusStop[]
+      /** What an upright video shows in its place: the capture's phone twin (decisions §117.1). */
+      upright?: { image: string; focus?: FocusStop[] }
       seconds: number
       say: string
     }
@@ -99,6 +108,8 @@ export type Scene =
        * with no ground of its own, as the finishing layer over the footage.
        */
       under?: { video: string; from: number; sound?: ClipSound }
+      /** The page an upright video draws in its place: the same part on the capture's phone twin. */
+      upright?: { html: string; images: string[] }
       /**
        * What the user changed by hand (decisions §111.7): kept beside the page,
        * not in it, and applied again after every rewrite while the text it
@@ -106,6 +117,59 @@ export type Scene =
        */
       edits?: SceneEdit[]
     }
+
+/** The phone-size twin of a desktop capture, by its name; null for any other picture. */
+export function twinOf(path: string): string | null {
+  const clean = path.replace(/\\/g, '/')
+  return /-desktop\.(png|jpe?g|webp)$/i.test(clean)
+    ? clean.replace(/-desktop\.(png|jpe?g|webp)$/i, '-phone.$1')
+    : null
+}
+
+/**
+ * A scene as one shape draws it: the one place the build, the editor's preview and the
+ * editor's own render go through (decisions §117.1). An upright video shows what the scene
+ * keeps as "upright" (the phone twin of its desktop capture) while the scene still shows
+ * that capture; a picture changed since keeps what it names.
+ */
+export function sceneIn(scene: Scene, format: string): Scene {
+  const same = (a: string | null, b: string): boolean => !!a && a === b.replace(/\\/g, '/')
+  if (scene.kind === 'image' && scene.upright) {
+    const { upright, focus, ...plain } = scene
+    return format === 'portrait' && same(twinOf(scene.image), upright.image)
+      ? {
+          ...plain,
+          image: upright.image,
+          ...(upright.focus?.length ? { focus: upright.focus } : {})
+        }
+      : { ...plain, ...(focus ? { focus } : {}) }
+  }
+  if (scene.kind === 'page' && scene.upright) {
+    const { upright, ...plain } = scene
+    const twins = scene.images.map((path) => twinOf(path))
+    return format === 'portrait' &&
+      upright.images.some((path) => twins.some((twin) => same(twin, path)))
+      ? { ...plain, html: upright.html, images: upright.images }
+      : plain
+  }
+  return scene
+}
+
+/** Every scene of a video as one shape draws it. */
+export const scenesIn = (scenes: Scene[], format: string): Scene[] =>
+  scenes.map((scene) => sceneIn(scene, format))
+
+/** The picture an upright video shows for a scene in place of the one it names, or null. */
+export function uprightPicture(scene: Scene): string | null {
+  const drawn = sceneIn(scene, 'portrait')
+  if (drawn === scene || (scene.kind !== 'image' && scene.kind !== 'page') || !scene.upright)
+    return null
+  if (drawn.kind === 'image')
+    return scene.kind === 'image' && drawn.image !== scene.image ? drawn.image : null
+  if (drawn.kind === 'page' && scene.kind === 'page')
+    return drawn.images.find((path) => !scene.images.includes(path)) ?? null
+  return null
+}
 
 /** What happens to a clip's own sound: kept as it is, quiet under the voice, or left out. */
 export type ClipSound = 'keep' | 'quiet' | 'off'
@@ -1136,6 +1200,8 @@ export interface PageScene {
   /** Its footage carries on from the scene before, or into the next: no change of scene is drawn there. */
   joinsPrev?: boolean
   joinsNext?: boolean
+  /** Its own way of giving way to the next scene, in place of the video's. */
+  leave?: TransitionStyle
   captions: { text: string; from: number; to: number; words?: WordTime[] }[]
 }
 
@@ -1209,6 +1275,7 @@ export function buildJob(
       kind: scene.kind,
       ...(footageCarriesOn(timed[i - 1], timed[i]) ? { joinsPrev: true } : {}),
       ...(footageCarriesOn(timed[i], timed[i + 1]) ? { joinsNext: true } : {}),
+      ...(scene.leave ? { leave: scene.leave } : {}),
       start,
       seconds,
       heading: 'heading' in scene ? scene.heading : '',
@@ -1769,7 +1836,11 @@ export async function videoPainter(
     const t = index === 0 && scene.kind !== 'page' ? at + 0.3 * (1 - clamp(at / 1.2)) : at
     const theme = themeOf(scene, index)
     // How this scene gives way to the next, and takes over from the one before (0 to 1).
-    const change = job.transition ?? 'fade'
+    // A scene arrives the way the one before leaves, and leaves its own way when it has one.
+    const change =
+      (at < scene.seconds / 2 ? job.scenes[index - 1]?.leave : scene.leave) ??
+      job.transition ??
+      'fade'
     const moves = change !== 'fade' && change !== 'cut'
     // A push is quick: the cut falls in the middle of one move. A whip and a flash are quicker still.
     const span =

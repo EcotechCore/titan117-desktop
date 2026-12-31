@@ -13,8 +13,10 @@ import { MarketingError } from './brand'
 import {
   GROW,
   PART_GROUPS,
+  entranceOf,
   escape,
   page,
+  withEntrance,
   type PartGroup,
   type PartSlot,
   type VideoPart
@@ -32,6 +34,7 @@ import { STEP_PARTS } from './video-parts-steps'
 import { WORD_PARTS } from './video-parts-words'
 
 export { PART_GROUPS, type PartGroup, type PartSlot, type VideoPart } from './video-part-kit'
+export { ENTRANCES, entranceOf, type Entrance } from './video-part-kit'
 
 /** The thirteen parts of decisions §112.4. */
 const FIRST_PARTS: VideoPart[] = [
@@ -783,7 +786,11 @@ const fitted = (html: string, fit: number): string =>
   html.replace('--fit:1;', `--fit:${Math.round(Math.max(0.8, fit) * 1000) / 1000};`)
 
 /** The page for a part with its words filled in, and the pictures it shows; throws saying what to change. */
-export function fillPartScene(id: unknown, fill: unknown): { html: string; images: string[] } {
+export function fillPartScene(
+  id: unknown,
+  fill: unknown,
+  enter?: unknown
+): { html: string; images: string[] } {
   const part = partOf(id)
   if (!part)
     throw new MarketingError(
@@ -886,7 +893,9 @@ export function fillPartScene(id: unknown, fill: unknown): { html: string; image
       ),
     json: scriptSafe
   })
-  return { html: fit < 1 ? fitted(html, fit) : html, images }
+  // A part made to lie over a clip has no entrance of the whole: the footage is already there.
+  const arrives = part.group === 'overlay' ? null : entranceOf(enter)
+  return { html: withEntrance(fit < 1 ? fitted(html, fit) : html, arrives), images }
 }
 
 /** The page alone, for a part that shows no picture. */

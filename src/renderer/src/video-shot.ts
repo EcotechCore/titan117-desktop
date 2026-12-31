@@ -2,7 +2,14 @@
 // asked of the engine, which draws the scene's page in its boxed browser, and
 // shown here as pictures. A scene's own code never runs in this window.
 import type { EngineClient } from './engine'
-import type { PageShot, Scene, TextBox, VideoFormat, VideoLook } from '../../shared/video'
+import {
+  sceneIn,
+  type PageShot,
+  type Scene,
+  type TextBox,
+  type VideoFormat,
+  type VideoLook
+} from '../../shared/video'
 
 function bytesOf(base64: string): Uint8Array<ArrayBuffer> {
   const binary = atob(base64)
@@ -41,7 +48,8 @@ export function engineShot(source: ShotSource): PageShot {
     last: { index: number; picture: ImageBitmap } | null
   } = { busy: false, again: false, last: null }
   return async (index, t) => {
-    const scene = source.scenes[index]
+    // The scene as this shape draws it: an upright video shows a capture's phone twin.
+    const scene = source.scenes[index] && sceneIn(source.scenes[index], source.format)
     const held = (): ImageBitmap | null => (state.last?.index === index ? state.last.picture : null)
     if (!scene || scene.kind !== 'page') return null
     if (state.busy) {

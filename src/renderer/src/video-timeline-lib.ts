@@ -10,6 +10,7 @@ import {
   MAX_SCENES,
   MAX_SECONDS,
   MIN_SCENE,
+  scenesIn,
   type Scene,
   type TimedScene,
   type VideoFormat,
@@ -273,7 +274,8 @@ export function specOf(project: VideoProject, format: VideoFormat): VideoSpec {
   return {
     title: project.title,
     format,
-    scenes: project.scenes,
+    // An upright video shows a capture's phone twin, as the build does (decisions §117.1).
+    scenes: scenesIn(project.scenes, format),
     voiceover: project.voiceover,
     captions: project.captions,
     look: project.look
