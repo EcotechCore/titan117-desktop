@@ -121,7 +121,7 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
     }
     // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
-    if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
+    if (typeof s.part === 'string' && s.part.trim()) {
       let made: ReturnType<typeof fillPartScene>
       try {
         made = fillPartScene(s.part, s.fill, s.enter)
@@ -137,7 +137,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
             : error.message
         )
       }
-      s.html = made.html
+      // A part is a starting file: HTML the agent wrote after filling it is kept (decisions §118).
+      const edited = typeof s.html === 'string' ? s.html : ''
+      s.html = edited.trim() ? edited : made.html
       // A part that shows pictures names them itself, from its fill.
       if (made.images.length) s.images = made.images
       s.kind = 'page'

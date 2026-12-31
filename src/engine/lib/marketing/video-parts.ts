@@ -632,7 +632,7 @@ export function describePart(part: VideoPart, full = false): string {
     })
     .join(full ? '\n' : ', ')
   return full
-    ? `${part.id} · ${part.name} · about ${part.seconds} s\n${part.about}\nFor: ${part.use}\nFill:\n${slots}\nAs a scene: ${JSON.stringify({ part: part.id, fill: Object.fromEntries(part.slots.filter((s) => !s.optional).map((s) => [s.name, s.example])), seconds: part.seconds, say: '…' })}`
+    ? `${part.id} · ${part.name} · about ${part.seconds} s\n${part.about}\nFor: ${part.use}\nFill:\n${slots}\nAs a scene: ${JSON.stringify({ part: part.id, fill: Object.fromEntries(part.slots.filter((s) => !s.optional).map((s) => [s.name, s.example])), seconds: part.seconds, say: '…' })}\nA part is a starting file: after filling it you may edit its HTML and send {"part","fill","html"}.`
     : `${part.id}: ${part.about} For: ${part.use} Fill (≤ is the most characters): ${slots}.`
 }
 

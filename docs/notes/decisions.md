@@ -3631,13 +3631,15 @@ All four together cost 31% less. **What this does not show:** quality. The harde
 
 **Batch 4 as built (31 Dec 2026, titan117-desktop):** the planner leaves out `stat-trio`, `card-deal`, `grid-lights`, `laptop-frame` and `fast-three` unless the line asks for that look. A caption that repeats the spoken line is a must-fix. Checks: `test/scene-plan.test.ts`, `test/video-review.test.ts`.
 
-**Build order** (each a batch in titan117-desktop, with its tests; nothing of 5 to 9 is built):
+**Batch 5 as built (31 Dec 2026, titan117-desktop):** a ready part is a starting file. `checkVideo` fills the part, then keeps HTML the agent wrote after that (`{"part","fill","html"}`). Custom `kind:"page"` is normal for a hero beat. Checks: `test/video-parts.test.ts`.
+
+**Build order** (each a batch in titan117-desktop, with its tests; nothing of 6 to 9 is built):
 
 1. No HTML size cap. **Built 31 Dec 2026.**
 2. Editor: Picture and Code; hand apply of a designed scene's HTML, with the sandbox checks. **Built 31 Dec 2026.**
 3. Rewrite only the selected code, element or region; propose, old and new, the user keeps. **Built 31 Dec 2026.**
 4. Planner bans the layouts today's frames still ship. **Built 31 Dec 2026.**
-5. Parts become editable HTML; custom page scenes become normal for hero beats.
+5. Parts become editable HTML; custom page scenes become normal for hero beats. **Built 31 Dec 2026.**
 6. Vision director pass on contact sheets, after the measured review.
 7. OFL fonts; rebuilt product pieces.
 8. Editor: live HTML preview, click-to-edit, inner timeline of the scene.
