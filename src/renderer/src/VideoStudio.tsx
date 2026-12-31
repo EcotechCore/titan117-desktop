@@ -16,6 +16,7 @@ import {
   musicOf,
   type Beat
 } from '../../shared/music'
+import { MUSIC_MOODS, MUSIC_MOOD_IDS, shelfCredit, type ShelfTrack } from '../../shared/music-moods'
 import {
   FPS_CHOICES,
   GIF_LIMITS,
@@ -267,6 +268,11 @@ export function VideoStudio({
     label: string
     failed?: string
   } | null>(null)
+  /** What music this laptop has beyond the four beds (decisions §117.9): instruments for the moods, and the shelf. */
+  const [shelf, setShelf] = useState<{
+    font: boolean
+    tracks: (ShelfTrack & { here: boolean })[]
+  } | null>(null)
   const [voiceSaid, setVoiceSaid] = useState('')
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
   const [menu, setMenu] = useState<'versions' | 'add' | 'files' | null>(null)
@@ -369,6 +375,21 @@ export function VideoStudio({
     [shown, texts, voices, beat]
   )
   const total = totalSeconds(timed)
+  useEffect(() => {
+    if (!client) return
+    let stale = false
+    client
+      .send<{ font: boolean; tracks: (ShelfTrack & { here: boolean })[] }>(
+        'POST',
+        '/v1/marketing/video-music-shelf',
+        {}
+      )
+      .then((got) => !stale && setShelf(got))
+      .catch(() => !stale && setShelf(null))
+    return () => {
+      stale = true
+    }
+  }, [client])
   // Asked for in steps of twenty seconds, so a scene made longer doesn't fetch it again.
   const musicSeconds = Math.ceil((total + 8) / 20) * 20
   useEffect(() => {
@@ -2324,6 +2345,43 @@ export function VideoStudio({
                     </button>
                   )}
                 </div>
+                <label className="vt-field vt-more-music">
+                  <span>More music</span>
+                  <select
+                    aria-label="A mood or a public-domain track"
+                    value={
+                      ['mood', 'shelf'].includes(musicOf(project.look.music).kind)
+                        ? (project.look.music ?? '')
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const look = { ...project.look }
+                      if (e.target.value) look.music = e.target.value
+                      else delete look.music
+                      change({ ...project, look })
+                    }}
+                  >
+                    <option value="">Choose a mood or a track…</option>
+                    <optgroup label="Moods, made by the app">
+                      {MUSIC_MOOD_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          {MUSIC_MOODS[id].label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {!!shelf?.tracks.some((t) => t.here) && (
+                      <optgroup label="Public-domain tracks">
+                        {shelf.tracks
+                          .filter((t) => t.here)
+                          .map((t) => (
+                            <option key={t.id} value={`shelf:${t.id}`}>
+                              {t.title} · {t.author}
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </label>
                 <button
                   className="btn vt-pick"
                   onClick={() =>
@@ -2339,13 +2397,25 @@ export function VideoStudio({
                 <span className="vt-hint">
                   {musicOf(project.look.music).kind === 'bed'
                     ? `${MUSIC_BEDS[project.look.music!].about} Made by the app; scenes change on its beat.`
-                    : musicOf(project.look.music).kind === 'file'
-                      ? music?.failed
-                        ? music.failed
-                        : music && music.key === musicKey
-                          ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
-                          : 'Reading your file…'
-                      : 'No music. Choose a sound file of yours (WAV, MP3, M4A or Ogg), or pick one made by the app.'}
+                    : musicOf(project.look.music).kind === 'mood'
+                      ? `${MUSIC_MOODS[musicOf(project.look.music).kind === 'mood' ? (musicOf(project.look.music) as { id: string }).id : 'calm'].about} Made by the app: it lifts where the video turns and ends with it.${shelf && !shelf.font ? ' This laptop has no instrument file yet, so it plays with the app’s simple sound.' : ''}`
+                      : musicOf(project.look.music).kind === 'shelf'
+                        ? (() => {
+                            const chosen = musicOf(project.look.music) as { id: string | null }
+                            const track = shelf?.tracks.find((t) => t.id === chosen.id)
+                            return track?.here
+                              ? `${shelfCredit(track)}.`
+                              : music && music.key === musicKey
+                                ? `${music.label}.`
+                                : 'That track isn’t on this laptop; a mood made by the app plays in its place.'
+                          })()
+                        : musicOf(project.look.music).kind === 'file'
+                          ? music?.failed
+                            ? music.failed
+                            : music && music.key === musicKey
+                              ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
+                              : 'Reading your file…'
+                          : 'No music. Choose a sound file of yours (WAV, MP3, M4A or Ogg), or pick one made by the app.'}
                 </span>
               </div>
               {noVoice && <p className="vt-warn">This laptop has no voice for a voiceover.</p>}

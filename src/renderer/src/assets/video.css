@@ -848,3 +848,11 @@
   grid-template-columns: 1fr 1fr;
   gap: 8px;
 }
+
+/* More music: the moods and the shelf (decisions §117.9). */
+.vt-more-music {
+  margin-top: 6px;
+}
+.vt-more-music select {
+  max-width: 100%;
+}

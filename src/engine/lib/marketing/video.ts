@@ -19,7 +19,7 @@ import { zipSync, type Zippable } from 'fflate'
 import { gifEncoder, type GifEncoder } from './gif'
 import { writeMp4, type Mp4Sample } from './mp4'
 import { fillPartScene, partClicks, partOf } from './video-parts'
-import { musicOf, type Beat, type SoundCue } from '../../../shared/music'
+import { musicOf, musicText, type Beat, type SoundCue } from '../../../shared/music'
 import {
   OWN_ORIGIN,
   openStage,
@@ -403,11 +403,8 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(fpsOf({ fps: look.fps ?? value.fps }) === 60 ? { fps: 60 as const } : {}),
       ...(sizeOf({ size: look.size ?? value.size }) === '4k' ? { size: '4k' as const } : {}),
       // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
-      ...(music.kind === 'bed'
-        ? { music: music.id }
-        : music.kind === 'file'
-          ? { music: music.path }
-          : {})
+      // Since §117.9 also a mood, or a track of the shelf.
+      ...(musicText(music) ? { music: musicText(music) } : {})
     }
   }
   const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)

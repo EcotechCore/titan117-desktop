@@ -263,6 +263,9 @@ importers:
       shiki:
         specifier: ^4.7.0
         version: 4.7.0
+      spessasynth_core:
+        specifier: 4.4.16
+        version: 4.4.16
       tesseract.js:
         specifier: ^7.0.0
         version: 7.0.0(patch_hash=1734f0c0a5c9e66fc7ee69aadf80234c4421d9aca8fa2e106c2e2d54931144d8)
@@ -4292,6 +4295,9 @@ packages:
   space-separated-tokens@2.0.2:
     resolution: {integrity: sha512-PEGlAwrG8yXGXRjW32fGbg66JAlOAwbObuqVoJpv/mRgoWDQfgH1wDPvtzWyUSNAXBGSk8h755YDbbcEy3SH2Q==}
 
+  spessasynth_core@4.4.16:
+    resolution: {integrity: sha512-2/wq9pcn5ER2/wQxVThX6ARBjL3saMR5SSSD5pGyf5huU/ywbqTRpMWTpNgAtnLtR81OebBQRmInHQZWU2dsSg==}
+
   split2@4.2.0:
     resolution: {integrity: sha512-UcjcJOWknrNkF6PLX83qcHM6KHgVKNkV62Y8a5uYDVv9ydGQVwAHMKqHdJje1VTWpljG0WYpCDhrCdAOYH4TWg==}
     engines: {node: '>= 10.x'}
@@ -4312,6 +4318,10 @@ packages:
   statuses@2.0.2:
     resolution: {integrity: sha512-DvEy55V3DB7uknRo+4iOGT5fP1slR8wQohVdknigZPMpMstaKJQWhwiYBACJE3Ul2pTnATihhBYnRhZQHGBiRw==}
     engines: {node: '>= 0.8'}
+
+  stb-vorbis@0.0.9:
+    resolution: {integrity: sha512-yCA/KSil2gg+acFDn+n+5q8GzNGM2eItdvDfpcmhy9Wa7qsm5w6Mpe/k1zI5FSYRucYMHFuCNvqwmqXQcAzMVQ==}
+    engines: {node: '>=20'}
 
   std-env@4.3.0:
     resolution: {integrity: sha512-OtU/EgQ1kIm5KwqQpBC6ZEMXrZRui11w8zgfTWp8cdO9B8OaPsbA8bTHO2P+HNo1VlUTGMVBwPhydu6poeXiag==}
@@ -9178,6 +9188,11 @@ snapshots:
 
   space-separated-tokens@2.0.2: {}
 
+  spessasynth_core@4.4.16:
+    dependencies:
+      fflate: 0.8.3
+      stb-vorbis: 0.0.9
+
   split2@4.2.0: {}
 
   sprintf-js@1.0.3: {}
@@ -9193,6 +9208,8 @@ snapshots:
   stat-mode@1.0.0: {}
 
   statuses@2.0.2: {}
+
+  stb-vorbis@0.0.9: {}
 
   std-env@4.3.0: {}
 

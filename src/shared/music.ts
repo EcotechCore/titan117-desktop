@@ -13,6 +13,7 @@
  * SOURCES.md), read as an idea and not copied.
  */
 import { AUDIO_RATE, FPS, type LookStyle } from './video'
+import { MUSIC_MOODS } from './music-moods'
 
 /** The beat of a track: how long one beat is, and when the first one falls. */
 export interface Beat {
@@ -152,19 +153,42 @@ export const MUSIC_FILE = /\.(wav|mp3|m4a|ogg)$/i
 /** A video is at most a few minutes; a longer file is cut to this. */
 export const MAX_MUSIC_SECONDS = 600
 
+/** A track of the shelf is named "shelf:" and its id; "shelf" alone lets the app pick one (decisions §117.9). */
+export const SHELF_ID = /^shelf(?::([a-z0-9][a-z0-9-]{0,59}))?$/
+
+export type MusicChoice =
+  | { kind: 'none' }
+  | { kind: 'bed'; id: string }
+  /** One of the moods of `music-moods.ts`, played through a sound font where there is one. */
+  | { kind: 'mood'; id: string }
+  /** A track of the shelf; with no id, the one that suits the video. */
+  | { kind: 'shelf'; id: string | null }
+  | { kind: 'file'; path: string }
+
 /**
- * What a video's "music" says: nothing, one of our beds, or a file of the
- * user's. Anything else is no music.
+ * What a video's "music" says: nothing, one of our beds, one of our moods, a
+ * track of the shelf, or a file of the user's. Anything else is no music.
  */
-export function musicOf(
-  value: unknown,
-  style?: LookStyle
-): { kind: 'none' } | { kind: 'bed'; id: string } | { kind: 'file'; path: string } {
+export function musicOf(value: unknown, style?: LookStyle): MusicChoice {
   const text = typeof value === 'string' ? value.trim() : ''
   if (text === 'auto') return { kind: 'bed', id: bedOfLook(style) }
   if (text in MUSIC_BEDS) return { kind: 'bed', id: text }
+  const lower = text.toLowerCase()
+  // "lo-fi" is how people write it.
+  const mood = lower === 'lo-fi' ? 'lofi' : lower
+  if (mood in MUSIC_MOODS) return { kind: 'mood', id: mood }
+  const shelf = SHELF_ID.exec(lower)
+  if (shelf) return { kind: 'shelf', id: shelf[1] ?? null }
   if (MUSIC_FILE.test(text) && text.length <= 500) return { kind: 'file', path: text }
   return { kind: 'none' }
+}
+
+/** A music choice as it is kept with a video; undefined for none. */
+export function musicText(music: MusicChoice): string | undefined {
+  if (music.kind === 'bed' || music.kind === 'mood') return music.id
+  if (music.kind === 'shelf') return music.id ? `shelf:${music.id}` : 'shelf'
+  if (music.kind === 'file') return music.path
+  return undefined
 }
 
 /** The beat every designed scene is given when a video has no music: two a second. */
@@ -173,7 +197,10 @@ export const DEFAULT_BEAT: Beat = { bpm: 120, first: 0 }
 /** The beat of a video's music where it is known without hearing it; null for a file or none. */
 export function beatOfMusic(value: unknown, style?: LookStyle): Beat | null {
   const music = musicOf(value, style)
-  return music.kind === 'bed' ? { bpm: MUSIC_BEDS[music.id].bpm, first: 0 } : null
+  if (music.kind === 'bed') return { bpm: MUSIC_BEDS[music.id].bpm, first: 0 }
+  // A mood keeps its own tempo whether a sound font plays it or one of the beds does.
+  if (music.kind === 'mood') return { bpm: MUSIC_MOODS[music.id].bpm, first: 0 }
+  return null
 }
 
 /** When the beats fall between two moments (seconds from the track's start). */
@@ -226,13 +253,20 @@ const TAU = Math.PI * 2
  * A bed, as one channel of samples. It starts on a beat, repeats its four
  * chords for as long as asked, and is the same every time it is made.
  */
-export function makeBed(id: string, seconds: number, rate = AUDIO_RATE): Float32Array {
+export function makeBed(
+  id: string,
+  seconds: number,
+  rate = AUDIO_RATE,
+  /** Another tempo than the bed's own: a mood played by a bed keeps the mood's beat (decisions §117.9). */
+  tempo?: number
+): Float32Array {
   const bed = MUSIC_BEDS[id] ?? MUSIC_BEDS.steady
+  const bpm = tempo && tempo >= 40 && tempo <= 220 ? tempo : bed.bpm
   const score = SCORES[bed.id]
   const length = Math.max(0, Math.round(Math.min(seconds, MAX_MUSIC_SECONDS) * rate))
   const out = new Float32Array(length)
   if (!length) return out
-  const step = 60 / bed.bpm / 4
+  const step = 60 / bpm / 4
   const bar = step * 16
   const bars = Math.ceil(seconds / bar)
   const hiss = noise(117)

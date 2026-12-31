@@ -5,6 +5,7 @@
  * approved, a video that says exactly those lines, in those shapes, saved in
  * that place, is built without asking again; anything else asks as before.
  */
+import { moodFor } from '../../../shared/music-moods'
 import { randomBytes } from 'crypto'
 
 import {
@@ -79,9 +80,16 @@ export function readyCall(
     look: script.style,
     ...(script.voice ? { voice: script.voice } : {}),
     voiceover: script.voiceover,
+    // The music is picked here from the script's own words, so a model need not (decisions §117.9).
+    music: scriptMood(script),
     ...(script.limit === undefined ? {} : { seconds: script.limit }),
     ...(Object.keys(words).length ? { words } : {})
   })}`
+}
+
+/** The mood of music that suits a script: from its idea and what is said, else from its look. */
+export function scriptMood(script: Pick<VideoScript, 'style' | 'idea' | 'lines'>): string {
+  return moodFor(script.style, [script.idea, ...script.lines.map((l) => l.say)].join(' '))
 }
 
 export const MAX_SCRIPTS = 20

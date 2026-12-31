@@ -259,6 +259,10 @@ function startEngine(): void {
       TITAN117_COMPUTER_HELPER: is.dev
         ? join(app.getAppPath(), 'build', 'helper', 'titan-computer.exe')
         : join(process.resourcesPath, 'helper', 'titan-computer.exe'),
+      // The music that ships with the app (decisions §117.9): the shelf's list, and its files when there are any.
+      TITAN117_MUSIC_DIR: is.dev
+        ? join(app.getAppPath(), 'resources', 'music')
+        : join(process.resourcesPath, 'music'),
       // Started with --safe-mode (decisions §66.8): add-ons stay off for this run.
       TITAN117_SAFE_MODE: process.argv.includes('--safe-mode') ? '1' : '',
       TITAN117_ORIGINS: JSON.stringify([devServerUrl ? new URL(devServerUrl).origin : APP_ORIGIN])

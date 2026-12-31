@@ -41,6 +41,7 @@ async function main(): Promise<void> {
     openRouterKey: process.env['OPENROUTER_API_KEY'] ?? null,
     safeMode: process.env['TITAN117_SAFE_MODE'] === '1',
     computerHelper: process.env['TITAN117_COMPUTER_HELPER'] || null,
+    musicDir: process.env['TITAN117_MUSIC_DIR'] || null,
     // Back online (1.24): the shell renews the licence lease.
     onOnline: () => process.parentPort.postMessage({ type: 'online' }),
     // Keep the laptop awake while tasks run (1.5); tell the user what happened (1.9).

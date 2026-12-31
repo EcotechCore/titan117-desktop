@@ -209,6 +209,8 @@ export interface EngineOptions {
   browser?: BrowserHost
   /** Our own helper program for desktop apps (decisions §89.12); null where there is none. */
   computerHelper?: string | null
+  /** The folder the app's own music files ship in (decisions §117.9); a sound font may also be in the data folder. */
+  musicDir?: string | null
   computer?: ComputerHost
   /** The virtual machine for computer use (decisions §89.13); tests give their own. */
   computerVm?: ComputerVm
@@ -959,6 +961,11 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'marketing' }),
     ...(options.dataDir ? { showProfiles: join(options.dataDir, 'show-profiles') } : {}),
+    // A sound font and the shelf's tracks (decisions §117.9): what was added to the data folder first, then what ships.
+    musicDirs: [
+      ...(options.dataDir ? [join(options.dataDir, 'components', 'music')] : []),
+      ...(options.musicDir ? [options.musicDir] : [])
+    ],
     onRemind(due) {
       emit({ type: 'changed', what: 'marketing' })
       if (!options.onNotify || !getMeta<boolean>(db, 'notifications', true)) return
@@ -2302,6 +2309,10 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         return marketing.music((look ?? {}) as { music?: string }, seconds, async (path) =>
           readFile(await resolveAllowed(policy(), path))
         )
+      },
+      /** The moods' sound font and the shelf's tracks on this laptop (decisions §117.9). */
+      musicShelf() {
+        return marketing.musicShelf()
       },
       /**
        * One shape of a video, drawn on this laptop; the window asks the user where to save it.

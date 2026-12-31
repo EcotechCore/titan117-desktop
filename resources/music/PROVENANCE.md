@@ -1,0 +1,32 @@
+# Where the shelf's music comes from
+
+Every track the app may offer under "Public-domain tracks" (decisions §117.9), with the page it is from, the licence that page states and the day it was read. A claim on a platform is answered from this file.
+
+**No track file is in the repository or the installer yet.** The list below is what was checked; a track is offered in the app only once its file is in `resources/music/shelf/` (or in the data folder's `components/music/shelf/`). The owner listens first and approves each download (`docs/owner-checklist.md`).
+
+The moods are a guess from each track's own title; nobody of ours has listened (`"heard": false` in `shelf.json`). Lengths, tempos and loop points are filled in when a file is added.
+
+| Id | Title | Author | Licence on its page | Track page | Download | File name here | Read on |
+|---|---|---|---|---|---|---|---|
+| holiznacc0-bubbles | Bubbles ( Lofi , Bright , Relaxed ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/bubbles-lofi-bright-relaxed/ | https://freemusicarchive.org/track/bubbles-lofi-bright-relaxed/download/ | holiznacc0-bubbles.mp3 | 2026-12-31 |
+| holiznacc0-tranquil-mindscape | Tranquil Mindscape ( Lofi , Happy , Reflection ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/ | https://freemusicarchive.org/track/tranquil-mindscape-lofi-happy-reflection/download/ | holiznacc0-tranquil-mindscape.mp3 | 2026-12-31 |
+| holiznacc0-doodles | Doodles ( LoFi , Happy ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/doodles-lofi-happy-mp3/ | https://freemusicarchive.org/track/doodles-lofi-happy-mp3/download/ | holiznacc0-doodles.mp3 | 2026-12-31 |
+| holiznacc0-projector-screen | Projector Screen ( LoFi , Happy ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/projector-screen-lofi-happy-mp3/ | https://freemusicarchive.org/track/projector-screen-lofi-happy-mp3/download/ | holiznacc0-projector-screen.mp3 | 2026-12-31 |
+| holiznacc0-walking-away | Walking Away ( Lofi , Peaceful , Motivating ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/walking-away-lofi-peaceful-motivating/ | https://freemusicarchive.org/track/walking-away-lofi-peaceful-motivating/download/ | holiznacc0-walking-away.mp3 | 2026-12-31 |
+| holiznacc0-calm-currents | Calm Currents ( Lofi , Relax , Calm ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/calm-currents-lofi-relax-calm/ | https://freemusicarchive.org/track/calm-currents-lofi-relax-calm/download/ | holiznacc0-calm-currents.mp3 | 2026-12-31 |
+| holiznacc0-tokyo-sunset | Tokyo Sunset ( Lofi , Peaceful , Soft ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tokyo-sunset-lofi-peaceful-soft/ | https://freemusicarchive.org/track/tokyo-sunset-lofi-peaceful-soft/download/ | holiznacc0-tokyo-sunset.mp3 | 2026-12-31 |
+| holiznacc0-peaceful-drift | Peaceful Drift ( Lofi , Nostalgic , Calm ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/peaceful-drift-lofi-nostalgic-calm/ | https://freemusicarchive.org/track/peaceful-drift-lofi-nostalgic-calm/download/ | holiznacc0-peaceful-drift.mp3 | 2026-12-31 |
+| holiznacc0-still-life | Still Life ( Lofi , Chill , Nostalgic ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/still-life-lofi-chill-nostalgic/ | https://freemusicarchive.org/track/still-life-lofi-chill-nostalgic/download/ | holiznacc0-still-life.mp3 | 2026-12-31 |
+| holiznacc0-warm-fuzz | Warm Fuzz ( LoFi , Retro ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/warm-fuzz-lofi-retro/ | https://freemusicarchive.org/track/warm-fuzz-lofi-retro/download/ | holiznacc0-warm-fuzz.mp3 | 2026-12-31 |
+| holiznacc0-ocean-breeze | Ocean Breeze ( LoFi , Ukulele , Peaceful ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/ocean-breeze-lofi-ukulele-peaceful-mp3/ | https://freemusicarchive.org/track/ocean-breeze-lofi-ukulele-peaceful-mp3/download/ | holiznacc0-ocean-breeze.mp3 | 2026-12-31 |
+| holiznacc0-wave-maker | Wave Maker ( Lofi , Dreamy , Retro ) | HoliznaCC0 | CC0 1.0 Universal (the page links creativecommons.org/publicdomain/zero/1.0/) | https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/wave-maker-lofi-dreamy-retro/ | https://freemusicarchive.org/track/wave-maker-lofi-dreamy-retro/download/ | holiznacc0-wave-maker.mp3 | 2026-12-31 |
+
+How each was checked: the track's own page on the Free Music Archive was opened on 31 Dec 2026 and its licence link read; all twelve link to CC0 1.0. The album page ("Public Domain Lofi") links the same licence. The artist's album "Orphaned Media" is left out: it samples old recordings (decisions §117.9).
+
+## The instruments (sound font)
+
+| File | Licence | Where from | Size | Read on |
+|---|---|---|---|---|
+| MuseScore_General.sf3 | MIT (its `MuseScore_General_License.md`: "shared under the MIT license", as FluidR3Mono and FluidR3 before it; the copyright lines of Frank Wen, Michael Cowgill, S. Christian Collins, Ethan Winer and Michael Schorsch must be kept) | https://ftp.osuosl.org/pub/musescore/soundfont/MuseScore_General/MuseScore_General.sf3 | 39,900,972 bytes | 2026-12-31 |
+
+Not in the repository or the installer yet either: it waits on the owner's yes. Its licence text goes into `resources/THIRD-PARTY-NOTICES.md` when the file is added.

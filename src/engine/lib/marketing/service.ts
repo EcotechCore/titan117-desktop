@@ -63,6 +63,8 @@ import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
 import { createHash } from 'node:crypto'
 import { readClips, readMusic, type ClipRead } from './music'
+import { findFont, readShelf } from './music-font'
+import type { ShelfTrack } from '../../../shared/music-moods'
 import { readLike, shapeOf, type VideoShape } from './video-like'
 import { mixMusic, mixSounds, type Beat } from '../../../shared/music'
 import {
@@ -282,7 +284,19 @@ export interface MarketingService {
     look: { music?: string; style?: LookStyle },
     seconds: number,
     load: (path: string) => Promise<Buffer>
-  ): Promise<{ pcm: string; beat: Beat | null; loop: number; label: string } | null>
+  ): Promise<{
+    pcm: string
+    beat: Beat | null
+    loop: number
+    label: string
+    credit?: string
+  } | null>
+  /**
+   * What music this laptop has beyond the beds (decisions §117.9): whether a
+   * sound font is there for the moods, and the shelf's tracks, each with where
+   * it is from and whether its file is here.
+   */
+  musicShelf(): { font: boolean; tracks: (ShelfTrack & { here: boolean })[] }
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -336,6 +350,8 @@ export function createMarketing(deps: {
   launch?: RenderDeps['launch']
   /** Where the profiles of windows that show a signed-in app are kept (decisions §117.6). */
   showProfiles?: string
+  /** Where a sound font and the shelf's tracks are looked for (decisions §117.9); none: the beds only. */
+  musicDirs?: string[]
   /** Opens the window the user signs in to. Tests open one nobody sees. */
   openShowWindow?: ShowDeps['open']
   /** The user's own email provider keys; without them nothing can be sent. */
@@ -598,15 +614,29 @@ export function createMarketing(deps: {
       ? rough[rough.length - 1].start + rough[rough.length - 1].seconds
       : 0
     const music = await readMusic(spec.look.music, spec.look.style, roughEnd + 6, load, {
-      launch: deps.launch
+      launch: deps.launch,
+      musicDirs: deps.musicDirs,
+      later: true
     })
     const timed = music?.beat ? timeline(spec, spoken, words, music.beat) : rough
     const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
+    // A mood or a shelf track is made for this video's length and its scene changes (decisions §117.9).
+    const musicSamples = music
+      ? music.fit
+        ? await music.fit(
+            end,
+            timed.slice(1).map((t) => t.start)
+          )
+        : music.samples
+      : null
     const voiced = voices.some(Boolean)
     // A clip whose sound is kept is heard as a voice is: the music dips under it.
     const clipSound = mixClipSound(timed, clipSounds)
     const voice = addTracks(voiced ? mixVoice(timed, voices) : null, clipSound.loud)
-    const withMusic = music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice
+    const withMusic =
+      music && musicSamples
+        ? mixMusic(voice, musicSamples, end, AUDIO_RATE, music.fit ? undefined : music.loop)
+        : voice
     const mixed = addTracks(withMusic, clipSound.quiet)
     // The small sounds go over the music and under the voice (decisions §115).
     const cues = soundCues(spec, timed)
@@ -1047,13 +1077,30 @@ export function createMarketing(deps: {
 
     async music(look, seconds, load) {
       const length = Math.max(2, Math.min(MAX_SECONDS + 60, Number(seconds) || 0))
-      const music = await readMusic(look?.music, look?.style, length, load, { launch: deps.launch })
+      const music = await readMusic(look?.music, look?.style, length, load, {
+        launch: deps.launch,
+        musicDirs: deps.musicDirs
+      })
       if (!music) return null
       const samples = music.samples.subarray(0, Math.round((length + 1) * AUDIO_RATE))
       const out = Buffer.alloc(samples.length * 2)
       for (let i = 0; i < samples.length; i++)
         out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
-      return { pcm: out.toString('base64'), beat: music.beat, loop: music.loop, label: music.label }
+      return {
+        pcm: out.toString('base64'),
+        beat: music.beat,
+        loop: music.loop,
+        label: music.label,
+        ...(music.credit ? { credit: music.credit } : {})
+      }
+    },
+
+    musicShelf() {
+      const dirs = deps.musicDirs ?? []
+      return {
+        font: !!findFont(dirs),
+        tracks: readShelf(dirs).map(({ path, ...track }) => ({ ...track, here: !!path }))
+      }
     },
 
     async voice(text) {

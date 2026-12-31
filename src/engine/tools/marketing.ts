@@ -106,6 +106,7 @@ import {
   takesTwin
 } from '../../shared/video'
 import { MUSIC_BEDS, MUSIC_BED_IDS } from '../../shared/music'
+import { MUSIC_MOOD_IDS } from '../../shared/music-moods'
 import {
   cleanScript,
   describeScript,
@@ -748,7 +749,7 @@ interface VideoInput {
 }
 
 /** The music as an agent reads it. */
-const MUSIC_LIST = `${MUSIC_BED_IDS.map((id) => `"${id}" (${MUSIC_BEDS[id].about.replace(/\.$/, '').toLowerCase()})`).join(', ')}; these are made by the app, free and ours to use. Or the path of the user’s own sound file in the allowed folders (WAV, MP3, M4A or Ogg), or "none". Left out: the look’s own bed. It plays quietly under the voice, and every cut is moved to the nearest beat`
+const MUSIC_LIST = `${MUSIC_BED_IDS.map((id) => `"${id}" (${MUSIC_BEDS[id].about.replace(/\.$/, '').toLowerCase()})`).join(', ')}, or a mood: ${MUSIC_MOOD_IDS.map((id) => `"${id}"`).join(', ')}; these are made by the app, free and ours to use. Or "shelf" for a public-domain track that suits the video, where the laptop has any. Or the path of the user’s own sound file in the allowed folders (WAV, MP3, M4A or Ogg), or "none". Left out: the look’s own bed. It plays quietly under the voice, and every cut is moved to the nearest beat`
 
 /** The voices as an agent reads them. */
 const VOICE_LIST = `${VOICES.map((v) => `"${v.id}" (${v.about})`).join(', ')}, or "laptop" (this laptop’s own voice: free, less natural)`
