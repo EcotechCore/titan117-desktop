@@ -10,7 +10,7 @@
  * request through the task's network policy; the user or an agent then saves
  * what is right.
  */
-import type { Browser, BrowserContext } from 'playwright-core'
+import type { Browser, BrowserContext, Page } from 'playwright-core'
 
 import { VOICE_IDS, styleOf, type LookStyle } from '../../../shared/video'
 import { cleanBrand, type BrandKit } from '../apps/starters'
@@ -211,6 +211,76 @@ export interface SiteShot {
   image: Buffer
 }
 
+/** One of the site's own pictures, as its page shows it. */
+export interface SitePhoto {
+  /** The page it is on. */
+  url: string
+  /** What the site says it shows (its alt text); empty when it says nothing. */
+  alt: string
+  /** PNG. */
+  image: Buffer
+  width: number
+  height: number
+}
+/** How many of a site's pictures are kept. */
+export const MAX_SITE_PHOTOS = 5
+
+/**
+ * The larger pictures a page shows, each as the page draws it. Nothing more is
+ * loaded: they are cut from the page that is already open.
+ */
+async function pagePhotos(
+  page: Page,
+  most: number,
+  seen: Set<string>
+): Promise<Omit<SitePhoto, 'url'>[]> {
+  const found = await page.evaluate(
+    ({ most, seen }) => {
+      const out: { alt: string; src: string; width: number; height: number }[] = []
+      for (const img of Array.from(document.images)) {
+        if (out.length >= most) break
+        const rect = img.getBoundingClientRect()
+        const style = getComputedStyle(img)
+        const hint =
+          `${img.alt} ${img.className} ${img.id} ${img.currentSrc.slice(0, 200)}`.toLowerCase()
+        if (
+          rect.width < 280 ||
+          rect.height < 180 ||
+          img.naturalWidth < 400 ||
+          style.visibility === 'hidden' ||
+          style.display === 'none' ||
+          +style.opacity < 0.5 ||
+          /logo|icon|avatar|sprite|badge/.test(hint) ||
+          seen.includes(img.currentSrc)
+        )
+          continue
+        img.setAttribute('data-titan-photo', String(out.length))
+        out.push({
+          alt: img.alt.replace(/\s+/g, ' ').trim().slice(0, 120),
+          src: img.currentSrc,
+          width: Math.round(rect.width),
+          height: Math.round(rect.height)
+        })
+      }
+      return out
+    },
+    { most, seen: [...seen] }
+  )
+  const photos: Omit<SitePhoto, 'url'>[] = []
+  for (const [i, one] of found.entries()) {
+    try {
+      const image = await page
+        .locator(`[data-titan-photo="${i}"]`)
+        .screenshot({ type: 'png', animations: 'disabled', timeout: 8000 })
+      seen.add(one.src)
+      photos.push({ alt: one.alt, image, width: one.width, height: one.height })
+    } catch {
+      // A picture that can't be shot (it left the page) is left out.
+    }
+  }
+  return photos
+}
+
 export interface SiteBrand {
   url: string
   name: string
@@ -225,6 +295,8 @@ export interface SiteBrand {
   paragraphs: string[]
   logo: { bytes: Buffer; mediaType: string; ext: string } | null
   shots: SiteShot[]
+  /** The site's own larger pictures, as shown on its pages (decisions §117.1): what a video can show beside screens. */
+  photos: SitePhoto[]
   /** Pages that could not be opened, with why. */
   problems: string[]
 }
@@ -257,7 +329,7 @@ export async function launchLocalBrowser(): Promise<Browser> {
   return chromium.launch({ channel, headless: true })
 }
 
-async function gate(context: BrowserContext, net: TaskNet): Promise<void> {
+export async function gate(context: BrowserContext, net: TaskNet): Promise<void> {
   await context.route('**/*', async (route) => {
     const request = route.request()
     const url = request.url()
@@ -425,8 +497,10 @@ export async function readSite(
     paragraphs: [],
     logo: null,
     shots: [],
+    photos: [],
     problems: []
   }
+  const seenPhotos = new Set<string>()
   try {
     for (const size of ['desktop', 'phone'] as const) {
       if (size === 'phone' && options.screenshots === false) break
@@ -471,6 +545,21 @@ export async function readSite(
               size,
               image: await page.screenshot({ type: 'png', animations: 'disabled' })
             })
+          if (
+            size === 'desktop' &&
+            options.screenshots !== false &&
+            result.photos.length < MAX_SITE_PHOTOS
+          )
+            try {
+              const photos = await pagePhotos(
+                page,
+                MAX_SITE_PHOTOS - result.photos.length,
+                seenPhotos
+              )
+              for (const photo of photos) result.photos.push({ url, ...photo })
+            } catch {
+              // The pictures are extra: a page that won't give them still gives its screenshot.
+            }
         } catch (error) {
           if (size === 'desktop')
             result.problems.push(`${url}: ${(error as Error).message.split('\n')[0].slice(0, 160)}`)
@@ -498,6 +587,8 @@ export interface PartShot {
   height: number
   /** What was captured, in the page's own words (its first line of text). */
   found: string
+  /** The section taken for a loose ask, when the words asked for were not on the page. */
+  took?: string
   /** The page's sections, by their headings, for naming another part. */
   headings: string[]
   /**
@@ -522,6 +613,8 @@ export interface PartFound {
  */
 export function findPart(part: string): {
   found: PartFound | null
+  /** The heading taken when the words asked for were not on the page as they stand. */
+  took?: string
   headings: { text: string; x: number; y: number }[]
   page: { width: number; height: number }
 } {
@@ -549,9 +642,18 @@ export function findPart(part: string): {
     })
     .filter((h) => h.text)
     .slice(0, 40)
-  const want = clean(part).toLowerCase()
-  if (!want) return { found: null, headings, page }
+  // Words are compared with no punctuation, quotes or case: “A family bakery since 2012.”
+  // names the heading “A family bakery since 2012”.
+  const plain = (value: string | null | undefined): string =>
+    clean(value)
+      .toLowerCase()
+      .normalize('NFKD')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ')
+      .trim()
+  const want = plain(part)
+  if (!clean(part)) return { found: null, headings, page }
   let el: Element | null = null
+  let took: string | undefined
   try {
     // Something that reads as a selector is tried as one first.
     if (/^[#.[]|^[a-z][a-z0-9-]*([#.[:]|$)/i.test(part.trim())) {
@@ -563,7 +665,7 @@ export function findPart(part: string): {
   }
   if (!el) {
     // The words: a heading that says them, or else the smallest thing that does.
-    const says = (e: Element): boolean => clean(e.textContent).toLowerCase().includes(want)
+    const says = (e: Element): boolean => want !== '' && plain(e.textContent).includes(want)
     const heads = [...document.querySelectorAll('h1,h2,h3,h4,h5,h6')].filter(
       (e) => shown(e) && says(e)
     )
@@ -581,6 +683,56 @@ export function findPart(part: string): {
       }
       el = best
     }
+    if (!el && want) {
+      // A loose ask (“the pricing plans and cards”): the section that shares the most
+      // words with it, taken only when one clearly wins.
+      const small = new Set([
+        'the',
+        'a',
+        'an',
+        'and',
+        'or',
+        'of',
+        'to',
+        'in',
+        'on',
+        'for',
+        'with',
+        'is',
+        'are',
+        'our',
+        'your',
+        'its',
+        'page',
+        'part',
+        'section'
+      ])
+      const stem = (w: string): string => (w.length > 3 ? w.replace(/(es|s)$/, '') : w)
+      const words = (text: string): Set<string> =>
+        new Set(
+          plain(text)
+            .split(' ')
+            .filter((w) => w.length > 1 && !small.has(w))
+            .map(stem)
+        )
+      const asked = words(part)
+      const scored = [...document.querySelectorAll('h1,h2,h3,h4')]
+        .filter(shown)
+        .map((head) => {
+          const own = words(head.textContent ?? '')
+          const around = words((head.parentElement ?? head).textContent?.slice(0, 2000) ?? '')
+          let score = 0
+          for (const w of asked) score += own.has(w) ? 2 : around.has(w) ? 1 : 0
+          return { head, score }
+        })
+        .sort((x, y) => y.score - x.score)
+      const first = scored[0]
+      const second = scored[1]
+      if (first && first.score >= 2 && (!second || first.score >= second.score * 2)) {
+        el = first.head
+        took = clean(first.head.textContent).slice(0, 100)
+      }
+    }
     // A line of text alone is not a part: grow to the block around it, up to about a screen.
     while (el && el.parentElement && el.parentElement !== document.body) {
       const r = el.getBoundingClientRect()
@@ -591,7 +743,63 @@ export function findPart(part: string): {
     }
   }
   if (!el) return { found: null, headings, page }
-  const r = el.getBoundingClientRect()
+  const whole = el.getBoundingClientRect()
+  // The part is cut to what it shows (the videos of 30 Dec 2026 had a heading and one line in
+  // a card that was mostly blank): its words as they are inked, its pictures and buttons, and
+  // the boxes drawn around them, with a margin. The empty ground of the section is left out.
+  let left = Infinity
+  let top = Infinity
+  let right = -Infinity
+  let bottom = -Infinity
+  const take = (b: DOMRect): void => {
+    if (b.width < 2 || b.height < 2) return
+    left = Math.min(left, Math.max(b.left, whole.left))
+    top = Math.min(top, Math.max(b.top, whole.top))
+    right = Math.max(right, Math.min(b.right, whole.right))
+    bottom = Math.max(bottom, Math.min(b.bottom, whole.bottom))
+  }
+  const clear = (colour: string): boolean =>
+    !colour || colour === 'transparent' || /rgba\([^)]*,\s*0\)$/.test(colour)
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+  for (let node = walker.nextNode(), n = 0; node && n < 4000; node = walker.nextNode(), n++) {
+    if (!node.nodeValue?.trim() || !node.parentElement || !shown(node.parentElement)) continue
+    const range = document.createRange()
+    range.selectNodeContents(node)
+    for (const b of range.getClientRects()) take(b)
+  }
+  for (const e of [el, ...el.querySelectorAll('*')].slice(0, 4000)) {
+    if (!shown(e)) continue
+    const b = e.getBoundingClientRect()
+    if (/^(IMG|SVG|VIDEO|CANVAS|BUTTON|INPUT|SELECT|TEXTAREA|PICTURE)$/i.test(e.tagName)) take(b)
+    else if (e !== el && b.width < whole.width * 0.98) {
+      // A card: something smaller than the section with its own ground or line around it.
+      const st = getComputedStyle(e)
+      if (
+        !clear(st.backgroundColor) ||
+        parseFloat(st.borderTopWidth) > 0 ||
+        st.boxShadow !== 'none'
+      )
+        take(b)
+    }
+  }
+  let r = { left: whole.left, top: whole.top, width: whole.width, height: whole.height }
+  if (right > left && bottom > top) {
+    const margin = Math.max(24, Math.min(64, (right - left) * 0.07))
+    const x0 = Math.max(whole.left, left - margin)
+    const x1 = Math.min(whole.right, right + margin)
+    let y0 = Math.max(whole.top, top - margin)
+    let y1 = Math.min(whole.bottom, bottom + margin)
+    // Never a thin strip: a picture up to about three times as wide as high.
+    const least = (x1 - x0) / 3
+    if (y1 - y0 < least) {
+      const grow = (least - (y1 - y0)) / 2
+      y0 = Math.max(whole.top, y0 - grow)
+      y1 = Math.min(whole.bottom, y1 + grow)
+    }
+    // Cut only when it leaves out a fair share of blank ground.
+    if ((x1 - x0) * (y1 - y0) < whole.width * whole.height * 0.85)
+      r = { left: x0, top: y0, width: x1 - x0, height: y1 - y0 }
+  }
   return {
     found: {
       x: r.left + window.scrollX,
@@ -600,10 +808,14 @@ export function findPart(part: string): {
       height: r.height,
       text: clean(el.textContent).slice(0, 120)
     },
+    ...(took ? { took } : {}),
     headings,
     page
   }
 }
+
+/** The widest picture of a part taken at twice its size. */
+const MAX_PART_WIDTH = 2000
 
 /** The tallest picture of a page that is kept: about six screens. */
 const MAX_PAGE_HEIGHT = 6000
@@ -649,12 +861,26 @@ export async function capturePart(
     })
     await page.waitForTimeout(300)
     const look = await page.evaluate(findPart, part)
+    // A page that is wider than a phone's screen was not made for one: its picture at that
+    // size is cut at the side by the page itself, and is worse than the desktop one.
+    if (size === 'phone' && look.page.width > viewport.width * 1.05)
+      throw new MarketingError(
+        `The page is not laid out for a phone: at ${viewport.width} points wide it is ${Math.round(look.page.width)} wide and runs off the side. Use its desktop picture.`
+      )
     const headings = look.headings.map((h) => h.text)
     if (part && !look.found)
       throw new MarketingError(
-        `Nothing on ${url} says “${part.slice(0, 60)}”. ${headings.length ? `Its sections: ${headings.slice(0, 15).join(' · ')}.` : 'It has no headings to name a part by.'}`
+        `Nothing on ${url} says “${part.slice(0, 60)}”. ${
+          headings.length
+            ? `Name one of its sections as "part", by the words between the quotes: ${headings
+                .slice(0, 15)
+                .map((h) => `“${h}”`)
+                .join(', ')}`
+            : 'It has no headings to name a part by. Leave "part" out for the whole page'
+        }`
       )
-    const pad = 16
+    // The part's own box and nothing of what stands around it: its margin is inside it.
+    const pad = 0
     const clip = look.found
       ? {
           x: Math.max(0, look.found.x - pad),
@@ -665,19 +891,24 @@ export async function capturePart(
       : { x: 0, y: 0, width: look.page.width, height: Math.min(look.page.height, MAX_PAGE_HEIGHT) }
     clip.width = Math.max(40, Math.min(clip.width, look.page.width - clip.x))
     clip.height = Math.max(40, Math.min(clip.height, look.page.height - clip.y))
+    // A wide part at twice the size is wider than any frame, and a picture must be drawn near
+    // its own size to be read: past about 2,000 points it is taken at the page's own size.
+    const sharp = clip.width * density <= MAX_PART_WIDTH ? density : 1
     const image = await page.screenshot({
       type: 'png',
       fullPage: true,
       clip,
-      animations: 'disabled'
+      animations: 'disabled',
+      scale: sharp === density ? 'device' : 'css'
     })
     return {
       url,
       size,
       image,
-      width: Math.round(clip.width * density),
-      height: Math.round(clip.height * density),
+      width: Math.round(clip.width * sharp),
+      height: Math.round(clip.height * sharp),
       found: look.found?.text ?? '',
+      ...(look.took ? { took: look.took } : {}),
       headings,
       parts: look.found
         ? []
@@ -815,6 +1046,83 @@ export function findTarget({
   return { found: best.said, refused: false, choices }
 }
 
+const WALK_MARK = 'data-titan117-walk'
+
+/**
+ * The steps of a walk on a page that is already open: a picture before each
+ * click, hover or thing typed, and one after the last. Shared by the walk of a
+ * page anyone can open and the walk of an app the user signed in to.
+ */
+export async function walkOn(
+  page: Page,
+  steps: WalkStep[],
+  deps: { net: TaskNet; signal?: AbortSignal },
+  size: { width: number; height: number } = DESKTOP
+): Promise<Pick<PageWalk, 'shots' | 'steps'>> {
+  const MARK = WALK_MARK
+  const shot = (): Promise<Buffer> => page.screenshot({ type: 'png', animations: 'disabled' })
+  const shots: Buffer[] = []
+  const done: PageWalk['steps'] = []
+  for (const step of steps.slice(0, MAX_WALK_STEPS)) {
+    if (deps.signal?.aborted) throw new MarketingError('The walk was stopped.')
+    const words = step.words.trim().slice(0, 120)
+    const target = await page.evaluate(findTarget, {
+      words,
+      any: step.does === 'scroll',
+      mark: MARK,
+      field: step.does === 'type'
+    })
+    if (target.refused)
+      throw new MarketingError(
+        `“${words.slice(0, 60)}” is ${step.does === 'type' ? 'a password, a card number or a sign-in field; a walk never types there' : 'in a form that asks for a password; a walk never clicks there'}.`
+      )
+    if (!target.found)
+      throw new MarketingError(
+        `Nothing to ${step.does} on the page says “${words.slice(0, 60)}” at this point of the walk. ${target.choices.length ? `What there is: ${target.choices.join(' · ')}.` : ''}`
+      )
+    const thing = page.locator(`[${MARK}]`).first()
+    await thing.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined)
+    if (step.does === 'scroll') {
+      await thing.evaluate((el) => el.scrollIntoView({ block: 'start' }))
+      await page.waitForTimeout(500)
+      continue
+    }
+    await page.waitForTimeout(350)
+    const box = await thing.boundingBox()
+    if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
+    shots.push(await shot())
+    // A little room around it, so the cursor and the glow land on the thing itself.
+    const w = Math.min(size.width, Math.max(box.width * 1.25, size.width * 0.06))
+    const h = Math.min(size.height, Math.max(box.height * 1.5, size.height * 0.05))
+    const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), size.width - w)
+    const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), size.height - h)
+    const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10
+    done.push({
+      does: step.does,
+      words,
+      found: target.found,
+      area: [pct(left, size.width), pct(top, size.height), pct(w, size.width), pct(h, size.height)]
+    })
+    if (step.does === 'hover') await thing.hover({ timeout: 5000 })
+    else if (step.does === 'type') {
+      const typed = (step.text ?? '').slice(0, 200)
+      // What is typed goes to the site: it passes the task's network policy first, as a
+      // request carrying it would (a private task's content never leaves).
+      await deps.net.check(page.url(), typed, 'resource')
+      await thing.click({ timeout: 5000 })
+      await thing.pressSequentially(typed, { delay: 12, timeout: 15_000 })
+    } else await thing.click({ timeout: 5000 })
+    await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
+    await page.waitForTimeout(800)
+  }
+  if (!done.length)
+    throw new MarketingError(
+      'A walk needs at least one click, hover or thing typed. For a page with nothing to click, use page_capture.'
+    )
+  shots.push(await shot())
+  return { shots, steps: done }
+}
+
 /**
  * Walk through a page the way a visitor would (decisions §115.7): click or
  * hover what is named, and keep a picture of the page before each and after
@@ -832,7 +1140,6 @@ export async function walkPage(
 ): Promise<PageWalk> {
   await deps.net.check(url, null, 'navigate')
   const browser = await (deps.launch ?? launchLocalBrowser)()
-  const MARK = 'data-titan117-walk'
   try {
     const context = await browser.newContext({ viewport: DESKTOP, deviceScaleFactor: 2 })
     await gate(context, deps.net)
@@ -850,69 +1157,7 @@ export async function walkPage(
         `The page couldn’t be opened: the site answered ${response.status()}.`
       )
     await page.waitForTimeout(1200)
-    const shot = (): Promise<Buffer> => page.screenshot({ type: 'png', animations: 'disabled' })
-    const shots: Buffer[] = []
-    const done: PageWalk['steps'] = []
-    for (const step of steps.slice(0, MAX_WALK_STEPS)) {
-      if (deps.signal?.aborted) throw new MarketingError('The walk was stopped.')
-      const words = step.words.trim().slice(0, 120)
-      const target = await page.evaluate(findTarget, {
-        words,
-        any: step.does === 'scroll',
-        mark: MARK,
-        field: step.does === 'type'
-      })
-      if (target.refused)
-        throw new MarketingError(
-          `“${words.slice(0, 60)}” is ${step.does === 'type' ? 'a password, a card number or a sign-in field; a walk never types there' : 'in a form that asks for a password; a walk never clicks there'}.`
-        )
-      if (!target.found)
-        throw new MarketingError(
-          `Nothing to ${step.does} on the page says “${words.slice(0, 60)}” at this point of the walk. ${target.choices.length ? `What there is: ${target.choices.join(' · ')}.` : ''}`
-        )
-      const thing = page.locator(`[${MARK}]`).first()
-      await thing.scrollIntoViewIfNeeded({ timeout: 5000 }).catch(() => undefined)
-      if (step.does === 'scroll') {
-        await thing.evaluate((el) => el.scrollIntoView({ block: 'start' }))
-        await page.waitForTimeout(500)
-        continue
-      }
-      await page.waitForTimeout(350)
-      const box = await thing.boundingBox()
-      if (!box) throw new MarketingError(`“${words.slice(0, 60)}” isn’t on screen to ${step.does}.`)
-      shots.push(await shot())
-      // A little room around it, so the cursor and the glow land on the thing itself.
-      const w = Math.min(DESKTOP.width, Math.max(box.width * 1.25, DESKTOP.width * 0.06))
-      const h = Math.min(DESKTOP.height, Math.max(box.height * 1.5, DESKTOP.height * 0.05))
-      const left = Math.min(Math.max(0, box.x + box.width / 2 - w / 2), DESKTOP.width - w)
-      const top = Math.min(Math.max(0, box.y + box.height / 2 - h / 2), DESKTOP.height - h)
-      const pct = (value: number, of: number): number => Math.round((value / of) * 1000) / 10
-      done.push({
-        does: step.does,
-        words,
-        found: target.found,
-        area: [
-          pct(left, DESKTOP.width),
-          pct(top, DESKTOP.height),
-          pct(w, DESKTOP.width),
-          pct(h, DESKTOP.height)
-        ]
-      })
-      if (step.does === 'hover') await thing.hover({ timeout: 5000 })
-      else if (step.does === 'type') {
-        const typed = (step.text ?? '').slice(0, 200)
-        // What is typed goes to the site: it passes the task's network policy first, as a
-        // request carrying it would (a private task's content never leaves).
-        await deps.net.check(page.url(), typed, 'resource')
-        await thing.click({ timeout: 5000 })
-        await thing.pressSequentially(typed, { delay: 12, timeout: 15_000 })
-      } else await thing.click({ timeout: 5000 })
-      await page.waitForLoadState('load', { timeout: 8000 }).catch(() => undefined)
-      await page.waitForTimeout(800)
-    }
-    if (!done.length)
-      throw new MarketingError('A walk needs at least one click, hover or thing typed.')
-    shots.push(await shot())
+    const { shots, steps: done } = await walkOn(page, steps, deps)
     return { url, width: DESKTOP.width * 2, height: DESKTOP.height * 2, shots, steps: done }
   } finally {
     await browser.close().catch(() => undefined)

@@ -1232,6 +1232,15 @@ export function createPermissionLayer(deps: {
               throw new PermissionError('This tool did not declare access to the network.')
             return market().walkPage(url, steps, { net, signal: ctx.signal })
           },
+          videoShape(bytes, type) {
+            return market().like(bytes, type, { signal: ctx.signal })
+          },
+          showApp(url, steps, asks) {
+            if (!p.network)
+              throw new PermissionError('This tool did not declare access to the network.')
+            // The profile is this task's own, and goes when the task ends.
+            return market().showApp(ctx.taskId, url, steps, { net, signal: ctx.signal, ...asks })
+          },
           posts: (filter) => market().posts.list(filter),
           savePosts(inputs) {
             marketWrite()
@@ -1300,6 +1309,14 @@ export function createPermissionLayer(deps: {
             marketWrite()
             return market().video(spec, load, { signal: ctx.signal })
           },
+          videoGif(spec, load) {
+            marketWrite()
+            return market().gif(spec, load, { signal: ctx.signal })
+          },
+          videoOverlay(spec, load) {
+            marketWrite()
+            return market().overlay(spec, load, { signal: ctx.signal })
+          },
           reviewVideo(spec, load) {
             return market().review(spec, load, { signal: ctx.signal })
           },
@@ -1316,11 +1333,30 @@ export function createPermissionLayer(deps: {
           scriptBuilt(id) {
             market().scripts.built(id)
           },
+          scriptPlan(id, scenes) {
+            if (market().scripts.get(id, ctx.taskId)) market().scripts.plan(id, scenes)
+          },
+          script(id) {
+            return market().scripts.get(id, ctx.taskId)
+          },
+          scriptWaiting() {
+            return market().scripts.waiting(ctx.taskId)
+          },
           scriptVoice(id) {
             return market().scripts.get(id, ctx.taskId)?.voice
           },
           scriptLimit(id) {
             return id ? market().scripts.get(id, ctx.taskId)?.limit : undefined
+          },
+          // Counted for this chat only: another chat's video of the same name starts fresh.
+          sentBack(video) {
+            return market().sentBack.get(`${ctx.taskId}|${video}`)
+          },
+          noteSentBack(video, rank, last) {
+            market().sentBack.note(`${ctx.taskId}|${video}`, rank, last)
+          },
+          clearSentBack(video) {
+            market().sentBack.clear(`${ctx.taskId}|${video}`)
           },
           saveVideo(input) {
             marketWrite()

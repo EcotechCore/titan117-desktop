@@ -11,9 +11,12 @@
  */
 import { MarketingError } from './brand'
 import {
+  GROW,
   PART_GROUPS,
+  entranceOf,
   escape,
   page,
+  withEntrance,
   type PartGroup,
   type PartSlot,
   type VideoPart
@@ -21,10 +24,17 @@ import {
 import { APP_PARTS } from './video-parts-app'
 import { BEAT_PARTS } from './video-parts-beat'
 import { BRAND_PARTS } from './video-parts-brand'
+import { CODE_PARTS } from './video-parts-code'
+import { DEVICE_PARTS } from './video-parts-devices'
+import { NUMBER_PARTS } from './video-parts-numbers'
+import { OVERLAY_PARTS } from './video-parts-overlay'
 import { PRODUCT_PARTS } from './video-parts-product'
+import { PROOF_PARTS } from './video-parts-proof'
+import { STEP_PARTS } from './video-parts-steps'
 import { WORD_PARTS } from './video-parts-words'
 
 export { PART_GROUPS, type PartGroup, type PartSlot, type VideoPart } from './video-part-kit'
+export { ENTRANCES, entranceOf, type Entrance } from './video-part-kit'
 
 /** The thirteen parts of decisions §112.4. */
 const FIRST_PARTS: VideoPart[] = [
@@ -56,7 +66,7 @@ const FIRST_PARTS: VideoPart[] = [
       page(
         `h1 span{will-change:transform}.bar{height:1.6vmin;width:34vmin;background:var(--primary);border-radius:1vmin;transform-origin:left}`,
         `<main class="stage">${f.text('kicker') ? `<div class="kicker">${f.text('kicker')}</div>` : ''}<h1 id="t">${f.text('title')}</h1><div class="bar"></div></main>`,
-        `const words = scene.split('#t');const hit = ${f.js('hit')}.toLowerCase();
+        `${GROW}grow(document.getElementById('t'), 1.7);const words = scene.split('#t');const hit = ${f.js('hit')}.toLowerCase();
         for (const w of words) if (hit && w.textContent.toLowerCase().replace(/[^\\p{L}\\p{N}]/gu, '') === hit) w.className = 'hit';
         tl.from('.kicker', { x: '-2vmin', duration: m.move * .7 }, 0)
           .from(words[0], { scale: 1.7, duration: m.move * .8, ease: 'expo.out' }, 0)
@@ -91,7 +101,7 @@ const FIRST_PARTS: VideoPart[] = [
       page(
         ``,
         `<main class="stage"><h2 id="t">${f.text('title')}</h2>${f.text('text') ? `<p id="s">${f.text('text')}</p>` : ''}</main>`,
-        `const words = scene.split('#t');
+        `${GROW}grow(document.getElementById('t'), 1.6);const words = scene.split('#t');
         tl.from(words[0], { y: '70%', duration: m.move }, 0)
           .from(words.slice(1), { y: '70%', opacity: 0, duration: m.move, stagger: Math.max(.06, m.stagger) }, Math.max(.06, m.stagger))
           .from('#s', { opacity: 0, y: '2.4vmin' }, '>-0.15')`
@@ -591,7 +601,15 @@ export const VIDEO_PARTS: VideoPart[] = [
   ...WORD_PARTS,
   ...PRODUCT_PARTS,
   ...BRAND_PARTS,
-  ...BEAT_PARTS
+  ...BEAT_PARTS,
+  // Decisions §117.7: devices, proof, numbers, code and steps.
+  ...DEVICE_PARTS,
+  ...PROOF_PARTS,
+  ...NUMBER_PARTS,
+  ...CODE_PARTS,
+  ...STEP_PARTS,
+  // Decisions §117.4: made to lie over the user's own clip.
+  ...OVERLAY_PARTS
 ]
 
 const byId = new Map(VIDEO_PARTS.map((part) => [part.id, part]))
@@ -609,12 +627,13 @@ export function describePart(part: VideoPart, full = false): string {
       const size = slot.list ? `${slot.count![0]} to ${slot.count![1]} lines, each ${what}` : what
       return full
         ? `  "${slot.name}"${slot.optional ? ' (may be left out)' : ''}: ${slot.about}; ${size}. Like ${JSON.stringify(slot.example)}`
-        : `"${slot.name}"${slot.list ? ' (list)' : ''}${slot.optional ? '?' : ''}`
+        : // The limit is said wherever a field is named: a word too many was a call lost (§117.1).
+          `"${slot.name}"${slot.list ? ' (list)' : ''}${slot.optional ? '?' : ''}${slot.picture || slot.area ? '' : ` ≤${slot.max}`}`
     })
     .join(full ? '\n' : ', ')
   return full
     ? `${part.id} · ${part.name} · about ${part.seconds} s\n${part.about}\nFor: ${part.use}\nFill:\n${slots}\nAs a scene: ${JSON.stringify({ part: part.id, fill: Object.fromEntries(part.slots.filter((s) => !s.optional).map((s) => [s.name, s.example])), seconds: part.seconds, say: '…' })}`
-    : `${part.id}: ${part.about} For: ${part.use} Fill: ${slots}.`
+    : `${part.id}: ${part.about} For: ${part.use} Fill (≤ is the most characters): ${slots}.`
 }
 
 /** Words that say nothing about what a scene is for. */
@@ -630,7 +649,11 @@ const EMPTY_WORDS = new Set(
  * the list in its head, so the tool hands it the few that fit (decisions §113.6).
  */
 export function findParts(query: string, group?: PartGroup): VideoPart[] {
-  const pool = group ? VIDEO_PARTS.filter((part) => part.group === group) : VIDEO_PARTS
+  // A part made to lie over a clip is found by its group or by asking for a clip, never by chance.
+  const overClip = /\b(clips?|footage|recording|overlay|lower third)\b/i.test(query)
+  const pool = group
+    ? VIDEO_PARTS.filter((part) => part.group === group)
+    : VIDEO_PARTS.filter((part) => part.group !== 'overlay' || overClip)
   const words = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
@@ -648,11 +671,33 @@ export function findParts(query: string, group?: PartGroup): VideoPart[] {
         else if (part.tags.some((tag) => tag.includes(stem) || stem.includes(tag))) score += 2
         else if (hay.includes(stem)) score += 1
       }
+      // Asked for over a clip: the parts made for that come first.
+      if (score > 0 && overClip && part.group === 'overlay') score += 4
       return { part, score, order }
     })
     .filter((s) => s.score > 0)
     .sort((a, b) => b.score - a.score || a.order - b.order)
   return scored.map((s) => s.part)
+}
+
+/**
+ * The parts a line itself names: one of its words is a word the part is known by. A part
+ * found only by a word somewhere in its description is a guess, and a guess handed to a
+ * model as the fix is built as it stands (a calendar for "pick up from eight", a line struck
+ * out for "fifteen hundred credits": the videos of 30 Dec 2026, decisions §117.1).
+ */
+export function partsNamedBy(text: string): VideoPart[] {
+  const words = new Set(
+    text
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length > 2 && !EMPTY_WORDS.has(w))
+      .flatMap((w) => [w, w.length > 4 ? w.replace(/(ing|es|s)$/, '') : w])
+  )
+  return findParts(text).filter(
+    (part) =>
+      part.tags.some((tag) => words.has(tag)) || part.id.split('-').some((bit) => words.has(bit))
+  )
 }
 
 /** How many parts an agent is handed to choose from (decisions §113.6). */
@@ -729,8 +774,23 @@ const scriptSafe = (value: unknown): string =>
     (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`
   )
 
+/**
+ * How long a line may be before it is refused: a fifth over what the design holds is made to
+ * fit by drawing the part a little smaller (never a number of one or two characters).
+ */
+export const roomOf = (slot: PartSlot): number =>
+  slot.area || slot.picture ? slot.max : Math.floor(slot.max * 1.2)
+
+/** The part drawn `fit` times its size, so a line a little too long holds. */
+const fitted = (html: string, fit: number): string =>
+  html.replace('--fit:1;', `--fit:${Math.round(Math.max(0.8, fit) * 1000) / 1000};`)
+
 /** The page for a part with its words filled in, and the pictures it shows; throws saying what to change. */
-export function fillPartScene(id: unknown, fill: unknown): { html: string; images: string[] } {
+export function fillPartScene(
+  id: unknown,
+  fill: unknown,
+  enter?: unknown
+): { html: string; images: string[] } {
   const part = partOf(id)
   if (!part)
     throw new MarketingError(
@@ -744,61 +804,75 @@ export function fillPartScene(id: unknown, fill: unknown): { html: string; image
     typeof value === 'string' || typeof value === 'number'
       ? String(value).replace(/\s+/g, ' ').trim()
       : ''
+  // Everything wrong with a fill is said at once: a model that hears of one field a call
+  // spends a build on each (the paid run of 30 Dec 2026, decisions §117.1).
+  const wrong: string[] = []
+  // A line a little over its length is made to fit: the whole part is drawn that much smaller.
+  let fit = 1
+  const over = (slot: PartSlot, length: number): boolean => {
+    if (length <= slot.max) return false
+    if (slot.area || slot.picture || length > roomOf(slot)) return true
+    fit = Math.min(fit, slot.max / length)
+    return false
+  }
   for (const slot of part.slots) {
     const value = given[slot.name]
     const where = `Part "${part.id}": "${slot.name}"`
     const checkArea = (text: string): void => {
       const area = areaOf(text)
-      if (typeof area === 'string')
-        throw new MarketingError(`${where} (“${text.slice(0, 30)}”) ${area}.`)
+      if (typeof area === 'string') wrong.push(`${where} (“${text.slice(0, 30)}”) ${area}.`)
     }
     if (slot.list) {
       const lines = (Array.isArray(value) ? value : []).map(clean).filter(Boolean)
       const [least, most] = slot.count!
-      if (lines.length < least || lines.length > most)
-        throw new MarketingError(
+      lists[slot.name] = lines
+      if (lines.length < least || lines.length > most) {
+        wrong.push(
           `${where} is a list of ${least} to ${most} lines (${slot.about.toLowerCase()}); it has ${lines.length}.`
         )
-      const long = lines.find((line) => line.length > slot.max)
-      if (long)
-        throw new MarketingError(
+        continue
+      }
+      for (const long of lines.filter((line) => over(slot, line.length)))
+        wrong.push(
           `${where}: “${long.slice(0, 60)}” is ${long.length} characters; a line there is at most ${slot.max}, or it won’t fit. Say it shorter.`
         )
       if (slot.area) lines.forEach(checkArea)
       if (slot.picture) {
         const bad = lines.find((line) => !IMAGE_FILE.test(line))
         if (bad)
-          throw new MarketingError(
+          wrong.push(
             `${where}: “${bad.slice(0, 60)}” is not a PNG, JPEG or WebP picture in the allowed folders.`
           )
       }
-      lists[slot.name] = lines
       continue
     }
     const text = clean(value)
-    if (!text && !slot.optional)
-      throw new MarketingError(`${where} is missing: ${slot.about.toLowerCase()}.`)
-    if (text.length > slot.max)
-      throw new MarketingError(
+    texts[slot.name] = text
+    if (!text && !slot.optional) {
+      wrong.push(`${where} is missing: ${slot.about.toLowerCase()}.`)
+      continue
+    }
+    if (over(slot, text.length))
+      wrong.push(
         `${where} is ${text.length} characters; it is at most ${slot.max}, or it won’t fit. Say it shorter.`
       )
-    if (text && slot.area) checkArea(text)
-    if (text && slot.picture && !IMAGE_FILE.test(text))
-      throw new MarketingError(
+    else if (text && slot.area) checkArea(text)
+    else if (text && slot.picture && !IMAGE_FILE.test(text))
+      wrong.push(
         `${where} is the path of a PNG, JPEG or WebP picture in the allowed folders, like "shots/home.png".`
       )
-    texts[slot.name] = text
   }
   const unknown = Object.keys(given).filter((key) => !part.slots.some((s) => s.name === key))
   if (unknown.length)
-    throw new MarketingError(
+    wrong.push(
       `Part "${part.id}" has no "${unknown[0]}". It takes: ${part.slots.map((s) => s.name).join(', ')}.`
     )
   const pairs = part.slots
-    .filter((s) => s.list && !(s.optional && !lists[s.name].length))
-    .map((s) => lists[s.name].length)
-  if (!part.uneven && new Set(pairs).size > 1)
-    throw new MarketingError(`Part "${part.id}": its lists must have the same number of lines.`)
+    .filter((s) => s.list && !(s.optional && !(lists[s.name] ?? []).length))
+    .map((s) => (lists[s.name] ?? []).length)
+  if (!wrong.length && !part.uneven && new Set(pairs).size > 1)
+    wrong.push(`Part "${part.id}": its lists must have the same number of lines.`)
+  if (wrong.length) throw new MarketingError(wrong.join('\n'))
   /** A picture's place among the scene's pictures: the same path is one picture. */
   const src = (path: string): string => {
     if (!path) return ''
@@ -819,7 +893,9 @@ export function fillPartScene(id: unknown, fill: unknown): { html: string; image
       ),
     json: scriptSafe
   })
-  return { html, images }
+  // A part made to lie over a clip has no entrance of the whole: the footage is already there.
+  const arrives = part.group === 'overlay' ? null : entranceOf(enter)
+  return { html: withEntrance(fit < 1 ? fitted(html, fit) : html, arrives), images }
 }
 
 /** The page alone, for a part that shows no picture. */

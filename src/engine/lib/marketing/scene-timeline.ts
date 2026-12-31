@@ -481,7 +481,14 @@ export function installTimeline(w: TimelineWindow): void {
    */
   scene.camera = (
     stageTarget: unknown,
-    options: { frame?: unknown; fill?: number; inside?: boolean; max?: number } = {}
+    options: {
+      frame?: unknown
+      fill?: number
+      inside?: boolean
+      max?: number
+      /** A screen capture: never so far that its words can't be read, never so close that they are cut off. */
+      sharp?: boolean
+    } = {}
   ) => {
     const stage = targetsOf(stageTarget)[0]
     if (!stage) throw new Error('scene.camera: the stage was not found.')
@@ -525,6 +532,108 @@ export function installTimeline(w: TimelineWindow): void {
       }
       return [0, 0, sw, sh]
     }
+    /**
+     * Where the capture has ink (letters, lines), on a coarse grid: read once from the
+     * picture itself, so the frame's edge can be put between two lines of words and not
+     * through one (the videos of 30 Dec 2026, decisions §117.1). Null when it can't be read.
+     */
+    let ink: { cols: number; rows: number; at: Uint8Array } | null | undefined
+    const inkOf = (): typeof ink => {
+      if (ink !== undefined) return ink
+      const img = (
+        stage.tagName === 'IMG' ? stage : stage.querySelector('img')
+      ) as HTMLImageElement | null
+      if (!img || !img.complete || !img.naturalWidth) return null
+      try {
+        const cols = 192
+        const rows = Math.max(
+          8,
+          Math.min(900, Math.round((cols * img.naturalHeight) / img.naturalWidth))
+        )
+        const canvas = w.document.createElement('canvas')
+        canvas.width = cols
+        canvas.height = rows
+        const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+        ctx.drawImage(img, 0, 0, cols, rows)
+        const px = ctx.getImageData(0, 0, cols, rows).data
+        const lum = (i: number): number =>
+          px[i * 4] * 0.3 + px[i * 4 + 1] * 0.6 + px[i * 4 + 2] * 0.1
+        const at = new Uint8Array(cols * rows)
+        for (let r = 0; r < rows; r++)
+          for (let c = 1; c < cols; c++)
+            if (Math.abs(lum(r * cols + c) - lum(r * cols + c - 1)) > 18) at[r * cols + c] = 1
+        ink = { cols, rows, at }
+      } catch {
+        ink = null
+      }
+      return ink
+    }
+    /** How far to shift the frame's edges (in stage pixels) so they fall where nothing is written. */
+    const nudged = new Map<string, { dx: number; dy: number }>()
+    const nudge = (
+      key: string,
+      x0: number,
+      y0: number,
+      vw: number,
+      vh: number,
+      keep: [number, number, number, number]
+    ): { dx: number; dy: number } => {
+      const known = nudged.get(key)
+      if (known) return known
+      const grid = inkOf()
+      if (!grid) return { dx: 0, dy: 0 }
+      const sw = Math.max(1, stage.offsetWidth)
+      const sh = Math.max(1, stage.offsetHeight)
+      const col = (x: number): number => Math.round((x / sw) * grid.cols)
+      const row = (y: number): number => Math.round((y / sh) * grid.rows)
+      const busyRow = (y: number, xa: number, xb: number): boolean => {
+        const r = row(y)
+        if (r <= 0 || r >= grid.rows - 1) return false
+        let n = 0
+        for (let c = Math.max(0, col(xa)); c < Math.min(grid.cols, col(xb)); c++)
+          n += grid.at[r * grid.cols + c]
+        return n >= 3
+      }
+      const busyCol = (x: number, ya: number, yb: number): boolean => {
+        const c = col(x)
+        if (c <= 0 || c >= grid.cols - 1) return false
+        let n = 0
+        for (let r = Math.max(0, row(ya)); r < Math.min(grid.rows, row(yb)); r++)
+          n += grid.at[r * grid.cols + c] | grid.at[r * grid.cols + Math.min(grid.cols - 1, c + 1)]
+        return n >= 3
+      }
+      // The nearest shift, up to a tenth of the view, at which neither edge cuts through ink
+      // and the area asked for is still inside.
+      const search = (
+        size: number,
+        busy: (d: number) => boolean,
+        low: number,
+        high: number
+      ): number => {
+        if (!busy(0)) return 0
+        const step = size / 60
+        for (let k = 1; k <= 6; k++)
+          for (const d of [-k * step, k * step]) if (d >= low && d <= high && !busy(d)) return d
+        return 0
+      }
+      const [kx, ky, kw, kh] = keep
+      const dy = search(
+        vh,
+        (d) => busyRow(y0 + d, x0, x0 + vw) || busyRow(y0 + vh + d, x0, x0 + vw),
+        Math.max(-y0, ky + kh - (y0 + vh)),
+        Math.min(sh - (y0 + vh), ky - y0)
+      )
+      const dx = search(
+        vw,
+        (d) =>
+          busyCol(x0 + d, y0 + dy, y0 + dy + vh) || busyCol(x0 + vw + d, y0 + dy, y0 + dy + vh),
+        Math.max(-x0, kx + kw - (x0 + vw)),
+        Math.min(sw - (x0 + vw), kx - x0)
+      )
+      const out = { dx, dy }
+      nudged.set(key, out)
+      return out
+    }
     const view = (stop: Stop): { x: number; y: number; scale: number } => {
       const f = frame()
       const [x, y, rw, rh] = rectOf(stop.area)
@@ -540,6 +649,26 @@ export function installTimeline(w: TimelineWindow): void {
         )
         scale = Math.min(scale, cover * options.max)
       }
+      if (options.sharp) {
+        // A capture's words are read at 70% of its own size or more (the scene check's rule),
+        // and the frame shows at least three quarters of its width, so a headline in it is not cut
+        // through (the videos of 30 Dec 2026, decisions §117.1). A small picture may still grow
+        // until it fits whole, and one of nearly the frame's shape until it covers it.
+        const sw = Math.max(1, stage.offsetWidth)
+        const sh = Math.max(1, stage.offsetHeight)
+        const whole = Math.min(f.w / sw, f.h / sh)
+        const cover = Math.max(f.w / sw, f.h / sh)
+        const lo = Math.max(sw, sh) >= 900 ? 0.72 : 0
+        // A capture whose whole width can be read in the frame is never shown closer than
+        // that: closer only cuts what stands beside the thing shown (the third plan's card,
+        // 30 Dec 2026). What is shown is then lit, ringed or pointed at, not zoomed to.
+        const wide = lo > 0 && f.w / sw >= lo
+        const hi = wide
+          ? Math.max(f.w / sw, whole)
+          : Math.max(lo, Math.min(1.6, f.w / (0.75 * sw)), whole, cover <= whole * 1.25 ? cover : 0)
+        const area = stop.area !== 'cover' && stop.area !== 'whole'
+        scale = Math.min(hi, area ? Math.max(lo, scale) : scale)
+      }
       let left = f.w / 2 - (x + rw / 2) * scale
       let top = f.h / 2 - (y + rh / 2) * scale
       if (options.inside) {
@@ -549,6 +678,20 @@ export function installTimeline(w: TimelineWindow): void {
         const sh = stage.offsetHeight * scale
         left = sw >= f.w ? Math.min(0, Math.max(f.w - sw, left)) : (f.w - sw) / 2
         top = sh >= f.h ? Math.min(0, Math.max(f.h - sh, top)) : (f.h - sh) / 2
+      }
+      if (options.sharp && stop.area !== 'cover' && stop.area !== 'whole') {
+        // The frame's edges go between lines of words, never through one, where a small
+        // shift does it and the area asked for stays whole.
+        const d = nudge(
+          `${stops.indexOf(stop)}:${f.w}x${f.h}:${stage.offsetWidth}`,
+          -left / scale,
+          -top / scale,
+          f.w / scale,
+          f.h / scale,
+          [x, y, rw, rh]
+        )
+        left -= d.dx * scale
+        top -= d.dy * scale
       }
       return { x: left, y: top, scale }
     }

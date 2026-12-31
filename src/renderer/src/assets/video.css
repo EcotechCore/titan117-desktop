@@ -329,6 +329,15 @@
   line-height: 1.5;
   color: var(--faint);
 }
+/* A file of the user's own, chosen in the system's dialog (decisions §117.5). */
+.btn.vt-pick {
+  align-self: flex-start;
+}
+.vt-pick-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .vt-warn {
   margin: 0;
   font-size: 12px;
@@ -822,4 +831,28 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+/* Which picture a shape shows (the phone capture in an upright video). */
+.vt-shape-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--soft);
+  overflow-wrap: anywhere;
+}
+
+/* A scene's own entrance and exit, side by side (decisions §117.1). */
+.vt-motion {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+/* More music: the moods and the shelf (decisions §117.9). */
+.vt-more-music {
+  margin-top: 6px;
+}
+.vt-more-music select {
+  max-width: 100%;
 }

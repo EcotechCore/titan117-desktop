@@ -32,7 +32,10 @@ export interface SceneFinding {
     | 'text_off_frame'
     | 'text_overlap'
     | 'text_covered'
+    | 'label_covers'
     | 'picture_too_small'
+    | 'picture_cut_off'
+    | 'picture_leaves_empty'
     | 'low_contrast'
     | 'small_text'
     | 'too_brief'
@@ -73,8 +76,14 @@ const VISIBLE = 0.3
 const SMALL = 28 / 1080
 /** A quarter of a text's width under something is enough to lose a word. */
 const COVERED = 0.25
+/** A label with this share of its box on a capture's writing hides words of the page. */
+const LABEL_HIDES = 0.05
+/** A capture whose writing takes up less of the frame than this leaves the frame empty. */
+const CONTENT_SHARE = 0.1
 /** A screen capture drawn under this share of its own size can't be read. */
 const PICTURE_SCALE = 0.7
+/** A sharp capture (twice the page's size) drawn over this share of its own size is too close. */
+const CLOSE_SCALE = 1.7
 /** Mostly flat colour: a screen capture, not a photo. */
 const CAPTURE_FLAT = 0.7
 /** Letters in an app or a web page are about this high, in the capture's own pixels. */
@@ -132,28 +141,35 @@ export function layoutFindings(samples: Sample[], frame: Frame): SceneFinding[] 
           code: 'text_off_frame',
           level: 'error',
           message: `${quote(box.text)} (${box.tag}) runs off the ${sides.join(' and ')} of the frame.`,
-          fix: 'Make it smaller, let it wrap, or move it inside the frame. Mark deliberate decoration with data-decor.'
+          fix: `Give it max-width: 84vw and overflow-wrap: anywhere, and a font-size a quarter smaller (it is ${Math.round(box.size)} px now); keep it away from that edge with a margin of 8vmin. If it is decoration that bleeds off on purpose, add the attribute data-decor to it.`
         }))
       if (box.clipped)
         gather(found, `cut:${box.id}`, sample.t, () => ({
           code: 'text_cut_off',
           level: 'error',
           message: `${quote(box.text)} (${box.tag}) is cut off by the box it sits in.`,
-          fix: 'Give its box more room, or make the text shorter or smaller.'
+          fix: `Take overflow: hidden off the box around it, or give that box more height and width; else set its font-size a quarter smaller (it is ${Math.round(box.size)} px now) or use fewer words.`
         }))
       if ((box.covered ?? 0) >= COVERED)
         gather(found, `covered:${box.id}`, sample.t, () => ({
           code: 'text_covered',
           level: 'error',
           message: `${quote(box.text)} (${box.tag}) is ${(box.covered ?? 0) >= 0.9 ? 'hidden' : 'partly hidden'} behind ${box.under ? `${box.under}, which is drawn on top of it` : 'something drawn on top of it'}.`,
-          fix: 'Move the text clear of it, make that thing smaller, or put the text on top (later in the page, or a higher z-index). Mark a deliberate overlay with data-decor.'
+          fix: `Give the text position: relative and z-index: 2 so it is drawn on top${box.under ? ` of ${box.under}` : ''}, or move it to where that thing isn’t. If the thing on top is meant to cover it, add the attribute data-decor to that thing.`
+        }))
+      if ((box.hides ?? 0) >= LABEL_HIDES)
+        gather(found, `hides:${box.id}`, sample.t, () => ({
+          code: 'label_covers',
+          level: 'error',
+          message: `The label ${quote(box.text)} (${box.tag}) covers the page’s own words: it stands on what is written in the screen capture ${quote(box.over ?? 'under it')}.`,
+          fix: `Move it beside the thing it names, to a side of it where the capture has nothing written (above, below, right or left), and ring that thing. A ready part from the group "app" places its label that way by itself: {"part":"punch-in","fill":{"picture": the capture's path,"area": from picture_areas,"label": ${JSON.stringify(box.text.slice(0, 30))}}}.`
         }))
       if (box.size > 0 && box.size < short * SMALL)
         gather(found, `small:${box.id}`, sample.t, () => ({
           code: 'small_text',
           level: 'warning',
           message: `${quote(box.text)} is ${Math.round(box.size)} px; under ${Math.round(short * SMALL)} px is hard to read on a phone.`,
-          fix: 'Make it larger, or leave it out.'
+          fix: `Set its font-size to ${(SMALL * 100).toFixed(1)}vmin or more, or take it out.`
         }))
     }
     for (let i = 0; i < shown.length; i++)
@@ -167,7 +183,7 @@ export function layoutFindings(samples: Sample[], frame: Frame): SceneFinding[] 
           code: 'text_overlap',
           level: 'error',
           message: `${quote(a.text)} and ${quote(b.text)} are on top of each other.`,
-          fix: 'Move one, or show them at different times (the one leaving must be gone before the other arrives).'
+          fix: 'Put both in one column (their parent: display: flex; flex-direction: column; gap: 3vmin), or if one replaces the other, let the first reach opacity 0 before the second starts.'
         }))
       }
   }
@@ -196,9 +212,62 @@ export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[]
     }
   }
   const findings: SceneFinding[] = []
+  // How many screen captures the scene shows: one alone is the scene's subject.
+  const captures = [...best.values()].filter(
+    ({ picture }) => Math.max(...picture.natural) >= 900 && picture.flat >= CAPTURE_FLAT
+  ).length
   for (const { picture, at } of best.values()) {
     const [nw, nh] = picture.natural
     if (Math.max(nw, nh) < 900 || picture.flat < CAPTURE_FLAT) continue
+    const [bx, , bw] = picture.box
+    const [vx, vy, vw, vh] = picture.seen ?? picture.box
+    // Seen in the videos of 30 Dec 2026 (decisions §117.1): a capture so close that the frame
+    // cuts through its headline, and a phone's capture standing in a wide frame with empty sides.
+    // Any screen capture: a part is now saved cut to its content, 900 to 2,000 points wide.
+    if (picture.scale > CLOSE_SCALE && bx < 0 && bx + bw > frame.width && frame.width / bw < 0.5)
+      findings.push({
+        code: 'picture_cut_off',
+        level: 'warning',
+        message: `The screen capture ${quote(picture.name)} is drawn at ${Math.round(picture.scale * 100)}% of its size: the frame shows ${Math.round((frame.width / bw) * 100)}% of its width, so its larger words are cut off at the frame’s edge.`,
+        fix: `Show at least three quarters of its width: draw it at ${Math.round(Math.min(CLOSE_SCALE, frame.width / (0.75 * nw)) * 100)}% of its size or less, with the words the line names whole inside the frame. A ready part from the group "app" does this by itself: {"part":"punch-in","fill":{"picture": its path,"area": from picture_areas,"label": two or three words}}.`,
+        at
+      })
+    if (
+      frame.width > frame.height * 1.2 &&
+      nh > nw * 1.2 &&
+      // Seen from the frame's top to its bottom: not a capture set in a drawn phone.
+      vy <= frame.height * 0.02 &&
+      vy + vh >= frame.height * 0.98 &&
+      vx >= 0 &&
+      vw <= frame.width * 0.6
+    )
+      findings.push({
+        code: 'picture_leaves_empty',
+        level: 'warning',
+        message: `The screen capture ${quote(picture.name)} is a phone’s, tall and narrow: in this wide frame it fills ${Math.round((vw / frame.width) * 100)}% of the width and the rest is empty.`,
+        fix: 'In a wide video show the desktop capture of the same page (page_capture with "size": "desktop"; brand_from_site saves both), or set this one in a phone beside a few words: {"part":"phone-frame","fill":{"picture": its path,"title":"<a heading beside the phone, up to 28 characters>"}}.',
+        at
+      })
+    // A section with a heading and a line, shown as it is: small words in an empty frame, in
+    // any shape (the presentation of 31 Dec 2026, "How it works" in a white frame).
+    if (captures === 1 && picture.content && picture.content[2] > 0) {
+      const [cl, ct, cw, ch] = picture.content
+      const [px, py, pw, ph] = picture.box
+      const left = Math.max(0, vx, px + cl * pw)
+      const top = Math.max(0, vy, py + ct * ph)
+      const right = Math.min(frame.width, vx + vw, px + (cl + cw) * pw)
+      const bottom = Math.min(frame.height, vy + vh, py + (ct + ch) * ph)
+      const share =
+        (Math.max(0, right - left) * Math.max(0, bottom - top)) / (frame.width * frame.height)
+      if (share < CONTENT_SHARE)
+        findings.push({
+          code: 'picture_leaves_empty',
+          level: 'warning',
+          message: `The screen capture ${quote(picture.name)} has little in it: what is written in it takes up ${Math.round(share * 100)}% of the frame and the rest is empty.`,
+          fix: 'Say its words in our own type, large, with the capture small beside them: {"part":"words-and-shot","fill":{"picture": its path,"title":"<its heading, up to 34 characters>","text":"<its line, up to 80 characters>"}}. Or show a capture that has more in it.',
+          at
+        })
+    }
     if (picture.scale >= PICTURE_SCALE) continue
     findings.push({
       code: 'picture_too_small',
@@ -233,7 +302,7 @@ export function readingFindings(track: Sample[], step: number, frame: Frame): Sc
       code: 'too_brief',
       level: 'warning',
       message: `${quote(box.text)} can be read for about ${secs(shown)}; ${box.words} words need about ${secs(needs)}.`,
-      fix: 'Show it sooner or keep it longer, use fewer words, or make the scene longer.',
+      fix: `Take the animation-delay off it so it is there from ${secs(Math.max(0, first - (needs - shown)))}, or cut it to ${Math.max(1, Math.floor((shown - 0.5) / 0.3))} word(s), or give the scene ${secs(needs - shown)} more.`,
       at: [first]
     })
   }
@@ -297,15 +366,16 @@ export function contrastFindings(
         code: 'low_contrast',
         level: 'error',
         message: `Part of ${quote(box.text)} lies on a part of the picture that is nearly its own colour (a contrast of ${worst.toFixed(1)} there).`,
-        fix: 'Text over a picture needs a plain panel behind it, or the picture darkened evenly under all of the text, not only on one side. For a last scene, the ready part "cta-close" needs neither.'
+        fix: 'Put the text on a plain panel (background: rgba(0,0,0,.72); padding: 1.2vmin 2.4vmin; border-radius: var(--radius)), or lay one even dark layer over the whole picture (a div with position: absolute; inset: 0; background: rgba(0,0,0,.55) and data-decor). For a last scene, use the ready part "cta-close" instead.'
       }))
       continue
     }
+    const lightText = luminance(box.colour) > 0.4
     gather(found, `contrast:${id}`, moment.t, () => ({
       code: 'low_contrast',
       level: 'error',
       message: `${quote(box.text)} has a contrast of ${ratio.toFixed(1)} against what is behind it; it needs ${needs}.`,
-      fix: 'Use a lighter or darker text colour, or put a plain panel behind the text.'
+      fix: `Set its colour to ${lightText ? 'var(--dark)' : '#fff'}, or put it on a plain panel (background: ${lightText ? 'rgba(0,0,0,.72)' : 'rgba(255,255,255,.9)'}; padding: 1.2vmin 2.4vmin).`
     }))
   }
   return [...found.values()]
@@ -356,7 +426,9 @@ async function lookInPage(job: LookJob): Promise<LookResult> {
     const binary = atob(data)
     const bytes = new Uint8Array(binary.length)
     for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-    return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+    return createImageBitmap(
+      new Blob([bytes], { type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg' })
+    )
   }
   const pictures = await Promise.all(job.shots.map(decode))
   if (!pictures.length) return { flat: [], motion: [], repeatDiff: 0, behind: [], sheet: null }
@@ -575,7 +647,7 @@ export async function checkScenePage(
                 code: 'script_error',
                 level: 'error',
                 message: what,
-                fix: 'Fix the script; a scene that throws is drawn wrong.',
+                fix: 'Read the error: it names what failed. Use only scene.timeline(), scene.frame, scene.onFrame, scene.split, scene.camera and plain DOM calls; no library is loaded. A ready part from video_parts needs no script.',
                 at: []
               }
         )
@@ -593,7 +665,7 @@ export async function checkScenePage(
           code: 'empty_frame',
           level: 'error',
           message: `The frame is one flat colour at ${empty.map(secs).join(', ')}.`,
-          fix: 'Something should be on screen for the whole scene: check that the content is visible and inside the frame.',
+          fix: 'Give the body a ground (background: var(--dark)) and make the main thing visible at those moments: opacity 1, inside the frame, with animation-fill-mode: both so it stays after it arrives.',
           at: empty
         })
       else if (looked.motion.every((d) => d < 0.4))
@@ -601,7 +673,7 @@ export async function checkScenePage(
           code: 'nothing_moves',
           level: 'warning',
           message: 'Nothing moves from the start of the scene to its end.',
-          fix: 'Give the scene one main move: its content arriving, or a slow push in.',
+          fix: 'Add one move to the main thing, for example: animation: in var(--move) var(--ease) both; with @keyframes in{from{opacity:0;transform:translateY(4vmin)}}.',
           at: []
         })
       findings.push(
@@ -621,7 +693,7 @@ export async function checkScenePage(
       code: 'script_error',
       level: 'error',
       message: error.message,
-      fix: 'The page must load and draw every moment without throwing or hanging.',
+      fix: 'The page didn’t load or draw: check that every tag is closed and the script has no error, or use a ready part from video_parts instead.',
       at: []
     })
   } finally {

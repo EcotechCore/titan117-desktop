@@ -16,6 +16,7 @@ import {
   dropIndex,
   dropMark,
   duplicateScene,
+  splitClip,
   fitZoom,
   insertScene,
   moveScene,
@@ -367,5 +368,42 @@ describe('saved videos and their versions', () => {
     expect(checked.look).toMatchObject({ primary: '#b45309', name: 'Bakery' })
     const saved = marketing.videos.save(checked, 'you')
     expect(marketing.videos.get(saved.id)?.project.look.primary).toBe('#b45309')
+  })
+})
+
+describe('cutting a clip in two (decisions §117.4)', () => {
+  const clip: Scene = {
+    kind: 'clip',
+    video: 'clips/talk.mp4',
+    from: 4,
+    sound: 'keep',
+    heading: 'Ana',
+    text: '',
+    seconds: 6,
+    say: 'Hello.'
+  }
+  const title: Scene = { kind: 'title', heading: 'A', text: '', seconds: 3, say: '' }
+
+  it('the second half goes on in the clip where the first ends, with the same sound', () => {
+    const cut = splitClip([title, clip], 1, 2.52)
+    expect(cut).toHaveLength(3)
+    expect(cut[1]).toMatchObject({ from: 4, seconds: 2.5, heading: 'Ana', say: 'Hello.' })
+    expect(cut[2]).toMatchObject({
+      kind: 'clip',
+      video: 'clips/talk.mp4',
+      from: 6.5,
+      seconds: 3.5,
+      sound: 'keep',
+      heading: '',
+      say: ''
+    })
+  })
+
+  it('changes nothing when a half would be too short, or the scene is no clip', () => {
+    const scenes = [title, clip]
+    expect(splitClip(scenes, 1, 1)).toBe(scenes)
+    expect(splitClip(scenes, 1, 5)).toBe(scenes)
+    expect(splitClip(scenes, 0, 1.5)).toBe(scenes)
+    expect(splitClip(scenes, 7, 3)).toBe(scenes)
   })
 })

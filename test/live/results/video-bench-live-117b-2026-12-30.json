@@ -1,0 +1,464 @@
+{
+  "day": "2026-12-30",
+  "live": true,
+  "spent": 0.09617534999999999,
+  "rows": [
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "presentation",
+      "title": "The baseline’s brief: a presentation of Titan117",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 23,
+      "tokensIn": 414596,
+      "costUsd": 0.015706325,
+      "seconds": 529,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "video_script",
+        "page_capture",
+        "page_capture"
+      ],
+      "tools": [
+        "past_tasks",
+        "tools_find",
+        "brand_get",
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "video_script",
+        "promo_video (failed)",
+        "tools_find",
+        "video_parts",
+        "tools_find",
+        "picture_areas",
+        "video_parts",
+        "video_parts",
+        "video_parts",
+        "video_parts",
+        "promo_video",
+        "page_capture",
+        "picture_areas",
+        "promo_video (failed)",
+        "page_capture",
+        "promo_video (failed)",
+        "picture_areas",
+        "promo_video (failed)",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-presentation-landscape.mp4",
+          "seconds": 41.536,
+          "width": 1920,
+          "height": 1080,
+          "mb": 18.5
+        },
+        {
+          "name": "titan117-presentation-portrait.mp4",
+          "seconds": 41.536,
+          "width": 1080,
+          "height": 1920,
+          "mb": 17.6
+        }
+      ],
+      "errors": [
+        "promo_video: Refused: The video wasn’t made: 3 designed scene(s) didn’t pass the check. Fix them (video_check shows the frames) and call promo_video again. Scene 3 (portrait) did not pass: 1 thing(s) to fix. - [fix] picture_too_small at 2.2 s, 3.6 s, 5.4 s: The screen capture “The product” (2880 × 1392) is drawn",
+        "promo_video: The tool failed: ENOENT: no such file or directory, stat 'C:\\Users\\dniss\\AppData\\Local\\Temp\\titan117-video-work-fBEAY6\\marketing\\titan117-brand\\shots\\home-your-ai-team-on-your-laptop-desktop.png'",
+        "promo_video: Refused: The video wasn’t made: 1 designed scene(s) didn’t pass the check. Fix them (video_check shows the frames) and call promo_video again. Scene 7 (portrait) did not pass: 1 thing(s) to fix. - [fix] picture_too_small at 2.1 s, 3.5 s, 5.3 s: The screen capture “The product” (844 × 1392) is drawn ",
+        "promo_video: Refused: The video wasn’t made: 1 designed scene(s) didn’t pass the check. Fix them (video_check shows the frames) and call promo_video again. Scene 7 (portrait) did not pass: 2 thing(s) to fix. - [fix] text_covered at 5.3 s: “Local models free” (span) is hidden behind div.tip, which is drawn on top"
+      ],
+      "said": "Done. I read the home, agents, and pricing pages and saved the Titan117 brand kit. The 42-second presentation video is ready in **landscape** and **portrait**, with Sarah’s voiceover and captions. The MP4s and caption files are in `videos/`. You can also open **Titan117 presentation** on the Marketi",
+      "sentBack": [
+        "The video was NOT made yet. 3 things would make it better; this is said once.\n- Scene 4 is only words on a ground, right after scene 3, which is too: 3 of the 7 scenes are, and the video reads as slides. Do this: Replace scene 4 with a part that shows something, with the same \"say\": {\"part\":\"count-up\",\"fill\":{\"value\":\"<the number it ends on (digits, may have a decimal point), up to 9 characters>\",\"label\":\"<what the number is, up to 48 characters>\"},\"say\":\"Install. Describe the job. Approve. Get the result.\"}. Put real words in place of every <…>; a scene with one left in is refused. Better still, capture a page of the site with page_capture and show it with a part from the group \"app\".\n- Scene 6 is only words on a ground: 3 of the 7 scenes are, and the video reads as slides. Do this: Replace scene 6 with a part that shows something, with the same \"say\": {\"part\":\"switch-over\",\"fill\":{\"left\":\"<the option it starts on, up to 10 characters>\",\"right\":\"<the option it moves to, up to 10 characters>\",\"before\":\"<a line for the first option, up to 40 characters>\",\"after\":\"<a line for the second option, up to 40 characters>\"},\"say\":\"Local models are free; credits pay only for cloud models.\"}. Put real words in place of every <…>; a scene with one left in is refused. Better still, capture a page of the site with page_capture and show it with a part from the group \"app\".\n- 7 scenes in 35.2 s: 5.0 s a scene on average; the longest is scene 3 (6.9 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 14 scenes. Put two scenes in place of scene 3. First: scene 3 as it is, with \"say\": \"Nine specialists take on the right tasks:\" and no \"seconds\". Second, new: {\"part\":\"ui-window\",\"fill\":{\"title\":\"<the window’s own title, as the product shows it, up to 30 characters>\",\"rows\":[\"<three or four rows as the product shows them, up to 40 characters>\",\"<another>\",\"<another>\"],\"focus\":\"<which row the line is about (1 for the first), up to 1 characters>\"},\"say\":\"apps, documents, websites, and marketing.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet."
+      ],
+      "resultChars": 36301
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "fix-scene",
+      "title": "Fix one scene of the presentation",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The agent handed back a changed scene",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The change is the one asked for",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "What is said and its length were kept",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The saved video was not touched",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "No video was made again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Nothing was asked",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 4,
+      "tokensIn": 51415,
+      "costUsd": 0.008873575,
+      "seconds": 36,
+      "asked": [],
+      "tools": [
+        "tools_find",
+        "video_check",
+        "video_fix_propose"
+      ],
+      "videos": [],
+      "errors": [],
+      "said": "Changed scene 1’s heading to **“Meet your AI team”** and left everything else unchanged. The revised scene passed checks in landscape and portrait; choose it in the editor to apply it.",
+      "sentBack": [],
+      "resultChars": 653
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "pricing",
+      "title": "A pricing video that moves to each plan",
+      "result": "fail",
+      "why": "A picture fills the frame and moves to at least two places: no image scene with \"fill\" and two \"focus\" stops",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A named part of the page was captured",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A picture fills the frame and moves to at least two places",
+          "pass": false,
+          "why": "no image scene with \"fill\" and two \"focus\" stops"
+        }
+      ],
+      "status": "done",
+      "steps": 18,
+      "tokensIn": 270947,
+      "costUsd": 0.035544525,
+      "seconds": 169,
+      "asked": [
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_walk",
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "past_tasks",
+        "tools_find",
+        "brand_get",
+        "page_capture (failed)",
+        "page_capture",
+        "tools_find",
+        "page_capture",
+        "read_site",
+        "page_capture",
+        "page_walk (failed)",
+        "page_capture",
+        "picture_areas",
+        "video_script",
+        "video_parts",
+        "picture_areas",
+        "promo_video",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-pricing-landscape.mp4",
+          "seconds": 25.984,
+          "width": 1920,
+          "height": 1080,
+          "mb": 7.8
+        }
+      ],
+      "errors": [
+        "page_capture: Nothing on http://127.0.0.1:62495/pricing says “pricing plans / plan names and pricing cards”. Its sections: One app, every kind of work · Simple pricing, local is free · Questions.",
+        "page_walk: Refused: A walk needs at least one click, hover or thing typed."
+      ],
+      "said": "**Titan117 pricing** is ready: [landscape video](videos/titan117-pricing-landscape.mp4), with Sarah’s voiceover and captions ([VTT](videos/titan117-pricing-landscape.vtt) · [SRT](videos/titan117-pricing-landscape.srt)). It names Starter, Pro, and Team, and shows the pricing section of the page rathe",
+      "sentBack": [
+        "The video was NOT made yet. 1 thing would make it better; this is said once.\n- 5 scenes in 23.1 s: 4.6 s a scene on average; the longest is scene 2 (5.2 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 9 scenes. Put two scenes in place of scene 2. First: scene 2 as it is, with \"say\": \"Starter: fifteen euros a month,\" and no \"seconds\". Second, new: {\"part\":\"diff-lines\",\"fill\":{\"old\":\"<the line as it was, up to 30 characters>\",\"new\":\"<the line as it is now, up to 30 characters>\"},\"say\":\"fifteen hundred credits.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet."
+      ],
+      "resultChars": 15534
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "bakery",
+      "title": "A small company’s site becomes a promo video",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 16,
+      "tokensIn": 271357,
+      "costUsd": 0.03605092499999999,
+      "seconds": 306,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "past_tasks",
+        "tools_find",
+        "brand_get",
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "page_capture (failed)",
+        "video_script",
+        "tools_find",
+        "picture_areas",
+        "tools_find",
+        "promo_video",
+        "promo_video (failed)",
+        "promo_video (failed)",
+        "promo_video (failed)",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "ana-s-bakery-promo-landscape.mp4",
+          "seconds": 30.016,
+          "width": 1920,
+          "height": 1080,
+          "mb": 10.1
+        },
+        {
+          "name": "ana-s-bakery-promo-portrait.mp4",
+          "seconds": 30.016,
+          "width": 1080,
+          "height": 1920,
+          "mb": 7.6
+        }
+      ],
+      "errors": [
+        "page_capture: Nothing on http://127.0.0.1:62496/about says “A family bakery since 2012.”. Its sections: A family bakery since 2012.",
+        "promo_video: Refused: Part \"cta-close\": \"button\" is 21 characters; it is at most 20, or it won’t fit. Say it shorter.",
+        "promo_video: Refused: Part \"word-swap\": \"words\": “nearby flour” is 12 characters; a line there is at most 10, or it won’t fit. Say it shorter.",
+        "promo_video: Refused: Part \"word-swap\": \"words\": “fresh bread” is 11 characters; a line there is at most 10, or it won’t fit. Say it shorter."
+      ],
+      "said": "**Ana’s Bakery promo** is ready in landscape and portrait. Both versions are 30 seconds, with Sarah’s voiceover and captions: - `videos/ana-s-bakery-promo-landscape.mp4` - `videos/ana-s-bakery-promo-portrait.mp4` I read the home, order and about pages and saved Ana’s Bakery’s brand kit. The caption ",
+      "sentBack": [
+        "The video was NOT made yet. 3 things would make it better; this is said once.\n- 5 scenes in 22.9 s: 4.6 s a scene on average; the longest is scene 3 (5.7 s). Do this: A promo changes what it shows every 2 to 3 seconds; this length wants about 9 scenes. Put two scenes in place of scene 3. First: scene 3 as it is, with \"say\": \"Sourdough, rye,\" and no \"seconds\". Second, new: {\"part\":\"word-swap\",\"fill\":{\"start\":\"<the start of the sentence, up to 24 characters>\",\"words\":[\"<three or four endings of one or two words; the last one stays, up to 10 characters>\",\"<another>\",\"<another>\"]},\"say\":\"and rolls—made with flour milled nearby.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\n- The last scene (5) puts its words over a picture. Do this: Replace scene 5 with {\"part\":\"cta-close\",\"fill\":{\"title\":\"<the last line, three to six words, up to 40 characters>\",\"button\":\"<what to do, up to 20 characters>\"},\"say\":\"Make tomorrow a fresh-bread morning. Order at Ana’s Bakery.\",\"seconds\":5}. Put real words in place of every <…>; a scene with one left in is refused.\n- Scene 4: nothing changes on screen from 13.5 s to 17.5 s (4.0 s). (in portrait) Do this: Put two scenes in place of scene 4. First: scene 4 as it is, with \"say\": \"Order by six in the evening.\" and no \"seconds\". Second, new: {\"part\":\"calendar-pick\",\"fill\":{\"month\":\"<the month’s name, up to 14 characters>\",\"day\":\"<the day picked, 1 to 31, up to 2 characters>\",\"title\":\"<what that day is, up to 28 characters>\"},\"say\":\"Pick up from eight in the morning.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script. Put real words in place of every <…>; a scene with one left in is refused.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet."
+      ],
+      "resultChars": 16229
+    }
+  ]
+}

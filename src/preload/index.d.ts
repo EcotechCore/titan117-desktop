@@ -197,6 +197,16 @@ declare global {
         list(): Promise<BrowserProfileView[]>
         wipe(id: string): Promise<{ ok: true } | { ok: false; problem: string }>
       }
+      /**
+       * A file for a video (decisions §117.5): the shell shows the system's file dialog and the
+       * engine brings the file into an allowed folder. The path to put in the video, a problem
+       * to show, or null when the user closed the dialog.
+       */
+      videos: {
+        pick(
+          kind: 'music' | 'clip' | 'picture'
+        ): Promise<{ path: string; copied: boolean } | { problem: string } | null>
+      }
       /** Artifacts (§17): shown in a sandbox, printed and saved by the shell. */
       artifacts: {
         /** The sandboxed address to show a page at. */
@@ -204,7 +214,12 @@ declare global {
         /** Print to PDF and ask where to save; the path, or null if cancelled. */
         pdf(html: string, name: string, pageSize: 'A4' | 'Letter'): Promise<string | null>
         png(html: string, name: string): Promise<string | null>
-        save(name: string, base64: string): Promise<string | null>
+        /** `beside`: a video's caption files, written next to it under the name the user chose. */
+        save(
+          name: string,
+          base64: string,
+          beside?: { ext: 'vtt' | 'srt'; base64: string }[]
+        ): Promise<string | null>
       }
       /** Remote control (decisions §64). Never a key. */
       remote: {

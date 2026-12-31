@@ -361,7 +361,8 @@ export function createApi(deps: {
       voiceSample(voice: string): Promise<unknown>
       voiceNow(look: unknown): unknown
       music(look: unknown, seconds: number): Promise<unknown>
-      make(project: unknown, format: string): Promise<unknown>
+      musicShelf(): unknown
+      make(project: unknown, format: string, kind?: string): Promise<unknown>
       /** A designed scene's frame, and "fix this scene" (decisions §111.6). */
       frame(input: unknown): Promise<unknown>
       fixOpen(input: unknown): Promise<unknown>
@@ -698,8 +699,16 @@ export function createApi(deps: {
         return {
           music: await m.videos.music(field(body, 'look'), Number(field(body, 'seconds')) || 0)
         }
+      case 'video-music-shelf':
+        return m.videos.musicShelf()
       case 'video-make':
-        return m.videos.make(field(body, 'project'), text('format'))
+        return m.videos.make(
+          field(body, 'project'),
+          text('format'),
+          ['gif', 'overlay'].includes(String(field(body, 'kind')))
+            ? String(field(body, 'kind'))
+            : 'mp4'
+        )
       case 'video-scene-frame':
         return m.videos.frame(body)
       case 'video-fix-open':

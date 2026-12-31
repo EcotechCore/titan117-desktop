@@ -106,12 +106,17 @@ contextBridge.exposeInMainWorld('titan117', {
     list: () => ipcRenderer.invoke('browserProfiles:list'),
     wipe: (id: string) => ipcRenderer.invoke('browserProfiles:wipe', id)
   },
+  /** A file for a video, chosen in the system's dialog (decisions §117.5); the window names no path. */
+  videos: {
+    pick: (kind: 'music' | 'clip' | 'picture') => ipcRenderer.invoke('videos:pick', kind)
+  },
   artifacts: {
     stage: (html: string) => ipcRenderer.invoke('artifacts:stage', html),
     pdf: (html: string, name: string, pageSize: 'A4' | 'Letter') =>
       ipcRenderer.invoke('artifacts:pdf', html, name, pageSize),
     png: (html: string, name: string) => ipcRenderer.invoke('artifacts:png', html, name),
-    save: (name: string, base64: string) => ipcRenderer.invoke('artifacts:save', name, base64)
+    save: (name: string, base64: string, beside?: { ext: 'vtt' | 'srt'; base64: string }[]) =>
+      ipcRenderer.invoke('artifacts:save', name, base64, beside)
   },
   remote: {
     status: () => ipcRenderer.invoke('remote:status'),

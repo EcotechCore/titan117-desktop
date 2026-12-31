@@ -19,6 +19,7 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "postinstall": "install-electron && electron-builder install-app-deps",
     "build:helper": "node scripts/build-computer-helper.mjs",
+    "fetch:music": "node scripts/fetch-music-font.mjs",
     "check:helper": "node scripts/check-computer-helper.mjs",
     "check:overlay": "electron scripts/check-computer-overlay.mjs",
     "bench:computer": "node scripts/bench-computer.mjs",
@@ -36,7 +37,7 @@
     "eval:samples": "vitest run -c vitest.live.config.mts test/live/apps-samples.live.ts",
     "eval:automation": "vitest run -c vitest.live.config.mts test/live/automation.live.ts",
     "eval:marketing": "vitest run -c vitest.live.config.mts test/live/marketing.live.ts",
-    "eval:video-scenes": "vitest run -c vitest.live.config.mts test/live/video-scenes.live.ts",
+    "eval:video-scenes": "vitest run -c vitest.live.config.mts test/live/video-scenes.live.ts test/live/video-formats.live.ts test/live/video-footage.live.ts test/live/app-show.live.ts test/live/video-like.live.ts test/live/video-livelier.live.ts test/live/video-motion.live.ts test/live/video-labels.live.ts",
     "eval:marketing-agents": "vitest run -c vitest.live.config.mts test/live/marketing-agents.live.ts",
     "eval:remote": "vitest run -c vitest.live.config.mts test/live/remote.live.ts",
     "eval:addons": "vitest run -c vitest.live.config.mts test/live/addons.live.ts",
@@ -73,6 +74,7 @@
     "pptxgenjs": "^4.0.1",
     "quickjs-emscripten-core": "0.32.0",
     "shiki": "^4.7.0",
+    "spessasynth_core": "4.4.16",
     "tesseract.js": "^7.0.0"
   },
   "devDependencies": {

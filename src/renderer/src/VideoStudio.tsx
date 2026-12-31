@@ -16,7 +16,14 @@ import {
   musicOf,
   type Beat
 } from '../../shared/music'
+import { MUSIC_MOODS, MUSIC_MOOD_IDS, shelfCredit, type ShelfTrack } from '../../shared/music-moods'
 import {
+  FPS_CHOICES,
+  GIF_LIMITS,
+  VIDEO_SIZES,
+  fpsOf,
+  sizeOf,
+  type VideoSize,
   AUDIO_RATE,
   FPS,
   CAPTION_STYLES,
@@ -34,6 +41,23 @@ import {
   TRANSITIONS,
   TRANSITION_LIST,
   VIDEO_FORMATS,
+  CLIP_SOUNDS,
+  clipSoundOf,
+  footageOf,
+  scenesIn,
+  uprightPicture,
+  takesTwin,
+  entranceIn,
+  chosenEnter,
+  chosenLeave,
+  setSceneEnter,
+  setSceneLeave,
+  scenesForTransition,
+  ENTRANCES,
+  ENTRANCE_NAMES,
+  type Entrance,
+  type TransitionStyle,
+  type ClipSound,
   VIDEO_STYLES,
   VOICES,
   buildJob,
@@ -83,6 +107,7 @@ import {
   dropIndex,
   dropMark,
   duplicateScene,
+  splitClip,
   fitZoom,
   insertScene,
   moveScene,
@@ -184,9 +209,17 @@ function when(at: number): string {
 }
 
 /** The paths a video shows: each scene's picture or clip, and the logo; `more` are scenes offered to it. */
+const CLIP_SOUND_LABELS: Record<ClipSound, string> = {
+  keep: 'Kept',
+  quiet: 'Quiet, under the voice',
+  off: 'Off'
+}
+
 function pathsOf(project: VideoProject, more: Scene[] = []): string[] {
-  const paths = [...project.scenes, ...more].map((s) =>
-    s.kind === 'image' ? s.image.trim() : s.kind === 'clip' ? s.video.trim() : ''
+  const paths = [...project.scenes, ...more].flatMap((s) =>
+    s.kind === 'image'
+      ? [s.image.trim(), s.upright?.image.trim() ?? '']
+      : [footageOf(s)?.video.trim() ?? '']
   )
   return [...new Set([...paths, project.look.logo].filter(Boolean))]
 }
@@ -235,9 +268,14 @@ export function VideoStudio({
     label: string
     failed?: string
   } | null>(null)
+  /** What music this laptop has beyond the four beds (decisions §117.9): instruments for the moods, and the shelf. */
+  const [shelf, setShelf] = useState<{
+    font: boolean
+    tracks: (ShelfTrack & { here: boolean })[]
+  } | null>(null)
   const [voiceSaid, setVoiceSaid] = useState('')
   const [note, setNote] = useState<{ text: string; undo?: boolean } | null>(null)
-  const [menu, setMenu] = useState<'versions' | 'add' | null>(null)
+  const [menu, setMenu] = useState<'versions' | 'add' | 'files' | null>(null)
   // Fix this scene (decisions §111.6): what the user points at, and what comes back.
   const [fixes, setFixes] = useState<VideoFix[]>([])
   const [fixWords, setFixWords] = useState('')
@@ -337,6 +375,21 @@ export function VideoStudio({
     [shown, texts, voices, beat]
   )
   const total = totalSeconds(timed)
+  useEffect(() => {
+    if (!client) return
+    let stale = false
+    client
+      .send<{ font: boolean; tracks: (ShelfTrack & { here: boolean })[] }>(
+        'POST',
+        '/v1/marketing/video-music-shelf',
+        {}
+      )
+      .then((got) => !stale && setShelf(got))
+      .catch(() => !stale && setShelf(null))
+    return () => {
+      stale = true
+    }
+  }, [client])
   // Asked for in steps of twenty seconds, so a scene made longer doesn't fetch it again.
   const musicSeconds = Math.ceil((total + 8) / 20) * 20
   useEffect(() => {
@@ -500,9 +553,10 @@ export function VideoStudio({
     if (!shown || !shown.scenes.length) return null
     const images = new Map<string, string>()
     const clips = new Map<string, string>()
-    for (const scene of shown.scenes) {
+    for (const scene of scenesIn(shown.scenes, format)) {
       if (scene.kind === 'image') images.set(scene.image, assets[scene.image.trim()] ?? '')
-      if (scene.kind === 'clip') clips.set(scene.video, assets[scene.video.trim()] ?? '')
+      const footage = footageOf(scene)
+      if (footage) clips.set(footage.video, assets[footage.video.trim()] ?? '')
     }
     return {
       timed,
@@ -538,7 +592,8 @@ export function VideoStudio({
     void current.painter.seek(at.index, at.t).then(() => {
       draw()
       // A clip's frame arrives a moment after it is asked for: draw it again once it has.
-      if (current.timed[at.index]?.scene.kind === 'clip') settle.current = setTimeout(draw, 220)
+      const moving = current.timed[at.index]?.scene
+      if (moving && footageOf(moving)) settle.current = setTimeout(draw, 220)
     })
   }, [])
 
@@ -757,22 +812,47 @@ export function VideoStudio({
     }
   }, [client, id, project, onProblem])
 
-  async function make(): Promise<void> {
+  /** Make the video, or another file of it: a GIF, or its designed scenes with no ground. */
+  async function make(kind: 'mp4' | 'gif' | 'overlay' = 'mp4'): Promise<void> {
+    setMenu(null)
     if (!client || !project) return
     setPlaying(false)
     const current = dirty ? await save() : saved
     if (!current) return
+    const what = kind === 'gif' ? 'GIF' : kind === 'overlay' ? 'pictures with no ground' : 'video'
     try {
+      const said: string[] = []
+      let captions = false
       for (const shape of current.project.formats) {
-        setBusy(`Drawing the ${FORMAT_LABEL[shape].toLowerCase()} video on this laptop…`)
-        const file = await client.send<{ name: string; base64: string }>(
-          'POST',
-          '/v1/marketing/video-make',
-          { project: current.project, format: shape }
-        )
-        await window.titan117.artifacts.save(file.name, file.base64)
+        setBusy(`Drawing the ${FORMAT_LABEL[shape].toLowerCase()} ${what} on this laptop…`)
+        const file = await client.send<{
+          name: string
+          base64: string
+          note: string
+          more: { name: string; base64: string }[]
+        }>('POST', '/v1/marketing/video-make', { project: current.project, format: shape, kind })
+        // The caption files go beside the MP4, under the name chosen in the dialog.
+        const beside = file.more.flatMap((m) => {
+          const ext = /\.(vtt|srt)$/.exec(m.name)?.[1] as 'vtt' | 'srt' | undefined
+          return ext ? [{ ext, base64: m.base64 }] : []
+        })
+        const path = await window.titan117.artifacts.save(file.name, file.base64, beside)
+        if (path && beside.length) captions = true
+        if (file.note && !said.includes(file.note)) said.push(file.note)
       }
-      setNote({ text: 'The video is made.' })
+      setNote({
+        text: [
+          kind === 'gif'
+            ? 'The GIF is made.'
+            : kind === 'overlay'
+              ? 'The pictures are made, in one ZIP file.'
+              : 'The video is made.',
+          captions ? 'Its captions were saved beside it as .vtt and .srt files.' : '',
+          ...said
+        ]
+          .filter(Boolean)
+          .join(' ')
+      })
     } catch (error) {
       onProblem(error)
     } finally {
@@ -1015,6 +1095,23 @@ export function VideoStudio({
       ? timed[selected].seconds
       : null
   const assetOf = (path: string): string | undefined => assets[path.trim()]
+  /**
+   * A file of the user's own (decisions §117.5): chosen in the system's dialog, which the app
+   * itself opens; a file outside the folders Titan117 may use is copied into them first.
+   */
+  const pick = (kind: 'music' | 'clip' | 'picture', use: (path: string) => void): void => {
+    window.titan117.videos
+      .pick(kind)
+      .then((answer) => {
+        if (!answer) return
+        if ('problem' in answer) return onProblem(new Error(answer.problem))
+        use(answer.path)
+        // A file from outside the folders Titan117 may use was copied into them: say where.
+        if (answer.copied)
+          setNote({ text: `Copied to ${answer.path} in your folder.`, undo: false })
+      })
+      .catch(onProblem)
+  }
 
   // ---- pointing at the preview: a part of the frame, or a piece of a designed scene's text
   const frameSize = VIDEO_FORMATS[format]
@@ -1175,6 +1272,43 @@ export function VideoStudio({
         >
           Save
         </button>
+        <div className="vt-menu-wrap">
+          <button
+            className="btn"
+            disabled={!!busy || !!problems.length}
+            aria-expanded={menu === 'files'}
+            onClick={() => setMenu(menu === 'files' ? null : 'files')}
+          >
+            Other files
+            <Icon name="chevron" />
+          </button>
+          {menu === 'files' && (
+            <div className="vt-menu vt-versions" role="menu">
+              <p className="vt-menu-note">
+                The MP4 comes with its captions as .vtt and .srt files. These are extra.
+              </p>
+              <button role="menuitem" onClick={() => void make('gif')}>
+                <strong>A GIF</strong>
+                <span>
+                  No sound, {GIF_LIMITS.fps} pictures a second, {GIF_LIMITS.width} pixels wide, the
+                  first {GIF_LIMITS.seconds} seconds
+                </span>
+              </button>
+              <button
+                role="menuitem"
+                disabled={!project.scenes.some((s) => s.kind === 'page')}
+                onClick={() => void make('overlay')}
+              >
+                <strong>Pictures with no ground</strong>
+                <span>
+                  {project.scenes.some((s) => s.kind === 'page')
+                    ? 'The designed scenes as PNG pictures in a ZIP, to lay over footage in another editor'
+                    : 'Only designed scenes can be saved without their ground; this video has none'}
+                </span>
+              </button>
+            </div>
+          )}
+        </div>
         <button
           className="btn btn-primary"
           disabled={!!busy || !!problems.length}
@@ -1315,6 +1449,68 @@ export function VideoStudio({
                   <Icon name="x" />
                 </button>
               </div>
+              {uprightPicture(scene) && (
+                <p className="vt-shape-note">
+                  {takesTwin(format)
+                    ? `This shape shows the phone capture: ${uprightPicture(scene)}`
+                    : `Upright and square show the phone capture (${uprightPicture(scene)!.split('/').pop()}); this shape shows the picture named here.`}
+                </p>
+              )}
+              {((scene.kind === 'page' && entranceIn(scene.html)) ||
+                selected < project.scenes.length - 1) && (
+                <div className="vt-motion">
+                  {scene.kind === 'page' && entranceIn(scene.html) && (
+                    <label className="vt-field">
+                      <span>Arrives</span>
+                      <select
+                        aria-label="How this scene arrives"
+                        value={chosenEnter(scene)}
+                        onChange={(e) =>
+                          setScenes(
+                            project.scenes.map((one, i) =>
+                              i === selected
+                                ? setSceneEnter(one, e.target.value as Entrance | '')
+                                : one
+                            )
+                          )
+                        }
+                      >
+                        <option value="">Chosen for you</option>
+                        {ENTRANCES.map((enter) => (
+                          <option key={enter} value={enter}>
+                            {ENTRANCE_NAMES[enter]}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {selected < project.scenes.length - 1 && (
+                    <label className="vt-field">
+                      <span>Leaves</span>
+                      <select
+                        aria-label="How this scene gives way to the next"
+                        value={chosenLeave(scene)}
+                        onChange={(e) =>
+                          setScenes(
+                            project.scenes.map((one, i) =>
+                              i === selected
+                                ? setSceneLeave(one, e.target.value as TransitionStyle | '')
+                                : one
+                            )
+                          )
+                        }
+                      >
+                        <option value="">Chosen for you</option>
+                        {TRANSITION_LIST.map((style) => (
+                          <option key={style} value={style}>
+                            {TRANSITIONS[style].label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                </div>
+              )}
               {scene.kind === 'image' && (
                 <>
                   <label className="vt-field">
@@ -1327,6 +1523,12 @@ export function VideoStudio({
                       onChange={(e) => edit({ image: e.target.value }, 'image')}
                     />
                   </label>
+                  <button
+                    className="btn vt-pick"
+                    onClick={() => pick('picture', (path) => edit({ image: path }, 'image:pick'))}
+                  >
+                    Choose a picture…
+                  </button>
                   {assetOf(scene.image) === '' && (
                     <p className="vt-warn">
                       This picture can’t be read from the folders Titan117 may use.
@@ -1458,6 +1660,12 @@ export function VideoStudio({
                       onChange={(e) => edit({ video: e.target.value }, 'video')}
                     />
                   </label>
+                  <button
+                    className="btn vt-pick"
+                    onClick={() => pick('clip', (path) => edit({ video: path }, 'video:pick'))}
+                  >
+                    Choose a clip…
+                  </button>
                   {assetOf(scene.video) === '' && (
                     <p className="vt-warn">
                       This clip can’t be read from the folders Titan117 may use.
@@ -1475,6 +1683,52 @@ export function VideoStudio({
                       }
                     />
                   </label>
+                  <div className="vt-field">
+                    <button
+                      className="btn vt-pick"
+                      disabled={
+                        splitClip(
+                          project.scenes,
+                          selected,
+                          time - (timed[selected]?.start ?? 0)
+                        ) === project.scenes
+                      }
+                      title="Move the playhead to where the cut should be, at least 2 seconds from each end of this scene"
+                      onClick={() => {
+                        setScenes(
+                          splitClip(project.scenes, selected, time - (timed[selected]?.start ?? 0))
+                        )
+                        setSelected(selected + 1)
+                      }}
+                    >
+                      Cut in two at the playhead
+                    </button>
+                    <span className="vt-hint">
+                      The second half goes on in the clip where the first ends, so the picture and
+                      its sound carry on over the cut. For a name or a note over one half, ask the
+                      Video maker to lay a part over this clip.
+                    </span>
+                  </div>
+                  <div className="vt-field">
+                    <span>The clip’s own sound</span>
+                    <div className="vt-seg" role="group" aria-label="The clip’s own sound">
+                      {CLIP_SOUNDS.map((id) => (
+                        <button
+                          key={id}
+                          className={`seg${clipSoundOf(scene.sound) === id ? ' on' : ''}`}
+                          aria-pressed={clipSoundOf(scene.sound) === id}
+                          onClick={() => edit({ sound: id === 'off' ? undefined : id }, 'sound')}
+                        >
+                          {CLIP_SOUND_LABELS[id]}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="vt-hint">
+                      Kept, the music dips under it as it does under a voice; give the scene nothing
+                      to say. Quiet, it stays under the voiceover. You hear it in the finished
+                      video, not in this preview.
+                    </span>
+                  </div>
                 </>
               )}
               {scene.kind === 'page' && (
@@ -1482,6 +1736,96 @@ export function VideoStudio({
                   The Video maker wrote this scene for its own content. Change its text by hand
                   below, or point at what is wrong and ask the Video maker to fix it.
                 </p>
+              )}
+              {scene.kind === 'page' && (
+                <div className="vt-field">
+                  <span>Plays over a clip of yours</span>
+                  <div className="vt-pick-row">
+                    <button
+                      className="btn vt-pick"
+                      onClick={() =>
+                        pick('clip', (path) =>
+                          edit(
+                            { under: { ...(scene.under ?? { from: 0 }), video: path } },
+                            'under:pick'
+                          )
+                        )
+                      }
+                    >
+                      {scene.under ? 'Choose another clip…' : 'Choose a clip…'}
+                    </button>
+                    {scene.under && (
+                      <button className="btn" onClick={() => edit({ under: undefined }, 'under')}>
+                        No clip
+                      </button>
+                    )}
+                  </div>
+                  <span className="vt-hint">
+                    {scene.under
+                      ? `Over ${scene.under.video}: the scene is drawn with no ground of its own, and the clip shows through.`
+                      : 'With a clip, the scene is drawn with no ground of its own and the clip shows through: a name, a note or a box over your recording.'}
+                  </span>
+                  {scene.under && assetOf(scene.under.video) === '' && (
+                    <p className="vt-warn">
+                      This clip can’t be read from the folders Titan117 may use.
+                    </p>
+                  )}
+                </div>
+              )}
+              {scene.kind === 'page' && scene.under && (
+                <>
+                  <label className="vt-field vt-short">
+                    <span>Starts in the clip at (seconds)</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step={0.5}
+                      value={scene.under.from}
+                      onChange={(e) =>
+                        edit(
+                          {
+                            under: {
+                              ...scene.under!,
+                              from: Math.max(0, Number(e.target.value) || 0)
+                            }
+                          },
+                          'under:from'
+                        )
+                      }
+                    />
+                  </label>
+                  <div className="vt-field">
+                    <span>The clip’s own sound</span>
+                    <div className="vt-seg" role="group" aria-label="The clip’s own sound">
+                      {CLIP_SOUNDS.map((id) => (
+                        <button
+                          key={id}
+                          className={`seg${clipSoundOf(scene.under?.sound) === id ? ' on' : ''}`}
+                          aria-pressed={clipSoundOf(scene.under?.sound) === id}
+                          onClick={() =>
+                            edit(
+                              {
+                                under: {
+                                  video: scene.under!.video,
+                                  from: scene.under!.from,
+                                  ...(id === 'off' ? {} : { sound: id })
+                                }
+                              },
+                              'under:sound'
+                            )
+                          }
+                        >
+                          {CLIP_SOUND_LABELS[id]}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="vt-hint">
+                      Kept, the music dips under it as it does under a voice; give the scene nothing
+                      to say. Quiet, it stays under the voiceover. You hear it in the finished
+                      video, not in this preview.
+                    </span>
+                  </div>
+                </>
               )}
               {scene.kind !== 'quote' && (
                 <label className="vt-field">
@@ -1832,6 +2176,48 @@ export function VideoStudio({
                 </span>
               </label>
               <div className="vt-field">
+                <span>Size and smoothness</span>
+                <div
+                  className="vt-seg vt-looks"
+                  role="group"
+                  aria-label="The size of the made video"
+                >
+                  {(Object.keys(VIDEO_SIZES) as VideoSize[]).map((size) => (
+                    <button
+                      key={size}
+                      className={`seg${sizeOf(project.look) === size ? ' on' : ''}`}
+                      aria-pressed={sizeOf(project.look) === size}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        delete look.size
+                        change({ ...project, look: size === '4k' ? { ...look, size } : look })
+                      }}
+                    >
+                      {VIDEO_SIZES[size].label}
+                    </button>
+                  ))}
+                  {FPS_CHOICES.map((fps) => (
+                    <button
+                      key={fps}
+                      className={`seg${fpsOf(project.look) === fps ? ' on' : ''}`}
+                      aria-pressed={fpsOf(project.look) === fps}
+                      onClick={() => {
+                        const look = { ...project.look }
+                        delete look.fps
+                        change({ ...project, look: fps === 60 ? { ...look, fps } : look })
+                      }}
+                    >
+                      {fps} a second
+                    </button>
+                  ))}
+                </div>
+                <span className="vt-hint">
+                  {sizeOf(project.look) === '4k' || fpsOf(project.look) === 60
+                    ? `${sizeOf(project.look) === '4k' ? '4K takes several times longer to make, and is made at 1080p where this laptop can’t encode it. ' : ''}${fpsOf(project.look) === 60 ? '60 pictures a second takes about twice as long to make. ' : ''}The preview here stays the same.`
+                    : '1080p at 30 pictures a second fits every platform and is the quickest to make.'}
+                </span>
+              </div>
+              <div className="vt-field">
                 <span>Between scenes</span>
                 <div className="vt-seg vt-looks" role="group" aria-label="How scenes change">
                   {TRANSITION_LIST.map((style) => (
@@ -1841,7 +2227,13 @@ export function VideoStudio({
                       aria-pressed={transitionOf(project.look) === style}
                       title={TRANSITIONS[style].about}
                       onClick={() =>
-                        change({ ...project, look: { ...project.look, transition: style } })
+                        change({
+                          ...project,
+                          // The change of scene chosen here holds for every scene but one whose
+                          // exit the user set by hand.
+                          scenes: scenesForTransition(project.scenes),
+                          look: { ...project.look, transition: style }
+                        })
                       }
                     >
                       {TRANSITIONS[style].label}
@@ -1953,16 +2345,77 @@ export function VideoStudio({
                     </button>
                   )}
                 </div>
+                <label className="vt-field vt-more-music">
+                  <span>More music</span>
+                  <select
+                    aria-label="A mood or a public-domain track"
+                    value={
+                      ['mood', 'shelf'].includes(musicOf(project.look.music).kind)
+                        ? (project.look.music ?? '')
+                        : ''
+                    }
+                    onChange={(e) => {
+                      const look = { ...project.look }
+                      if (e.target.value) look.music = e.target.value
+                      else delete look.music
+                      change({ ...project, look })
+                    }}
+                  >
+                    <option value="">Choose a mood or a track…</option>
+                    <optgroup label="Moods, made by the app">
+                      {MUSIC_MOOD_IDS.map((id) => (
+                        <option key={id} value={id}>
+                          {MUSIC_MOODS[id].label}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {!!shelf?.tracks.some((t) => t.here) && (
+                      <optgroup label="Public-domain tracks">
+                        {shelf.tracks
+                          .filter((t) => t.here)
+                          .map((t) => (
+                            <option key={t.id} value={`shelf:${t.id}`}>
+                              {t.title} · {t.author}
+                            </option>
+                          ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </label>
+                <button
+                  className="btn vt-pick"
+                  onClick={() =>
+                    pick('music', (path) =>
+                      change({ ...project, look: { ...project.look, music: path } })
+                    )
+                  }
+                >
+                  {musicOf(project.look.music).kind === 'file'
+                    ? 'Choose another file…'
+                    : 'Choose your own music…'}
+                </button>
                 <span className="vt-hint">
                   {musicOf(project.look.music).kind === 'bed'
                     ? `${MUSIC_BEDS[project.look.music!].about} Made by the app; scenes change on its beat.`
-                    : musicOf(project.look.music).kind === 'file'
-                      ? music?.failed
-                        ? music.failed
-                        : music && music.key === musicKey
-                          ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
-                          : 'Reading your file…'
-                      : 'No music. Ask the Video maker to use a sound file of yours, or pick one made by the app.'}
+                    : musicOf(project.look.music).kind === 'mood'
+                      ? `${MUSIC_MOODS[musicOf(project.look.music).kind === 'mood' ? (musicOf(project.look.music) as { id: string }).id : 'calm'].about} Made by the app: it lifts where the video turns and ends with it.${shelf && !shelf.font ? ' This laptop has no instrument file yet, so it plays with the app’s simple sound.' : ''}`
+                      : musicOf(project.look.music).kind === 'shelf'
+                        ? (() => {
+                            const chosen = musicOf(project.look.music) as { id: string | null }
+                            const track = shelf?.tracks.find((t) => t.id === chosen.id)
+                            return track?.here
+                              ? `${shelfCredit(track)}.`
+                              : music && music.key === musicKey
+                                ? `${music.label}.`
+                                : 'That track isn’t on this laptop; a mood made by the app plays in its place.'
+                          })()
+                        : musicOf(project.look.music).kind === 'file'
+                          ? music?.failed
+                            ? music.failed
+                            : music && music.key === musicKey
+                              ? `${music.label}. ${music.beat ? `Scenes change on its beat (${Math.round(music.beat.bpm)} a minute).` : 'No steady beat was heard in it, so scenes change where you put them.'}`
+                              : 'Reading your file…'
+                          : 'No music. Choose a sound file of yours (WAV, MP3, M4A or Ogg), or pick one made by the app.'}
                 </span>
               </div>
               {noVoice && <p className="vt-warn">This laptop has no voice for a voiceover.</p>}

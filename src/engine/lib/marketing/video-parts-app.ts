@@ -31,17 +31,102 @@ const CSS = `
   .shot img{display:block;max-width:none}
   .tags{position:absolute;left:0;right:0;top:5.5vmin;display:grid;justify-items:center;padding:0 5vw}
   .tag{grid-area:1/1;padding:1.5vmin 3.8vmin;border-radius:10vmin;background:var(--primary);color:var(--on-primary);font-size:4.8vmin;font-weight:800;line-height:1.25;text-align:center;box-shadow:0 1.2vmin 4vmin rgba(0,0,0,.45)}
+  .tag.at{position:absolute;left:0;top:0;font-size:4.2vmin;white-space:nowrap;max-width:92vw}
+  .wire{position:absolute;left:0;top:0;width:0;height:.6vmin;border-radius:1vmin;background:var(--primary);box-shadow:0 0 0 .25vmin rgba(255,255,255,.85);transform-origin:0 50%;opacity:0}
   .ring{position:absolute;border:.7vmin solid var(--primary);border-radius:1.6vmin;box-shadow:0 0 0 .3vmin rgba(255,255,255,.85),0 0 5vmin var(--primary);opacity:0}
   .cur{position:absolute;left:0;top:0;width:5.4vmin;height:5.4vmin;opacity:0;filter:drop-shadow(0 .5vmin 1vmin rgba(0,0,0,.5))}
   .rip{position:absolute;left:-4vmin;top:-4vmin;width:8vmin;height:8vmin;border-radius:50%;border:.8vmin solid var(--primary);opacity:0}
 `
 const CURSOR = `<svg class="cur" viewBox="0 0 24 24"><path d="M4 2l15 9-6.6 1.6L9 19z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg><div class="rip"></div>`
 
+/**
+ * A capture that doesn't fill the frame (a phone's in a wide frame) stands on the page's own
+ * colour, read from its left edge, in place of the dark ground.
+ */
+export const GROUND = `(() => {const im = document.querySelector('#shot img'), v = document.querySelector('.view');if (!im || !v) return;
+    const paint = () => {try {const c = document.createElement('canvas');c.width = c.height = 1;const g = c.getContext('2d');g.drawImage(im, 0, 0, Math.max(1, Math.round(im.naturalWidth * .01)), im.naturalHeight, 0, 0, 1, 1);const d = g.getImageData(0, 0, 1, 1).data;v.style.background = 'rgb(' + d[0] + ',' + d[1] + ',' + d[2] + ')'} catch (e) {}};
+    if (im.complete && im.naturalWidth) paint(); else im.addEventListener('load', paint, { once: true })})();`
+
+/**
+ * Where a label goes (decisions §117.1, the videos of 31 Dec 2026: a label stood on the page's
+ * own headline, and another at the top of the frame far from the card it named). A label is
+ * tied to its area: on the first side of it (above, below, right, left) that is inside the
+ * frame, clear of the captions and has nothing of the picture written under it. What is
+ * written is read from the picture's own pixels, as edges, so any ground will do. With no
+ * such side it stands on the least written place near the area, a line leading to it. The
+ * side is chosen once, for the moment the camera rests, so the same frame is always the same.
+ */
+export const LABELS = `
+  const inkOf = (() => { let map;
+    return (l, t, r, b) => {
+      if (!map) { const im = document.querySelector('#shot img'); if (!im || !im.complete || !im.naturalWidth) return -1;
+        try { const w = 320, h = Math.max(2, Math.min(1600, Math.round(im.naturalHeight / im.naturalWidth * w)));
+          const c = document.createElement('canvas'); c.width = w; c.height = h;
+          const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, 0, 0, w, h);
+          const d = g.getImageData(0, 0, w, h).data, on = new Uint8Array(w * h);
+          for (let y = 0; y < h - 1; y++) for (let x = 0; x < w - 1; x++) {
+            const i = (y * w + x) * 4, j = i + 4, k = i + w * 4;
+            if (Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]) > 40 ||
+                Math.abs(d[i] - d[k]) + Math.abs(d[i + 1] - d[k + 1]) + Math.abs(d[i + 2] - d[k + 2]) > 40) on[y * w + x] = 1;
+          }
+          map = { w, h, on };
+        } catch (e) { map = { w: 1, h: 1, on: new Uint8Array(1) }; } }
+      const x0 = Math.max(0, Math.floor(l / 100 * map.w)), x1 = Math.min(map.w, Math.ceil(r / 100 * map.w));
+      const y0 = Math.max(0, Math.floor(t / 100 * map.h)), y1 = Math.min(map.h, Math.ceil(b / 100 * map.h));
+      if (x1 <= x0 || y1 <= y0) return 0;
+      let n = 0; for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += map.on[y * map.w + x];
+      return n / Math.max(1, (r - l) / 100 * map.w * ((b - t) / 100 * map.h));
+    }; })();
+  const SIDES = ['above', 'below', 'right', 'left'], picked = new Map();
+  const frameOf = (a, t) => { const p = cam.point(a[0], a[1], t), q = cam.point(a[0] + a[2], a[1] + a[3], t); return [p.x, p.y, q.x, q.y]; };
+  const besideOf = (side, r, w, h) => { const gap = 2.4 * unit(), cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2;
+    return side === 'above' ? [cx - w / 2, r[1] - h - gap] : side === 'below' ? [cx - w / 2, r[3] + gap] : side === 'right' ? [r[2] + gap, cy - h / 2] : [r[0] - w - gap, cy - h / 2]; };
+  const written = (x, y, w, h, t) => { const o = cam.point(0, 0, t), e = cam.point(100, 100, t), sx = 100 / ((e.x - o.x) || 1), sy = 100 / ((e.y - o.y) || 1);
+    return inkOf((x - o.x) * sx, (y - o.y) * sy, (x + w - o.x) * sx, (y + h - o.y) * sy); };
+  const hits = (x, y, w, h, q) => x < q[2] && x + w > q[0] && y < q[3] && y + h > q[1];
+  const choose = (key, el, a, at, taken) => {
+    if (picked.has(key)) return picked.get(key);
+    const u = unit(), m = 3 * u, w = el.offsetWidth, h = el.offsetHeight, r = frameOf(a, at), low = innerHeight * .8;
+    if (written(0, 0, 1, 1, at) < 0) return { side: 'above' };
+    const free = (x, y) => x >= m - 1 && x + w <= innerWidth - m + 1 && y >= m - 1 && y + h <= low + 1 && !(taken || []).some((q) => hits(x, y, w, h, q));
+    let pick = null;
+    for (const side of SIDES) { const p = besideOf(side, r, w, h);
+      const x = side === 'above' || side === 'below' ? Math.max(m, Math.min(innerWidth - w - m, p[0])) : p[0];
+      if (!free(x, p[1]) || written(x, p[1], w, h, at) > .02) continue;
+      pick = { side, x, y: p[1] }; break; }
+    if (!pick) { const cx = (r[0] + r[2]) / 2, cy = (r[1] + r[3]) / 2; let best = Infinity;
+      for (let y = m; y + h <= low; y += Math.max(4, h / 2)) for (let x = m; x + w <= innerWidth - m; x += Math.max(4, w / 4)) {
+        if (!free(x, y) || hits(x, y, w, h, [r[0] - u, r[1] - u, r[2] + u, r[3] + u])) continue;
+        const score = written(x, y, w, h, at) * 10 + Math.hypot(x + w / 2 - cx, y + h / 2 - cy) / Math.hypot(innerWidth, innerHeight);
+        if (score < best) { best = score; pick = { side: 'far', x, y }; } }
+      if (!pick) pick = { side: 'above' }; }
+    picked.set(key, pick); if (taken && pick.x !== undefined) taken.push([pick.x, pick.y, pick.x + w, pick.y + h]);
+    return pick; };
+  /** Where a label stands at a moment: beside its area on the chosen side, kept inside the frame. */
+  const spot = (key, el, a, t, at, taken) => { const pick = choose(key, el, a, at, taken), u = unit(), w = el.offsetWidth, h = el.offsetHeight;
+    el.setAttribute('data-placed', '');
+    if (pick.side === 'far') return { x: pick.x, y: pick.y, far: true };
+    const p = besideOf(pick.side, frameOf(a, t), w, h);
+    return { x: Math.max(3 * u, Math.min(innerWidth - w - 3 * u, p[0])), y: Math.max(3 * u, Math.min(innerHeight * .8 - h, p[1])), far: false }; };
+  /** The line from a label that stands away from its area, edge to edge. */
+  const wire = (el, s, w, h, a, t, on) => { if (!el) return; if (!s.far || on <= 0) { el.style.opacity = 0; return; }
+    const r = frameOf(a, t), x0 = s.x + w / 2, y0 = s.y + h / 2, dx = (r[0] + r[2]) / 2 - x0, dy = (r[1] + r[3]) / 2 - y0, len = Math.hypot(dx, dy) || 1;
+    const out = (bw, bh) => Math.min(Math.abs(dx) > .01 ? bw / 2 / Math.abs(dx) : 9, Math.abs(dy) > .01 ? bh / 2 / Math.abs(dy) : 9);
+    const k0 = Math.min(1, out(w, h)), k1 = Math.max(k0, 1 - Math.min(1, out(r[2] - r[0], r[3] - r[1])));
+    el.style.width = round(len * (k1 - k0)) + 'px';
+    el.style.transform = 'translate(' + round(x0 + dx * k0) + 'px,' + round(y0 + dy * k0) + 'px) rotate(' + round(Math.atan2(dy, dx) * 180 / Math.PI) + 'deg)';
+    el.style.opacity = round(on); };
+  /** Put a label beside its area for this moment; \`on\` is how far it has arrived, 0 to 1. */
+  const pinTo = (key, el, line, a, t, at, on, taken) => { if (!el) return;
+    const s = spot(key, el, a, t, at, taken); el.style.left = round(s.x) + 'px'; el.style.top = round(s.y) + 'px';
+    wire(line, s, el.offsetWidth, el.offsetHeight, a, t, on); };`
+
 /** What every script here starts from: the camera, the areas and a few small sums. */
 const kit = (f: Filled, areas: string): string => `
   const A = ${f.json(f.areas(areas))};
   const T = scene.seconds;
-  const cam = scene.camera('#shot', { inside: true, max: 3 });
+  const cam = scene.camera('#shot', { inside: true, max: 3, sharp: true });
+  ${GROUND}
   const mid = (a) => [a[0] + a[2] / 2, a[1] + a[3] / 2];
   const clamp = (v) => Math.max(0, Math.min(1, v));
   const out3 = (p) => 1 - Math.pow(1 - clamp(p), 3);
@@ -52,12 +137,16 @@ const kit = (f: Filled, areas: string): string => `
     const p = cam.point(a[0], a[1], t), q = cam.point(a[0] + a[2], a[1] + a[3], t), d = pad || 0;
     el.style.left = round(p.x - d) + 'px'; el.style.top = round(p.y - d) + 'px';
     el.style.width = round(q.x - p.x + 2 * d) + 'px'; el.style.height = round(q.y - p.y + 2 * d) + 'px';
-  };`
+  };
+  ${LABELS}`
 
 const view = (f: Filled, over: string): string =>
   `<main class="view"><div class="shot" id="shot"><img alt="${f.text('alt') || 'The product'}" src="${f.image('picture')}"></div>${over}</main>`
 const tag = (text: string, id = ''): string =>
   text ? `<div class="tag"${id ? ` id="${id}"` : ''}>${text}</div>` : ''
+/** A label tied to an area by the script (pinTo), with the line that leads to it from afar. */
+const pinned = (text: string): string =>
+  text ? `<div class="tag at">${text}</div><div class="wire"></div>` : ''
 
 export const APP_PARTS: VideoPart[] = [
   {
@@ -106,10 +195,10 @@ export const APP_PARTS: VideoPart[] = [
         CSS,
         view(
           f,
-          `<div class="ring"></div><div class="tags">${f
+          `<div class="ring"></div>${f
             .list('labels')
-            .map((l) => tag(l))
-            .join('')}</div>${CURSOR}`
+            .map((l) => pinned(l))
+            .join('')}${CURSOR}`
         ),
         `${kit(f, 'areas')}
         const n = A.length, lead = .7, tail = Math.min(1, T * .16), per = (T - lead - tail) / n, fly = Math.min(.7, per * .45);
@@ -122,7 +211,11 @@ export const APP_PARTS: VideoPart[] = [
             .to(el, { opacity: 0, duration: .14, ease: 'power2.in' }, s + per - .16);
         });
         const cur = document.querySelector('.cur'), rip = document.querySelector('.rip'), ring = document.querySelector('.ring');
+        const tags = [...document.querySelectorAll('.tag')], wires = [...document.querySelectorAll('.wire')];
         scene.onFrame((t) => {
+          // Each label stands beside the area it names, where nothing of the screen is written.
+          tags.forEach((el, q) => { const from = lead + q * per;
+            pinTo(q, el, wires[q], A[q], t, from + per * .9, Math.min(clamp((t - from - fly * .75) / .25), clamp((from + per - .02 - t) / .14))); });
           const i = t < lead ? -1 : Math.min(n - 1, Math.floor((t - lead) / per));
           const s = lead + Math.max(0, i) * per;
           const here = mid(A[Math.max(0, i)]), prev = i <= 0 ? [50, 58] : mid(A[i - 1]);
@@ -195,7 +288,10 @@ export const APP_PARTS: VideoPart[] = [
           f,
           `<div class="glow"></div>${f
             .list('labels')
-            .map((l, i) => `<div class="tip"><b>${i + 1}</b><span>${l}</span></div>`)
+            .map(
+              (l, i) =>
+                `<div class="tip"><b>${i + 1}</b><span>${l}</span></div><div class="wire"></div>`
+            )
             .join('')}${CURSOR}`
         ),
         `${kit(f, 'areas')}
@@ -207,7 +303,7 @@ export const APP_PARTS: VideoPart[] = [
         A.forEach((a, i) => cam.to(a, lead + i * per, { duration: Math.min(1, per * .7), ease: 'power2.inOut', fill: .36 }));
         cam.to('cover', T - tail, { duration: tail * .9, ease: 'power3.inOut' });
         const cur = document.querySelector('.cur'), rip = document.querySelector('.rip'), glow = document.querySelector('.glow');
-        const tips = [...document.querySelectorAll('.tip')];
+        const tips = [...document.querySelectorAll('.tip')], wires = [...document.querySelectorAll('.wire')];
         scene.onFrame((t) => {
           const i = t < lead ? -1 : Math.min(n - 1, Math.floor((t - lead) / per));
           const j = Math.max(0, i), s = lead + j * per, a = A[j];
@@ -232,14 +328,11 @@ export const APP_PARTS: VideoPart[] = [
             const from = lead + q * per + move * .8, until = q === n - 1 ? T - .05 : lead + (q + 1) * per + press;
             const on = Math.min(clamp((t - from) / .18), clamp((until - t) / .12));
             tip.style.opacity = round(on);
-            if (!on) return;
-            const p = cam.point(A[q][0], A[q][1], t), r = cam.point(A[q][0] + A[q][2], A[q][1] + A[q][3], t);
-            const w = tip.offsetWidth, h = tip.offsetHeight, u = unit();
-            // Under what was clicked, or over it when that is low in the frame, and always inside the frame.
-            const low = r.y + h + 3 * u > innerHeight * .8;
-            const left = Math.max(3 * u, Math.min(innerWidth - w - 3 * u, (p.x + r.x) / 2 - w / 2));
-            const top = Math.max(3 * u, low ? p.y - h - 2.4 * u : r.y + 2.4 * u);
-            tip.style.transform = 'translate(' + round(left) + 'px,' + round(top + (1 - on) * u) + 'px)';
+            if (!on) { wires[q].style.opacity = 0; return; }
+            // Beside what was clicked, on a side where nothing of the screen is written, inside the frame.
+            const at = spot(q, tip, A[q], t, lead + q * per + per * .9);
+            tip.style.transform = 'translate(' + round(at.x) + 'px,' + round(at.y + (1 - on) * unit()) + 'px)';
+            wire(wires[q], at, tip.offsetWidth, tip.offsetHeight, A[q], t, on);
           });
         });`
       )
@@ -250,7 +343,7 @@ export const APP_PARTS: VideoPart[] = [
     name: 'Click through',
     about:
       'The real product being used: a cursor moves to something on the screen and clicks it, and the screen changes to what that click really opens; then the next click, on the new screen. Each step is numbered and named. The camera goes in for the click and comes back out to show what it did.',
-    use: 'Showing the app in motion from real screens: what happens when you click. Takes the pictures page_walk saves (one of each state, in order) and where each click was. The strongest way to show a product working.',
+    use: 'Showing the app in motion from real screens: what happens when you click. Takes the pictures page_walk or app_show saves (one of each state, in order) and where each click was. The strongest way to show a product working.',
     tags: [
       'app',
       'screenshot',
@@ -391,24 +484,18 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         CSS,
-        // The label is a tab on the ring's own corner, so it covers nothing in the middle above the area.
-        view(f, `<div class="ring"></div>${tag(f.text('label'), 'pin')}`),
+        // The label stands beside the ring, on a side where nothing of the screen is written.
+        view(f, `<div class="ring"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         const hit = Math.min(1.3, T * .38);
-        const pin = document.getElementById('pin');
-        if (pin) pin.style.cssText = 'position:absolute;left:0;top:0;font-size:4.2vmin;white-space:nowrap';
+        const pin = document.querySelector('.tag'), line = document.querySelector('.wire');
         cam.to('cover', 0).to(A[0], hit, { duration: .24, ease: 'back.out', fill: .55 });
         cam.to(A[0], hit + .3, { duration: Math.max(.1, T - hit - .3), ease: 'none', fill: .62 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .25 }, hit + .2);
         const ring = document.querySelector('.ring');
         scene.onFrame((t) => {
           box(ring, A[0], t, unit()); ring.style.opacity = round(clamp((t - hit - .16) / .12));
-          if (!pin) return;
-          const u = unit(), p = cam.point(A[0][0], A[0][1], t), q = cam.point(A[0][0] + A[0][2], A[0][1] + A[0][3], t);
-          const w = pin.offsetWidth, h = pin.offsetHeight, over = p.y - h - 3 * u > 2 * u;
-          const left = Math.max(2 * u, Math.min(innerWidth - w - 2 * u, p.x - u));
-          const top = over ? p.y - h - 2.4 * u : Math.min(innerHeight * .8 - h, q.y + 2.4 * u);
-          pin.style.transform = 'translate(' + round(left) + 'px,' + round(top) + 'px)';
+          pinTo(0, pin, line, A[0], t, T, clamp((t - hit - .2) / .25));
         });`
       )
   },
@@ -418,7 +505,7 @@ export const APP_PARTS: VideoPart[] = [
     from: 'crane-rise-reveal',
     name: 'Pull back',
     about:
-      'It opens close on one area of the screen, holds, then the camera rises back slowly until the whole screen fills the frame.',
+      'It opens close on one area of the screen, holds, then the camera rises back slowly until the whole screen fills the frame; the area stays ringed, its label beside it.',
     use: 'From one detail to the whole product: "all of this, from one line". A calm, impressive reveal.',
     tags: ['app', 'screenshot', 'reveal', 'pull', 'whole', 'overview', 'crane', 'wide', 'calm'],
     seconds: 5,
@@ -427,19 +514,25 @@ export const APP_PARTS: VideoPart[] = [
       area('The area it starts close on', '3 88 60 10'),
       {
         name: 'label',
-        about: 'A few words for the whole screen',
-        example: 'The whole video, on one screen',
+        about: 'A few words about that area, as it sits in the whole screen',
+        example: 'The whole video, from this line',
         max: 34
       }
     ],
     html: (f) =>
       page(
         CSS,
-        view(f, `<div class="tags">${tag(f.text('label'))}</div>`),
+        view(f, `<div class="ring"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         cam.to(A[0], 0, { fill: .7 }).to(A[0], .01, { duration: T * .34, ease: 'none', fill: .64 });
         cam.to('cover', T * .34, { duration: T * .42, ease: 'power2.inOut' });
-        tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .3 }, T * .66);`
+        tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .3 }, T * .66);
+        // Once the whole screen is in view, the area it came from stays ringed and the label stands by it.
+        const ring = document.querySelector('.ring'), pin = document.querySelector('.tag'), line = document.querySelector('.wire');
+        scene.onFrame((t) => {
+          box(ring, A[0], t, unit()); ring.style.opacity = round(clamp((t - T * .6) / .2));
+          pinTo(0, pin, line, A[0], t, T, clamp((t - T * .66) / .3));
+        });`
       )
   },
   {
@@ -475,13 +568,14 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         `${CSS}.hole{position:absolute;border-radius:1.8vmin;border:.5vmin solid var(--primary)}`,
-        view(f, `<div class="hole"></div><div class="tags">${tag(f.text('label'))}</div>`),
+        view(f, `<div class="hole"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         cam.to('cover', 0).to(A[0], T * .14, { duration: T * .5, ease: 'power2.inOut', fill: .5 });
         cam.to(A[0], T * .64, { duration: T * .36, ease: 'none', fill: .56 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .3 }, T * .5);
-        const hole = document.querySelector('.hole');
+        const hole = document.querySelector('.hole'), pin = document.querySelector('.tag'), line = document.querySelector('.wire');
         scene.onFrame((t) => {
+          pinTo(0, pin, line, A[0], t, T, clamp((t - T * .5) / .3));
           const dim = round(.8 * clamp((t - T * .1) / .5)), glow = round(clamp((t - T * .3) / .4));
           box(hole, A[0], t, unit() * 1.2);
           hole.style.boxShadow = '0 0 0 300vmax rgba(6,8,16,' + dim + '),0 0 ' + round(6 * unit() * glow) + 'px var(--primary)';
@@ -536,12 +630,15 @@ export const APP_PARTS: VideoPart[] = [
         .mark i{position:absolute;width:3.4vmin;height:3.4vmin;border:.8vmin solid var(--primary)}
         .mark i:nth-child(1){left:0;top:0;border-right:0;border-bottom:0}.mark i:nth-child(2){right:0;top:0;border-left:0;border-bottom:0}
         .mark i:nth-child(3){left:0;bottom:0;border-right:0;border-top:0}.mark i:nth-child(4){right:0;bottom:0;border-left:0;border-top:0}
-        .mark b{position:absolute;left:1.4vmin;bottom:1.4vmin;padding:.9vmin 2.4vmin;border-radius:8vmin;background:var(--primary);color:var(--on-primary);font-size:3.8vmin;font-weight:800;white-space:nowrap}`,
+        .name{position:absolute;left:0;top:0;padding:.9vmin 2.4vmin;border-radius:8vmin;background:var(--primary);color:var(--on-primary);font-size:3.8vmin;font-weight:800;white-space:nowrap;box-shadow:0 1vmin 3vmin rgba(0,0,0,.45);opacity:0}`,
         view(
           f,
           `<div class="scan"></div>${f
             .list('labels')
-            .map((l) => `<div class="mark"><i></i><i></i><i></i><i></i><b>${l}</b></div>`)
+            .map(
+              (l) =>
+                `<div class="mark"><i></i><i></i><i></i><i></i></div><div class="name">${l}</div><div class="wire"></div>`
+            )
             .join('')}`
         ),
         `${kit(f, 'areas')}
@@ -550,6 +647,9 @@ export const APP_PARTS: VideoPart[] = [
         cam.to(all, 0, { fill: .8 }).to(all, .01, { duration: T, ease: 'none', fill: .9 });
         const from = T * .08, to = T * .62, scanAt = (t) => innerHeight * clamp((t - from) / (to - from));
         const scan = document.querySelector('.scan'), marks = [...document.querySelectorAll('.mark')];
+        const names = [...document.querySelectorAll('.name')], wires = [...document.querySelectorAll('.wire')];
+        // No label on another area, nor on another label.
+        const taken = A.map((a) => frameOf(a, T));
         const spring = (p) => p >= 1 ? 1 : 1 - Math.exp(-p * 6) * Math.cos(p * 7);
         scene.onFrame((t) => {
           scan.style.transform = 'translateY(' + round(scanAt(t)) + 'px)';
@@ -562,6 +662,10 @@ export const APP_PARTS: VideoPart[] = [
             const p = (t - hi) / .4;
             box(el, A[i], t, unit() * (1 + 5 * (1 - spring(clamp(p)))));
             el.style.opacity = p <= 0 ? 0 : round(clamp(p * 4));
+            // Its label beside it, outside the brackets, where nothing of the screen is written.
+            const on = p <= 0 ? 0 : clamp(p * 4 - .6);
+            names[i].style.opacity = round(on);
+            pinTo(i, names[i], wires[i], A[i], t, T, on, taken);
           });
         });`
       )
@@ -595,17 +699,16 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         `${CSS}.loop{position:absolute;overflow:visible}.loop ellipse{fill:none;stroke:var(--primary);stroke-linecap:round;filter:drop-shadow(0 0 .6vmin rgba(255,255,255,.9))}`,
-        view(
-          f,
-          `<svg class="loop"><ellipse pathLength="100"/></svg><div class="tags">${tag(f.text('label'))}</div>`
-        ),
+        view(f, `<svg class="loop"><ellipse pathLength="100"/></svg>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         const stop = T * .42;
         cam.to(A[0], 0, { fill: .36 }).to(A[0], .01, { duration: stop, ease: 'none', fill: .5 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .25 }, stop + .5);
         const loop = document.querySelector('.loop'), line = loop.querySelector('ellipse');
         line.style.strokeDasharray = '104 104';
+        const pin = document.querySelector('.tag'), lead = document.querySelector('.wire');
         scene.onFrame((t) => {
+          pinTo(0, pin, lead, A[0], t, T, clamp((t - stop - .5) / .25));
           box(loop, A[0], t, unit() * 2.2);
           const w = parseFloat(loop.style.width), h = parseFloat(loop.style.height);
           line.setAttribute('cx', round(w / 2)); line.setAttribute('cy', round(h / 2));
@@ -846,13 +949,15 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         CSS,
-        view(f, `<div class="ring"></div><div class="tags">${tag(f.text('label'))}</div>`),
+        view(f, `<div class="ring"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         const a = A[0], top = [a[0], Math.max(0, a[1] - 70), a[2], a[3]], land = T * .5;
         cam.to(top, 0, { fill: .62 }).to(a, T * .06, { duration: land, ease: 'expo.out', fill: .62 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .25 }, T * .06 + land * .8);
         const ring = document.querySelector('.ring'), img = document.querySelector('#shot img');
+        const pin = document.querySelector('.tag'), line = document.querySelector('.wire');
         scene.onFrame((t) => {
+          pinTo(0, pin, line, a, t, T, clamp((t - T * .06 - land * .8) / .25));
           const p = clamp((t - T * .06) / land), speed = p >= 1 ? 0 : Math.pow(2, -10 * p);
           img.style.filter = speed > .02 ? 'blur(' + round(speed * unit() * 1.6) + 'px)' : 'none';
           box(ring, a, t, unit());
@@ -903,7 +1008,7 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         `${CSS}.white{position:absolute;inset:0;background:#fff;opacity:0}`,
-        view(f, `<div class="white"></div><div class="tags">${tag(f.text('label'))}</div>`),
+        view(f, `<div class="white"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'areas')}
         const first = Math.min(.8, T * .24), gap = Math.min(.55, (T * .7 - first) / A.length), cuts = A.map((a, i) => first + i * gap);
         cam.to('cover', 0);
@@ -911,8 +1016,10 @@ export const APP_PARTS: VideoPart[] = [
         const last = cuts[cuts.length - 1];
         cam.to(A[A.length - 1], last + .01, { duration: Math.max(.2, T - last), ease: 'none', fill: .66 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .22 }, last + .2);
-        const white = document.querySelector('.white');
+        const white = document.querySelector('.white'), pin = document.querySelector('.tag'), line = document.querySelector('.wire');
         scene.onFrame((t) => {
+          // The label names the last crop, and stands beside it.
+          pinTo(0, pin, line, A[A.length - 1], t, T, clamp((t - last - .2) / .22));
           let v = 0;
           for (const c of cuts) if (t >= c - .03) v = Math.max(v, 1 - (t - c + .03) / .16);
           white.style.opacity = round(clamp(v) * .9);
@@ -937,15 +1044,18 @@ export const APP_PARTS: VideoPart[] = [
     html: (f) =>
       page(
         CSS,
-        view(f, `<div class="ring"></div><div class="tags">${tag(f.text('label'))}</div>`),
+        view(f, `<div class="ring"></div>${pinned(f.text('label'))}`),
         `${kit(f, 'area')}
         const a = A[0], s1 = T * .26, s2 = T * .46;
         cam.to(a, 0, { fill: .2 }).to(a, s1, { fill: .38 }).to(a, s2, { fill: .62 });
         // Each landing settles by a hair, so a jump reads as a hit and not a slide.
         cam.to(a, s2 + .01, { duration: .18, ease: 'power2.out', fill: .66 });
         tl.fromTo('.tag', { opacity: 0, y: '-2vmin' }, { opacity: 1, y: 0, duration: .22 }, s2 + .22);
-        const ring = document.querySelector('.ring');
-        scene.onFrame((t) => { box(ring, a, t, unit()); ring.style.opacity = round(clamp((t - s2 - .1) / .12)); });`
+        const ring = document.querySelector('.ring'), pin = document.querySelector('.tag'), line = document.querySelector('.wire');
+        scene.onFrame((t) => {
+          box(ring, a, t, unit()); ring.style.opacity = round(clamp((t - s2 - .1) / .12));
+          pinTo(0, pin, line, a, t, T, clamp((t - s2 - .22) / .22));
+        });`
       )
   }
 ]

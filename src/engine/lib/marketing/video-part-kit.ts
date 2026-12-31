@@ -21,13 +21,17 @@ export interface PartSlot {
 }
 
 /** What a part is for: how an agent finds one among many (decisions §113.6). */
-export type PartGroup = 'app' | 'words' | 'product' | 'numbers' | 'opening' | 'ending'
+export type PartGroup =
+  'app' | 'words' | 'product' | 'numbers' | 'proof' | 'steps' | 'overlay' | 'opening' | 'ending'
 
 export const PART_GROUPS: Record<PartGroup, string> = {
   app: 'Show the real product from a screenshot',
   words: 'Say something in words that move',
   product: 'Show a piece of the product, rebuilt',
   numbers: 'Show a number, a chart or a comparison',
+  proof: 'Show what customers say: a review, a message, a rating',
+  steps: 'Show steps, a plan, a date or a choice',
+  overlay: 'Lie over your own clip (with "under"): a name, a note, a badge, a box',
   opening: 'Open the video',
   ending: 'Close the video'
 }
@@ -35,7 +39,7 @@ export const PART_GROUPS: Record<PartGroup, string> = {
 export interface VideoPart {
   id: string
   group: PartGroup
-  /** The ShotCraft recipe card the move was rebuilt from (Apache 2.0, SOURCES.md); none for our own. */
+  /** The recipe card or catalogue block the idea came from (Apache 2.0, SOURCES.md); none for our own. */
   from?: string
   name: string
   /** What it shows. */
@@ -91,7 +95,7 @@ export const sized = (css: string): string =>
   css.replace(/(-?\d*\.?\d+)vmin/g, (_, n: string) => `calc(${n} * var(--u))`)
 
 export const page = (style: string, body: string, script: string): string =>
-  `<style>:root{--u:clamp(1vmin,.72vw,1.3vmin)}${sized(BASE + style)}</style>${sized(body)}<script>(() => {const m = scene.motion();const tl = scene.timeline({ defaults: { duration: m.move, ease: m.ease } });${script}})()</script>`
+  `<style>:root{--fit:1;--u:calc(clamp(1vmin,.72vw,1.3vmin) * var(--fit))}${sized(BASE + style)}</style>${sized(body)}<script>(() => {const m = scene.motion();const tl = scene.timeline({ defaults: { duration: m.move, ease: m.ease } });${script}})()</script>`
 
 /** For parts that show a picture: a ground with no padding and the picture's stage. */
 export const SHOT = `
@@ -100,3 +104,43 @@ export const SHOT = `
   .shot img{display:block;max-width:none}
   .cap{position:absolute;left:0;right:0;top:0;padding:4.5vmin 6vw 7vmin;background:linear-gradient(rgba(0,0,0,.72),rgba(0,0,0,0));color:#fff;font-size:5.2vmin;font-weight:var(--heading-weight);letter-spacing:-.01em;text-wrap:balance;text-shadow:0 .3vmin 1.2vmin rgba(0,0,0,.5)}
 `
+
+/**
+ * Small sums the scripts of the later parts share (decisions §117.7): the frame's unit in
+ * pixels (as `--u` in the page), the scene's length, whether the frame is not wide, and
+ * three curves. Everything is worked out from the moment alone.
+ */
+export const SUMS = `const vm = Math.min(scene.width, scene.height) / 100;const u = Math.min(Math.max(vm, scene.width * .0072), vm * 1.3) * (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--fit')) || 1);const S = scene.seconds;const narrow = scene.width < scene.height * 1.1;
+  const cl = (v) => Math.max(0, Math.min(1, v));const o3 = (p) => 1 - Math.pow(1 - cl(p), 3);const io = (p) => {p = cl(p);return p < .5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2};
+  const r2 = (v) => Math.round(v * 100) / 100;const $ = (s) => document.querySelector(s);const $$ = (s) => Array.from(document.querySelectorAll(s));`
+
+/** The look's two colours, read from the page, for a thing that takes the brand's colour as it moves. */
+export const COLOURS = `const look = getComputedStyle(document.documentElement);const primary = look.getPropertyValue('--primary').trim();const onPrimary = look.getPropertyValue('--on-primary').trim();`
+
+/** The colour of words on a light card. */
+export const INK = '#101828'
+
+/**
+ * When one thing gives way to the next, as shares of the scene, for two to five things in
+ * turn: each change falls clear of the moments the scene check looks at (30%, 50% and 75%).
+ */
+export const TURNS = `const TURNS = { 1: [], 2: [.4], 3: [.38, .62], 4: [.22, .42, .63], 5: [.2, .36, .56, .8] };
+  const turnOf = (n, t) => {const b = TURNS[n] || [];let i = 0;for (const k of b) if (t >= k * scene.seconds) i++;return i};
+  const startOf = (n, i) => i <= 0 ? 0 : (TURNS[n] || [])[i - 1] * scene.seconds;`
+
+/**
+ * In a wide frame a short headline sized by the short side leaves most of the frame empty
+ * (seen in the videos of 30 Dec 2026, decisions §117.1). `grow(el, most)` makes it larger,
+ * up to `most` times, while it keeps its number of lines, stays inside its stage and stays
+ * clear of the captions. Worked out once from the layout, so every moment draws the same.
+ */
+export const GROW = `const grow = (el, most) => {if (!el || innerWidth < innerHeight * 1.1) return;
+  const rows = () => {const r = document.createRange();r.selectNodeContents(el);const tops = new Set();for (const q of r.getClientRects()) if (q.width > 1) tops.add(Math.round(q.top));return tops.size || 1};
+  const stage = el.closest('.stage') || el.parentElement;const base = parseFloat(getComputedStyle(el).fontSize);const was = rows();
+  const low = () => Math.max(...Array.from(stage.children).map((c) => c.getBoundingClientRect().bottom));
+  const fits = () => rows() <= was && el.scrollWidth <= el.clientWidth + 1 && stage.scrollHeight <= stage.clientHeight + 1 && low() <= innerHeight * .76;
+  let size = base;
+  for (let i = 0; i < 24; i++) {const next = size * 1.04;if (next > base * most) break;el.style.fontSize = next + 'px';if (!fits()) {el.style.fontSize = size + 'px';break}size = next}};`
+
+/** How a part arrives (decisions §117.1): kept with the scene's shape, where the editor reads it too. */
+export { ENTRANCES, entranceOf, withEntrance, type Entrance } from '../../../shared/video'

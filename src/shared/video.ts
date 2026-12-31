@@ -15,6 +15,21 @@ export type VideoFormat = keyof typeof VIDEO_FORMATS
 import { beatTimes, cutOnBeat, type Beat } from './music'
 
 export const FPS = 30
+/** A video can also be drawn at 60 frames a second, and at twice the size (decisions §117.3). */
+export const FPS_CHOICES = [30, 60] as const
+export const VIDEO_SIZES = {
+  hd: { label: 'HD (1080p)', times: 1 },
+  '4k': { label: '4K (2160p)', times: 2 }
+} as const
+export type VideoSize = keyof typeof VIDEO_SIZES
+/** The frames a second of a look: 60 only when it says so. */
+export const fpsOf = (look: { fps?: unknown } | null | undefined): 30 | 60 =>
+  Number(look?.fps) === 60 ? 60 : 30
+/** The size of a look: 4K only when it says so. */
+export const sizeOf = (look: { size?: unknown } | null | undefined): VideoSize =>
+  String(look?.size ?? '').toLowerCase() === '4k' ? '4k' : 'hd'
+/** A GIF of a video: small, short and silent. */
+export const GIF_LIMITS = { fps: 15, width: 720, seconds: 30 }
 export const AUDIO_RATE = 48_000
 export const MAX_SCENES = 24
 export const MAX_SECONDS = 180
@@ -26,7 +41,165 @@ export const VOICE_TAIL = 0.5
 /** The least a scene stays after its last word: used on the beat, and to fit a length asked for. */
 export const VOICE_TIGHT = 0.15
 
-export type Scene =
+/**
+ * A scene, and how it gives way to the next when that is its own ("leave", decisions §117.1):
+ * a plan our code writes varies it, so a video is not the same change of scene every time.
+ * Without it the video's own transition is used.
+ */
+export type Scene = SceneBody & {
+  leave?: TransitionStyle
+  /**
+   * What the user chose for this scene by hand in the editor, kept as what stood there
+   * before, so "chosen for you" brings it back: its exit ("video" when it had none of its
+   * own) and its entrance. An exit named here is the user's: the video's transition leaves it.
+   */
+  set?: { leave?: TransitionStyle | 'video'; enter?: Entrance }
+}
+
+/**
+ * How a part arrives (decisions §117.1): one entrance for the whole part, drawn by the
+ * shared runtime with our own timeline, so every part has every entrance and two scenes
+ * in a row need not arrive the same way. "cut" is no entrance: the part is simply there.
+ */
+export const ENTRANCES = ['rise', 'drop', 'left', 'right', 'scale', 'push', 'cut'] as const
+export type Entrance = (typeof ENTRANCES)[number]
+export const entranceOf = (value: unknown): Entrance | null =>
+  ENTRANCES.includes(value as Entrance) ? (value as Entrance) : null
+export const ENTRANCE_NAMES: Record<Entrance, string> = {
+  rise: 'Rises',
+  drop: 'Drops in',
+  left: 'From the left',
+  right: 'From the right',
+  scale: 'Grows',
+  push: 'Settles back',
+  cut: 'Is simply there'
+}
+
+/** Where each entrance starts from, as our timeline reads it; the part ends where it stands. */
+const ENTER_FROM: Record<Exclude<Entrance, 'cut'>, string> = {
+  rise: '{ y: innerHeight * .06, opacity: 0 }',
+  drop: '{ y: -innerHeight * .06, opacity: 0 }',
+  left: '{ x: -innerWidth * .07, opacity: 0 }',
+  right: '{ x: innerWidth * .07, opacity: 0 }',
+  scale: '{ scale: .9, opacity: 0 }',
+  push: '{ scale: 1.1, opacity: 0 }'
+}
+const ENTER_OPEN =
+  /<div class="tn-enter" data-enter="(\w+)" style="position:absolute;inset:0;transform-origin:50% 50%">/
+const ENTER_SCRIPT =
+  "<script>(() => {const d = Math.min(.5, scene.seconds * .2);scene.timeline().from('.tn-enter'"
+
+/**
+ * A part's page with an entrance: everything it draws is put in one box, and the box
+ * arrives. It is over within a fifth of the scene and never later than half a second, so
+ * the moments the scene check looks at (30%, 50%, 75%) show the part as it stands.
+ */
+export function withEntrance(html: string, enter: Entrance | null): string {
+  if (!enter || enter === 'cut') return html
+  const open = html.indexOf('</style>')
+  const close = html.lastIndexOf('<script>')
+  if (open < 0 || close < open) return html
+  const head = html.slice(0, open + 8)
+  const body = html.slice(open + 8, close)
+  const script = html.slice(close)
+  return `${head}<div class="tn-enter" data-enter="${enter}" style="position:absolute;inset:0;transform-origin:50% 50%">${body}</div>${script}${ENTER_SCRIPT}, Object.assign(${ENTER_FROM[enter]}, { duration: d, ease: 'expo.out' }), 0)})()</script>`
+}
+
+/** The entrance a page was given by withEntrance: "cut" for a page with none, null for no page of ours. */
+export function entranceIn(html: string): Entrance | null {
+  if (html.indexOf('</style>') < 0 || html.lastIndexOf('<script>') < html.indexOf('</style>'))
+    return null
+  return entranceOf(ENTER_OPEN.exec(html)?.[1]) ?? 'cut'
+}
+
+/** A page without the entrance withEntrance gave it; any other page as it is. */
+export function withoutEntrance(html: string): string {
+  const open = ENTER_OPEN.exec(html)
+  const tail = html.lastIndexOf(ENTER_SCRIPT)
+  if (!open || tail < 0) return html
+  const inner = html.slice(open.index + open[0].length, tail)
+  const script = inner.lastIndexOf('<script>')
+  if (script < 6 || inner.slice(script - 6, script) !== '</div>') return html
+  return html.slice(0, open.index) + inner.slice(0, script - 6) + inner.slice(script)
+}
+
+/** The same page arriving another way (the editor's choice for one scene). */
+export const changeEntrance = (html: string, enter: Entrance): string =>
+  withEntrance(withoutEntrance(html), enter)
+
+/** A scene without an empty note of what the user chose. */
+const tidySet = (scene: Scene): Scene => {
+  if (!scene.set || Object.keys(scene.set).length) return scene
+  const { set: _none, ...plain } = scene
+  void _none
+  return plain as Scene
+}
+
+/** The entrance the user chose for a scene in the editor, or "" while it is the one chosen for them. */
+export const chosenEnter = (scene: Scene): Entrance | '' =>
+  scene.kind === 'page' && scene.set?.enter !== undefined ? (entranceIn(scene.html) ?? '') : ''
+
+/** The exit the user chose for a scene in the editor, or "" while it is the one chosen for them. */
+export const chosenLeave = (scene: Scene): TransitionStyle | '' =>
+  scene.set?.leave !== undefined ? (scene.leave ?? '') : ''
+
+/**
+ * A scene arriving the way the user chose in the editor; "" gives back the entrance it had.
+ * Only a page of ours (a ready part) has an entrance to change: any other scene comes back as it is.
+ */
+export function setSceneEnter(scene: Scene, enter: Entrance | ''): Scene {
+  if (scene.kind !== 'page') return scene
+  const now = entranceIn(scene.html)
+  if (!now) return scene
+  const had = scene.set?.enter
+  if (enter === '' && had === undefined) return scene
+  const next = enter === '' ? had! : enter
+  const set = { ...scene.set }
+  if (enter === '') delete set.enter
+  else set.enter = had ?? now
+  return tidySet({
+    ...scene,
+    html: changeEntrance(scene.html, next),
+    ...(scene.upright
+      ? { upright: { ...scene.upright, html: changeEntrance(scene.upright.html, next) } }
+      : {}),
+    set
+  })
+}
+
+/** A scene leaving the way the user chose in the editor; "" gives back what it had (its own, or the video's). */
+export function setSceneLeave(scene: Scene, leave: TransitionStyle | ''): Scene {
+  const had = scene.set?.leave
+  if (leave === '' && had === undefined) return scene
+  const set = { ...scene.set }
+  const next = { ...scene }
+  if (leave === '') {
+    delete set.leave
+    if (had === 'video') delete next.leave
+    else next.leave = had
+  } else {
+    set.leave = had ?? scene.leave ?? 'video'
+    next.leave = leave
+  }
+  return tidySet({ ...next, set })
+}
+
+/**
+ * The scenes once the user chooses the video's transition: it holds for every scene whose
+ * exit our plan chose, and leaves alone an exit the user set on a scene by hand.
+ */
+export const scenesForTransition = (scenes: Scene[]): Scene[] =>
+  scenes.map((scene) => {
+    if (scene.set?.leave !== undefined || scene.leave === undefined) return scene
+    const { leave: _plan, ...plain } = scene
+    void _plan
+    return plain as Scene
+  })
+
+/** Whether a shape shows the phone twin of a desktop capture: an upright frame and a square one. */
+export const takesTwin = (format: string): boolean => format === 'portrait' || format === 'square'
+
+type SceneBody =
   | { kind: 'title'; heading: string; text: string; seconds: number; say: string }
   | { kind: 'points'; heading: string; points: string[]; seconds: number; say: string }
   | {
@@ -40,6 +213,8 @@ export type Scene =
       fill?: boolean
       /** Where the camera goes, in order: the picture moves to the part being talked about. */
       focus?: FocusStop[]
+      /** What an upright video shows in its place: the capture's phone twin (decisions §117.1). */
+      upright?: { image: string; focus?: FocusStop[] }
       seconds: number
       say: string
     }
@@ -48,13 +223,15 @@ export type Scene =
   | {
       /**
        * A video clip (15.15): one made with video_create, or the user's own
-       * footage, inside the allowed folders. It fills the frame; its own sound
-       * isn't used (the voiceover is).
+       * footage, inside the allowed folders. It fills the frame. One file can
+       * give several scenes: each starts at its own `from` (decisions §117.4).
        */
       kind: 'clip'
       video: string
       /** Where in the clip to start, in seconds. */
       from: number
+      /** Its own sound: kept, quiet under the voice, or off (not given). */
+      sound?: ClipSound
       heading: string
       text: string
       seconds: number
@@ -78,12 +255,109 @@ export type Scene =
       /** The ready part it was made from and how many areas it visits: where its clicks fall. */
       cue?: { part: string; n: number }
       /**
+       * A clip that plays under this scene (decisions §117.4): the scene is drawn
+       * with no ground of its own, as the finishing layer over the footage.
+       */
+      under?: { video: string; from: number; sound?: ClipSound }
+      /** The page an upright video draws in its place: the same part on the capture's phone twin. */
+      upright?: { html: string; images: string[] }
+      /**
        * What the user changed by hand (decisions §111.7): kept beside the page,
        * not in it, and applied again after every rewrite while the text it
        * names is still there.
        */
       edits?: SceneEdit[]
     }
+
+/** The phone-size twin of a desktop capture, by its name; null for any other picture. */
+export function twinOf(path: string): string | null {
+  const clean = path.replace(/\\/g, '/')
+  return /-desktop\.(png|jpe?g|webp)$/i.test(clean)
+    ? clean.replace(/-desktop\.(png|jpe?g|webp)$/i, '-phone.$1')
+    : null
+}
+
+/**
+ * A scene as one shape draws it: the one place the build, the editor's preview and the
+ * editor's own render go through (decisions §117.1). An upright video shows what the scene
+ * keeps as "upright" (the phone twin of its desktop capture) while the scene still shows
+ * that capture; a picture changed since keeps what it names.
+ */
+export function sceneIn(scene: Scene, format: string): Scene {
+  const same = (a: string | null, b: string): boolean => !!a && a === b.replace(/\\/g, '/')
+  if (scene.kind === 'image' && scene.upright) {
+    const { upright, focus, ...plain } = scene
+    return takesTwin(format) && same(twinOf(scene.image), upright.image)
+      ? {
+          ...plain,
+          image: upright.image,
+          ...(upright.focus?.length ? { focus: upright.focus } : {})
+        }
+      : { ...plain, ...(focus ? { focus } : {}) }
+  }
+  if (scene.kind === 'page' && scene.upright) {
+    const { upright, ...plain } = scene
+    const twins = scene.images.map((path) => twinOf(path))
+    return takesTwin(format) &&
+      upright.images.some((path) => twins.some((twin) => same(twin, path)))
+      ? { ...plain, html: upright.html, images: upright.images }
+      : plain
+  }
+  return scene
+}
+
+/** Every scene of a video as one shape draws it. */
+export const scenesIn = (scenes: Scene[], format: string): Scene[] =>
+  scenes.map((scene) => sceneIn(scene, format))
+
+/** The picture an upright video shows for a scene in place of the one it names, or null. */
+export function uprightPicture(scene: Scene): string | null {
+  const drawn = sceneIn(scene, 'portrait')
+  if (drawn === scene || (scene.kind !== 'image' && scene.kind !== 'page') || !scene.upright)
+    return null
+  if (drawn.kind === 'image')
+    return scene.kind === 'image' && drawn.image !== scene.image ? drawn.image : null
+  if (drawn.kind === 'page' && scene.kind === 'page')
+    return drawn.images.find((path) => !scene.images.includes(path)) ?? null
+  return null
+}
+
+/** What happens to a clip's own sound: kept as it is, quiet under the voice, or left out. */
+export type ClipSound = 'keep' | 'quiet' | 'off'
+export const CLIP_SOUNDS: ClipSound[] = ['keep', 'quiet', 'off']
+export const clipSoundOf = (value: unknown): ClipSound =>
+  CLIP_SOUNDS.includes(value as ClipSound) ? (value as ClipSound) : 'off'
+/** How loud a clip's sound is in the mix: as recorded, or well under a voice. */
+export const CLIP_LEVEL: Record<ClipSound, number> = { keep: 1, quiet: 0.22, off: 0 }
+
+/** The footage a scene plays: a clip scene's own, or the clip under a designed scene. */
+export function footageOf(scene: Scene): { video: string; from: number; sound: ClipSound } | null {
+  if (scene.kind === 'clip')
+    return { video: scene.video, from: scene.from, sound: clipSoundOf(scene.sound) }
+  if (scene.kind === 'page' && scene.under)
+    return {
+      video: scene.under.video,
+      from: scene.under.from,
+      sound: clipSoundOf(scene.under.sound)
+    }
+  return null
+}
+
+/**
+ * Whether the footage of one scene carries on into the next: the same clip, from
+ * where the first left it. Such a cut is no cut in the picture, so nothing dips,
+ * moves or sounds there (a name appears over a clip that keeps playing).
+ */
+export function footageCarriesOn(
+  a: Pick<TimedScene, 'scene' | 'seconds'> | undefined,
+  b: Pick<TimedScene, 'scene'> | undefined
+): boolean {
+  const from = a && footageOf(a.scene)
+  const to = b && footageOf(b.scene)
+  return (
+    !!from && !!to && from.video === to.video && Math.abs(from.from + a.seconds - to.from) < 0.12
+  )
+}
 
 /** A hand edit of one piece of text in a designed scene. */
 export interface SceneEdit {
@@ -153,6 +427,13 @@ export interface TextBox {
   covered?: number
   /** A short name for what hides it, like `img.shot`. */
   under?: string
+  /**
+   * For a label with a ground of its own drawn over a screen capture: the share of its box
+   * (0 to 1) under which the capture has something written. Left out when it stands on none.
+   */
+  hides?: number
+  /** The capture it stands on, by its `alt` or a short name. */
+  over?: string
   /** The numbers of the text boxes it sits inside. */
   inside: number[]
   /** Marked `data-decor`: decoration, not checked. */
@@ -173,12 +454,20 @@ export interface PictureBox {
   name: string
   /** Where it is drawn: x, y, width, height in the frame's pixels. */
   box: [number, number, number, number]
+  /** The part of that box that is not hidden by a box around it; the whole box when left out. */
+  seen?: [number, number, number, number]
   /** The picture's own size in pixels. */
   natural: [number, number]
   /** Drawn size over own size: 0.5 is half as big as it was taken. */
   scale: number
   /** The share of it (0 to 1) that is flat colour, as a screen capture is; -1 when it can't be read. */
   flat: number
+  /**
+   * The box around everything written or drawn in it, as shares of its width and height
+   * (left, top, width, height); left out when it can't be read. A section with a heading and
+   * a line has a small one.
+   */
+  content?: [number, number, number, number]
   /** 0 to 1, with everything it sits in. */
   opacity: number
   /** Marked `data-decor`: a backdrop, not checked. */
@@ -458,6 +747,9 @@ export function cleanFocus(input: unknown): FocusStop[] {
     })
 }
 
+/** How much of a desktop capture's width an upright frame shows at a time. */
+export const WIDE_SHARE = 0.62
+
 /**
  * When the camera arrives at each stop, in seconds into the scene: the time
  * given, or when its word is said, or spread evenly over the scene.
@@ -593,6 +885,10 @@ export interface VideoLook {
   type?: string
   /** The colour of its words: one of `TEXT_COLOURS` ('white' when not given). */
   ink?: string
+  /** Frames a second: 60 when chosen, else 30 (decisions §117.3). */
+  fps?: 30 | 60
+  /** '4k' draws every shape at twice the size; 'hd' when not given. */
+  size?: VideoSize
 }
 
 /** A natural voice a video can be read in (decisions §112.3). */
@@ -961,6 +1257,47 @@ export function captionsFor(
   })
 }
 
+/** A caption file's clock: `00:00:01.250` for WebVTT, `00:00:01,250` for SRT. */
+function captionClock(seconds: number, comma: boolean): string {
+  const ms = Math.max(0, Math.round(seconds * 1000))
+  const pad = (n: number, width = 2): string => String(n).padStart(width, '0')
+  return `${pad(Math.floor(ms / 3_600_000))}:${pad(Math.floor(ms / 60_000) % 60)}:${pad(Math.floor(ms / 1000) % 60)}${comma ? ',' : '.'}${pad(ms % 1000, 3)}`
+}
+
+/**
+ * What is said in a video as caption files (decisions §117.3): the same groups
+ * of words the video shows, timed the same way. Null when nothing is said or
+ * the video has no captions.
+ */
+export function captionFiles(
+  spec: Pick<VideoSpec, 'captions' | 'voiceover'>,
+  timed: TimedScene[]
+): { vtt: string; srt: string; lines: number } | null {
+  if (!spec.captions || !spec.voiceover) return null
+  const groups = timed.flatMap(({ scene, voice }) =>
+    voice && scene.say ? captionGroups(scene.say, voice.at, voice.seconds, voice.words) : []
+  )
+  const cues = groups
+    .map((g) => ({ text: g.text.replace(/\s+/g, ' ').trim(), from: g.from, to: g.to }))
+    .filter((c) => c.text && c.to > c.from)
+  if (!cues.length) return null
+  // A caption file's text is plain: what would read as a tag or a timing line is taken out.
+  const plain = (text: string): string => text.replace(/-->/g, '→').replace(/[<>]/g, '')
+  const vtt = `WEBVTT\n\n${cues
+    .map(
+      (c, i) =>
+        `${i + 1}\n${captionClock(c.from, false)} --> ${captionClock(c.to, false)}\n${plain(c.text)}`
+    )
+    .join('\n\n')}\n`
+  const srt = `${cues
+    .map(
+      (c, i) =>
+        `${i + 1}\n${captionClock(c.from, true)} --> ${captionClock(c.to, true)}\n${plain(c.text)}`
+    )
+    .join('\n\n')}\n`
+  return { vtt, srt, lines: cues.length }
+}
+
 function rgb(hex: string): { r: number; g: number; b: number } {
   const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex.trim())
   return m
@@ -1021,9 +1358,14 @@ export interface PageScene {
   focus?: { x: number; y: number; zoom: number; at: number }[]
   /** An index into the job's images, or -1. */
   image: number
-  /** An index into the job's clips, or -1, and where in it to start. */
+  /** An index into the job's clips (a clip scene's, or the clip under a designed scene), or -1, and where in it to start. */
   clip: number
   clipFrom: number
+  /** Its footage carries on from the scene before, or into the next: no change of scene is drawn there. */
+  joinsPrev?: boolean
+  joinsNext?: boolean
+  /** Its own way of giving way to the next scene, in place of the video's. */
+  leave?: TransitionStyle
   captions: { text: string; from: number; to: number; words?: WordTime[] }[]
 }
 
@@ -1033,6 +1375,8 @@ export interface PageJob {
   fps: number
   seconds: number
   bitrate: number
+  /** The H.264 codec string for this size and rate; level 4.0 when not given. */
+  codec?: string
   scenes: PageScene[]
   images: string[]
   /** Video clips as data URLs. */
@@ -1072,21 +1416,30 @@ export function buildJob(
   spec: VideoSpec,
   timed: TimedScene[],
   media: JobMedia,
-  /** The editor's preview draws smaller: 0.5 gives half the width and height. */
-  scale = 1
+  /**
+   * The editor's preview draws smaller: 0.5 gives half the width and height.
+   * Given, it is the size drawn; left out, the video's own size decides (twice for 4K).
+   */
+  scale?: number
 ): PageJob {
   const size = VIDEO_FORMATS[spec.format]
+  const fps = fpsOf(spec.look)
+  const times = scale ?? VIDEO_SIZES[sizeOf(spec.look)].times
   const last = timed[timed.length - 1]
   const order = [...media.images.keys()]
   const clipOrder = [...(media.clips?.keys() ?? [])]
   return {
-    width: Math.round(size.width * scale),
-    height: Math.round(size.height * scale),
-    fps: FPS,
+    width: Math.round(size.width * times),
+    height: Math.round(size.height * times),
+    fps,
     seconds: last ? last.start + last.seconds : 0,
-    bitrate: 6_000_000,
-    scenes: timed.map(({ scene, start, seconds, voice }): PageScene => ({
+    // More pictures a second and more of each: about half as much again for 60, four times for 4K.
+    bitrate: Math.round(6_000_000 * (fps === 60 ? 1.5 : 1) * (times >= 2 ? 4 : 1)),
+    scenes: timed.map(({ scene, start, seconds, voice }, i): PageScene => ({
       kind: scene.kind,
+      ...(footageCarriesOn(timed[i - 1], timed[i]) ? { joinsPrev: true } : {}),
+      ...(footageCarriesOn(timed[i], timed[i + 1]) ? { joinsNext: true } : {}),
+      ...(scene.leave ? { leave: scene.leave } : {}),
       start,
       seconds,
       heading: 'heading' in scene ? scene.heading : '',
@@ -1101,8 +1454,8 @@ export function buildJob(
           ? focusTimes(scene.focus, seconds, voice, start)
           : [],
       image: scene.kind === 'image' ? order.indexOf(scene.image) : -1,
-      clip: scene.kind === 'clip' ? clipOrder.indexOf(scene.video) : -1,
-      clipFrom: scene.kind === 'clip' ? scene.from : 0,
+      clip: footageOf(scene) ? clipOrder.indexOf(footageOf(scene)!.video) : -1,
+      clipFrom: footageOf(scene)?.from ?? 0,
       captions:
         spec.captions && spec.voiceover && voice && scene.say
           ? captionGroups(scene.say, voice.at, voice.seconds, voice.words)
@@ -1150,6 +1503,9 @@ export async function videoPainter(
   const u = Math.min(W, H) / 100
   const wide = W > H
   const tall = H > W
+  // Kept in step with WIDE_SHARE: this function runs in a page by its own text, so it can name
+  // nothing outside itself.
+  const wideShare = 0.62
   canvas.width = W
   canvas.height = H
   const ctx = canvas.getContext('2d', { alpha: false })!
@@ -1356,7 +1712,9 @@ export async function videoPainter(
     const availW = inner
     const availH = bottom - top
     // The frame keeps a shape that suits it; the picture fills it from its top.
-    const shape = phone ? 9 / 19 : Math.max(Math.min(s.w / s.h, 2.2), tall ? 0.7 : 1.3)
+    // In an upright frame a desktop capture is shown three fifths of its width at a time.
+    const share = tall && !phone && s.w >= 900 && s.w / s.h > 1.25 ? wideShare : 1
+    const shape = phone ? 9 / 19 : Math.max(Math.min((s.w * share) / s.h, 2.2), tall ? 0.7 : 1.3)
     let w = availW
     let h = (w - pad * 2) / shape + bar + pad * 2
     if (h > availH) {
@@ -1401,18 +1759,21 @@ export async function videoPainter(
     }
     if (scene.focus?.length) {
       // The camera goes where the scene says, inside the frame.
-      const view = cameraView(scene, t, s, iw, ih, iw / s.w)
+      const view = cameraView(scene, t, s, iw, ih, iw / (s.w * share), img)
       ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, ix, iy, iw, ih)
       ctx.restore()
       return
     }
     // A slow push in, and a slow look down a page that is longer than its frame.
     const zoom = 1 + 0.045 * clamp(t / Math.max(scene.seconds, 1))
-    const scale = (iw / s.w) * zoom
+    const scale = (iw / (s.w * share)) * zoom
     const drawnH = s.h * scale
     const extra = Math.max(0, drawnH - ih)
-    const scroll = Math.min(extra, ih * 0.5) * ease((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
-    ctx.drawImage(img, ix - (s.w * scale - iw) / 2, iy - scroll, s.w * scale, drawnH)
+    const travel = ease((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
+    const scroll = Math.min(extra, ih * 0.5) * travel
+    // Shown in part: from its left edge, where its words start, across to its right.
+    const across = share < 1 ? travel : 0.5
+    ctx.drawImage(img, ix - (s.w * scale - iw) * across, iy - scroll, s.w * scale, drawnH)
     ctx.restore()
   }
 
@@ -1421,24 +1782,128 @@ export async function videoPainter(
    * camera starts on the picture's top, as wide as it goes, and travels to
    * each stop in turn. `base` is how large the picture is drawn before any zoom.
    */
+  /**
+   * Where a picture has ink (letters, lines), on a coarse grid, read once a picture: the
+   * camera's stops are put so the frame's edge falls between lines of words, not through one.
+   */
+  const inks = new Map<CanvasImageSource, { cols: number; rows: number; at: Uint8Array } | null>()
+  const inkOf = (
+    img: HTMLImageElement,
+    s: { w: number; h: number }
+  ): { cols: number; rows: number; at: Uint8Array } | null => {
+    const known = inks.get(img)
+    if (known !== undefined) return known
+    let grid: { cols: number; rows: number; at: Uint8Array } | null
+    try {
+      const cols = 192
+      const rows = Math.max(8, Math.min(900, Math.round((cols * s.h) / s.w)))
+      const small = document.createElement('canvas')
+      small.width = cols
+      small.height = rows
+      const g = small.getContext('2d', { willReadFrequently: true })!
+      g.drawImage(img, 0, 0, cols, rows)
+      const px = g.getImageData(0, 0, cols, rows).data
+      const lum = (i: number): number => px[i * 4] * 0.3 + px[i * 4 + 1] * 0.6 + px[i * 4 + 2] * 0.1
+      const at = new Uint8Array(cols * rows)
+      for (let r = 0; r < rows; r++)
+        for (let c = 1; c < cols; c++)
+          if (Math.abs(lum(r * cols + c) - lum(r * cols + c - 1)) > 18) at[r * cols + c] = 1
+      grid = { cols, rows, at }
+    } catch {
+      grid = null
+    }
+    inks.set(img, grid)
+    return grid
+  }
+  /**
+   * A picture scene's stops as the camera takes them (the videos of 30 Dec 2026): never so
+   * close that less than three quarters of a screen capture's width is in the frame, and shifted
+   * by up to a tenth of the view so its edges don't cut through a line of words.
+   */
+  const settled = new Map<string, { x: number; y: number; zoom: number; at: number }[]>()
+  const settle = (
+    scene: PageScene,
+    s: { w: number; h: number },
+    bw: number,
+    bh: number,
+    base: number,
+    img?: HTMLImageElement
+  ): { x: number; y: number; zoom: number; at: number }[] => {
+    const key = `${scene.image}:${JSON.stringify(scene.focus)}:${Math.round(bw)}x${Math.round(bh)}`
+    const known = settled.get(key)
+    if (known) return known
+    const most = s.w >= 900 ? Math.max(1, bw / (0.75 * s.w * base)) : 4
+    const grid = img ? inkOf(img, s) : null
+    const out = (scene.focus ?? []).map((stop) => {
+      const zoom = Math.min(stop.zoom, most)
+      const sw = Math.min(s.w, bw / (base * zoom))
+      const sh = Math.min(s.h, bh / (base * zoom))
+      let sx = Math.min(s.w - sw, Math.max(0, stop.x * s.w - sw / 2))
+      let sy = Math.min(s.h - sh, Math.max(0, stop.y * s.h - sh / 2))
+      if (grid) {
+        const col = (x: number): number => Math.round((x / s.w) * grid.cols)
+        const row = (y: number): number => Math.round((y / s.h) * grid.rows)
+        const busyRow = (y: number): boolean => {
+          const r = row(y)
+          if (r <= 0 || r >= grid.rows - 1) return false
+          let n = 0
+          for (let c = Math.max(0, col(sx)); c < Math.min(grid.cols, col(sx + sw)); c++)
+            n += grid.at[r * grid.cols + c]
+          return n >= 3
+        }
+        const busyCol = (x: number): boolean => {
+          const c = col(x)
+          if (c <= 0 || c >= grid.cols - 1) return false
+          let n = 0
+          for (let r = Math.max(0, row(sy)); r < Math.min(grid.rows, row(sy + sh)); r++)
+            n +=
+              grid.at[r * grid.cols + c] | grid.at[r * grid.cols + Math.min(grid.cols - 1, c + 1)]
+          return n >= 3
+        }
+        const search = (
+          size: number,
+          busy: (d: number) => boolean,
+          low: number,
+          high: number
+        ): number => {
+          if (!busy(0)) return 0
+          for (let k = 1; k <= 6; k++)
+            for (const d of [(-k * size) / 60, (k * size) / 60])
+              if (d >= low && d <= high && !busy(d)) return d
+          return 0
+        }
+        sy += search(sh, (d) => busyRow(sy + d) || busyRow(sy + sh + d), -sy, s.h - sh - sy)
+        sx += search(sw, (d) => busyCol(sx + d) || busyCol(sx + sw + d), -sx, s.w - sw - sx)
+      }
+      return { x: (sx + sw / 2) / s.w, y: (sy + sh / 2) / s.h, zoom, at: stop.at }
+    })
+    settled.set(key, out)
+    return out
+  }
+
   const cameraView = (
     scene: PageScene,
     t: number,
     s: { w: number; h: number },
     bw: number,
     bh: number,
-    base: number
+    base: number,
+    img?: HTMLImageElement
   ): { sx: number; sy: number; sw: number; sh: number } => {
-    const stops = scene.focus ?? []
+    const stops = settle(scene, s, bw, bh, base, img)
     const smooth = (x: number): number => {
       const k = clamp(x)
       return k * k * (3 - 2 * k)
     }
     // With nowhere to go, a slow push in keeps the picture alive.
+    // Shown in part with nowhere to go (a desktop capture in an upright frame): the camera
+    // starts on its left edge, where its words start, and crosses to its right.
+    const part = Math.min(1, bw / (base * s.w))
+    const cross = smooth((t - 0.8) / Math.max(scene.seconds - 1.6, 1))
     let pose = {
-      x: 0.5,
+      x: part < 0.98 ? part / 2 + (stops.length ? 0 : (1 - part) * cross) : 0.5,
       y: 0,
-      zoom: 1 + (stops.length ? 0 : 0.06 * clamp(t / Math.max(scene.seconds, 1)))
+      zoom: 1 + (stops.length || part < 0.98 ? 0 : 0.06 * clamp(t / Math.max(scene.seconds, 1)))
     }
     for (const stop of stops) {
       const k = smooth((t - (stop.at - 0.9)) / 0.9)
@@ -1457,6 +1922,28 @@ export async function videoPainter(
       sw,
       sh
     }
+  }
+
+  /** A picture's own ground, read once from its lower left corner; white when it can't be read. */
+  const edges = new Map<number, string>()
+  const edgeColour = (key: number, img: HTMLImageElement): string => {
+    const known = edges.get(key)
+    if (known) return known
+    let colour = '#ffffff'
+    try {
+      const s = sizeOf(img)
+      const one = document.createElement('canvas')
+      one.width = one.height = 1
+      const g = one.getContext('2d')!
+      const h = Math.max(1, Math.round(s.h * 0.02))
+      g.drawImage(img, 0, s.h - h, Math.max(1, Math.round(s.w * 0.02)), h, 0, 0, 1, 1)
+      const d = g.getImageData(0, 0, 1, 1).data
+      colour = `rgb(${d[0]},${d[1]},${d[2]})`
+    } catch {
+      // A picture the page may not read back: the card stays white.
+    }
+    edges.set(key, colour)
+    return colour
   }
 
   /**
@@ -1494,24 +1981,39 @@ export async function videoPainter(
     // A phone's screenshot (narrow, and not a long page) in a wide frame would show a sliver at
     // full width: about two frames of it are shown.
     const phone = s.w <= 900 && s.h / s.w > 1.2 && s.h / s.w < 2.6 && s.h * fitW > 2.2 * box.h
-    const base = whole ? Math.min(fitW, fitH) : phone ? Math.min(fitW, (2.2 * box.h) / s.h) : fitW
+    // A desktop capture in an upright frame, whole, is a band of words too small to read (the
+    // videos of 30 Dec 2026): about three fifths of its width are shown, and the camera crosses it.
+    const band = tall && whole && s.w >= 900 && s.w / s.h > 1.25
+    const base = band
+      ? Math.min(fitH, fitW / wideShare)
+      : whole
+        ? Math.min(fitW, fitH)
+        : phone
+          ? Math.min(fitW, (2.2 * box.h) / s.h)
+          : fitW
     const bw = Math.min(box.w, s.w * base)
     const bh = Math.min(box.h, s.h * base)
-    const view = cameraView(scene, t, s, bw, bh, base)
+    const view = cameraView(scene, t, s, bw, bh, base, img)
     const x = box.x + (box.w - bw) / 2
-    const y = box.y + (box.h - bh) / 2
     const card = bw < W - 1
+    // A short wide capture alone in a frame leaves bands of the video's ground above and
+    // below it (the videos of 30 Dec 2026): its card is made taller, on the page's own
+    // colour, and the capture stands in the middle of it like a page with room around it.
+    const short = card && whole && bh < box.h * 0.6 && bw > bh * 2
+    const ch = short ? Math.min(box.h, bw * 0.5) : bh
+    const cy = box.y + (box.h - ch) / 2
+    const y = cy + (ch - bh) / 2
     ctx.save()
     ctx.globalAlpha *= ease(t / 0.5)
     if (card) {
       ctx.shadowColor = 'rgba(0,0,0,0.35)'
       ctx.shadowBlur = 6 * u
       ctx.shadowOffsetY = 2 * u
-      ctx.fillStyle = '#ffffff'
-      rounded(x, y, bw, bh, 1.8 * u)
+      ctx.fillStyle = short ? edgeColour(scene.image, img) : '#ffffff'
+      rounded(x, cy, bw, ch, 1.8 * u)
       ctx.fill()
       ctx.shadowColor = 'transparent'
-      rounded(x, y, bw, bh, 1.8 * u)
+      rounded(x, cy, bw, ch, 1.8 * u)
       ctx.clip()
     }
     ctx.drawImage(img, view.sx, view.sy, view.sw, view.sh, x, y, bw, bh)
@@ -1526,7 +2028,11 @@ export async function videoPainter(
     const t = index === 0 && scene.kind !== 'page' ? at + 0.3 * (1 - clamp(at / 1.2)) : at
     const theme = themeOf(scene, index)
     // How this scene gives way to the next, and takes over from the one before (0 to 1).
-    const change = job.transition ?? 'fade'
+    // A scene arrives the way the one before leaves, and leaves its own way when it has one.
+    const change =
+      (at < scene.seconds / 2 ? job.scenes[index - 1]?.leave : scene.leave) ??
+      job.transition ??
+      'fade'
     const moves = change !== 'fade' && change !== 'cut'
     // A push is quick: the cut falls in the middle of one move. A whip and a flash are quicker still.
     const span =
@@ -1539,8 +2045,11 @@ export async function videoPainter(
             : change === 'doors' || change === 'iris'
               ? 0.26
               : 0.3
-    const out = last || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
-    const arriving = index === 0 || !moves ? 0 : 1 - clamp(t / span)
+    // Footage that carries on over the cut: nothing leaves and nothing arrives there.
+    const stays = last || scene.joinsNext === true
+    const came = index === 0 || scene.joinsPrev === true
+    const out = stays || !moves ? 0 : clamp((t - (scene.seconds - span)) / span)
+    const arriving = came || !moves ? 0 : 1 - clamp(t / span)
     if (moves) {
       ctx.fillStyle = c.dark
       ctx.fillRect(0, 0, W, H)
@@ -1573,11 +2082,8 @@ export async function videoPainter(
       change !== 'fade'
         ? 1
         : scene.kind === 'page'
-          ? Math.min(
-              last ? 1 : clamp((scene.seconds - t) / 0.18),
-              index === 0 ? 1 : clamp(t / 0.18)
-            )
-          : last
+          ? Math.min(stays ? 1 : clamp((scene.seconds - t) / 0.18), came ? 1 : clamp(t / 0.18))
+          : stays
             ? 1
             : clamp((scene.seconds - t) / 0.3)
     ctx.globalAlpha = leaving
@@ -1587,6 +2093,14 @@ export async function videoPainter(
     if (scene.kind !== 'outro' && scene.kind !== 'page') corner(theme)
 
     if (scene.kind === 'page') {
+      // Footage under it (decisions §117.4): the clip fills the frame and the scene is laid over it.
+      const under = clips[scene.clip]
+      if (under) {
+        const vw = under.videoWidth || W
+        const vh = under.videoHeight || H
+        const scale = Math.max(W / vw, H / vh)
+        ctx.drawImage(under, (W - vw * scale) / 2, (H - vh * scale) / 2, vw * scale, vh * scale)
+      }
       if (pagePicture && pagePicture.index === index) ctx.drawImage(pagePicture.picture, 0, 0, W, H)
       else {
         // The editor's preview doesn't run a scene's page: it says what will be there.
@@ -1647,10 +2161,11 @@ export async function videoPainter(
     } else if (scene.kind === 'clip') {
       const video = clips[scene.clip]
       if (video) {
-        // Fill the frame (cover), with a slow push-in.
+        // Fill the frame (cover), with a slow push-in; none when its footage carries on over a cut.
         const vw = video.videoWidth || W
         const vh = video.videoHeight || H
-        const scale = Math.max(W / vw, H / vh) * (1 + 0.03 * clamp(t / Math.max(scene.seconds, 1)))
+        const push = scene.joinsPrev || scene.joinsNext ? 0 : 0.03
+        const scale = Math.max(W / vw, H / vh) * (1 + push * clamp(t / Math.max(scene.seconds, 1)))
         ctx.drawImage(video, (W - vw * scale) / 2, (H - vh * scale) / 2, vw * scale, vh * scale)
       }
       if (scene.heading || scene.text) {
@@ -1907,7 +2422,7 @@ export async function videoPainter(
     async seek(index, t) {
       const scene = job.scenes[index]
       if (!scene) return
-      if (scene.kind === 'clip') await seekClip(scene, t)
+      if (scene.clip >= 0) await seekClip(scene, t)
       if (scene.kind === 'page' && shot) {
         const picture = await shot(index, t)
         const old = pagePicture?.picture

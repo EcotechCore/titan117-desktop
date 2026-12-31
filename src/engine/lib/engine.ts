@@ -14,6 +14,7 @@ import { createAddonService } from './addons/service'
 import { createFileAccess } from './folders'
 
 import type { EngineEvent } from '../../shared/protocol'
+import { scenesIn } from '../../shared/video'
 import { createApi } from '../api'
 import { DEFAULT_BUDGET, type Budget } from '../budgets'
 import {
@@ -51,6 +52,7 @@ import { PROVIDER_HOSTS } from './marketing/mail-providers'
 import { readVisits } from './apps/cloudflare'
 import { resolveTxt } from 'node:dns/promises'
 import { MarketingError, cleanMarketingBrand } from './marketing/brand'
+import { importMedia, type MediaKind } from './marketing/media-import'
 import { parseSubscribers } from './marketing/mail'
 import {
   PLATFORM_INFO,
@@ -207,6 +209,8 @@ export interface EngineOptions {
   browser?: BrowserHost
   /** Our own helper program for desktop apps (decisions §89.12); null where there is none. */
   computerHelper?: string | null
+  /** The folder the app's own music files ship in (decisions §117.9); a sound font may also be in the data folder. */
+  musicDir?: string | null
   computer?: ComputerHost
   /** The virtual machine for computer use (decisions §89.13); tests give their own. */
   computerVm?: ComputerVm
@@ -275,6 +279,8 @@ export interface Engine {
   port: number
   token: string
   addFolder(path: string): string[]
+  /** A file the user picked in the shell's own dialog, for a video (decisions §117.5). */
+  importMedia(path: string, kind: MediaKind): Promise<{ path: string; copied: boolean }>
   /** Switch protections on or off, as Settings → Protections does. */
   setProtections(next: Protections): void
   removeFolder(path: string): string[]
@@ -721,6 +727,8 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
    * (decisions §101.3). There is no setting that turns either off.
    */
   async function taskEnded(taskId: string, status: Task['status']): Promise<void> {
+    // A window the user signed in to for this task closes, and its profile is deleted (§117.6).
+    void marketing.endShow(taskId).catch(() => undefined)
     // Asked before anything is awaited: the task lets go of the desktop as it ends.
     const end = status === 'done' ? await (computer.endWindows?.(taskId) ?? []) : []
     if (!stepRecords.capture(taskId, end)) return
@@ -952,6 +960,12 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     memory,
     locked: () => (account.locked ? (account.reason ?? 'Titan117 is locked.') : null),
     onChange: () => emit({ type: 'changed', what: 'marketing' }),
+    ...(options.dataDir ? { showProfiles: join(options.dataDir, 'show-profiles') } : {}),
+    // A sound font and the shelf's tracks (decisions §117.9): what was added to the data folder first, then what ships.
+    musicDirs: [
+      ...(options.dataDir ? [join(options.dataDir, 'components', 'music')] : []),
+      ...(options.musicDir ? [options.musicDir] : [])
+    ],
     onRemind(due) {
       emit({ type: 'changed', what: 'marketing' })
       if (!options.onNotify || !getMeta<boolean>(db, 'notifications', true)) return
@@ -2230,7 +2244,14 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
         const project = marketing.checkProject(input)
         for (const scene of project.scenes) {
           if (scene.kind === 'image') await resolveAllowed(policy(), scene.image)
+          // What an upright video shows in a scene's place is a file in the allowed folders too.
+          if (scene.kind === 'image' && scene.upright)
+            await resolveAllowed(policy(), scene.upright.image)
+          if (scene.kind === 'page' && scene.upright)
+            for (const path of scene.upright.images) await resolveAllowed(policy(), path)
           if (scene.kind === 'clip') await resolveAllowed(policy(), scene.video)
+          if (scene.kind === 'page' && scene.under)
+            await resolveAllowed(policy(), scene.under.video)
           if (scene.kind === 'page')
             for (const path of scene.images) await resolveAllowed(policy(), path)
         }
@@ -2289,27 +2310,73 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
           readFile(await resolveAllowed(policy(), path))
         )
       },
-      /** The MP4 of one shape, drawn on this laptop; the window asks the user where to save it. */
-      async make(input: unknown, format: string) {
+      /** The moods' sound font and the shelf's tracks on this laptop (decisions §117.9). */
+      musicShelf() {
+        return marketing.musicShelf()
+      },
+      /**
+       * One shape of a video, drawn on this laptop; the window asks the user where to save it.
+       * `kind`: the MP4 (with its caption files), a GIF, or its designed scenes with no ground
+       * (decisions §117.3).
+       */
+      async make(input: unknown, format: string, kind = 'mp4') {
         const project = marketing.checkProject({ ...(input as object), formats: [format] })
         const { formats } = project
-        const video = await marketing.video(
-          {
-            title: project.title,
-            format: formats[0],
-            scenes: project.scenes,
-            voiceover: project.voiceover,
-            captions: project.captions,
-            look: project.look
-          },
-          async (path) => readFile(await resolveAllowed(policy(), path))
-        )
+        const spec = {
+          title: project.title,
+          format: formats[0],
+          // An upright video shows a capture's phone twin, as the build does (decisions §117.1).
+          scenes: scenesIn(project.scenes, formats[0]),
+          voiceover: project.voiceover,
+          captions: project.captions,
+          look: project.look
+        }
+        const load = async (path: string): Promise<Buffer> =>
+          readFile(await resolveAllowed(policy(), path))
         const name = project.title.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || 'promo'
+        const base = `${name.slice(0, 60)}-${formats[0]}`
+        if (kind === 'gif') {
+          const gif = await marketing.gif(spec, load)
+          return {
+            name: `${base}.gif`,
+            base64: gif.gif.toString('base64'),
+            seconds: gif.seconds,
+            sound: false,
+            note: gif.cut ? 'A GIF holds 30 seconds, so only the start is in it.' : '',
+            more: []
+          }
+        }
+        if (kind === 'overlay') {
+          const overlay = await marketing.overlay(spec, load)
+          return {
+            name: `${base}-overlay.zip`,
+            base64: overlay.zip.toString('base64'),
+            seconds: overlay.frames / overlay.fps,
+            sound: false,
+            note: `${overlay.frames} pictures of designed scene(s) ${overlay.scenes.join(', ')}.${overlay.others ? ` The other ${overlay.others} scene(s) are not designed scenes and are not in it.` : ''}${overlay.dropped ? ` ${overlay.dropped} left out: a sequence holds 30 seconds.` : ''}`,
+            more: []
+          }
+        }
+        const video = await marketing.video(spec, load)
         return {
-          name: `${name.slice(0, 60)}-${formats[0]}.mp4`,
+          name: `${base}.mp4`,
           base64: video.mp4.toString('base64'),
           seconds: video.seconds,
-          sound: video.sound
+          sound: video.sound,
+          note: video.fell,
+          // The captions as files, saved beside the MP4 when the user wants them.
+          more: video.captions
+            ? [
+                {
+                  name: `${base}.vtt`,
+                  base64: Buffer.from(video.captions.vtt, 'utf8').toString('base64')
+                },
+                {
+                  name: `${base}.srt`,
+                  base64: Buffer.from(video.captions.srt, 'utf8').toString('base64')
+                }
+              ]
+            : []
         }
       }
     },
@@ -2790,6 +2857,7 @@ export async function startEngine(options: EngineOptions): Promise<Engine> {
     removeFolder(path) {
       return saveFolders(folders().filter((folder) => folder !== path))
     },
+    importMedia: (path, kind) => importMedia(policy(), path, kind),
     setKeys(next) {
       for (const key of Object.values(next)) registerSecret(key ?? null)
       ownKeys = next

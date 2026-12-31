@@ -24,9 +24,13 @@ import {
   pruneScripts,
   sayingSeconds,
   scriptId,
+  SCRIPT_HOURS,
   type VideoScript
 } from './script'
-import { basename, extname } from 'node:path'
+import { tmpdir } from 'node:os'
+import { basename, extname, join } from 'node:path'
+
+import { createShowProfiles, openShowWindow, showApp, type ShowDeps } from './app-show'
 
 import { getMeta, setMeta, type Db } from '../db'
 import type { MemoryStore } from '../../memory'
@@ -57,16 +61,26 @@ import {
 } from './posts'
 import { createMailer, type Mailer } from './mailer'
 import type { MailProviderId, Sequence } from './mail'
-import { readMusic } from './music'
+import { createHash } from 'node:crypto'
+import { readClips, readMusic, type ClipRead } from './music'
+import { findFont, readShelf } from './music-font'
+import type { ShelfTrack } from '../../../shared/music-moods'
+import { readLike, shapeOf, type VideoShape } from './video-like'
 import { mixMusic, mixSounds, type Beat } from '../../../shared/music'
 import {
   AUDIO_RATE,
   MAX_SECONDS,
   VIDEO_FORMATS,
   checkVideo,
+  addTracks,
+  mixClipSound,
   mixVoice,
   soundCues,
+  renderGif,
+  renderOverlay,
   renderVideo,
+  type RenderedGif,
+  type RenderedOverlay,
   type VideoAssets,
   sceneLook,
   timeline,
@@ -77,7 +91,7 @@ import {
 } from './video'
 import { checkProject, createVideoStore, type VideoProject, type VideoStore } from './videos'
 import { checkScenePage, describeCheck, type SceneCheck } from './scene-check'
-import { reviewVideo, type VideoReview } from './video-review'
+import { NOT_SENT_BACK, reviewVideo, type SentBack, type VideoReview } from './video-review'
 import {
   createScenePreview,
   fixId,
@@ -88,7 +102,7 @@ import {
   type SceneFrame,
   type VideoFix
 } from './scene-fix'
-import { FPS, type Scene, type VideoFormat } from '../../../shared/video'
+import { FPS, captionFiles, footageOf, type Scene, type VideoFormat } from '../../../shared/video'
 
 export const REMIND_TICK_MS = 30_000
 /** How the brand kit's memory is told apart from the user's own. */
@@ -108,6 +122,8 @@ const IMAGE_TYPES: Record<string, string> = {
 export const VOICE_SAMPLE = 'This is how your video will sound. Short, clear, and ready to post.'
 
 export interface MadeVideo extends RenderedVideo {
+  /** What is said as caption files, the same groups as on screen; null when nothing is said or captions are off. */
+  captions: { vtt: string; srt: string; lines: number } | null
   /** How many scenes were read aloud. */
   voiced: number
   /** Who read them, as the user reads it; empty for a silent video. */
@@ -141,6 +157,23 @@ export interface MarketingService {
   /** Click through a page and keep a picture of each state (decisions §115.7). */
   walkPage(url: string, steps: WalkStep[], deps: SiteReadDeps): Promise<PageWalk>
   /**
+   * The shape of a video the user likes (decisions §117.8): its cuts, lengths, movement,
+   * light and sound, read in the laptop's browser. No model, nothing fetched, nothing kept.
+   */
+  like(bytes: Buffer, type: string, deps?: { signal?: AbortSignal }): Promise<VideoShape>
+  /**
+   * An app behind a sign-in (decisions §117.6): a window the user signs in to themself,
+   * then walked by the agent (`steps`, reads only) or shown by the user's own clicks.
+   */
+  showApp(
+    taskId: string,
+    url: string,
+    steps: WalkStep[] | null,
+    deps: Pick<ShowDeps, 'net' | 'signal' | 'signedIn' | 'shown'>
+  ): Promise<PageWalk>
+  /** The task ended: its window is closed and its profile deleted. */
+  endShow(taskId: string): Promise<void>
+  /**
    * Make a video. `load` reads a picture by the path the scene gave: the
    * caller decides what may be read (a tool reads through its file access).
    */
@@ -149,6 +182,18 @@ export interface MarketingService {
     load: (path: string) => Promise<Buffer>,
     deps?: { signal?: AbortSignal }
   ): Promise<MadeVideo>
+  /** The video as a small silent GIF (decisions §117.3). Free: drawn on this laptop, no natural voice paid for. */
+  gif(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<RenderedGif>
+  /** Its designed scenes with no ground, as PNG pictures in a ZIP (decisions §117.3). Free, as above. */
+  overlay(
+    spec: VideoSpec,
+    load: (path: string) => Promise<Buffer>,
+    deps?: { signal?: AbortSignal }
+  ): Promise<RenderedOverlay>
   /**
    * Look at a whole video before it is made (decisions §112.6): its beats, its
    * cuts, its phone size and what to fix. Free: nothing is encoded, no model
@@ -182,6 +227,16 @@ export interface MarketingService {
     get(id: string, task: string): VideoScript | null
     /** A video was built from it. */
     built(id: string): void
+    /** Keep every line of an approved script as a scene, as it was handed back. */
+    plan(id: string, scenes: Record<string, unknown>[]): void
+    /** The newest script approved in a chat that has its scenes and no video yet, or null. */
+    waiting(task: string): VideoScript | null
+  }
+  /** How often a video's own build sent it back (decisions §117.2); `key` names the video in its chat. */
+  sentBack: {
+    get(key: string): SentBack
+    note(key: string, rank: 'must' | 'should', last: string): void
+    clear(key: string): void
   }
   /** "Fix this scene": the user points, an agent proposes, the user keeps it or not. */
   fixes: {
@@ -229,7 +284,19 @@ export interface MarketingService {
     look: { music?: string; style?: LookStyle },
     seconds: number,
     load: (path: string) => Promise<Buffer>
-  ): Promise<{ pcm: string; beat: Beat | null; loop: number; label: string } | null>
+  ): Promise<{
+    pcm: string
+    beat: Beat | null
+    loop: number
+    label: string
+    credit?: string
+  } | null>
+  /**
+   * What music this laptop has beyond the beds (decisions §117.9): whether a
+   * sound font is there for the moods, and the shelf's tracks, each with where
+   * it is from and whether its file is here.
+   */
+  musicShelf(): { font: boolean; tracks: (ShelfTrack & { here: boolean })[] }
   start(): void
   stop(): void
   /** Look for posts that are due now (also called when the app unlocks). */
@@ -281,6 +348,12 @@ export function createMarketing(deps: {
   onError?: (error: unknown, context: Record<string, unknown>) => void
   now?: () => number
   launch?: RenderDeps['launch']
+  /** Where the profiles of windows that show a signed-in app are kept (decisions §117.6). */
+  showProfiles?: string
+  /** Where a sound font and the shelf's tracks are looked for (decisions §117.9); none: the beds only. */
+  musicDirs?: string[]
+  /** Opens the window the user signs in to. Tests open one nobody sees. */
+  openShowWindow?: ShowDeps['open']
   /** The user's own email provider keys; without them nothing can be sent. */
   mailKeys?: () => Partial<Record<MailProviderId, string>>
   /** The network for the email provider's API; none means sending is refused. */
@@ -436,6 +509,32 @@ export function createMarketing(deps: {
     return `data:${type};base64,${bytes.toString('base64')}`
   }
 
+  /** Clips already opened, by what is in them: a review and the build that follows read each once. */
+  const clipReads = new Map<string, ClipRead>()
+  async function readClipsOnce(
+    files: { bytes: Buffer; type: string; sound: boolean }[]
+  ): Promise<(ClipRead | null)[]> {
+    const keys = files.map(
+      (f) => `${createHash('sha1').update(f.bytes).digest('hex')}|${f.sound ? 1 : 0}`
+    )
+    const missing = files.filter((_, i) => !clipReads.has(keys[i]))
+    if (missing.length) {
+      try {
+        const read = await readClips(missing, deps.launch)
+        let n = 0
+        files.forEach((_, i) => {
+          if (!clipReads.has(keys[i])) clipReads.set(keys[i], read[n++])
+        })
+        for (const key of [...clipReads.keys()].slice(0, Math.max(0, clipReads.size - 8)))
+          clipReads.delete(key)
+      } catch (error) {
+        // The video is still made, without the clips' own sound; a review says so.
+        deps.onError?.(error, { what: 'clip sound' })
+      }
+    }
+    return keys.map((key) => clipReads.get(key) ?? null)
+  }
+
   /** Everything a video needs before a frame is drawn: its pictures, its voice and when each scene is. */
   async function prepare(
     spec: VideoSpec,
@@ -449,6 +548,7 @@ export function createMarketing(deps: {
   }> {
     const images = new Map<string, string>()
     const clips = new Map<string, string>()
+    const clipFiles = new Map<string, { bytes: Buffer; type: string; sound: boolean }>()
     let clipBytes = 0
     for (const scene of spec.scenes) {
       if (scene.kind === 'image' && !images.has(scene.image))
@@ -456,16 +556,33 @@ export function createMarketing(deps: {
       if (scene.kind === 'page')
         for (const path of scene.images)
           if (!images.has(path)) images.set(path, await dataUrl(path, load))
-      if (scene.kind === 'clip' && !clips.has(scene.video)) {
-        const bytes = await load(scene.video)
+      // A clip scene's footage, or the clip under a designed scene (decisions §117.4).
+      const footage = footageOf(scene)
+      if (footage && !clips.has(footage.video)) {
+        const bytes = await load(footage.video)
         clipBytes += bytes.length
         if (bytes.length > MAX_CLIP_BYTES || clipBytes > MAX_CLIPS_BYTES)
           throw new MarketingError(
-            `"${scene.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
+            `"${footage.video}" is too large for a video here (40 MB a clip, 120 MB in all).`
           )
-        const type = /\.webm$/i.test(scene.video) ? 'video/webm' : 'video/mp4'
-        clips.set(scene.video, `data:${type};base64,${bytes.toString('base64')}`)
+        const type = /\.webm$/i.test(footage.video) ? 'video/webm' : 'video/mp4'
+        clips.set(footage.video, `data:${type};base64,${bytes.toString('base64')}`)
+        clipFiles.set(footage.video, { bytes, type, sound: false })
       }
+      if (footage && footage.sound !== 'off') clipFiles.get(footage.video)!.sound = true
+    }
+    // How long each clip is and, where a scene keeps it, its own sound.
+    const clipInfo = new Map<string, { seconds: number; sound: boolean }>()
+    const clipSounds = new Map<string, Float32Array>()
+    if (clipFiles.size) {
+      const files = [...clipFiles]
+      const read = await readClipsOnce(files.map(([, file]) => file))
+      files.forEach(([path], i) => {
+        const one = read[i]
+        if (!one) return
+        clipInfo.set(path, { seconds: one.seconds, sound: !!one.sound })
+        if (one.sound) clipSounds.set(path, one.sound)
+      })
     }
     // A logo that can't be read is left out; a scene's own picture must be there.
     const logo = spec.look.logo ? await dataUrl(spec.look.logo, load).catch(() => '') : ''
@@ -497,13 +614,30 @@ export function createMarketing(deps: {
       ? rough[rough.length - 1].start + rough[rough.length - 1].seconds
       : 0
     const music = await readMusic(spec.look.music, spec.look.style, roughEnd + 6, load, {
-      launch: deps.launch
+      launch: deps.launch,
+      musicDirs: deps.musicDirs,
+      later: true
     })
     const timed = music?.beat ? timeline(spec, spoken, words, music.beat) : rough
     const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
+    // A mood or a shelf track is made for this video's length and its scene changes (decisions §117.9).
+    const musicSamples = music
+      ? music.fit
+        ? await music.fit(
+            end,
+            timed.slice(1).map((t) => t.start)
+          )
+        : music.samples
+      : null
     const voiced = voices.some(Boolean)
-    const voice = voiced ? mixVoice(timed, voices) : null
-    const mixed = music ? mixMusic(voice, music.samples, end, AUDIO_RATE, music.loop) : voice
+    // A clip whose sound is kept is heard as a voice is: the music dips under it.
+    const clipSound = mixClipSound(timed, clipSounds)
+    const voice = addTracks(voiced ? mixVoice(timed, voices) : null, clipSound.loud)
+    const withMusic =
+      music && musicSamples
+        ? mixMusic(voice, musicSamples, end, AUDIO_RATE, music.fit ? undefined : music.loop)
+        : voice
+    const mixed = addTracks(withMusic, clipSound.quiet)
     // The small sounds go over the music and under the voice (decisions §115).
     const cues = soundCues(spec, timed)
     const sounded = cues.length
@@ -513,6 +647,7 @@ export function createMarketing(deps: {
       assets: {
         images,
         clips,
+        clipInfo,
         logo,
         voice: sounded,
         timed
@@ -524,9 +659,20 @@ export function createMarketing(deps: {
   }
 
   const preview = createScenePreview({ launch: deps.launch })
+  // No task runs as the engine starts: a profile still there is a dead task's, and goes.
+  const showProfiles = createShowProfiles(
+    deps.showProfiles ?? join(tmpdir(), `titan117-show-${process.pid}`)
+  )
+  showProfiles.wipe()
   const now = deps.now ?? Date.now
   const readScripts = (): VideoScript[] =>
     pruneScripts(getMeta<VideoScript[]>(db, 'videoScripts', []), now())
+  /** Videos their own build sent back, for as long as a script's approval lasts (decisions §117.2). */
+  const MAX_SENT_BACK = 40
+  const readSentBack = (): (SentBack & { key: string; at: number })[] =>
+    getMeta<(SentBack & { key: string; at: number })[]>(db, 'videoSentBack', []).filter(
+      (s) => now() - s.at <= SCRIPT_HOURS * 3_600_000
+    )
   const readFixes = (): VideoFix[] => pruneFixes(getMeta<VideoFix[]>(db, 'videoFixes', []), now())
   const writeFixes = (fixes: VideoFix[]): void => {
     setMeta(db, 'videoFixes', pruneFixes(fixes, now()))
@@ -566,6 +712,19 @@ export function createMarketing(deps: {
       capturePart(url, options, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
     walkPage: (url, steps, readDeps) =>
       walkPage(url, steps, { ...readDeps, launch: readDeps.launch ?? deps.launch }),
+    like: async (bytes, type, likeDeps = {}) =>
+      shapeOf(await readLike(bytes, type, { signal: likeDeps.signal, launch: deps.launch })),
+    showApp: (taskId, url, steps, showDeps) =>
+      showApp(url, steps, {
+        ...showDeps,
+        profile: showProfiles.dir(taskId),
+        open: async (profile) => {
+          const context = await (deps.openShowWindow ?? openShowWindow)(profile)
+          showProfiles.opened(taskId, context)
+          return context
+        }
+      }),
+    endShow: (taskId) => showProfiles.end(taskId),
 
     async video(spec, load, options = {}) {
       const { assets, voices, readBy, reader } = await prepare(spec, load, options)
@@ -577,11 +736,23 @@ export function createMarketing(deps: {
       const readers = [...new Set(readBy.filter((_, i) => voices[i]))]
       return {
         ...video,
+        captions: voiced ? captionFiles(spec, assets.timed) : null,
         voiced,
         voice: readers.map(voiceLabel).join(' and '),
         voiceNote:
           voiced && reader !== LAPTOP_VOICE && readers.includes(LAPTOP_VOICE) ? voiceNote : ''
       }
+    },
+
+    async gif(spec, load, options = {}) {
+      // The picture only: lines are timed as the video's are, with voices already read or the laptop's.
+      const { assets } = await prepare(spec, load, { ...options, free: true })
+      return renderGif(spec, assets, { signal: options.signal, launch: deps.launch })
+    },
+
+    async overlay(spec, load, options = {}) {
+      const { assets } = await prepare(spec, load, { ...options, free: true })
+      return renderOverlay(spec, assets, { signal: options.signal, launch: deps.launch })
     },
 
     async review(spec, load, options = {}) {
@@ -628,11 +799,12 @@ export function createMarketing(deps: {
       const t = Math.min(Math.max(0, Number(value.t) || 0), Math.max(0, seconds - 1 / FPS))
       const scale = Math.min(1, Math.max(0.2, Number(value.scale) || 0.5))
       return preview.frame({
-        key: previewKey([scene.html, scene.images, seconds, spec.format, spec.look]),
+        key: previewKey([scene.html, scene.images, seconds, spec.format, spec.look, !!scene.under]),
         async scene() {
           const images: string[] = []
           for (const path of scene.images) images.push(await dataUrl(path, load))
-          return { html: scene.html, seconds, images }
+          // Over a clip, the editor lays the scene over the footage itself: no ground.
+          return { html: scene.html, seconds, images, ...(scene.under ? { clear: true } : {}) }
         },
         width: size.width,
         height: size.height,
@@ -691,11 +863,57 @@ export function createMarketing(deps: {
       get(id, task) {
         return readScripts().find((s) => s.id === id && s.task === task) ?? null
       },
+      plan(id, scenes) {
+        setMeta(
+          db,
+          'videoScripts',
+          readScripts().map((s) => (s.id === id ? { ...s, plan: scenes } : s))
+        )
+      },
+      waiting(task) {
+        return (
+          pruneScripts(readScripts(), now()).find(
+            (s) => s.task === task && s.builds === 0 && !!s.plan?.length
+          ) ?? null
+        )
+      },
       built(id) {
         setMeta(
           db,
           'videoScripts',
           readScripts().map((s) => (s.id === id ? { ...s, builds: s.builds + 1 } : s))
+        )
+      }
+    },
+
+    sentBack: {
+      get(key) {
+        const found = readSentBack().find((s) => s.key === key)
+        return found
+          ? { must: found.must, should: found.should, last: found.last }
+          : { ...NOT_SENT_BACK }
+      },
+      note(key, rank, last) {
+        const before = service.sentBack.get(key)
+        const next = {
+          key,
+          must: before.must + (rank === 'must' ? 1 : 0),
+          // What should be fixed is said with the first send-back, whichever kind it is.
+          should: true,
+          last,
+          at: now()
+        }
+        setMeta(
+          db,
+          'videoSentBack',
+          [next, ...readSentBack().filter((s) => s.key !== key)].slice(0, MAX_SENT_BACK)
+        )
+      },
+      clear(key) {
+        setMeta(
+          db,
+          'videoSentBack',
+          readSentBack().filter((s) => s.key !== key)
         )
       }
     },
@@ -811,6 +1029,17 @@ export function createMarketing(deps: {
               )
             )
         }
+        // The same capture as before, and no twin found for it now: the one it had is kept.
+        if (
+          scene.kind === 'image' &&
+          !scene.upright &&
+          open.before.kind === 'image' &&
+          open.before.upright &&
+          open.before.image === scene.image
+        )
+          scene = { ...scene, upright: open.before.upright }
+        // What the user chose for the scene by hand stays theirs.
+        if (open.before.set && !scene.set) scene = { ...scene, set: open.before.set }
         // Read again: the check took a while, and the user may have dropped it meanwhile.
         const fixes = readFixes()
         const fix = fixes.find((f) => f.id === id)
@@ -848,13 +1077,30 @@ export function createMarketing(deps: {
 
     async music(look, seconds, load) {
       const length = Math.max(2, Math.min(MAX_SECONDS + 60, Number(seconds) || 0))
-      const music = await readMusic(look?.music, look?.style, length, load, { launch: deps.launch })
+      const music = await readMusic(look?.music, look?.style, length, load, {
+        launch: deps.launch,
+        musicDirs: deps.musicDirs
+      })
       if (!music) return null
       const samples = music.samples.subarray(0, Math.round((length + 1) * AUDIO_RATE))
       const out = Buffer.alloc(samples.length * 2)
       for (let i = 0; i < samples.length; i++)
         out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(samples[i] * 32767))), i * 2)
-      return { pcm: out.toString('base64'), beat: music.beat, loop: music.loop, label: music.label }
+      return {
+        pcm: out.toString('base64'),
+        beat: music.beat,
+        loop: music.loop,
+        label: music.label,
+        ...(music.credit ? { credit: music.credit } : {})
+      }
+    },
+
+    musicShelf() {
+      const dirs = deps.musicDirs ?? []
+      return {
+        font: !!findFont(dirs),
+        tracks: readShelf(dirs).map(({ path, ...track }) => ({ ...track, here: !!path }))
+      }
     },
 
     async voice(text) {

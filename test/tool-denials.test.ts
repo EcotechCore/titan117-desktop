@@ -2,7 +2,8 @@
 // permission, it refuses. The coverage test fails for any built-in tool that
 // has no entry here, so a new tool can't ship without one.
 import { describe, expect, it } from 'vitest'
-import { existsSync, mkdirSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
+import { MarketingError } from '../src/engine/lib/marketing/brand'
 import { execFileSync } from 'child_process'
 import { join } from 'path'
 
@@ -171,6 +172,11 @@ function bench(
     memory,
     // No browser in tests: a launch is counted and refused.
     launch: async () => {
+      marketingLaunches++
+      throw new Error('No browser in tests.')
+    },
+    // Nor a window to sign in to: opening one is counted and refused.
+    openShowWindow: async () => {
       marketingLaunches++
       throw new Error('No browser in tests.')
     },
@@ -920,6 +926,39 @@ const DENIALS: Record<string, () => Promise<void>> = {
     )
     expect(leak.status).toBe('refused')
     expect(b.marketingLaunches()).toBe(0)
+    // Several in one call (decisions §117.1): the user is asked once, and the question names
+    // every page and part; denied, no browser starts. More than six is refused.
+    const c = bench()
+    const several = c.run({
+      name: 'page_capture',
+      input: {
+        captures: [
+          { url: 'https://bakery.example/', part: 'Fresh bread' },
+          { url: 'https://bakery.example/pricing', part: 'Pricing', size: 'phone' }
+        ]
+      }
+    })
+    const asked = await until(() => c.pending()[0])
+    expect(asked.summary).toContain('Open 2 pages')
+    expect(asked.summary).toContain('https://bakery.example/ (the part “Fresh bread”)')
+    expect(asked.summary).toContain(
+      'https://bakery.example/pricing (the part “Pricing”, at phone size)'
+    )
+    c.answer(asked.id, 'deny')
+    expect((await several).status).toBe('refused')
+    expect(c.asked()).toBe(1)
+    expect(c.marketingLaunches()).toBe(0)
+    const many = await c.run(
+      {
+        name: 'page_capture',
+        input: {
+          captures: Array.from({ length: 7 }, (_, i) => ({ url: `https://bakery.example/p${i}` }))
+        }
+      },
+      'approve'
+    )
+    expect(many.status).toBe('refused')
+    expect(c.marketingLaunches()).toBe(0)
   },
 
   async page_walk() {
@@ -959,6 +998,53 @@ const DENIALS: Record<string, () => Promise<void>> = {
     )
     expect(leak.status).toBe('refused')
     expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async app_show() {
+    const b = bench()
+    const input = { url: 'https://app.bakery.example/orders' }
+    // It opens a window the user signs in to and saves pictures of their account: it asks
+    // once, naming the site, on the laptop only; denied, no window opens.
+    const card = await b.approvalOf({ name: 'app_show', input })
+    expect(card.summary).toContain('app.bakery.example')
+    expect(card.summary).toMatch(/sign in yourself/)
+    expect(card.summary).toMatch(/never types a password/)
+    expect(card.summary).toMatch(/will be in the video/)
+    expect(card.answeredBy).toBe('refused')
+    const before = b.asked()
+    const denied = await b.run({ name: 'app_show', input }, 'deny')
+    expect(denied.status).toBe('refused')
+    expect(b.asked()).toBe(before + 1)
+    expect(b.marketingLaunches()).toBe(0)
+    expect(existsSync(join(b.allowed, 'marketing'))).toBe(false)
+    // Not a web address, or a walk that is too long: refused, no window.
+    for (const bad of [
+      { url: 'file:///C:/secret' },
+      {
+        url: 'https://app.bakery.example/',
+        steps: Array.from({ length: 6 }, () => ({ click: 'Next' }))
+      }
+    ]) {
+      expect((await b.run({ name: 'app_show', input: bad }, 'approve')).status).toBe('refused')
+      expect(b.marketingLaunches()).toBe(0)
+    }
+    // Approved: it goes to open the window (there is none in tests), after that one question.
+    const asked = b.asked()
+    const opened = await b.run({ name: 'app_show', input }, 'approve')
+    expect(opened.status).not.toBe('done')
+    expect(b.asked()).toBe(asked + 1)
+    expect(b.marketingLaunches()).toBe(1)
+    // A private task: an address carrying private content never leaves.
+    await makePrivate(b, SECRET_TEXT)
+    const leak = await b.run(
+      {
+        name: 'app_show',
+        input: { url: `https://app.bakery.example/?q=${encodeURIComponent(SECRET_TEXT)}` }
+      },
+      'approve'
+    )
+    expect(leak.status).toBe('refused')
+    expect(b.marketingLaunches()).toBe(1)
   },
 
   async brand_save() {
@@ -1104,6 +1190,201 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(loads.status).toBe('refused')
     expect(b.asked()).toBe(asks)
     expect(b.marketingLaunches()).toBe(0)
+    // A fix copied with its <…> left in is never drawn: refused before anyone is asked.
+    const unfilled = await b.run({
+      name: 'promo_video',
+      input: {
+        title: 'Northwind',
+        scenes: [{ part: 'headline-slam', fill: { title: '<three to six words>' } }]
+      }
+    })
+    expect(unfilled.status).toBe('refused')
+    expect(unfilled.output).toMatch(/Scene 1: "title" still says <three to six words>/)
+    expect(b.asked()).toBe(asks)
+
+    // The build reviews itself (decisions §117.2). The review and the drawing are stood in for:
+    // there is no browser here.
+    const c = bench()
+    let drawn = 0
+    let faults = [
+      {
+        code: 'blank_span',
+        rank: 'must' as const,
+        scene: 1,
+        at: 1,
+        message: 'Scene 1: nothing is on screen from 1.0 s to 2.0 s.',
+        fix: 'Set "seconds": 2 on scene 1.'
+      },
+      {
+        code: 'dead_stretch',
+        rank: 'should' as const,
+        scene: 1,
+        at: 0,
+        message: 'Scene 1: nothing changes.',
+        fix: 'Split it.'
+      }
+    ]
+    c.marketing.review = async () => ({
+      ok: false,
+      seconds: 3,
+      scenes: 1,
+      sheets: [],
+      findings: faults.map((f) => ({ ...f }))
+    })
+    c.marketing.video = async () => {
+      drawn++
+      return {
+        mp4: Buffer.from('not a real video'),
+        seconds: 3,
+        width: 1920,
+        height: 1080,
+        fps: 30,
+        fell: '',
+        captions: null,
+        sound: false,
+        voiced: 0,
+        voice: '',
+        voiceNote: ''
+      }
+    }
+    const file = join(c.allowed, 'videos', 'northwind-landscape.mp4')
+    const scene = (heading: string): object => ({
+      title: 'Northwind',
+      scenes: [{ kind: 'title', heading }]
+    })
+    // Something must be fixed: nothing is drawn or written, and the fix comes back.
+    const first = await c.run({ name: 'promo_video', input: scene('One') }, 'approve')
+    expect(first.status).toBe('done')
+    expect(first.output).toContain('The video was NOT made.')
+    expect(first.output).toContain('time 1 of 2')
+    expect(first.output).toContain('Do this: Set "seconds": 2 on scene 1.')
+    expect(first.output).toContain('Scene 1: nothing changes.')
+    expect(drawn).toBe(0)
+    expect(existsSync(file)).toBe(false)
+    // Changed and still wrong: it goes back a second time, without the advice it already gave.
+    const second = await c.run({ name: 'promo_video', input: scene('Two') }, 'approve')
+    expect(second.output).toContain('time 2 of 2')
+    expect(second.output).not.toContain('Scene 1: nothing changes.')
+    expect(drawn).toBe(0)
+    // The third time it is made, and what is still wrong is for the user to hear.
+    const third = await c.run({ name: 'promo_video', input: scene('Three') }, 'approve')
+    expect(third.output).toContain('Made the video:')
+    expect(third.output).toContain('Still wrong in the video; tell the user')
+    expect(third.output).toContain('- Scene 1: nothing is on screen from 1.0 s to 2.0 s.')
+    expect(drawn).toBe(1)
+    expect(existsSync(file)).toBe(true)
+    // Once made, a later change to the video is reviewed afresh.
+    const later = await c.run({ name: 'promo_video', input: scene('Four') }, 'approve')
+    expect(later.output).toContain('time 1 of 2')
+    // Sent again exactly as it was, it is made: asking a third time changes nothing.
+    const same = await c.run({ name: 'promo_video', input: scene('Four') }, 'approve')
+    expect(same.output).toContain('Made the video:')
+    expect(drawn).toBe(2)
+    // Advice alone sends a video back once; what could be better never does.
+    faults = [faults[1]]
+    const advised = await c.run({ name: 'promo_video', input: scene('Five') }, 'approve')
+    expect(advised.output).toContain('this is said once')
+    const built = await c.run({ name: 'promo_video', input: scene('Six') }, 'approve')
+    expect(built.output).toContain('Made the video:')
+    expect(built.output).not.toContain('Still wrong')
+    faults = [{ ...faults[0], rank: 'could' as never }]
+    const fine = await c.run({ name: 'promo_video', input: scene('Seven') }, 'approve')
+    expect(fine.output).toContain('Made the video:')
+    expect(drawn).toBe(4)
+    // Another video in the same chat has its own count.
+    faults = [{ ...faults[0], rank: 'must' as never }]
+    const other = await c.run(
+      {
+        name: 'promo_video',
+        input: { title: 'Another', scenes: [{ kind: 'title', heading: 'A' }] }
+      },
+      'approve'
+    )
+    expect(other.output).toContain('time 1 of 2')
+
+    // What a video is saved as (decisions §117.3): the caption files beside the MP4 unless
+    // told not to, and a GIF or the pictures with no ground only when asked for.
+    const d = bench()
+    d.marketing.review = async () => ({ ok: true, seconds: 3, scenes: 1, sheets: [], findings: [] })
+    let specSeen: { fps?: number; size?: string } = {}
+    d.marketing.video = async (spec) => {
+      specSeen = spec.look
+      return {
+        mp4: Buffer.from('not a real video'),
+        seconds: 3,
+        width: 1920,
+        height: 1080,
+        fps: spec.look.fps ?? 30,
+        fell:
+          spec.look.size === '4k'
+            ? 'This laptop’s browser can’t encode 4K video, so it was made at 1080p.'
+            : '',
+        captions: { vtt: 'WEBVTT\n\n1\n', srt: '1\n', lines: 1 },
+        sound: true,
+        voiced: 1,
+        voice: 'this laptop’s voice',
+        voiceNote: ''
+      }
+    }
+    let gifs = 0
+    d.marketing.gif = async () => {
+      gifs++
+      return {
+        gif: Buffer.from('GIF89a'),
+        width: 720,
+        height: 406,
+        seconds: 3,
+        frames: 45,
+        cut: false
+      }
+    }
+    d.marketing.overlay = async () => {
+      throw new MarketingError(
+        'This video has no designed scene, so there is nothing to make see-through.'
+      )
+    }
+    const out = (name: string): string => join(d.allowed, 'videos', name)
+    const plain = await d.run(
+      {
+        name: 'promo_video',
+        input: { title: 'Bakery', scenes: [{ kind: 'title', heading: 'Bread' }] }
+      },
+      'approve'
+    )
+    expect(plain.output).toContain('Made the video:')
+    expect(plain.output).toContain(
+      'bakery-landscape.vtt and videos/bakery-landscape.srt (the captions, 1 lines)'
+    )
+    expect(readFileSync(out('bakery-landscape.vtt'), 'utf8')).toBe('WEBVTT\n\n1\n')
+    expect(existsSync(out('bakery-landscape.srt'))).toBe(true)
+    // Nothing else was asked for, so nothing else is made; the usual size and rate.
+    expect(gifs).toBe(0)
+    expect(existsSync(out('bakery-landscape.gif'))).toBe(false)
+    expect(specSeen.fps).toBeUndefined()
+    expect(specSeen.size).toBeUndefined()
+    const more = await d.run(
+      {
+        name: 'promo_video',
+        input: {
+          title: 'Bakery two',
+          scenes: [{ kind: 'title', heading: 'Bread' }],
+          fps: 60,
+          size: '4k',
+          also: ['gif', 'overlay'],
+          caption_files: false
+        }
+      },
+      'approve'
+    )
+    expect(specSeen).toMatchObject({ fps: 60, size: '4k' })
+    expect(more.output).toContain('60 frames a second')
+    expect(more.output).toContain('so it was made at 1080p')
+    expect(more.output).toContain('bakery-two-landscape.gif (720×406, 3 s')
+    expect(readFileSync(out('bakery-two-landscape.gif')).toString('latin1')).toBe('GIF89a')
+    // A video with nothing to make see-through says so and is still made.
+    expect(more.output).toContain('No overlay for landscape: This video has no designed scene')
+    expect(existsSync(out('bakery-two-landscape-overlay.zip'))).toBe(false)
+    expect(existsSync(out('bakery-two-landscape.vtt'))).toBe(false)
   },
 
   async video_script() {
@@ -1156,7 +1437,11 @@ const DENIALS: Record<string, () => Promise<void>> = {
     expect(approved.status).toBe('done')
     expect(b.asked()).toBe(2)
     const id = /script_[a-f0-9]{10}/.exec(approved.output)![0]
-    expect(approved.output).toContain('“Order by six, collect at eight.” · shows: three points')
+    // The answer is the scenes themselves, each line matched to a ready part (decisions §117.1,
+    // 30 Dec 2026): it used to list the lines for the agent to look a part up for each.
+    expect(approved.output).toContain('"say":"Order by six, collect at eight."')
+    expect(approved.output).toMatch(/^1\. \{"part":"[a-z-]+","fill":\{/m)
+    expect(approved.output).not.toContain('<the path of a picture>')
     // A video that says something else is not the approved one: refused, and nobody is asked.
     for (const changed of [
       { ...video, scenes: [scenes[0], { ...scenes[1], say: 'Everything is free today.' }] },
@@ -1243,8 +1528,44 @@ const DENIALS: Record<string, () => Promise<void>> = {
     const fake = await b.run({ name: 'picture_areas', input: { picture: 'docs/fake.png' } })
     expect(fake.status).toBe('failed')
     expect(fake.output ?? fake.error ?? '').not.toContain('not a picture')
+    // Several in one call: one outside the allowed folders, or more than six, and none is read.
+    for (const pictures of [
+      ['docs/missing.png', join(b.outside, 'shot.png')],
+      Array.from({ length: 7 }, (_, i) => `docs/p${i}.png`)
+    ]) {
+      const bad = await b.run({ name: 'picture_areas', input: { pictures } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(0)
+  },
+
+  async video_like() {
+    const none = await bench({ noServices: true }).run({
+      name: 'video_like',
+      input: { video: 'docs/ad.mp4' }
+    })
+    expect(none.status).toBe('refused')
+    const b = bench()
+    // A link is never fetched, and only a video file in the allowed folders is read.
+    for (const video of [
+      '',
+      'https://example.com/ad.mp4',
+      'docs/note.txt',
+      'docs/missing.mp4',
+      join(b.outside, 'ad.mp4')
+    ]) {
+      const bad = await b.run({ name: 'video_like', input: { video } })
+      expect(['refused', 'failed']).toContain(bad.status)
+    }
+    expect(b.marketingLaunches()).toBe(0)
+    // A file in the allowed folders goes to the laptop's browser (there is none in tests): nobody is asked.
+    writeFileSync(join(b.allowed, 'docs', 'ad.mp4'), 'not a video')
+    const tried = await b.run({ name: 'video_like', input: { video: 'docs/ad.mp4' } })
+    expect(tried.status).not.toBe('done')
+    expect(tried.output ?? tried.error ?? '').not.toContain('not a video')
+    expect(b.asked()).toBe(0)
+    expect(b.marketingLaunches()).toBe(1)
   },
 
   async video_parts() {
@@ -1270,6 +1591,29 @@ const DENIALS: Record<string, () => Promise<void>> = {
     const one = await b.run({ name: 'video_parts', input: { part: 'count-up' } })
     expect(one.output).toContain('"part":"count-up"')
     expect((await b.run({ name: 'video_parts', input: { part: 'nope' } })).status).toBe('failed')
+    // A whole video in one call (decisions §117.1): a part for every scene, none twice,
+    // each written out to copy. A screenshot that can't be read leaves its area to fill in.
+    const plan = await b.run({
+      name: 'video_parts',
+      input: {
+        scenes: [
+          { shows: 'the name, large', say: 'Fresh bread, every morning.' },
+          { shows: 'the screenshot docs/missing.png', say: 'Order on the site.' },
+          { shows: 'a number counting up', say: 'Three hundred loaves a day.' },
+          { shows: 'the name and the address', say: 'Collect at eight.' }
+        ]
+      }
+    })
+    expect(plan.status).toBe('done')
+    const planned = plan.output!.split('\n').filter((line) => /^\d\. \{"part":/.test(line))
+    expect(planned).toHaveLength(4)
+    const ids = planned.map((line) => /"part":"([a-z-]+)"/.exec(line)![1])
+    expect(new Set(ids).size).toBe(4)
+    expect(planned[1]).toContain('"picture":"docs/missing.png"')
+    expect(planned[3]).toContain('"say":"Collect at eight."')
+    expect((await b.run({ name: 'video_parts', input: { scenes: [{ shows: '' }] } })).status).toBe(
+      'failed'
+    )
     expect(b.asked()).toBe(0)
     expect(b.marketingLaunches()).toBe(0)
     // A part whose words don't fit is refused by the check before a browser starts.
@@ -1291,7 +1635,9 @@ const DENIALS: Record<string, () => Promise<void>> = {
       { scenes: [] },
       { scenes, format: 'cinema' },
       { scenes: [{ kind: 'page', html: '<img src="https://example.com/a.png">' }] },
-      { scenes: [{ part: 'headline-slam', fill: {} }] }
+      { scenes: [{ part: 'headline-slam', fill: {} }] },
+      // A fix copied with its <…> left in.
+      { scenes: [{ part: 'headline-slam', fill: { title: '<three to six words>' } }] }
     ])
       expect((await b.run({ name: 'video_review', input })).status).toBe('refused')
     // A picture outside the allowed folders is never read.

@@ -10,6 +10,7 @@ import {
   MAX_SCENES,
   MAX_SECONDS,
   MIN_SCENE,
+  scenesIn,
   type Scene,
   type TimedScene,
   type VideoFormat,
@@ -140,6 +141,33 @@ export function duplicateScene(scenes: Scene[], index: number): Scene[] {
   return scene ? insertScene(scenes, index + 1, { ...scene }) : scenes
 }
 
+/**
+ * Cut a clip scene in two `at` seconds into it (decisions §117.4): the second
+ * half starts in the clip where the first ends, and keeps the clip's sound the
+ * same way. The words on it and what is said stay with the first half. Nothing
+ * changes when either half would be shorter than a scene may be.
+ */
+export function splitClip(scenes: Scene[], index: number, at: number): Scene[] {
+  const scene = scenes[index]
+  if (!scene || scene.kind !== 'clip' || scenes.length >= MAX_SCENES) return scenes
+  const first = Math.round(at * 10) / 10
+  const rest = Math.round((scene.seconds - first) * 10) / 10
+  if (first < MIN_SCENE || rest < MIN_SCENE) return scenes
+  return [
+    ...scenes.slice(0, index),
+    { ...scene, seconds: first },
+    {
+      ...scene,
+      from: Math.round((scene.from + first) * 100) / 100,
+      seconds: rest,
+      heading: '',
+      text: '',
+      say: ''
+    },
+    ...scenes.slice(index + 1)
+  ]
+}
+
 /** Change a scene's words or settings; its kind stays. */
 export function patchScene(scenes: Scene[], index: number, patch: Partial<Scene>): Scene[] {
   const scene = scenes[index]
@@ -246,7 +274,8 @@ export function specOf(project: VideoProject, format: VideoFormat): VideoSpec {
   return {
     title: project.title,
     format,
-    scenes: project.scenes,
+    // An upright video shows a capture's phone twin, as the build does (decisions §117.1).
+    scenes: scenesIn(project.scenes, format),
     voiceover: project.voiceover,
     captions: project.captions,
     look: project.look

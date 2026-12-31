@@ -1,0 +1,418 @@
+{
+  "day": "2026-12-30",
+  "live": true,
+  "spent": 0.048090469999999996,
+  "rows": [
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "presentation",
+      "title": "The baseline’s brief: a presentation of Titan117",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 20 to 95 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 8,
+      "tokensIn": 95063,
+      "costUsd": 0.00363117,
+      "seconds": 142,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "brand_get",
+        "past_tasks",
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "video_script",
+        "promo_video",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-presentation-landscape.mp4",
+          "seconds": 32.917333,
+          "width": 1920,
+          "height": 1080,
+          "mb": 8.5
+        },
+        {
+          "name": "titan117-presentation-portrait.mp4",
+          "seconds": 32.917333,
+          "width": 1080,
+          "height": 1920,
+          "mb": 6.2
+        }
+      ],
+      "errors": [],
+      "said": "Saved the Titan117 brand kit from the home, agents, and pricing pages. Made **Titan117 presentation** in landscape and portrait: both are 33 seconds, with Sarah’s voiceover and captions. Files are in `videos/`: the two MP4s and their `.vtt` and `.srt` caption files.",
+      "sentBack": [
+        "The video was NOT made yet. 1 thing would make it better; this is said once.\n- Scene 5: nothing changes on screen from 18.0 s to 22.0 s (4.0 s). Do this: Put two scenes in place of scene 5. First: scene 5 as it is, with \"say\": \"Tell Titan the job.\" and no \"seconds\". Second, new, as it is: {\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-how-it-works-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.342,\"y\":0.265,\"zoom\":1.33,\"when\":\"approve\"},{\"x\":0.119,\"y\":0.265,\"zoom\":1.33,\"when\":\"the\"}],\"say\":\"Review it. Approve the result.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet.\nThe scenes as they are now, to copy into \"scenes\" with those changes made (leave \"words\" out):\n[{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-how-it-works-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.119,\"y\":0.265,\"zoom\":1.33}],\"say\":\"A whole AI team, right on your laptop.\",\"seconds\":4.2},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/agents-page-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.182,\"y\":0.292,\"zoom\":1.33,\"when\":\"titan\"},{\"x\":0.146,\"y\":0.434,\"zoom\":1.33,\"when\":\"apps\"}],\"say\":\"Titan helps with apps, documents, websites, and marketing.\",\"seconds\":5.1},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/agents-page-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.449,\"y\":0.292,\"zoom\":1.33,\"when\":\"specialist\"},{\"x\":0.892,\"y\":0.037,\"zoom\":1.33,\"when\":\"agents\"}],\"say\":\"One assistant. Nine specialist agents behind it.\",\"seconds\":4.6},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-how-it-works-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.126,\"y\":0.172,\"zoom\":1.33}],\"say\":\"Your data stays on your laptop.\",\"seconds\":3.4},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-how-it-works-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.119,\"y\":0.265,\"zoom\":1.33,\"when\":\"tell\"},{\"x\":0.342,\"y\":0.265,\"zoom\":1.33,\"when\":\"approve\"}],\"say\":\"Tell Titan the job. Review it. Approve the result.\",\"seconds\":4.9},{\"part\":\"ring-to-name\",\"fill\":{\"name\":\"Titan117\",\"text\":\"127.0.0.1:65055\"},\"say\":\"Start with Titan117. See plans and pricing online.\",\"seconds\":5.1}]"
+      ],
+      "resultChars": 8353
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "fix-scene",
+      "title": "Fix one scene of the presentation",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The agent handed back a changed scene",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The change is the one asked for",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "What is said and its length were kept",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The saved video was not touched",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "No video was made again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Nothing was asked",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 3,
+      "tokensIn": 33896,
+      "costUsd": 0.0043292750000000005,
+      "seconds": 3,
+      "asked": [],
+      "tools": [
+        "tools_find",
+        "video_fix_propose"
+      ],
+      "videos": [],
+      "errors": [],
+      "said": "Changed scene 1’s heading to **“Meet your AI team”**. Everything else is unchanged; choose the version you prefer in the editor.",
+      "sentBack": [],
+      "resultChars": 278
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "pricing",
+      "title": "A pricing video that moves to each plan",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 8 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A named part of the page was captured",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A picture fills the frame and moves to at least two places",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 13,
+      "tokensIn": 170258,
+      "costUsd": 0.022270775,
+      "seconds": 84,
+      "asked": [
+        "brand_from_site",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "page_walk",
+        "video_script"
+      ],
+      "tools": [
+        "past_tasks",
+        "brand_get",
+        "brand_from_site",
+        "page_capture",
+        "page_capture",
+        "page_capture",
+        "tools_find",
+        "page_walk (failed)",
+        "tools_find",
+        "picture_areas",
+        "video_script",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "titan117-pricing-landscape.mp4",
+          "seconds": 17.301333,
+          "width": 1920,
+          "height": 1080,
+          "mb": 4.7
+        }
+      ],
+      "errors": [
+        "page_walk: Refused: A walk needs at least one click, hover or thing typed. For a page with nothing to click, call page_capture with its \"url\" and the \"part\" to show."
+      ],
+      "said": "**Titan117 pricing** is ready: `videos/titan117-pricing-landscape.mp4` (17 seconds, landscape, with Sarah’s voiceover). Captions are saved as `.vtt` and `.srt` beside it. It shows the pricing section—not the top of the page—and names Starter, Pro, and Team with their prices.",
+      "sentBack": [],
+      "resultChars": 9613
+    },
+    {
+      "model": "openai/gpt-6-luna",
+      "run": "bakery",
+      "title": "A small company’s site becomes a promo video",
+      "result": "pass",
+      "why": "",
+      "findings": [
+        {
+          "check": "The task finished",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The script was shown before the video was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video was built from the approved script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "One approval for the video: the script",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The video is saved for the editor",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Designed scenes were checked before the final video",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A landscape MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The landscape video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A portrait MP4 was made",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "The portrait video is 12 to 45 seconds",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "Every scene has a line that is said",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "It has a voiceover and captions",
+          "pass": true,
+          "why": ""
+        },
+        {
+          "check": "A video sent back was changed before it was sent again",
+          "pass": true,
+          "why": ""
+        }
+      ],
+      "status": "done",
+      "steps": 10,
+      "tokensIn": 135464,
+      "costUsd": 0.01785925,
+      "seconds": 173,
+      "asked": [
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "page_capture",
+        "video_script"
+      ],
+      "tools": [
+        "past_tasks",
+        "brand_get",
+        "brand_from_site",
+        "brand_save",
+        "page_capture",
+        "page_capture",
+        "video_script",
+        "promo_video",
+        "promo_video"
+      ],
+      "videos": [
+        {
+          "name": "ana-s-bakery-promo-landscape.mp4",
+          "seconds": 20.010667,
+          "width": 1920,
+          "height": 1080,
+          "mb": 6.7
+        },
+        {
+          "name": "ana-s-bakery-promo-portrait.mp4",
+          "seconds": 20.010667,
+          "width": 1080,
+          "height": 1920,
+          "mb": 5.1
+        }
+      ],
+      "errors": [],
+      "said": "Saved Ana’s Bakery’s brand kit from the home, order, and about pages, then made **Ana’s Bakery promo** in landscape and portrait. Both versions are 20 seconds, with Sarah’s voiceover and captions. The MP4s and `.vtt`/`.srt` captions are in `videos/`. You can also open the video on the Marketing scre",
+      "sentBack": [
+        "The video was NOT made yet. 1 thing would make it better; this is said once.\n- Scene 3: nothing changes on screen from 7.0 s to 11.0 s (4.0 s). (in portrait) Do this: Put two scenes in place of scene 3. First: scene 3 as it is, with \"say\": \"Sourdough, rye,\" and no \"seconds\". Second, new, as it is: {\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-fresh-bread-every-morning-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.078,\"y\":0.328,\"zoom\":1.33,\"when\":\"nearby\"}],\"say\":\"and rolls—with nearby flour.\"}. Every word is still said in the same order, so the approved script holds: call promo_video again, not video_script.\nFix them and call promo_video again with everything else the same; the next call makes the video. Don’t answer the user yet.\nThe scenes as they are now, to copy into \"scenes\" with those changes made (leave \"words\" out):\n[{\"part\":\"photo-band\",\"fill\":{\"picture\":\"marketing/brand/photos/warm-loaves-on-the-shelf-1.png\",\"title\":\"Warm loaves on the shelf\"},\"say\":\"Warm bread, ready for breakfast.\",\"seconds\":3.3},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-fresh-bread-every-morning-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.081,\"y\":0.28,\"zoom\":1.33,\"when\":\"five\"},{\"x\":0.34,\"y\":0.281,\"zoom\":1.33,\"when\":\"eight\"}],\"say\":\"Baked at five. Ready at eight.\",\"seconds\":3.2},{\"kind\":\"image\",\"image\":\"marketing/brand/shots/home-fresh-bread-every-morning-desktop.png\",\"fill\":true,\"focus\":[{\"x\":0.34,\"y\":0.281,\"zoom\":1.33,\"when\":\"sourdough\"},{\"x\":0.078,\"y\":0.328,\"zoom\":1.33,\"when\":\"nearby\"}],\"say\":\"Sourdough, rye, and rolls—with nearby flour.\",\"seconds\":4.6},{\"part\":\"laptop-frame\",\"fill\":{\"picture\":\"marketing/brand/shots/about-a-family-bakery-since-2012-desktop.png\"},\"say\":\"Made by Ana and her brother, by hand.\",\"seconds\":4},{\"part\":\"ring-to-name\",\"fill\":{\"name\":\"Ana’s Bakery\",\"text\":\"127.0.0.1:65056\"},\"say\":\"Order tomorrow’s bread today.\",\"seconds\":2.9}]"
+      ],
+      "resultChars": 10990
+    }
+  ]
+}

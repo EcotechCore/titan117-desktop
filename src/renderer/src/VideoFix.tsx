@@ -9,6 +9,7 @@ import {
   FPS,
   VIDEO_FORMATS,
   buildJob,
+  footageOf,
   timeScenes,
   videoPainter,
   type Scene,
@@ -70,7 +71,8 @@ function SceneView({
     const images = new Map<string, string>()
     const clips = new Map<string, string>()
     if (scene.kind === 'image') images.set(scene.image, assets[scene.image.trim()] ?? '')
-    if (scene.kind === 'clip') clips.set(scene.video, assets[scene.video.trim()] ?? '')
+    const footage = footageOf(scene)
+    if (footage) clips.set(footage.video, assets[footage.video.trim()] ?? '')
     const job = buildJob(
       specOf(one, format),
       timed,

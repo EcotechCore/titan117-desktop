@@ -39,6 +39,8 @@ files:
   - '!**/node_modules/tesseract.js-core/tesseract-core.*'
   - '!**/node_modules/tesseract.js-core/tesseract-core-simd.*'
   - '!**/node_modules/tesseract.js-core/tesseract-core-relaxedsimd.*'
+  # The music folder ships once, beside the archive (extraResources below), not inside it too.
+  - '!resources/music/**'
 asarUnpack:
   - resources/**
   # llama.cpp's binaries are loaded from disk, so they can't sit inside the archive.
@@ -67,6 +69,9 @@ extraResources:
     to: vendor
     filter:
       - vc_redist.x64.exe
+  # The music shelf's list, and a sound font or tracks once the owner has approved them (decisions §117.9).
+  - from: resources/music
+    to: music
   # The computer-use helper (decisions §89.12), built by scripts/build-computer-helper.mjs.
   - from: build/helper
     to: helper

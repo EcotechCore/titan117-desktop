@@ -5,6 +5,7 @@
  * approved, a video that says exactly those lines, in those shapes, saved in
  * that place, is built without asking again; anything else asks as before.
  */
+import { moodFor } from '../../../shared/music-moods'
 import { randomBytes } from 'crypto'
 
 import {
@@ -56,6 +57,39 @@ export interface VideoScript {
   approvedAt: number
   /** How many times a video was built from it. */
   builds: number
+  /**
+   * Every line as a scene, as handed back with the approval (decisions §117.1): what
+   * promo_video builds when it is given the script and no scenes.
+   */
+  plan?: Record<string, unknown>[]
+}
+
+/**
+ * The one call that builds an approved script as it was handed back: the script's id and
+ * what was approved with it, no scenes. `words` holds what only the agent can write.
+ */
+export function readyCall(
+  script: VideoScript,
+  words: Record<string, Record<string, unknown>> = {}
+): string {
+  return `promo_video ${JSON.stringify({
+    script: script.id,
+    title: script.title,
+    formats: script.formats,
+    ...(script.folder === 'videos' ? {} : { folder: script.folder }),
+    look: script.style,
+    ...(script.voice ? { voice: script.voice } : {}),
+    voiceover: script.voiceover,
+    // The music is picked here from the script's own words, so a model need not (decisions §117.9).
+    music: scriptMood(script),
+    ...(script.limit === undefined ? {} : { seconds: script.limit }),
+    ...(Object.keys(words).length ? { words } : {})
+  })}`
+}
+
+/** The mood of music that suits a script: from its idea and what is said, else from its look. */
+export function scriptMood(script: Pick<VideoScript, 'style' | 'idea' | 'lines'>): string {
+  return moodFor(script.style, [script.idea, ...script.lines.map((l) => l.say)].join(' '))
 }
 
 export const MAX_SCRIPTS = 20
@@ -204,7 +238,8 @@ const same = (a: string, b: string): boolean =>
 
 /**
  * Why a video is not the one the user approved, or null when it is: the same
- * name, shapes, place and voiceover, and each scene says the script's line.
+ * name, shapes, place and voiceover, and the scenes say the script's words, every
+ * one, in order.
  */
 export function scriptMismatch(
   script: VideoScript,
@@ -233,6 +268,9 @@ export function scriptMismatch(
   const said = scenes
     .map((s) => one((s as Record<string, unknown> | null)?.say, 600))
     .filter(Boolean)
+  // The words the user read, all of them, in their order: a line may be said over two scenes
+  // (a split the review asks for), and nothing may be added, dropped or moved (decisions §117.2).
+  if (same(said.join(' '), script.lines.map((line) => line.say).join(' '))) return null
   for (let i = 0; i < Math.max(said.length, script.lines.length); i++) {
     const line = script.lines[i]
     if (!line) return `scene text ${i + 1} (“${said[i].slice(0, 60)}”) isn’t in the approved script`
@@ -253,8 +291,46 @@ export function pruneScripts(scripts: VideoScript[], now: number): VideoScript[]
 }
 
 /** What the agent is told once the script is approved: the plan to build, with each line's length. */
-export function scriptBrief(script: VideoScript): string {
+export function scriptBrief(
+  script: VideoScript,
+  /** Each line as a scene matched to a ready part, written out to copy (decisions §117.1). */
+  plan: string[] = [],
+  /**
+   * With the scenes kept beside the script: the words still to write, by scene number.
+   * The next call is then written out whole, and sends no scenes.
+   */
+  ready?: { words: Record<string, Record<string, unknown>> }
+): string {
   const look = VIDEO_STYLES[script.style]
+  const total = script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)
+  if (ready && plan.length === script.lines.length) {
+    const open = Object.keys(ready.words)
+    return [
+      `The user approved the script (${script.id}). Build it now with ONE call; don’t ask again, and look nothing up first.`,
+      open.length
+        ? `The call, with only the words of scene${open.length === 1 ? '' : 's'} ${open.join(', ')} left for you to write:`
+        : 'The call, to send exactly as it is:',
+      readyCall(script, ready.words),
+      open.length
+        ? 'Put real words in place of every <…> in "words": the two or three words that matter (a name, a number, the benefit), never the spoken sentence again, and only what the site and the user said. Change nothing else.'
+        : '',
+      `With "script" and no "scenes", promo_video builds these ${plan.length} scenes, already made for every shape asked for (${script.measured ? `lengths measured with ${voiceLabel(script.voice)}` : 'lengths counted from the words'}; ${total} s in all):`,
+      ...plan,
+      `Only to change a scene: send "scenes" as a list, these in this order with that exact "say", the changed one in its place (video_parts with "part" tells what another part takes). The look is ${look.label}; a part takes its pace and colours by itself.`,
+      'promo_video reviews the video itself. If it answers with things to change, change exactly those and call it again. If the user wants different words, show the changed script with video_script again.'
+    ]
+      .filter(Boolean)
+      .join('\n')
+  }
+  // With the scenes written out, the next step is the build itself: nothing to look up.
+  if (plan.length === script.lines.length)
+    return [
+      `The user approved the script (${script.id}). Build it now; don’t ask again.`,
+      `Its ${plan.length} scenes, each matched to a ready part and written out to copy (${script.measured ? `lengths measured with ${voiceLabel(script.voice)}` : 'lengths counted from the words'}; ${total} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give promo_video "seconds": ${script.limit}. Keep all ${plan.length} scenes; never drop one to save time`}):`,
+      ...plan,
+      `Next: call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''}, "voiceover": ${script.voiceover} and "scenes": the scenes above, in this order, each with that exact "say". Put real words in place of every <…> (a scene with one left in is refused): on screen go the two or three words that matter, a name, a number, the benefit, never the spoken sentence again, and only what the site and the user said. Where an area is still <…>, call picture_areas once with every such picture in "pictures". Take another part only where this one can’t show its line (video_parts with "part" tells what it takes). The look is ${look.label}; a part takes its pace and colours by itself.`,
+      `promo_video reviews the video itself and builds without asking while the scenes say these words, all of them, in order (a line may be split over two scenes when it asks for that). If it answers with things to change, change exactly those and call it again. If the user wants different words, show the changed script with video_script again.`
+    ].join('\n')
   return [
     `The user approved the script (${script.id}). Build it now; don’t ask again.`,
     `Each line is one scene with that exact "say". ${script.measured ? `Lengths are measured with ${voiceLabel(script.voice)}` : 'Lengths are counted from the words'}; a scene lasts its line and ${(VOICE_LEAD + VOICE_TAIL).toFixed(2)} s around it, and may be given more:`,
@@ -262,8 +338,8 @@ export function scriptBrief(script: VideoScript): string {
       (l, i) =>
         `${i + 1}. ${sceneSeconds(script.seconds[i]).toFixed(1)} s · “${l.say}” · shows: ${l.shows}`
     ),
-    `That is ${script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give video_review and promo_video "seconds": ${script.limit}, and every scene is cut close enough to its last word to fit. Keep all ${script.lines.length} scenes; never drop one to save time`}. With music each cut moves to the nearest beat. A ready part plays at whatever length its scene has.`,
+    `That is ${script.seconds.reduce((sum, s) => sum + sceneSeconds(s), 0).toFixed(1)} s in all${script.limit === undefined ? '' : `, and the user asked for at most ${script.limit}: give promo_video "seconds": ${script.limit}, and every scene is cut close enough to its last word to fit. Keep all ${script.lines.length} scenes; never drop one to save time`}. With music each cut moves to the nearest beat. A ready part plays at whatever length its scene has.`,
     `The look is ${look.rules} In a designed scene use var(--move) (${look.move}s) and var(--ease) for what arrives, var(--out) (${look.out}s) for what leaves, var(--stagger) (${look.stagger}s) between things arriving one after another, var(--radius) for corners and var(--heading-weight) for headings.`,
-    `Then: write the scenes (a layout where one fits, a designed scene where none does), check the designed ones together with video_check ("scenes" and "formats": ${script.formats.join(', ')}), fix what is marked "fix", and call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''} and "voiceover": ${script.voiceover}. It builds without asking while every scene says its line. If the user wants different words, show the changed script with video_script again.`
+    `Then: write the scenes (a ready part from video_parts first; a designed scene only where no part fits, checked with video_check, "formats": ${script.formats.join(', ')}), and call promo_video with "script": "${script.id}", the same title, formats${script.folder === 'videos' ? '' : `, "folder": "${script.folder}"`}, "look": "${script.style}"${script.voice ? `, "voice": "${script.voice}"` : ''} and "voiceover": ${script.voiceover}. It reviews the video itself and builds without asking while the scenes say these words, all of them, in order (a line may be split over two scenes when it asks for that). If it answers with things to change, change exactly those and call it again. If the user wants different words, show the changed script with video_script again.`
   ].join('\n')
 }

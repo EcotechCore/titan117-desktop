@@ -191,6 +191,30 @@ describe('a video built from an approved script', () => {
     expect(why({ scenes: designed })).toBeNull()
   })
 
+  it('is still the approved one when a line is said over two scenes, every word in order', () => {
+    // The review asks for a split of a long scene (decisions §117.2): no word changes.
+    const words = LINES[1].say.split(' ')
+    const half = Math.ceil(words.length / 2)
+    const split = [
+      video.scenes[0],
+      { ...video.scenes[1], say: words.slice(0, half).join(' ') },
+      { part: 'word-rise', fill: {}, say: words.slice(half).join(' ') },
+      // A scene that says nothing between two lines adds no words.
+      { kind: 'title', heading: 'A breath' },
+      video.scenes[2]
+    ]
+    expect(why({ scenes: split })).toBeNull()
+    // A word dropped, added or moved is a different script.
+    const dropped = split.map((s, i) =>
+      i === 2 ? { ...s, say: words.slice(half + 1).join(' ') } : s
+    )
+    expect(why({ scenes: dropped })).not.toBeNull()
+    const swapped = [split[0], split[2], split[1], split[3], split[4]]
+    expect(why({ scenes: swapped })).not.toBeNull()
+    const added = split.map((s, i) => (i === 3 ? { ...s, say: 'Free forever.' } : s))
+    expect(why({ scenes: added })).not.toBeNull()
+  })
+
   it('is not when anything the user read has changed', () => {
     expect(why({ title: 'Another video' })).toMatch(/title isn’t the approved one/)
     expect(why({ folder: 'Desktop' })).toMatch(/saved somewhere else/)
@@ -242,7 +266,7 @@ describe('a video built from an approved script', () => {
     // The lengths are the scenes’, voice and the time around it, and their sum is said.
     expect(brief).toMatch(/That is \d+\.\d s in all/)
     expect(scriptBrief({ ...approved, measured: true, limit: 15 })).toContain(
-      'give video_review and promo_video "seconds": 15'
+      'give promo_video "seconds": 15'
     )
     expect(brief).toContain('Lively: round cards')
     expect(brief).toContain('var(--move) (0.4s)')

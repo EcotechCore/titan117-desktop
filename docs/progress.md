@@ -33,6 +33,177 @@ Where the build stands against the phases in the [roadmap](01-launch-roadmap-v1.
 
 Each entry: date, phase, what was done, and anything left open. One entry per piece of work, not per commit.
 
+### 31 Dec 2026 · Phase 14: the three layout faults of the fourth paid run (decisions §117.1, no cost)
+
+- **Label on the page's words:** every "app" part ties its label to its area, on a side where the capture has nothing written (read from its pixels); with no free side, the least written place and a line to the area. New must-fix in the scene check for hand-written scenes: `label_covers`.
+- **Label far from its area:** no part draws a label at the top of the frame any more (`pull-back` and five others did); `pull-back` keeps its area ringed. `promo_video` ties labels to areas by their words (`tieLabels`).
+- **Sparse section in an empty frame:** the first line on a sparse capture takes `words-and-shot` even when the plan gave that part to a later line; `picture_leaves_empty` finds a lone capture with little in it, in any shape.
+- **Checks:** `pnpm test` "2465 passed | 7 skipped"; `test/live/video-labels.live.ts` "1 passed" (nine cases in both shapes, frames looked at); typecheck and eslint on the changed files pass.
+- **Not run, on the owner's word:** the whole render suite and the benchmark. Not proven with a model.
+
+### 31 Dec 2026 · Phase 14: the fourth paid benchmark, GPT-6 Luna only, on the owner's yes ($0.055)
+
+- **Result:** 4 of 4 jobs, 33 steps, 9 minutes, no failed tool call (`test/live/results/video-bench-live-117d-2026-12-31.md`). The presentation is 46 seconds in two shapes for 0.6 cents.
+- **By eye:** captures whole and cropped; a label covers the bakery's headline, the pricing label is not by its card, and a sparse section in portrait is small in a white frame.
+- **Not run, on the owner's word:** the render suite and the dry benchmark.
+
+### 31 Dec 2026 · Phase 14: the moods play through the sound font; its fetch step and notice; the unit tests of three batches run
+
+- **Heard by the owner:** all twelve moods were rendered through `MuseScore_General.sf3` to 30-second files, under a second each; the owner listened and said to carry on.
+- **Fetch step:** `pnpm fetch:music` (`scripts/fetch-music-font.mjs`) downloads the sound font before a build and keeps it only when its size and SHA-256 match the file checked. It is not wired into the build commands, like the Microsoft redistributable.
+- **Notice:** the sound font's licence file is in `resources/THIRD-PARTY-NOTICES.md` in full.
+- **Tests:** `pnpm test` gives "2450 passed | 7 skipped", the first run since the loose ends, the entrances and the music were written. The render suite and the dry benchmark are still not run.
+
+### 31 Dec 2026 · Phase 14: the sound font is on the laptop; the shelf's tracks need a sign-in (decisions §117.9)
+
+- **Sound font:** `MuseScore_General.sf3` (MIT, 39.9 MB) downloaded on the owner's yes to `resources/music/`, kept out of git; its licence text is committed beside it.
+- **Tracks:** none. The Free Music Archive answers every download with its sign-in page.
+- **Not done:** no mood has been played through the font or heard; no step fetches the font before a build; the licence text is not yet in `resources/THIRD-PARTY-NOTICES.md`.
+
+### 31 Dec 2026 · Phase 14: music by mood and a shelf of public-domain tracks (decisions §117.9, no cost, no model)
+
+- **Not run:** on the owner's word no test, render suite or benchmark was run. It passes `pnpm typecheck` and eslint (0 errors on the changed files) only. `test/video-moods.test.ts` was written and never executed, and no sound was heard.
+- **Moods:** twelve scores in `src/shared/music-moods.ts`; `arrange` gives one video a thin start, a lift at a scene change and a landing on the home chord before the last frame. `"music"` takes a mood's name; the four beds keep theirs.
+- **Sound font:** `src/engine/lib/marketing/music-font.ts` plays the notes with `spessasynth_core` (Apache 2.0, added to `package.json`) through a sound font file when one is in the data folder's `components/music/` or the app's `resources/music/`. None is shipped: until the owner approves `MuseScore_General.sf3` (MIT, 40 MB) a mood is played by a bed at the mood's tempo.
+- **Shelf:** `resources/music/shelf.json` and `PROVENANCE.md` list twelve CC0 tracks with page, licence and day; no file is downloaded, and a track is offered only when its file is there. `"shelf"` picks by mood and length, cut or repeated to fit.
+- **Build:** a mood or a shelf track is made after the scenes are timed (`fit` in `music.ts`, used in `service.ts`), for the video's exact length.
+- **Editor:** "More music" under the beds, with the track's credit; route `video-music-shelf`.
+- **Video maker:** the script's ready call names the mood (`scriptMood`); one sentence of `agents.ts` changed, none added.
+- **Packaging:** `resources/music` ships beside the archive (`electron-builder.yml`), and the engine is told where (`TITAN117_MUSIC_DIR`).
+- **Left for the owner:** approve the downloads, run the tests, listen (owner checklist).
+
+### 31 Dec 2026 · Phase 14: the loose ends of the livelier videos (decisions §117.1, no cost, no model)
+
+- **Not run:** on the owner's word no test, render suite or benchmark was run for this batch. It passes `pnpm typecheck` and eslint (0 errors) only. The tests written for it, `test/video-loose-ends.test.ts` and one changed line in `test/video-motion.test.ts`, have never run.
+- **Square:** a square video takes the phone twin (`takesTwin` in `src/shared/video.ts`); the scene panel says so.
+- **Editor:** "Arrives" and "Leaves" on a scene, "Chosen for you" by default; the video's transition leaves a hand-set exit alone (`setSceneEnter`, `setSceneLeave`, `scenesForTransition`). The entrance code moved to `src/shared/video.ts`.
+- **Fix handed back:** `video_fix_propose` gives the scene its phone twin at once, and keeps the one it had for the same capture.
+- **Sounds:** a whoosh follows the scene's own `leave`.
+- **Sparse captures:** a later line on a capture already set in type gets its next words on `word-rise` or `headline-slam`, no camera.
+- **Devices:** `laptop-frame`, `browser-tabs` and the laptop of `phone-and-laptop` fit the page to the screen's width, or show the named area whole; a short page stands on its own colour.
+- **Short wide capture:** a picture scene's card is made taller in the page's own colour.
+- **Dry benchmark:** its checks read none of the new fields and were left; its send-back counts are unverified.
+- **Left open:** all of it is unseen in a frame and in the running app. Owner checklist: run the suites and the dry benchmark.
+
+### 31 Dec 2026 · Phase 14: the editor draws the phone twin, sparse sections in our own type, entrances and exits (decisions §117.1, no cost, no model)
+
+- **Editor:** what an upright video shows is kept with each scene (`upright`) and swapped in by one function, `sceneIn` in `src/shared/video.ts`, for the build, the editor's preview and the editor's render; the scene panel says which picture a shape shows.
+- **Sparse sections:** a captured section with only a heading and a line becomes the new part `words-and-shot` (108 parts): the words in our own type, the capture small beside them.
+- **Entrances and exits:** `"enter"` on a part scene (seven kinds, one place in the part runtime) and `"leave"` on any scene (one of our transitions); the plan chooses both, never the same twice in a row.
+- **Checked:** `pnpm test` (2430 passed), typecheck, and `test/live/video-motion.live.ts` alone (3 passed). On the owner's word the whole render suite and the benchmark were not run.
+- **Open:** square still shows the desktop capture; no editor control for one scene's entrance or exit; nothing here has run with a model.
+
+### 30 Dec 2026 · Phase 14: livelier videos after the third paid run (decisions §117.1, no cost, no model)
+
+- **Portrait:** `page_capture` saves a phone-size twin with every desktop capture, and an upright video shows the twin by itself, its areas and camera stops moved to the same words (`scene-shape.ts`).
+- **Empty space:** a captured part is cut to its content and taken no wider than 2,000 points; the camera, in a plan and in a part, never cuts what stands beside the thing shown.
+- **Variety:** layout families; never one twice in a row; one picture shown several ways; areas marked in turn; the site's photos in scenes of only words.
+- **Review:** `same_layout` and `capture_words_small`, each with the scene to copy.
+- **Checks:** `pnpm test` 2416 passed; `pnpm eval:video-scenes` 153 passed and 1 failed in the whole run (the reference-video test found one cut too many; alone it passes, 2 of 2); dry benchmark 6 of 6 (presentation 6 steps, nothing sent back).
+- **Still poor:** the laptop part cuts a capture at its sides; a site with no phone layout is small in an upright video; the editor's upright preview uses the desktop picture. Not run with a model.
+
+### 30 Dec 2026 · Phase 14: the third paid benchmark, GPT-6 Luna only, on the owner's yes ($0.05)
+
+- **Result:** 4 of 4 jobs, $0.048, 34 steps, 7 minutes (`test/live/results/video-bench-live-117c-2026-12-30.md`); the second run was 3 of 4, $0.096, 61 steps, 17 minutes.
+- **The short path is taken:** the presentation is 8 steps and 0.4 cents; no `video_parts` call in any job.
+- **By eye:** whole, readable pages in a card; still mostly empty page sections, a plan's card cut at the edge, a small unreadable band in portrait, and the same card scene after scene.
+- **Next:** a phone-sized capture for portrait, crop a capture to its content, and more variety between scenes.
+
+### 30 Dec 2026 · Phase 14: what the second paid run found, fixed (decisions §117.1, no cost, no model)
+
+- **The three faults.** `page_capture` matches words without punctuation or case and takes the nearest section to a loose ask, saying which; `promo_video` names a missing file, its scene and the files that are there; a part reports every field of every scene at once and fits words up to a fifth too long.
+- **Framing.** A capture's camera keeps it readable, shows at least three quarters of its width and puts the frame's edge between lines of words, in parts and in picture scenes. Two new findings with a fix to copy: a capture cut off, a phone's capture with empty sides. The calendar part's heading comes with the card.
+- **One call.** The approved script keeps its scenes and answers with one ready `promo_video` call (no scenes; "words" only where something is left to write). The plan finishes itself: photos, one camera over a picture several lines show, the ending from the brand kit, each scene checked in every shape asked for. The Video maker has its eight tools from the first step.
+- **Fixes written to copy** offer a part only when the line names it, and split a screenshot scene onto the same picture.
+- **Checked:** `pnpm test` 2402 passed, 7 skipped (150 files; 19 new tests in `test/video-run-30dec.test.ts`, with the run's own strings); `pnpm eval:video-scenes` 153 passed (three new cases on the benchmark's sites); dry `pnpm bench:video` 6 of 6 (the presentation in 6 tool calls, sent back once in portrait and made on the second call; pricing in 3; the bakery in 4; Luna took 23, 18 and 16 steps; two dry-only jobs are sent back on purpose); typecheck clean; lint 0 errors.
+- **By eye** (the dry run's stills and the new sheets in `test/live/results/video/run30-*`): in landscape the pages are readable and the thing a line names is whole; the pricing camera goes Starter, Pro, Team; the calendar's heading is there from the start. Still cut by the frame's edge in places: the card beside the one named, the end of a long headline, the page inside the laptop part.
+- **Not proven with a model.** Whether Luna sends the one call needs a paid run (owner checklist).
+- **Not solved:** what stands beside the named thing can still be cut; a desktop capture in a portrait video is readable or whole, not both (it needs the phone's capture for that shape) and its picture scenes leave ground above and below; the other card parts were not gone through.
+
+### 30 Dec 2026 · Phase 14: the second paid benchmark, GPT-6 Luna only, on the owner's yes ($0.10)
+
+- **Result:** 3 of 4 jobs, $0.096, 61 steps, 17 minutes (`test/live/results/video-bench-live-117b-2026-12-30.md`). Cost, steps and time are the same as the first run: the one-call path is there but Luna mostly did not take it.
+- **Failed:** the pricing job, one check of 13 (no camera stops on the pricing picture); it passed in the first run.
+- **By eye:** real pages are now in the videos, but captures are cut off at the frame's edge or sit small in an empty frame.
+- **Faults found, not fixed:** `page_capture` refuses a section it then lists; `promo_video` fails with a file not found; a part's length limit is reported one field a build.
+- **Next:** fix those three, and make the script's handed-back scenes the thing the model sends on.
+
+### 30 Dec 2026 · Phase 14: a video in the shape of one the user likes (decisions §117.8, no cost)
+
+- **A new tool, `video_like`.** It takes an MP4 or WebM in the allowed folders (100 MB at most, the first 180 seconds) and asks nobody: it only reads. A link is refused; nothing is fetched and no model is called.
+- **How it reads.** The laptop's Edge or Chrome opens the file in a page of ours that reaches nothing and looks at it every tenth of a second. Only a picture of 24 by 14 pixels and four measures a look leave the page, and the sound as one channel. No frame of the original is kept.
+- **What it answers,** in about 500 tokens for a short video: the cuts, and for each shot its length, movement, light, main colours and kind (words or shapes on a plain ground, a screen, a photo or footage, or unsure); the sound's beat and whether speech is likely; then the lines of a script in that shape, each with how many words fit and one of our parts. `video_script` makes them scenes, so the user still approves the script. Every answer says that only the shape is taken.
+- **Checks:** `pnpm test` "Tests  2383 passed | 7 skipped (2390)"; `pnpm eval:video-scenes` "Tests  150 passed (150)", with the new `test/live/video-like.live.ts`: a 9.5-second video made by our renderer with three cuts is read back in the real browser (the test takes about 26 seconds with the making of the video), every cut found at its tenth of a second, the beat of 120 a minute heard, four lines handed back. Typecheck passes; lint is clean on the changed files.
+- **Not done or not checked:** no real advert, screen recording or talking person was tried, so the kind of a shot and "speech likely" are unproven on real files (owner checklist). No sheet of frames and no count of words on screen, which the decision named (noted there). No button in the editor: it has no way to start a request. No model was run, so it is not shown that a cheap model follows the script it is handed.
+
+### 30 Dec 2026 · Phase 14: a product behind a sign-in, shown by the user (decisions §117.6, no cost)
+
+- **A new tool, `app_show`.** One question naming the site, answered on the laptop only. A visible Edge or Chrome window opens on a profile of the task's own; the user signs in themself and presses **I’m signed in** on a card in the app. Titan types nothing there and reads nothing typed there.
+- **Then the agent walks it** (`steps`, as in `page_walk`), where every request but a GET is refused, **or the user shows it:** each of their clicks, up to 10, is held, its screen pictured, and made again at the same spot. A click in a form with a password, into a field, or made with the keyboard is left alone and not kept.
+- **What comes back** is what `page_walk` gives: the pictures (in `marketing/brand/app`), where each click was, and `click-through` scenes to copy, two of them for more than five clicks. The agent is told to say that the names and figures on screen will be in the video. The task turns private.
+- **The profile** is `show-profiles/<task>` under the app's data: kept for the task, deleted when the task ends, and every one left is deleted when the engine starts.
+- **Checked:** `pnpm test` "Tests  2367 passed | 7 skipped (2374)"; `pnpm eval:video-scenes` (the real browser) "Tests  148 passed (148)"; typecheck passes; lint has no error in these files. The live test serves a small site with a sign-in page and plays the user with its own code: the sign-in is the only thing sent during the agent's walk, its click on "Delete all" sends nothing, a password field is refused, and three clicks by the user come back as three steps and four pictures.
+- **Not checked:** a real product, a visible window with a person at it, a sign-in through Google, a second tab or a pop-up. On the owner checklist.
+
+### 30 Dec 2026 · Phase 14: the user's own footage, and file buttons in the editor (decisions §117.4 and §117.5, no cost)
+
+- **A clip keeps its sound.** `"sound": "keep"` (the music dips under it as under a voice), `"quiet"` (under the voiceover) or `"off"`. The laptop's own browser opens the clip's sound, as it does a music file; our code mixes it into the one track. No FFmpeg.
+- **One file, several scenes.** A clip scene takes `"from"` and `"to"`; the editor has **Cut in two at the playhead**. Where the same clip carries on over a cut, nothing fades, moves or sounds there, and its own sound has no gap.
+- **Our graphics over a recording.** A designed scene or a ready part takes `"under"`: the clip. It is drawn with no ground and laid over the footage, in the video, the review and the editor's preview. Four parts made for it, the new group `overlay`: `lower-third`, `callout-note`, `corner-badge`, `highlight-box`. 107 parts in all.
+- **The review sends back** a piece that runs past the end of its clip, a clip's sound kept under a spoken line, sound asked of a clip that has none, and a hand-written scene that paints over its clip; each with the change to make.
+- **File buttons in the editor:** a picture, a clip, your own music, and a clip under a designed scene. The app's shell opens the system's dialog, so the window never names a path; a file outside the allowed folders is copied into `marketing/media` of the first one through the folder rules, and the editor says where.
+- **Checked:** `pnpm test` "Tests  2362 passed | 7 skipped (2369)"; `pnpm eval:video-scenes` (the real browser) "Tests  145 passed (145)", with the four new parts in all three shapes; typecheck passes. In the live run a clip made in code (green, with a tone) is played as one piece and then with a name over the next piece; the video that came out was played back: the clip shows under the part, the part's plate is drawn, the tone is heard through both pieces and not after.
+- **Not checked:** the buttons were not pressed in the running app: built from source it asks for a sign-in, which is the owner's. The editor's preview does not play a clip's own sound. No phone recording was tried. On the owner checklist.
+
+### 30 Dec 2026 · Phase 14: after the paid run: the script hands back the scenes, lists in one call, and a video of mostly words is sent back (decisions §117.1 and §117.2, no cost)
+
+- **Fewer steps for a cheap model.** `video_script`, once approved, answers with every line as a scene: a ready part chosen by what the line shows, its length, and the areas of a screenshot named in "shows" read and filled in. `video_parts` takes `scenes`, `picture_areas` takes `pictures`, `page_capture` takes `captures` (one question naming every page and part). The shortest path is five calls: `brand_from_site`, `brand_save`, `page_capture`, `video_script`, `promo_video`. New file `src/engine/lib/marketing/scene-plan.ts`.
+- **What a step reads, in characters, before and after:** the marketing tools' descriptions 34,900 and 32,844; the Video maker's instructions 11,626 and 10,136. Small: the rules of a designed scene stood in two tools. The rest of a step is the tool answers before it, so the saving is in steps (GPT-6 Luna took 29 for the presentation, about 25,700 tokens read a step). A fix shared by two findings is written once in a send-back. The engine does not shorten old tool answers; not done.
+- **Not a slideshow of words.** The build sends back: a video where more than a third of the scenes, or two in a row, are only words (must fix with a picture at hand, the part over that picture written out; should fix without one); words on screen that are most of the spoken line, compared by words; a designed scene whose content sits in under about a third of the frame. A split scene's second half is a part that shows something where one fits.
+- **The site's own pictures:** `brand_from_site` keeps up to five larger pictures of the pages it reads in `marketing/brand/photos` and names each by its alt text. New part `photo-band` (a photo full frame, words on a card): 103 parts. `headline-slam` and `word-rise` grow a short headline in a wide frame.
+- **The free dry run (no model):** 4 of 4 again, 21 steps and 430 s (21 steps and 442 s before). The bakery job is now built from the scenes the script hands back: 5 steps where it took 6, not sent back, a photo in its first scene. The scripted agent never looked parts up, so its count says little; the gain is for a real model and is not measured.
+- **Found on the way:** a long task is handed to the model as one record, and the dry agent read all of it as the last answer; it now reads the last answer only. The benchmark's JSON keeps what each send-back said and the characters the tools answered.
+- **Checks:** `pnpm test` "Tests  2346 passed | 7 skipped (2353)"; `pnpm typecheck` passes; lint clean on the touched files; `pnpm eval:video-scenes` "Tests  140 passed (140)"; `pnpm bench:video` (dry) 4 of 4.
+- **Open:** no model has been through it; a second paid run with GPT-6 Luna is on the owner's checklist. Photos are found only as `<img>` on the pages read. The benchmark's bakery site now has a picture (drawn in code), so that job is not like for like with the run of 30 Dec.
+
+### 30 Dec 2026 · Phase 14: the paid benchmark with GPT-6 Luna and Claude Opus 5.5, on the owner's yes ($1.77)
+
+- **GPT-6 Luna: 4 of 4 jobs**, $0.095, 62 model steps, 17 minutes (presentation 612 s, fix-scene 31 s, pricing 128 s, bakery 229 s). Videos of 31 to 41 seconds for 2 to 4 cents, with caption files. On 26 Dec it was 3 of 4; the pricing job (a picture that fills the frame and moves to each plan) now passes.
+- **Claude Opus 5.5: 0 of 3**, $1.67. Each run ended as "stopped" at the benchmark's $0.50 a run: presentation ($0.57) and bakery ($0.59) before a video, pricing ($0.51) just after its video (11 of 13 checks; it used no picture with camera stops). Fix-scene was skipped, having no presentation to fix. Not a fault of the build: the model costs about sixty times Luna for what it reads.
+- **The self-fix loop with a real model:** every video sent back came back changed (the check passed in all seven runs that built). Tool calls refused along the way and then put right: a part's word one letter too long, a capture named by words not on the page, a walk with no step.
+- **By eye (five frames a video, `test/live/results/video/bench-live-117/`):** readable and tidy; plain. Scenes of one line of words on a dark ground, words on screen that repeat the voice, no picture of the bakery in the bakery's video. Nobody has watched them play or listened.
+- **What it says to do next:** fewer steps and less read at each one (parts for every scene found in one call), and a review that sends back a video that is mostly words.
+- Report: `test/live/results/video-bench-live-117-2026-12-30.md` and `.json`.
+
+### 30 Dec 2026 · Phase 14: 35 more ready parts, 102 in all (decisions §117.7, no cost)
+
+- **Two new groups:** proof (`review-card`, `toast-drop`, `chat-thread`, `stars-score`, `quote-wall`, `phrase-swap`, `name-pills`, `post-card`, `award-stamp`) and steps (`steps-in-turn`, `roadmap-line`, `calendar-pick`, `reasons-count`, `ask-answer`, `cross-out-list`, `them-us`).
+- **Numbers:** `ring-percent`, `bar-race`, `plans-side`, `one-figure`, `progress-steps`, `ticks-table`, `pie-slices`, `count-down`. **A screenshot in a device (group app):** `phone-frame`, `laptop-frame`, `browser-tabs`, `phone-and-laptop`, `screen-slide`, `screen-cards`. **Code (group product):** `terminal-run`, `code-lit`, `diff-lines`, `api-call`, `command-palette`.
+- All our own code; nothing copied, so `SOURCES.md` is unchanged. The Video maker's instructions name the new groups.
+- **Checks:** the parts' unit tests 9 of 9; `pnpm eval:video-scenes` 133 of 133, every part in landscape, portrait and square in the real browser; `pnpm typecheck` passes.
+- **Not done, not known:** no model has used them (the paid run of the same day says whether one reaches for them). Nobody has looked at the frame sheets; `plans-side`, `bar-race`, `them-us`, `roadmap-line`, `terminal-run`, `steps-in-turn` and `quote-wall` were made larger just before the last run. The parts for footage wait for §117.4.
+
+### 30 Dec 2026 · Phase 14: what a video can be saved as: caption files, 60 frames a second, 4K, a GIF and pictures with no ground (decisions §117.3, no cost)
+
+- **Caption files:** `promo_video` writes a `.vtt` and a `.srt` beside each MP4 when something is read aloud and captions are on (`caption_files: false` for none): the same groups of words as on screen, at the same moments. The editor saves them beside the MP4 under the name chosen in the save window and says so.
+- **60 frames a second and 4K:** `fps: 60` and `size: "4k"` on `promo_video`, and "Size and smoothness" in the editor; kept on the video's look only when chosen. A 4K video is the same scenes at twice the size (layouts on a larger canvas, designed scenes shot at twice the pixels with their page still 1080p wide). The H.264 level follows the picture. The browser is asked first: where it can't encode 4K the video is made at 1080p, then at 30, and the result says so. Reviews, checks and the preview stay at 1080p.
+- **A GIF by our own writer** (`gif.ts`, no library): `also: ["gif"]` or "Other files → A GIF". One palette for the file by median cut, only the box that changed in each frame, looping; 15 a second, 720 px wide, the first 30 seconds.
+- **Pictures with no ground:** `also: ["overlay"]` or "Other files → Pictures with no ground": every designed scene as PNG pictures with transparency, a folder a scene in one ZIP with a read-me, to lay over footage in another editor. A part's ground and glow are taken away; a ground of the agent's own is marked `data-ground`. 30 seconds and 400 MB at most; a video with no designed scene says so and is still made.
+- **A transparent video file is not possible here:** this laptop's browser answers "not supported" for VP9 with transparency, and H.264 has none. Nothing more was built for it.
+- **Measured in the real browser on this laptop (a 5-second video, 3 seconds of it a designed scene):** 7.6 s to make at 1080p and 30; 12.8 s at 60; 11.4 s in 4K (3840×2160, encoded and played back); the GIF 6.7 s and 0.27 MB; 120 pictures with no ground 9 s and 3.4 MB.
+- **Checks:** `pnpm test`: 2332 passed, 7 skipped, 1 failed (`test/events.test.ts`, a sign-in test that timed out in the full run and passes alone, 25 of 25; not touched by this work). `pnpm typecheck` passes. `pnpm eval:video-scenes` now runs two files: 139 of 139 (the six new cases in `test/live/video-formats.live.ts`, and the other batch's new parts).
+- **Not done:** 4K at 60 was not tried; the brand kit keeps no size or rate; a GIF and the pictures come from the 1080p picture; nothing tried on a Mac; nobody but the checks has looked at the files (owner checklist).
+
+### 30 Dec 2026 · Phase 14: the build reviews itself and sends a video back with the fix written out (decisions §117.1 and §117.2, no cost)
+
+- **`promo_video` runs the whole-video review before it draws anything,** in every shape. What must be fixed sends the video back, twice at most; what should be fixed rides along the first time and sends a video back once when alone; what could be better never does. The third call makes the video and says in plain words what is still wrong, for the user. A video sent again unchanged is made (the same call three times would stop the task as a loop). The count is kept for the approved script, or for the name in that chat, and starts again once the video is made. `video_review` still works alone.
+- **The fix is something to copy:** a ready part with its areas read from the screenshot on the laptop, a long scene cut in two with both halves of its line, an ending part, the exact `"seconds"`. Where only the agent knows the words it leaves `<what goes here, up to N characters>`, and a scene with one left in is refused before anyone is asked.
+- **The approved script:** the scenes must say its words, every one, in order. A line may be said over two scenes; a word added, dropped or moved is refused as before.
+- **Every finding of the scene check and the review** names its scene and says what to change (a CSS line, a number, a tool call). **A fault found on the way:** "goes on after its line" was never found after the first scene (the voice's start was read as counted from its scene); fixed.
+- **The Video maker's instructions** have no separate review step any more. **The benchmark's default paid models** are GPT-6 Luna and Claude Opus 5.5; its free dry run's agent follows a send-back to the letter, and three of the four jobs are written to be sent back (once, once, and twice with the video made the third time).
+- **Checks:** `pnpm test` 2,317 pass, 2 fail, 7 skipped on the whole run; the 2 are the browser sign-in tests in `test/browser-profiles.test.ts`, which pass alone (5 of 5) and are the ones that fail by chance on a busy laptop. `pnpm typecheck` and lint on the touched files pass. `pnpm bench:video` (dry, free): 4 of 4 jobs pass, in 442 s where it took 72 s on 26 Dec, since each build now reviews every shape first (about 25 s for a short video in two shapes).
+- **Not done, not known:** no model has been through it; no paid run was made (owner checklist, phase 14). `pnpm eval:video-scenes` was not run after this change; one of its tests reads a review fix and should still hold. A fix that needs a page's own CSS is said in words, not written out. The review does not hear sound.
+
 ### 30 Dec 2026 · CI on the desktop pull request (#157): the audit fixed, the docs check waits on web
 
 - **Licences, vulnerable dependencies, pinned actions** failed on `pnpm audit`: two new high advisories in `tar` (GHSA-q6pp-gp3x-fc7h, GHSA-qxp6-2fh7-hvwj), a package inside electron-builder, node-gyp and cmake-js that this branch did not touch. The override in `pnpm-workspace.yaml` moves from 8.0.5 to 8.1.12 (same licence, BlueOak 1.0.0), and the exception to the release-age rule for 8.0.5 is gone, since 8.1.12 is nine days old. Locally: the audit has no high finding, the licence check and the pinned-actions check pass, `pnpm test` 2,307 pass.

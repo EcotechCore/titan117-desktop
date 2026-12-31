@@ -120,6 +120,20 @@ export interface MarketingAccess {
     url: string,
     steps: import('../../lib/marketing/brand').WalkStep[]
   ): Promise<import('../../lib/marketing/brand').PageWalk>
+  /** The shape of a video file (decisions §117.8): read on this laptop, no model, nothing fetched. */
+  videoShape(
+    bytes: Buffer,
+    type: string
+  ): Promise<import('../../lib/marketing/video-like').VideoShape>
+  /**
+   * An app behind a sign-in (decisions §117.6): a window the user signs in to themself, then
+   * walked (`steps`, reads only) or shown by the user. The two callbacks ask the user in the app.
+   */
+  showApp(
+    url: string,
+    steps: import('../../lib/marketing/brand').WalkStep[] | null,
+    asks: { signedIn: () => Promise<boolean>; shown: () => Promise<boolean> }
+  ): Promise<import('../../lib/marketing/brand').PageWalk>
   posts(
     filter?: import('../../lib/marketing/posts').PostFilter
   ): import('../../lib/marketing/posts').Post[]
@@ -166,6 +180,15 @@ export interface MarketingAccess {
     spec: import('../../lib/marketing/video').VideoSpec,
     load: (path: string) => Promise<Buffer>
   ): Promise<import('../../lib/marketing/service').MadeVideo>
+  /** The same video as a small silent GIF, and its designed scenes with no ground (decisions §117.3). */
+  videoGif(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video').RenderedGif>
+  videoOverlay(
+    spec: import('../../lib/marketing/video').VideoSpec,
+    load: (path: string) => Promise<Buffer>
+  ): Promise<import('../../lib/marketing/video').RenderedOverlay>
   /** The whole video looked at before it is made: beats, cuts, phone size, findings (decisions §112.6). */
   reviewVideo(
     spec: import('../../lib/marketing/video').VideoSpec,
@@ -196,10 +219,23 @@ export interface MarketingAccess {
   ): Promise<import('../../lib/marketing/script').VideoScript>
   /** A video was built from an approved script. */
   scriptBuilt(id: string): void
+  /** Keep every line of a script approved in this chat as a scene (decisions §117.1). */
+  scriptPlan(id: string, scenes: Record<string, unknown>[]): void
+  /** A script approved in this chat, with its scenes when they were kept. */
+  script(id: string): import('../../lib/marketing/script').VideoScript | null
+  /** The newest script approved in this chat that has its scenes and no video yet. */
+  scriptWaiting(): import('../../lib/marketing/script').VideoScript | null
   /** Who reads a script approved in this chat, when it names a voice (decisions §112.3). */
   scriptVoice(id: string): string | undefined
   /** The longest the user said the video of an approved script may be. */
   scriptLimit(id: string): number | undefined
+  /**
+   * How often this chat's build sent a video back (decisions §117.2): `video` is the
+   * approved script's id, or the video's name when there is none.
+   */
+  sentBack(video: string): import('../../lib/marketing/video-review').SentBack
+  noteSentBack(video: string, rank: 'must' | 'should', last: string): void
+  clearSentBack(video: string): void
   /** Keep a made video's scenes, so the user can open it in the timeline editor (15.15). */
   saveVideo(input: unknown): { id: string; title: string; version: number }
 }

@@ -30,7 +30,7 @@ import {
   type ChatMessage,
   type Task
 } from '../shared/protocol'
-import { agentMayUse, BUILT_IN_AGENTS, TITAN, type AgentStore } from './lib/agents'
+import { agentMayUse, BUILT_IN_AGENTS, FIRST_TOOLS, TITAN, type AgentStore } from './lib/agents'
 import {
   charsOf,
   COMPACT_EMPTY,
@@ -1356,7 +1356,11 @@ export function createRuntime(deps: {
       // Shown tools differ for a local model, which reads far less (decisions §72).
       const choices: { cloud?: ToolChoice; local?: ToolChoice } = {}
       const choiceFor = (local: boolean): ToolChoice =>
-        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, { local, desktop }))
+        (choices[local ? 'local' : 'cloud'] ??= createToolChoice(offered, {
+          local,
+          desktop,
+          first: FIRST_TOOLS[agentName]
+        }))
       for (;;) {
         if (signal.aborted) return finish('stopped', 'You stopped this task.')
         // What the user said meanwhile, and what it did, is part of the conversation now.

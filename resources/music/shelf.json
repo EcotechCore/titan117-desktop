@@ -1,0 +1,173 @@
+{
+  "about": "The shelf of public-domain tracks (decisions §117.9). A track is offered only when its file is in the shelf folder. Provenance: PROVENANCE.md.",
+  "tracks": [
+    {
+      "id": "holiznacc0-bubbles",
+      "title": "Bubbles ( Lofi , Bright , Relaxed )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/bubbles-lofi-bright-relaxed/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-bubbles.mp3",
+      "moods": [
+        "sunny",
+        "lofi"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-tranquil-mindscape",
+      "title": "Tranquil Mindscape ( Lofi , Happy , Reflection )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-tranquil-mindscape.mp3",
+      "moods": [
+        "warm",
+        "lofi"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-doodles",
+      "title": "Doodles ( LoFi , Happy )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/doodles-lofi-happy-mp3/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-doodles.mp3",
+      "moods": [
+        "playful",
+        "sunny"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-projector-screen",
+      "title": "Projector Screen ( LoFi , Happy )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/projector-screen-lofi-happy-mp3/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-projector-screen.mp3",
+      "moods": [
+        "playful",
+        "warm"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-walking-away",
+      "title": "Walking Away ( Lofi , Peaceful , Motivating )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/walking-away-lofi-peaceful-motivating/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-walking-away.mp3",
+      "moods": [
+        "upbeat",
+        "sunny"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-calm-currents",
+      "title": "Calm Currents ( Lofi , Relax , Calm )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/calm-currents-lofi-relax-calm/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-calm-currents.mp3",
+      "moods": [
+        "calm",
+        "tender"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-tokyo-sunset",
+      "title": "Tokyo Sunset ( Lofi , Peaceful , Soft )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tokyo-sunset-lofi-peaceful-soft/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-tokyo-sunset.mp3",
+      "moods": [
+        "tender",
+        "calm"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-peaceful-drift",
+      "title": "Peaceful Drift ( Lofi , Nostalgic , Calm )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/peaceful-drift-lofi-nostalgic-calm/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-peaceful-drift.mp3",
+      "moods": [
+        "calm",
+        "lofi"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-still-life",
+      "title": "Still Life ( Lofi , Chill , Nostalgic )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/still-life-lofi-chill-nostalgic/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-still-life.mp3",
+      "moods": [
+        "lofi",
+        "calm"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-warm-fuzz",
+      "title": "Warm Fuzz ( LoFi , Retro )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/warm-fuzz-lofi-retro/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-warm-fuzz.mp3",
+      "moods": [
+        "lofi",
+        "warm"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-ocean-breeze",
+      "title": "Ocean Breeze ( LoFi , Ukulele , Peaceful )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/ocean-breeze-lofi-ukulele-peaceful-mp3/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-ocean-breeze.mp3",
+      "moods": [
+        "warm",
+        "sunny"
+      ],
+      "heard": false
+    },
+    {
+      "id": "holiznacc0-wave-maker",
+      "title": "Wave Maker ( Lofi , Dreamy , Retro )",
+      "author": "HoliznaCC0",
+      "source": "https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/wave-maker-lofi-dreamy-retro/",
+      "licence": "CC0 1.0",
+      "checked": "2026-12-31",
+      "file": "holiznacc0-wave-maker.mp3",
+      "moods": [
+        "tech",
+        "lofi"
+      ],
+      "heard": false
+    }
+  ]
+}

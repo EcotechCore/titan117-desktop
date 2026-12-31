@@ -14,9 +14,12 @@
 import type { Browser, Page } from 'playwright-core'
 
 import { MarketingError, launchLocalBrowser } from './brand'
+import { zipSync, type Zippable } from 'fflate'
+
+import { gifEncoder, type GifEncoder } from './gif'
 import { writeMp4, type Mp4Sample } from './mp4'
 import { fillPartScene, partClicks, partOf } from './video-parts'
-import { musicOf, type Beat, type SoundCue } from '../../../shared/music'
+import { musicOf, musicText, type Beat, type SoundCue } from '../../../shared/music'
 import {
   OWN_ORIGIN,
   openStage,
@@ -26,7 +29,15 @@ import {
 } from './scene-host'
 import {
   AUDIO_RATE,
+  CLIP_LEVEL,
+  CLIP_SOUNDS,
   DEFAULT_SECONDS,
+  footageCarriesOn,
+  footageOf,
+  GIF_LIMITS,
+  VIDEO_SIZES,
+  fpsOf,
+  sizeOf,
   MAX_PAGES_HTML,
   MAX_PAGE_HTML,
   MAX_PAGE_IMAGES,
@@ -46,12 +57,14 @@ import {
   styleOf,
   textColourOf,
   transitionOf,
+  entranceOf,
   typePairOf,
   styleVars,
   timeScenes,
   videoPainter,
   type PageJob,
   type PageShot,
+  type ClipSound,
   type Scene,
   type TimedScene,
   type CaptionStyle,
@@ -118,14 +131,31 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
   const raw = Array.isArray(value.scenes) ? value.scenes : []
   if (!raw.length || raw.length > MAX_SCENES)
     throw new MarketingError(`A video has 1 to ${MAX_SCENES} scenes.`)
-  const scenes = raw.map((item, i): Scene => {
+  // Every scene is looked at before the video is refused, so all that is wrong is said in
+  // one answer (the paid run of 30 Dec 2026 lost three builds to three fields, §117.1).
+  const wrong: string[] = []
+  const one = (item: unknown, i: number): Scene => {
     const s = { ...((item ?? {}) as Record<string, unknown>) }
     const fail = (why: string): never => {
       throw new MarketingError(`Scene ${i + 1}: ${why}`)
     }
     // A ready part by its name (decisions §112.4): the engine writes the page from a few words.
     if (typeof s.part === 'string' && s.part.trim() && typeof s.html !== 'string') {
-      const made = fillPartScene(s.part, s.fill)
+      let made: ReturnType<typeof fillPartScene>
+      try {
+        made = fillPartScene(s.part, s.fill, s.enter)
+      } catch (error) {
+        if (!(error instanceof MarketingError)) throw error
+        // A part's own faults name the scene too, each on its line.
+        throw new MarketingError(
+          raw.length > 1
+            ? error.message
+                .split('\n')
+                .map((line) => `Scene ${i + 1}: ${line}`)
+                .join('\n')
+            : error.message
+        )
+      }
       s.html = made.html
       // A part that shows pictures names them itself, from its fill.
       if (made.images.length) s.images = made.images
@@ -138,6 +168,20 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
     if (!SCENE_KINDS.includes(s.kind as Scene['kind']))
       fail(`its kind is one of ${SCENE_KINDS.join(', ')}.`)
     const kind = s.kind as Scene['kind']
+    const num = (v: unknown): number | null =>
+      typeof v === 'number' && Number.isFinite(v) ? v : null
+    const clipFrom = Math.min(3600, Math.max(0, num(s.from) ?? 0))
+    // A piece of a clip, from one second to another: the scene lasts that long.
+    if (kind === 'clip' && num(s.to) !== null) {
+      if (num(s.to)! <= clipFrom)
+        fail(
+          `its "to" (${num(s.to)}) must be after its "from" (${clipFrom}): they are seconds into the clip.`
+        )
+      s.seconds = num(s.to)! - clipFrom
+    }
+    const sound = CLIP_SOUNDS.includes(s.sound as ClipSound) ? (s.sound as ClipSound) : 'off'
+    if (s.sound !== undefined && s.sound !== null && !CLIP_SOUNDS.includes(s.sound as ClipSound))
+      fail(`its "sound" is one of ${CLIP_SOUNDS.join(', ')}.`)
     const asked = typeof s.seconds === 'number' && Number.isFinite(s.seconds) ? s.seconds : 0
     const seconds = Math.min(MAX_SCENE, Math.max(MIN_SCENE, asked || DEFAULT_SECONDS[kind]))
     const say = line(s.say, 600)
@@ -159,6 +203,9 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         const image = line(s.image, 500)
         if (!IMAGE_FILE.test(image))
           fail('give a PNG, JPEG or WebP picture in the allowed folders.')
+        const twin =
+          s.upright && typeof s.upright === 'object' ? (s.upright as Record<string, unknown>) : null
+        const twinImage = twin ? line(twin.image, 500) : ''
         const frame = ['browser', 'phone', 'none'].includes(String(s.frame))
           ? (s.frame as 'browser' | 'phone' | 'none')
           : 'browser'
@@ -170,6 +217,14 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
           frame: s.fill === true ? 'none' : frame,
           ...(s.fill === true ? { fill: true } : {}),
           ...(cleanFocus(s.focus).length ? { focus: cleanFocus(s.focus) } : {}),
+          ...(twinImage && IMAGE_FILE.test(twinImage)
+            ? {
+                upright: {
+                  image: twinImage,
+                  ...(cleanFocus(twin!.focus).length ? { focus: cleanFocus(twin!.focus) } : {})
+                }
+              }
+            : {}),
           seconds,
           say
         }
@@ -177,11 +232,11 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       case 'clip': {
         const video = line(s.video, 500)
         if (!CLIP_FILE.test(video)) fail('give an MP4 or WebM video in the allowed folders.')
-        const from = typeof s.from === 'number' && Number.isFinite(s.from) ? Math.max(0, s.from) : 0
         return {
           kind,
           video,
-          from: Math.min(from, 3600),
+          from: clipFrom,
+          ...(sound !== 'off' ? { sound } : {}),
           heading: line(s.heading, 80),
           text: line(s.text, 160),
           seconds,
@@ -199,14 +254,49 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         if (images.some((p) => !IMAGE_FILE.test(p)))
           fail('its "images" are PNG, JPEG or WebP pictures in the allowed folders.')
         const edits = cleanEdits(s.edits)
+        // A clip under it, as the agent writes it ("under", "from", "sound") or as it is kept.
+        const kept =
+          s.under && typeof s.under === 'object' ? (s.under as Record<string, unknown>) : null
+        const under = line(kept ? kept.video : s.under, 500)
+        if (under && !CLIP_FILE.test(under))
+          fail('its "under" is an MP4 or WebM video in the allowed folders.')
+        const underSound = kept
+          ? CLIP_SOUNDS.includes(kept.sound as ClipSound)
+            ? (kept.sound as ClipSound)
+            : 'off'
+          : sound
         const cue = s.cue as { part?: unknown; n?: unknown } | undefined
+        // The page an upright video draws in its place, kept only when it is a page that would pass.
+        const twin =
+          s.upright && typeof s.upright === 'object' ? (s.upright as Record<string, unknown>) : null
+        const twinImages = (twin && Array.isArray(twin.images) ? twin.images : []).map((p) =>
+          line(p, 500)
+        )
+        const upright =
+          twin &&
+          typeof twin.html === 'string' &&
+          !pageHtmlProblem(twin.html) &&
+          twinImages.length <= MAX_PAGE_IMAGES &&
+          twinImages.every((p) => IMAGE_FILE.test(p))
+            ? { html: twin.html, images: twinImages }
+            : null
         return {
           kind,
           html,
           images,
+          ...(upright ? { upright } : {}),
           heading: line(s.heading, 80),
           seconds,
           say,
+          ...(under
+            ? {
+                under: {
+                  video: under,
+                  from: kept ? Math.min(3600, Math.max(0, num(kept.from) ?? 0)) : clipFrom,
+                  ...(underSound !== 'off' ? { sound: underSound } : {})
+                }
+              }
+            : {}),
           ...(cue && partOf(cue.part) && Number(cue.n) >= 1 && Number(cue.n) <= 8
             ? { cue: { part: partOf(cue.part)!.id, n: Math.round(Number(cue.n)) } }
             : {}),
@@ -231,7 +321,41 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
         }
       }
     }
+  }
+  const scenes: Scene[] = []
+  raw.forEach((item, i) => {
+    try {
+      const made = one(item, i)
+      // Its own way of giving way to the next scene, when it names one we draw.
+      const leave = (item as { leave?: unknown } | null)?.leave
+      // What the user chose by hand in the editor, kept as what stood there before.
+      const was = (item as { set?: { leave?: unknown; enter?: unknown } } | null)?.set
+      const set = {
+        ...(was && (was.leave === 'video' || TRANSITION_LIST.includes(was.leave as TransitionStyle))
+          ? { leave: was.leave as TransitionStyle | 'video' }
+          : {}),
+        ...(was && entranceOf(was.enter) ? { enter: entranceOf(was.enter)! } : {})
+      }
+      scenes.push({
+        ...made,
+        ...(TRANSITION_LIST.includes(leave as TransitionStyle) && i < raw.length - 1
+          ? { leave: leave as TransitionStyle }
+          : {}),
+        ...(Object.keys(set).length ? { set } : {})
+      })
+    } catch (error) {
+      if (!(error instanceof MarketingError)) throw error
+      wrong.push(error.message)
+    }
   })
+  if (wrong.length) {
+    const lines = wrong.join('\n').split('\n')
+    throw new MarketingError(
+      lines.length > 1
+        ? `${lines.length} things to change, all in one go:\n${lines.map((l) => `- ${l}`).join('\n')}`
+        : lines[0]
+    )
+  }
   const look = (value.look ?? {}) as Record<string, unknown>
   const colour = (given: unknown, fallback: string | undefined, last: string): string =>
     typeof given === 'string' && HEX.test(given)
@@ -275,12 +399,12 @@ export function checkVideo(input: unknown, brand: Partial<VideoLook> = {}): Vide
       ...(Number(look.fit ?? value.fit) >= 5 && Number(look.fit ?? value.fit) <= MAX_SECONDS
         ? { fit: Number(look.fit ?? value.fit) }
         : {}),
+      // Only when chosen: 30 frames a second and 1080p otherwise (decisions §117.3).
+      ...(fpsOf({ fps: look.fps ?? value.fps }) === 60 ? { fps: 60 as const } : {}),
+      ...(sizeOf({ size: look.size ?? value.size }) === '4k' ? { size: '4k' as const } : {}),
       // Music only when asked for: a bed's name, "auto" for the look's own bed, or a sound file (decisions §114).
-      ...(music.kind === 'bed'
-        ? { music: music.id }
-        : music.kind === 'file'
-          ? { music: music.path }
-          : {})
+      // Since §117.9 also a mood, or a track of the shelf.
+      ...(musicText(music) ? { music: musicText(music) } : {})
     }
   }
   const pages = spec.scenes.reduce((sum, s) => sum + (s.kind === 'page' ? s.html.length : 0), 0)
@@ -324,10 +448,12 @@ export function timeline(
 export function soundCues(spec: VideoSpec, timed: TimedScene[]): SoundCue[] {
   if (!spec.look.effects) return []
   const cues: SoundCue[] = []
-  const soft = transitionOf(spec.look) === 'fade'
   timed.forEach(({ scene, start, seconds }, i) => {
-    // A fade makes no sound of its own; every other change of scene is a move of air.
-    if (i > 0 && !soft) cues.push({ at: start, kind: 'whoosh' })
+    // A fade makes no sound of its own; every other change of scene is a move of air. A
+    // scene that leaves its own way sounds that way, not the video's (decisions §117.1).
+    const soft = i > 0 && (timed[i - 1].scene.leave ?? transitionOf(spec.look)) === 'fade'
+    if (i > 0 && !soft && !footageCarriesOn(timed[i - 1], timed[i]))
+      cues.push({ at: start, kind: 'whoosh' })
     if (scene.kind === 'page' && scene.cue)
       for (const at of partClicks(scene.cue.part, scene.cue.n, seconds))
         cues.push({ at: start + at, kind: 'click' })
@@ -350,6 +476,64 @@ export function mixVoice(
     track.set(voice.subarray(0, Math.max(0, track.length - offset)), offset)
   })
   return track
+}
+
+/**
+ * The sound of the clips themselves (decisions §117.4), where their scenes are:
+ * `loud` holds the clips whose sound is kept, which the music dips under as it
+ * does under a voice; `quiet` holds those that stay under the voice. Each piece
+ * comes in and goes out over a few hundredths of a second, so no cut clicks. A
+ * clip that ends before its scene does is silent from there.
+ */
+export function mixClipSound(
+  timed: TimedScene[],
+  /** Each clip's own sound, one channel at `rate`; a clip with none is left out. */
+  sounds: Map<string, Float32Array>,
+  rate = AUDIO_RATE
+): { loud: Float32Array | null; quiet: Float32Array | null } {
+  const end = timed.length ? timed[timed.length - 1].start + timed[timed.length - 1].seconds : 0
+  const length = Math.ceil(end * rate)
+  let loud: Float32Array | null = null
+  let quiet: Float32Array | null = null
+  const edge = Math.round(0.03 * rate)
+  for (const [index, { scene, start, seconds }] of timed.entries()) {
+    const footage = footageOf(scene)
+    const sound = footage && footage.sound !== 'off' ? sounds.get(footage.video) : undefined
+    if (!footage || !sound) continue
+    const from = Math.round(footage.from * rate)
+    const n = Math.min(Math.round(seconds * rate), sound.length - from)
+    if (n <= 0) continue
+    const at = Math.round(start * rate)
+    const level = CLIP_LEVEL[footage.sound]
+    const track =
+      footage.sound === 'keep'
+        ? (loud ??= new Float32Array(length))
+        : (quiet ??= new Float32Array(length))
+    // Where the same footage carries on over the cut, in the same way, its sound does too.
+    const same = (other: TimedScene | undefined): boolean =>
+      !!other && footageOf(other.scene)?.sound === footage.sound
+    const joinIn = footageCarriesOn(timed[index - 1], timed[index]) && same(timed[index - 1])
+    const joinOut = footageCarriesOn(timed[index], timed[index + 1]) && same(timed[index + 1])
+    for (let i = 0; i < n && at + i < length; i++)
+      track[at + i] +=
+        sound[from + i] *
+        level *
+        Math.min(
+          1,
+          joinIn ? 1 : i / edge,
+          joinOut && n === Math.round(seconds * rate) ? 1 : (n - 1 - i) / edge
+        )
+  }
+  return { loud, quiet }
+}
+
+/** Two tracks as one, kept within full; either may be missing. */
+export function addTracks(a: Float32Array | null, b: Float32Array | null): Float32Array | null {
+  if (!a || !b) return a ?? b
+  const out = new Float32Array(Math.max(a.length, b.length))
+  out.set(a)
+  for (let i = 0; i < b.length; i++) out[i] = Math.max(-1, Math.min(1, out[i] + b[i]))
+  return out
 }
 
 // ---------------------------------------------------------------- the page
@@ -408,7 +592,11 @@ async function renderInPage(job: PageJob): Promise<PageResult> {
       ).__titanShot(index, t)
       if (!data) return null
       const bytes = fromBase64(data)
-      return createImageBitmap(new Blob([bytes.buffer as ArrayBuffer], { type: 'image/jpeg' }))
+      return createImageBitmap(
+        new Blob([bytes.buffer as ArrayBuffer], {
+          type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg'
+        })
+      )
     }
     const painter = await (
       window as unknown as {
@@ -433,7 +621,7 @@ async function renderInPage(job: PageJob): Promise<PageResult> {
     }
 
     const config: VideoEncoderConfig = {
-      codec: 'avc1.640028',
+      codec: job.codec ?? 'avc1.640028',
       width: W,
       height: H,
       bitrate: job.bitrate,
@@ -566,6 +754,8 @@ export interface VideoAssets {
   images: Map<string, string>
   /** Each clip a scene names, as a data URL. */
   clips?: Map<string, string>
+  /** How long each clip is in seconds, and whether it has sound: what a review checks. */
+  clipInfo?: Map<string, { seconds: number; sound: boolean }>
   /** The logo as a data URL, or empty. */
   logo: string
   /** The whole sound track at `AUDIO_RATE` (the voice, with any music under it), or null for a silent video. */
@@ -578,7 +768,48 @@ export interface RenderedVideo {
   seconds: number
   width: number
   height: number
+  fps: number
   sound: boolean
+  /** Why it isn't the size or the frames a second that were asked for, when it isn't; else empty. */
+  fell: string
+}
+
+/**
+ * The H.264 profile and level a picture needs (High profile): level 4.0 holds
+ * 1080p at 30 frames a second, 4.2 at 60; 4K needs 5.1, and 5.2 at 60.
+ */
+export function h264Codec(width: number, height: number, fps: number): string {
+  const blocks = Math.ceil(width / 16) * Math.ceil(height / 16)
+  const level = blocks > 8192 ? (fps > 30 ? 0x34 : 0x33) : fps > 30 ? 0x2a : 0x28
+  return `avc1.6400${level.toString(16)}`
+}
+
+/** Runs in the drawing page: whether this browser can encode such a video. Self-contained. */
+async function canEncode(job: {
+  codec: string
+  width: number
+  height: number
+  bitrate: number
+  fps: number
+}): Promise<boolean> {
+  for (const hardwareAcceleration of ['prefer-software', 'no-preference'] as const) {
+    try {
+      const answer = await VideoEncoder.isConfigSupported({
+        codec: job.codec,
+        width: job.width,
+        height: job.height,
+        bitrate: job.bitrate,
+        framerate: job.fps,
+        latencyMode: 'quality',
+        avc: { format: 'avc' },
+        hardwareAcceleration
+      })
+      if (answer.supported) return true
+    } catch {
+      // Asked in a way this browser doesn't know: the same as no.
+    }
+  }
+  return false
 }
 
 export interface RenderDeps {
@@ -600,13 +831,18 @@ function pcm16(samples: Float32Array): string {
 
 /** What the page is asked to draw: the timed scenes with their pictures and captions. */
 export function pageJob(spec: VideoSpec, assets: VideoAssets): PageJob {
-  return buildJob(spec, assets.timed, {
+  const job = buildJob(spec, assets.timed, {
     images: assets.images,
     clips: assets.clips,
     logo: assets.logo,
     audio: assets.voice ? pcm16(assets.voice) : ''
   })
+  job.codec = h264Codec(job.width, job.height, job.fps)
+  return job
 }
+
+/** How many times its own size a video's designed scenes are drawn: 2 for 4K. */
+const densityOf = (spec: VideoSpec): number => VIDEO_SIZES[sizeOf(spec.look)].times
 
 /** The brand's look as a designed scene's page gets it. */
 export function sceneLook(look: VideoLook, logo: string): SceneLook {
@@ -632,6 +868,8 @@ export function stageScenes(
         seconds,
         images: scene.images.map((path) => images.get(path) ?? ''),
         edits: scene.edits,
+        // Over footage, the scene is drawn with no ground of its own.
+        ...(scene.under ? { clear: true } : {}),
         ...(beats ? { beats } : {})
       })
   })
@@ -658,6 +896,8 @@ export async function openPainter(
   assets: VideoAssets,
   deps: RenderDeps = {}
 ): Promise<PainterPage> {
+  // Looked at, not kept: always at 1080p, whatever size the video will be made in.
+  spec = { ...spec, look: { ...spec.look, size: 'hd' } }
   const job = pageJob(spec, assets)
   // A review needs no sound: the samples would only be carried to the page and back.
   job.audio = ''
@@ -665,10 +905,12 @@ export async function openPainter(
   const close = (): Promise<void> => browser.close().catch(() => undefined)
   try {
     const designed = stageScenes(assets.timed, assets.images)
+    const density = densityOf(spec)
     const stage = designed.size
       ? await openStage(browser, designed, {
-          width: job.width,
-          height: job.height,
+          width: job.width / density,
+          height: job.height / density,
+          density,
           fps: job.fps,
           look: sceneLook(spec.look, assets.logo)
         })
@@ -710,7 +952,9 @@ export async function openPainter(
         const binary = atob(data)
         const bytes = new Uint8Array(binary.length)
         for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-        return createImageBitmap(new Blob([bytes], { type: 'image/jpeg' }))
+        return createImageBitmap(
+          new Blob([bytes], { type: data.startsWith('iVBOR') ? 'image/png' : 'image/jpeg' })
+        )
       }
       const painter = await w.__titanPainter(pageJob, canvas, shot)
       w.__titanCanvas = canvas
@@ -727,11 +971,13 @@ export async function openPainter(
 }
 
 export async function renderVideo(
-  spec: VideoSpec,
+  asked: VideoSpec,
   assets: VideoAssets,
   deps: RenderDeps = {}
 ): Promise<RenderedVideo> {
-  const job = pageJob(spec, assets)
+  let spec = asked
+  let job = pageJob(spec, assets)
+  let fell = ''
   const browser = await (deps.launch ?? launchLocalBrowser)()
   const video: Mp4Sample[] = []
   const audio: Mp4Sample[] = []
@@ -739,14 +985,6 @@ export async function renderVideo(
   deps.signal?.addEventListener('abort', stop, { once: true })
   let stage: SceneStage | null = null
   try {
-    const designed = stageScenes(assets.timed, assets.images)
-    if (designed.size)
-      stage = await openStage(browser, designed, {
-        width: job.width,
-        height: job.height,
-        fps: job.fps,
-        look: sceneLook(spec.look, assets.logo)
-      })
     const context = await browser.newContext({ viewport: { width: 800, height: 600 } })
     // Our own page and nothing else: every request to the network is refused.
     await context.route('**/*', (route) =>
@@ -755,6 +993,38 @@ export async function renderVideo(
         : route.abort('blockedbyclient')
     )
     const page = await context.newPage()
+    await page.goto(PAGE_URL)
+    // 4K and 60 frames a second only where this browser can encode them (decisions §117.3):
+    // otherwise the video is made at 1080p, then at 30 frames a second, and says so.
+    const able = (j: PageJob): Promise<boolean> =>
+      page.evaluate(canEncode, {
+        codec: j.codec ?? h264Codec(j.width, j.height, j.fps),
+        width: j.width,
+        height: j.height,
+        bitrate: j.bitrate,
+        fps: j.fps
+      })
+    if (sizeOf(spec.look) === '4k' && !(await able(job))) {
+      spec = { ...spec, look: { ...spec.look, size: 'hd' } }
+      job = pageJob(spec, assets)
+      fell = 'This laptop’s browser can’t encode 4K video, so it was made at 1080p.'
+    }
+    if (fpsOf(spec.look) === 60 && !(await able(job))) {
+      spec = { ...spec, look: { ...spec.look, fps: 30 } }
+      job = pageJob(spec, assets)
+      fell = `${fell ? `${fell} ` : ''}It can’t encode 60 frames a second at this size, so it was made at 30.`
+    }
+    const designed = stageScenes(assets.timed, assets.images)
+    if (designed.size) {
+      const density = densityOf(spec)
+      stage = await openStage(browser, designed, {
+        width: job.width / density,
+        height: job.height / density,
+        density,
+        fps: job.fps,
+        look: sceneLook(spec.look, assets.logo)
+      })
+    }
     await page.exposeFunction('__titanOut', (batch: PageOut) => {
       const target = batch.kind === 'audio' ? audio : video
       for (const sample of batch.samples)
@@ -770,7 +1040,6 @@ export async function renderVideo(
         throw error
       }
     })
-    await page.goto(PAGE_URL)
     // The painter goes in as text, the same way `renderInPage` does.
     await page.evaluate(`window.__titanPainter = ${videoPainter.toString()}`)
     const result = await page.evaluate(renderInPage, job)
@@ -799,7 +1068,9 @@ export async function renderVideo(
       seconds: job.seconds,
       width: job.width,
       height: job.height,
-      sound: audio.length > 0
+      fps: job.fps,
+      sound: audio.length > 0,
+      fell
     }
   } catch (error) {
     if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
@@ -807,5 +1078,263 @@ export async function renderVideo(
   } finally {
     deps.signal?.removeEventListener('abort', stop)
     await browser.close().catch(() => undefined)
+  }
+}
+
+// ---------------------------------------------------------------- a GIF
+
+export interface RenderedGif {
+  gif: Buffer
+  width: number
+  height: number
+  seconds: number
+  frames: number
+  /** The video is longer than a GIF may be: only its start is in it. */
+  cut: boolean
+}
+
+/** Runs in the painter's page: draws the video small, frame by frame, into our GIF writer. Self-contained. */
+async function gifInPage(plan: {
+  width: number
+  height: number
+  fps: number
+  seconds: number
+  scenes: { start: number; seconds: number }[]
+}): Promise<{ frames: number; error: string | null }> {
+  const w = window as unknown as {
+    __titanCanvas: HTMLCanvasElement
+    __titanPaint(index: number, t: number): Promise<void>
+    __titanGif(width: number, height: number, fps: number): GifEncoder
+    __titanBytes(data: string): Promise<void>
+  }
+  try {
+    const small = document.createElement('canvas')
+    small.width = plan.width
+    small.height = plan.height
+    const ctx = small.getContext('2d', { willReadFrequently: true })!
+    ctx.imageSmoothingQuality = 'high'
+    const encoder = w.__titanGif(plan.width, plan.height, plan.fps)
+    const total = Math.max(1, Math.round(plan.seconds * plan.fps))
+    const frame = async (f: number): Promise<Uint8ClampedArray> => {
+      const now = f / plan.fps
+      let index = 0
+      while (
+        index < plan.scenes.length - 1 &&
+        now >= plan.scenes[index].start + plan.scenes[index].seconds - 1e-6
+      )
+        index++
+      await w.__titanPaint(index, now - plan.scenes[index].start)
+      ctx.drawImage(w.__titanCanvas, 0, 0, plan.width, plan.height)
+      return ctx.getImageData(0, 0, plan.width, plan.height).data
+    }
+    // The palette is found from a frame in every five, and the middle of each scene.
+    for (let f = 0; f < total; f += 5) encoder.sample(await frame(f))
+    for (const scene of plan.scenes) {
+      const mid = Math.round((scene.start + scene.seconds / 2) * plan.fps)
+      if (mid < total) encoder.sample(await frame(mid))
+    }
+    const send = async (): Promise<void> => {
+      for (const part of encoder.take()) {
+        let binary = ''
+        for (let i = 0; i < part.length; i += 0x8000)
+          binary += String.fromCharCode(...part.subarray(i, i + 0x8000))
+        await w.__titanBytes(btoa(binary))
+      }
+    }
+    for (let f = 0; f < total; f++) {
+      encoder.add(await frame(f))
+      if (f % 10 === 9) await send()
+    }
+    encoder.finish()
+    await send()
+    return { frames: encoder.frames(), error: null }
+  } catch (error) {
+    return { frames: 0, error: String((error as Error)?.message ?? error).slice(0, 300) }
+  }
+}
+
+/**
+ * The video as a GIF (decisions §117.3): no sound, 15 frames a second, 720
+ * pixels wide at most, its first 30 seconds. Drawn by the same painter.
+ */
+export async function renderGif(
+  asked: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<RenderedGif> {
+  // A GIF is small: it is drawn from the 1080p picture whatever the video's own size.
+  const spec: VideoSpec = { ...asked, look: { ...asked.look, size: 'hd', fps: 30 } }
+  const painter = await openPainter(spec, assets, deps)
+  const stop = (): void => void painter.close()
+  deps.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const { job, page } = painter
+    const k = Math.min(1, GIF_LIMITS.width / job.width)
+    // Even numbers, so nothing is half a pixel.
+    const width = Math.max(2, Math.round((job.width * k) / 2) * 2)
+    const height = Math.max(2, Math.round((job.height * k) / 2) * 2)
+    const seconds = Math.min(job.seconds, GIF_LIMITS.seconds)
+    const parts: Buffer[] = []
+    await page.exposeFunction('__titanBytes', (data: string) => {
+      parts.push(Buffer.from(data, 'base64'))
+    })
+    await page.evaluate(`window.__titanGif = ${gifEncoder.toString()}`)
+    const result = await page.evaluate(gifInPage, {
+      width,
+      height,
+      fps: GIF_LIMITS.fps,
+      seconds,
+      scenes: job.scenes.map((s) => ({ start: s.start, seconds: s.seconds }))
+    })
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    const failure = painter.failure()
+    if (failure) throw new MarketingError(`The GIF couldn’t be made. ${failure}`)
+    if (result.error) throw new MarketingError(`The GIF couldn’t be made: ${result.error}`)
+    return {
+      gif: Buffer.concat(parts),
+      width,
+      height,
+      seconds,
+      frames: result.frames,
+      cut: job.seconds > GIF_LIMITS.seconds + 0.05
+    }
+  } catch (error) {
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    throw error
+  } finally {
+    deps.signal?.removeEventListener('abort', stop)
+    await painter.close()
+  }
+}
+
+// ---------------------------------------------------------------- a transparent sequence
+
+/** The most a sequence holds: half a minute of designed scenes at 30 frames a second. */
+export const OVERLAY_LIMITS = { seconds: 30, fps: 30, bytes: 400_000_000 }
+
+export interface RenderedOverlay {
+  zip: Buffer
+  width: number
+  height: number
+  fps: number
+  frames: number
+  /** The designed scenes in it, by their number in the video (from 1), and how many were left out for length. */
+  scenes: number[]
+  dropped: number
+  /** How many scenes of the video are not designed scenes, and so are not in it. */
+  others: number
+}
+
+/**
+ * A video's designed scenes with no ground (decisions §117.3): numbered PNG
+ * files that keep what is see-through, in one ZIP, for laying over footage in
+ * another editor. Layout scenes, clips, captions and the progress line are
+ * drawn on our canvas, not by a page, and are left out.
+ */
+export async function renderOverlay(
+  spec: VideoSpec,
+  assets: VideoAssets,
+  deps: RenderDeps = {}
+): Promise<RenderedOverlay> {
+  const designed = stageScenes(assets.timed, assets.images)
+  if (!designed.size)
+    throw new MarketingError(
+      'This video has no designed scene, so there is nothing to make see-through. Only designed scenes ("kind":"page" or a ready part) can be saved without their ground.'
+    )
+  const size = VIDEO_FORMATS[spec.format]
+  const fps = OVERLAY_LIMITS.fps
+  const browser = await (deps.launch ?? launchLocalBrowser)()
+  const stop = (): void => void browser.close().catch(() => undefined)
+  deps.signal?.addEventListener('abort', stop, { once: true })
+  try {
+    const stage = await openStage(browser, designed, {
+      width: size.width,
+      height: size.height,
+      fps,
+      look: sceneLook(spec.look, assets.logo),
+      clear: true
+    })
+    const files: Zippable = {}
+    const kept: number[] = []
+    const notes: string[] = []
+    let frames = 0
+    let bytes = 0
+    let left = Math.round(OVERLAY_LIMITS.seconds * fps)
+    let dropped = 0
+    for (const [index, scene] of designed) {
+      const count = Math.round(scene.seconds * fps)
+      if (count > left) {
+        dropped++
+        continue
+      }
+      left -= count
+      const name = `scene-${String(index + 1).padStart(2, '0')}`
+      for (let f = 0; f < count; f++) {
+        if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+        const png = Buffer.from(await stage.shot(index, f / fps, 1, true), 'base64')
+        // A PNG is packed already: stored as it is.
+        files[`${name}/${name}-${String(f + 1).padStart(4, '0')}.png`] = [png, { level: 0 }]
+        frames++
+        bytes += png.length
+        if (bytes > OVERLAY_LIMITS.bytes)
+          throw new MarketingError(
+            `The pictures with no ground come to more than ${OVERLAY_LIMITS.bytes / 1_000_000} MB. Scenes that fill the frame make large pictures: save fewer or shorter designed scenes this way.`
+          )
+      }
+      const problem = stage.problems(index)[0]
+      if (problem) throw new MarketingError(`Scene ${index + 1} couldn’t be drawn. ${problem}`)
+      kept.push(index + 1)
+      const at = assets.timed[index]?.start ?? 0
+      notes.push(
+        `${name}: ${count} pictures, ${scene.seconds.toFixed(2)} s; in the video it starts at ${at.toFixed(2)} s.`
+      )
+    }
+    if (!frames)
+      throw new MarketingError(
+        `Each designed scene is longer than the ${OVERLAY_LIMITS.seconds} seconds a sequence holds.`
+      )
+    files['read-me.txt'] = Buffer.from(
+      [
+        `${spec.title}: its designed scenes with no ground.`,
+        `PNG pictures with transparency, ${size.width} x ${size.height}, ${fps} pictures a second.`,
+        'Each folder is one scene; its pictures are numbered in order. Lay a folder over your footage as an image sequence at that rate.',
+        'Not in here: scenes that are not designed scenes, clips, captions, the progress line and the sound.',
+        '',
+        ...notes,
+        ''
+      ].join('\r\n'),
+      'utf8'
+    )
+    return {
+      zip: Buffer.from(zipSync(files)),
+      width: size.width,
+      height: size.height,
+      fps,
+      frames,
+      scenes: kept,
+      dropped,
+      others: assets.timed.length - designed.size
+    }
+  } catch (error) {
+    if (deps.signal?.aborted) throw new MarketingError('The video was stopped.')
+    throw error
+  } finally {
+    deps.signal?.removeEventListener('abort', stop)
+    await browser.close().catch(() => undefined)
+  }
+}
+
+/** Runs in a page of our own: whether this browser's VP9 encoder keeps transparency. Self-contained. */
+export async function vp9KeepsAlpha(): Promise<boolean> {
+  try {
+    const answer = await VideoEncoder.isConfigSupported({
+      codec: 'vp09.00.10.08',
+      width: 1280,
+      height: 720,
+      alpha: 'keep'
+    })
+    return answer.supported === true
+  } catch {
+    return false
   }
 }
