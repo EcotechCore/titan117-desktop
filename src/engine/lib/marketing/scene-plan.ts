@@ -388,9 +388,20 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     // A later line on a capture already set in type: the camera is not sent over a near-empty
     // picture. Its next run of words comes in our own type, on a part of only words, and the
     // capture is not shown again (decisions §117.1).
-    const used = typed.get(one.picture)
+    const at = planned.indexOf(one)
+    const little = !!beside && sparse(read)
+    // The first line on a sparse capture is the one set in type beside it. A line the plan had
+    // already given that part further down (the presentation of 31 Dec 2026: the first line got
+    // a circle on a near-empty capture, small in a white frame) gives it up to the first.
+    const first = little && typed.get(one.picture) === undefined
+    const elsewhere =
+      first &&
+      planned.some(
+        (p, n) => n < at && !p.plain && p.part.id === beside!.id && p.picture !== one.picture
+      )
+    // A second sparse capture in one plan: its words in our own type, no capture.
+    const used = typed.get(one.picture) ?? (elsewhere ? 0 : undefined)
     if (used !== undefined) {
-      const at = planned.indexOf(one)
       const before = at > 0 ? familyOf(planned[at - 1]) : ''
       const words = ['word-rise', 'headline-slam']
         .map((id) => partOf(id))
@@ -409,7 +420,7 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
         continue
       }
     }
-    if (beside && sparse(read) && !planned.some((p) => !p.plain && p.part.id === beside.id)) {
+    if (beside && first) {
       const [head, line] = [...read].sort((a, b) => a.area[1] - b.area[1])
       typed.set(one.picture, line ? 2 : 1)
       swapPart(one, beside)
@@ -425,7 +436,6 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     const kept = apart(hit.map((r) => r.area))
     const named = hit.filter((r) => kept.includes(r.area))
     if ((uses.get(one.picture) ?? 0) > 1 || named.length > 1) {
-      const at = planned.indexOf(one)
       const before = at > 0 ? familyOf(planned[at - 1]) : ''
       // Parts already in the plan: of the scenes before this one, and of later scenes that keep theirs.
       const taken = new Set(
@@ -481,6 +491,81 @@ export function finishPictures(planned: PlannedScene[], areas: Map<string, PlanA
     }
     placeAreas(one, read)
   }
+}
+
+/**
+ * A part's labels put to the areas they name (the pricing video of 31 Dec 2026 named "Pro
+ * plan" away from the Pro card). `areas` are the picture's own, as read from it.
+ * - Several areas and labels: when another order of the labels matches the areas' own
+ *   words better, the labels take that order.
+ * - One area and one label: when the area given holds none of the label's words and exactly
+ *   one area of the picture does, the area becomes that one.
+ * The fill comes back as it was when nothing is to change.
+ */
+export function tieLabels(
+  fill: Record<string, unknown>,
+  part: VideoPart,
+  areas: PlanArea[]
+): Record<string, unknown> {
+  if (!areas.length) return fill
+  const telling = (text: string): string[] => plainWords(text).filter((w) => !SMALL_WORDS.has(w))
+  const rect = (value: unknown): [number, number, number, number] | null => {
+    const n = String(value ?? '')
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number)
+    return n.length === 4 && n.every((v) => Number.isFinite(v))
+      ? (n as [number, number, number, number])
+      : null
+  }
+  // The words a given area holds: those of the picture's areas whose middle is in it, or that hold its middle.
+  const wordsIn = (r: [number, number, number, number]): Set<string> => {
+    const inside = (x: number, y: number, [l, t, w, h]: number[]): boolean =>
+      x >= l - 1 && x <= l + w + 1 && y >= t - 1 && y <= t + h + 1
+    return new Set(
+      areas
+        .filter(
+          ({ area: a }) =>
+            inside(a[0] + a[2] / 2, a[1] + a[3] / 2, r) ||
+            inside(r[0] + r[2] / 2, r[1] + r[3] / 2, a)
+        )
+        .flatMap((a) => telling(a.name))
+    )
+  }
+  const score = (label: unknown, words: Set<string>): number =>
+    telling(String(label ?? '')).filter((w) => words.has(w)).length
+
+  const list = part.slots.find((slot) => slot.area && slot.list)
+  if (list) {
+    const given = fill[list.name]
+    const labels = fill.labels
+    if (!Array.isArray(given) || !Array.isArray(labels) || labels.length !== given.length)
+      return fill
+    const n = given.length
+    if (n < 2 || n > 5) return fill
+    const words = given.map((g) => {
+      const r = rect(g)
+      return r ? wordsIn(r) : new Set<string>()
+    })
+    const orders: number[][] = []
+    const walk = (order: number[]): void => {
+      if (order.length === n) return void orders.push(order)
+      for (let i = 0; i < n; i++) if (!order.includes(i)) walk([...order, i])
+    }
+    walk([])
+    // order[j] is the label that goes to area j. The order given comes first, so it wins a tie.
+    const total = (order: number[]): number =>
+      order.reduce((sum, i, j) => sum + score(labels[i], words[j]), 0)
+    const best = orders.reduce((a, b) => (total(b) > total(a) ? b : a), orders[0])
+    return best.every((i, j) => i === j) ? fill : { ...fill, labels: best.map((i) => labels[i]) }
+  }
+  const single = part.slots.find((slot) => slot.area && !slot.list)
+  const r = single ? rect(fill[single.name]) : null
+  if (!single || !r || typeof fill.label !== 'string') return fill
+  if (score(fill.label, wordsIn(r)) > 0) return fill
+  const named = areas.filter((a) => score(fill.label, new Set(telling(a.name))) > 0)
+  if (named.length !== 1) return fill
+  return { ...fill, [single.name]: place(named[0]) }
 }
 
 /** Areas in the order a line says them: "Starter, Pro and Team" is left to right as said. */

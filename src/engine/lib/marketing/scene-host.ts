@@ -347,6 +347,122 @@ function collectText(): TextBox[] {
     const cls = typeof e.className === 'string' && e.className.trim().split(/\s+/)[0]
     return `${e.tagName.toLowerCase()}${e.id ? `#${e.id}` : cls ? `.${cls}` : ''}`.slice(0, 40)
   }
+  // Where a picture has something written or drawn: its edges, read once at a small size, so
+  // any ground will do. `share` is how much of the whole is edge: little for a screen capture.
+  type Ink = {
+    w: number
+    h: number
+    on: Uint8Array
+    share: number
+    box: [number, number, number, number]
+  }
+  const inks = ((
+    window as unknown as { __titanInk?: WeakMap<Element, { src: string; ink: Ink | null }> }
+  ).__titanInk ??= new WeakMap<Element, { src: string; ink: Ink | null }>())
+  const inkOf = (img: HTMLImageElement): Ink | null => {
+    const kept = inks.get(img)
+    if (kept && kept.src === img.currentSrc) return kept.ink
+    let ink: Ink | null
+    try {
+      const w = 320
+      const h = Math.max(2, Math.min(1600, Math.round((img.naturalHeight / img.naturalWidth) * w)))
+      const canvas = document.createElement('canvas')
+      canvas.width = w
+      canvas.height = h
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+      ctx.drawImage(img, 0, 0, w, h)
+      const d = ctx.getImageData(0, 0, w, h).data
+      const on = new Uint8Array(w * h)
+      let n = 0
+      let x0 = w
+      let y0 = h
+      let x1 = -1
+      let y1 = -1
+      for (let y = 0; y < h - 1; y++)
+        for (let x = 0; x < w - 1; x++) {
+          const i = (y * w + x) * 4
+          const j = i + 4
+          const k = i + w * 4
+          if (
+            Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]) >
+              40 ||
+            Math.abs(d[i] - d[k]) + Math.abs(d[i + 1] - d[k + 1]) + Math.abs(d[i + 2] - d[k + 2]) >
+              40
+          ) {
+            on[y * w + x] = 1
+            n++
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+          }
+        }
+      ink = {
+        w,
+        h,
+        on,
+        share: n / (w * h),
+        box: x1 < 0 ? [0, 0, 0, 0] : [x0 / w, y0 / h, (x1 - x0 + 1) / w, (y1 - y0 + 1) / h]
+      }
+    } catch {
+      ink = null
+    }
+    inks.set(img, { src: img.currentSrc, ink })
+    return ink
+  }
+  /**
+   * A label with a ground of its own that stands on a screen capture: the share of its box
+   * under which the capture has something written (the bakery's video of 31 Dec 2026: a
+   * label on the page's own headline). A label our own parts placed (`data-placed`) stood
+   * on the least written place there was, and is not judged.
+   */
+  const hidesOf = (el: Element): { hides: number; over: string } | null => {
+    if (el.closest('[data-decor],[data-placed]')) return null
+    let ground: Element | null = null
+    for (
+      let a: Element | null = el, n = 0;
+      a && a !== document.body && n < 3;
+      a = a.parentElement, n++
+    ) {
+      const fill = colourOf(getComputedStyle(a).backgroundColor)
+      if (fill && fill[3] >= 0.5) {
+        ground = a
+        break
+      }
+    }
+    if (!ground) return null
+    const g = ground.getBoundingClientRect()
+    if (g.width < 4 || g.height < 4 || g.width * g.height > innerWidth * innerHeight * 0.3)
+      return null
+    const px = Math.max(0, Math.min(innerWidth - 1, g.left + g.width / 2))
+    const py = Math.max(0, Math.min(innerHeight - 1, g.top + g.height / 2))
+    const stack = document.elementsFromPoint(px, py)
+    const top = stack.findIndex((e) => e === ground || ground!.contains(e))
+    if (top < 0) return null
+    const img = stack
+      .slice(top + 1)
+      .find((e) => e.tagName === 'IMG' && !e.closest('[data-decor]')) as
+      HTMLImageElement | undefined
+    if (!img || !img.naturalWidth || Math.max(img.naturalWidth, img.naturalHeight) < 900)
+      return null
+    const ink = inkOf(img)
+    // A photo is edges all over: only a screen capture has words to hide.
+    if (!ink || ink.share > 0.2) return null
+    const b = img.getBoundingClientRect()
+    if (b.width < 1 || b.height < 1) return null
+    const x0 = Math.max(0, Math.floor(((g.left - b.left) / b.width) * ink.w))
+    const x1 = Math.min(ink.w, Math.ceil(((g.right - b.left) / b.width) * ink.w))
+    const y0 = Math.max(0, Math.floor(((g.top - b.top) / b.height) * ink.h))
+    const y1 = Math.min(ink.h, Math.ceil(((g.bottom - b.top) / b.height) * ink.h))
+    let n = 0
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) n += ink.on[y * ink.w + x]
+    const cells = Math.max(1, (g.width / b.width) * ink.w * ((g.height / b.height) * ink.h))
+    const cls = typeof img.className === 'string' && img.className.trim().split(/\s+/)[0]
+    return {
+      hides: n / cells,
+      over: (img.alt.trim() || `img${img.id ? `#${img.id}` : cls ? `.${cls}` : ''}`).slice(0, 60)
+    }
+  }
   const range = document.createRange()
   for (const [el, nodes] of byElement) {
     if (out.length >= 200) break
@@ -421,6 +537,7 @@ function collectText(): TextBox[] {
       clipped,
       covered: points ? hidden / points : 0,
       under,
+      ...(opacity > 0.5 ? (hidesOf(el) ?? {}) : {}),
       inside,
       decor: el.closest('[data-decor]') !== null,
       tag: `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : cls ? `.${cls}` : ''}`.slice(0, 40)
@@ -490,6 +607,56 @@ function collectPictures(): PictureBox[] {
     flats.set(img, { src: img.currentSrc, flat })
     return flat
   }
+  // The box around everything written or drawn in a picture, from its edges at a small size.
+  const contents = ((
+    w as unknown as {
+      __titanContent?: WeakMap<Element, { src: string; box?: [number, number, number, number] }>
+    }
+  ).__titanContent ??= new WeakMap())
+  const contentOf = (img: HTMLImageElement): [number, number, number, number] | undefined => {
+    const kept = contents.get(img)
+    if (kept && kept.src === img.currentSrc) return kept.box
+    let box: [number, number, number, number] | undefined
+    try {
+      const cw = 240
+      const ch = Math.max(
+        2,
+        Math.min(1200, Math.round((img.naturalHeight / img.naturalWidth) * cw))
+      )
+      const canvas = document.createElement('canvas')
+      canvas.width = cw
+      canvas.height = ch
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!
+      ctx.drawImage(img, 0, 0, cw, ch)
+      const d = ctx.getImageData(0, 0, cw, ch).data
+      let x0 = cw
+      let y0 = ch
+      let x1 = -1
+      let y1 = -1
+      for (let y = 0; y < ch - 1; y++)
+        for (let x = 0; x < cw - 1; x++) {
+          const i = (y * cw + x) * 4
+          const j = i + 4
+          const k = i + cw * 4
+          if (
+            Math.abs(d[i] - d[j]) + Math.abs(d[i + 1] - d[j + 1]) + Math.abs(d[i + 2] - d[j + 2]) >
+              40 ||
+            Math.abs(d[i] - d[k]) + Math.abs(d[i + 1] - d[k + 1]) + Math.abs(d[i + 2] - d[k + 2]) >
+              40
+          ) {
+            if (x < x0) x0 = x
+            if (x > x1) x1 = x
+            if (y < y0) y0 = y
+            if (y > y1) y1 = y
+          }
+        }
+      box = x1 < 0 ? [0, 0, 0, 0] : [x0 / cw, y0 / ch, (x1 - x0 + 1) / cw, (y1 - y0 + 1) / ch]
+    } catch {
+      box = undefined
+    }
+    contents.set(img, { src: img.currentSrc, box })
+    return box
+  }
   const out: PictureBox[] = []
   for (const img of document.images) {
     if (out.length >= 40) break
@@ -535,6 +702,7 @@ function collectPictures(): PictureBox[] {
       natural: [img.naturalWidth, img.naturalHeight],
       scale,
       flat: flatOf(img),
+      content: contentOf(img),
       opacity,
       decor: img.closest('[data-decor]') !== null
     })

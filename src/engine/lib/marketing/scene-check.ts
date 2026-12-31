@@ -32,6 +32,7 @@ export interface SceneFinding {
     | 'text_off_frame'
     | 'text_overlap'
     | 'text_covered'
+    | 'label_covers'
     | 'picture_too_small'
     | 'picture_cut_off'
     | 'picture_leaves_empty'
@@ -75,6 +76,10 @@ const VISIBLE = 0.3
 const SMALL = 28 / 1080
 /** A quarter of a text's width under something is enough to lose a word. */
 const COVERED = 0.25
+/** A label with this share of its box on a capture's writing hides words of the page. */
+const LABEL_HIDES = 0.05
+/** A capture whose writing takes up less of the frame than this leaves the frame empty. */
+const CONTENT_SHARE = 0.1
 /** A screen capture drawn under this share of its own size can't be read. */
 const PICTURE_SCALE = 0.7
 /** A sharp capture (twice the page's size) drawn over this share of its own size is too close. */
@@ -152,6 +157,13 @@ export function layoutFindings(samples: Sample[], frame: Frame): SceneFinding[] 
           message: `${quote(box.text)} (${box.tag}) is ${(box.covered ?? 0) >= 0.9 ? 'hidden' : 'partly hidden'} behind ${box.under ? `${box.under}, which is drawn on top of it` : 'something drawn on top of it'}.`,
           fix: `Give the text position: relative and z-index: 2 so it is drawn on top${box.under ? ` of ${box.under}` : ''}, or move it to where that thing isn’t. If the thing on top is meant to cover it, add the attribute data-decor to that thing.`
         }))
+      if ((box.hides ?? 0) >= LABEL_HIDES)
+        gather(found, `hides:${box.id}`, sample.t, () => ({
+          code: 'label_covers',
+          level: 'error',
+          message: `The label ${quote(box.text)} (${box.tag}) covers the page’s own words: it stands on what is written in the screen capture ${quote(box.over ?? 'under it')}.`,
+          fix: `Move it beside the thing it names, to a side of it where the capture has nothing written (above, below, right or left), and ring that thing. A ready part from the group "app" places its label that way by itself: {"part":"punch-in","fill":{"picture": the capture's path,"area": from picture_areas,"label": ${JSON.stringify(box.text.slice(0, 30))}}}.`
+        }))
       if (box.size > 0 && box.size < short * SMALL)
         gather(found, `small:${box.id}`, sample.t, () => ({
           code: 'small_text',
@@ -200,6 +212,10 @@ export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[]
     }
   }
   const findings: SceneFinding[] = []
+  // How many screen captures the scene shows: one alone is the scene's subject.
+  const captures = [...best.values()].filter(
+    ({ picture }) => Math.max(...picture.natural) >= 900 && picture.flat >= CAPTURE_FLAT
+  ).length
   for (const { picture, at } of best.values()) {
     const [nw, nh] = picture.natural
     if (Math.max(nw, nh) < 900 || picture.flat < CAPTURE_FLAT) continue
@@ -232,6 +248,26 @@ export function pictureFindings(samples: Sample[], frame: Frame): SceneFinding[]
         fix: 'In a wide video show the desktop capture of the same page (page_capture with "size": "desktop"; brand_from_site saves both), or set this one in a phone beside a few words: {"part":"phone-frame","fill":{"picture": its path,"title":"<a heading beside the phone, up to 28 characters>"}}.',
         at
       })
+    // A section with a heading and a line, shown as it is: small words in an empty frame, in
+    // any shape (the presentation of 31 Dec 2026, "How it works" in a white frame).
+    if (captures === 1 && picture.content && picture.content[2] > 0) {
+      const [cl, ct, cw, ch] = picture.content
+      const [px, py, pw, ph] = picture.box
+      const left = Math.max(0, vx, px + cl * pw)
+      const top = Math.max(0, vy, py + ct * ph)
+      const right = Math.min(frame.width, vx + vw, px + (cl + cw) * pw)
+      const bottom = Math.min(frame.height, vy + vh, py + (ct + ch) * ph)
+      const share =
+        (Math.max(0, right - left) * Math.max(0, bottom - top)) / (frame.width * frame.height)
+      if (share < CONTENT_SHARE)
+        findings.push({
+          code: 'picture_leaves_empty',
+          level: 'warning',
+          message: `The screen capture ${quote(picture.name)} has little in it: what is written in it takes up ${Math.round(share * 100)}% of the frame and the rest is empty.`,
+          fix: 'Say its words in our own type, large, with the capture small beside them: {"part":"words-and-shot","fill":{"picture": its path,"title":"<its heading, up to 34 characters>","text":"<its line, up to 80 characters>"}}. Or show a capture that has more in it.',
+          at
+        })
+    }
     if (picture.scale >= PICTURE_SCALE) continue
     findings.push({
       code: 'picture_too_small',

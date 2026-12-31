@@ -120,6 +120,7 @@ import {
   chooseMotion,
   describePlan,
   finishPictures,
+  tieLabels,
   placePhotos,
   planScenes,
   sceneOf,
@@ -843,6 +844,34 @@ export async function keepUpright(
       }
     } catch {
       // A twin that can't be drawn: the scene shows the picture it names in every shape.
+    }
+    out.push(kept)
+  }
+  return out
+}
+
+/**
+ * Each ready part that names areas of a screenshot, with its labels tied to the areas they
+ * name (tieLabels). A scene that is no such part, or whose picture can't be read, comes
+ * back as it is.
+ */
+export async function tieSceneLabels(scenes: unknown[], deps: ShapeDeps): Promise<unknown[]> {
+  const out: unknown[] = []
+  for (const scene of Array.isArray(scenes) ? scenes : []) {
+    let kept = scene
+    try {
+      const one = scene as { part?: unknown; fill?: Record<string, unknown> }
+      const part = one && typeof one === 'object' ? partOf(one.part) : null
+      const fill = one?.fill
+      const picture = typeof fill?.picture === 'string' ? fill.picture : ''
+      if (part && fill && picture && part.slots.some((slot) => slot.area)) {
+        if (fill.label !== undefined || Array.isArray(fill.labels)) {
+          const tied = tieLabels(fill, part, await deps.areas(picture))
+          if (tied !== fill) kept = { ...(scene as object), fill: tied }
+        }
+      }
+    } catch {
+      // A picture that can't be read: the scene is drawn as it was sent.
     }
     out.push(kept)
   }
@@ -1781,7 +1810,11 @@ export const promoVideo = defineTool<VideoInput>({
     }
     // An upright video shows the phone twin of a desktop capture, where one was saved.
     // It is kept with each scene ("upright"), so the editor draws the same (sceneIn is the one place).
-    const kept = await keepUpright(asked.scenes as unknown[], shapeDeps(ctx), (scene) =>
+    const shapes = shapeDeps(ctx)
+    // A label goes with the area it names: labels in the order of their areas, and one label
+    // on the area that holds its words (decisions §117.1, the pricing video of 31 Dec 2026).
+    const tied = await tieSceneLabels(asked.scenes as unknown[], shapes)
+    const kept = await keepUpright(tied, shapes, (scene) =>
       ctx.marketing.checkVideo({ title: 'One scene', scenes: [scene], format: 'portrait' })
     )
     const specs: VideoSpec[] = []

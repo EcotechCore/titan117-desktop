@@ -427,6 +427,13 @@ export interface TextBox {
   covered?: number
   /** A short name for what hides it, like `img.shot`. */
   under?: string
+  /**
+   * For a label with a ground of its own drawn over a screen capture: the share of its box
+   * (0 to 1) under which the capture has something written. Left out when it stands on none.
+   */
+  hides?: number
+  /** The capture it stands on, by its `alt` or a short name. */
+  over?: string
   /** The numbers of the text boxes it sits inside. */
   inside: number[]
   /** Marked `data-decor`: decoration, not checked. */
@@ -455,6 +462,12 @@ export interface PictureBox {
   scale: number
   /** The share of it (0 to 1) that is flat colour, as a screen capture is; -1 when it can't be read. */
   flat: number
+  /**
+   * The box around everything written or drawn in it, as shares of its width and height
+   * (left, top, width, height); left out when it can't be read. A section with a heading and
+   * a line has a small one.
+   */
+  content?: [number, number, number, number]
   /** 0 to 1, with everything it sits in. */
   opacity: number
   /** Marked `data-decor`: a backdrop, not checked. */
